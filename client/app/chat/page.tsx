@@ -1,0 +1,589 @@
+"use client";
+
+import { lazy, Suspense, useState, useEffect, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
+import { useAuth } from "@/hooks/useAuth";
+import { useSocket } from "@/hooks/useSocket";
+import { useChat } from "@/hooks/useChat";
+import { useNotifications } from "@/hooks/useNotifications";
+import { useToast } from "@/components/ToastProvider";
+import { getNotifPrefs, bumpTaskbarBadge, clearTaskbarBadge, startRingtone } from "@/lib/notifPrefs";
+import NavigationSidebar, { NavTab } from "@/components/NavigationSidebar";
+import ConversationList from "@/components/ConversationList";
+import ChatWindow from "@/components/ChatWindow";
+import GroupInfoPanel from "@/components/GroupInfoPanel";
+import VideoCall from "@/components/VideoCall";
+import NewChatModal from "@/components/NewChatModal";
+import GhostChat from "@/components/GhostChat";
+import Logo from "@/components/Logo";
+import NewBroadcastModal from "@/components/NewBroadcastModal";
+import UserProfileModal from "@/components/UserProfileModal";
+import ForwardModal from "@/components/ForwardModal";
+import GlobalSearch from "@/components/GlobalSearch";
+import SavedMessagesPanel from "@/components/SavedMessagesPanel";
+import ChatFolderModal from "@/components/ChatFolderModal";
+import ReminderNotifier from "@/components/ReminderNotifier";
+import { statusApi, adminApi, broadcastApi } from "@/lib/api";
+import { launchApi } from "@/lib/api";
+import { Message, User, Channel, StatusGroup } from "@/lib/types";
+
+const StatusPanel = lazy(() => import("@/components/StatusPanel"));
+const CallsPanel = lazy(() => import("@/components/CallsPanel"));
+const CommunitiesPanel = lazy(() => import("@/components/CommunitiesPanel"));
+const ChannelsPanel = lazy(() => import("@/components/ChannelsPanel"));
+const ChannelView = lazy(() => import("@/components/ChannelView"));
+const SettingsPanel = lazy(() => import("@/components/SettingsPanel"));
+const AIPanel = lazy(() => import("@/components/AIPanel"));
+const AIChatWindow = lazy(() => import("@/components/AIChatWindow"));
+const AdminPanel = lazy(() => import("@/components/AdminPanel"));
+
+function Splash({ small }: { small?: boolean }) {
+  return (
+    <div className={`h-full flex flex-col items-center justify-center bg-gray-950 ${small ? "gap-2" : "gap-4"}`}>
+      <Logo size={small ? "md" : "lg"} />
+      <span className={`text-white font-semibold tracking-tight ${small ? "text-base" : "text-2xl"}`}>Flopram</span>
+      <div className="flex gap-1.5">
+        <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-bounce" />
+        <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-bounce [animation-delay:150ms]" />
+        <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-bounce [animation-delay:300ms]" />
+      </div>
+    </div>
+  );
+}
+
+function PanelLoader() {
+  return (
+    <div className="flex-1 min-h-0">
+      <Splash small />
+    </div>
+  );
+}
+
+export default function ChatPage() {
+  return (
+    <Suspense fallback={<Splash />}>
+      <ChatPageInner />
+    </Suspense>
+  );
+}
+
+function ChatPageInner() {
+  const { user } = useAuth();
+  const searchParams = useSearchParams();
+  const [showAdmin, setShowAdmin] = useState(false);
+  const [adminVerified, setAdminVerified] = useState(false);
+  const {
+    chats, users, messages, activeChat, loading,
+    loadChats, loadUsers, selectChat, createChat, createGroup,
+    updateGroup, updateMemberRole, addMembers, removeMember, leaveGroup, deleteGroup,
+    updateChatFromSocket, removeChatFromState,
+    addMessage, addOptimisticMessage, updateMessage, updateMessageReaction, updateMessageRead,
+    setActiveChat,
+  } = useChat();
+
+  const [activeNav, setActiveNav] = useState<NavTab>("chats");
+  const [showNewChat, setShowNewChat] = useState(false);
+const [ghostRoom, setGhostRoom] = useState<{ roomId: string; code: string } | null>(null);
+const [showGhost, setShowGhost] = useState(false);
+  const [aiInitialMessage, setAiInitialMessage] = useState<string | undefined>(undefined);
+  const [showAIChat, setShowAIChat] = useState(false);
+  const [showGroupInfo, setShowGroupInfo] = useState(false);
+  const [viewProfile, setViewProfile] = useState<User | null>(null);
+  const [activeChannel, setActiveChannel] = useState<Channel | null>(null);
+  const [callState, setCallState] = useState<{
+    type: "voice" | "video";
+    incoming: boolean;
+    chatId: string;
+    calleeId?: string;
+    callerId?: string;
+    callerName?: string;
+    signalData?: any;
+  } | null>(null);
+  const [callRefreshKey, setCallRefreshKey] = useState(0);
+  const [forwardMessage, setForwardMessage] = useState<Message | null>(null);
+  const [typingUsers, setTypingUsers] = useState<Record<string, { userId: string; username: string }>>({});
+  const [statusGroups, setStatusGroups] = useState<StatusGroup[]>([]);
+  const [broadcastLists, setBroadcastLists] = useState<any[]>([]);
+  const [showNewBroadcast, setShowNewBroadcast] = useState(false);
+  const [showSaved, setShowSaved] = useState(false);
+  const [showFolderModal, setShowFolderModal] = useState(false);
+  const [folders, setFolders] = useState<any[]>([]);
+  const [activeFolder, setActiveFolder] = useState<string | null>(null);
+  const { showNotification, requestPermission, permission, subscribeToPush } = useNotifications(user?.id);
+  const { addToast } = useToast();
+
+  const loadBroadcastLists = useCallback(async () => {
+    try {
+      const data = await broadcastApi.list();
+      setBroadcastLists(data);
+    } catch {}
+  }, []);
+
+  const loadFolders = useCallback(async () => {
+    try {
+      const data = await launchApi.getFolders();
+      setFolders(data);
+    } catch {}
+  }, []);
+
+  useEffect(() => { loadFolders(); }, [loadFolders]);
+
+  useEffect(() => {
+    const onVis = () => { if (document.visibilityState === "visible") clearTaskbarBadge(); };
+    document.addEventListener("visibilitychange", onVis);
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); window.location.hash = "search"; const inp = document.querySelector<HTMLInputElement>('input[placeholder*="Search"]'); inp?.focus(); }
+      if (e.key === "Escape") { setShowNewChat(false); setShowNewBroadcast(false); }
+      if ((e.ctrlKey || e.metaKey) && e.key === ",") { e.preventDefault(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("visibilitychange", onVis); window.removeEventListener("keydown", onKey); };
+  }, []);
+
+  useEffect(() => {
+    if (callState?.incoming) {
+      const p = getNotifPrefs();
+      const stop = startRingtone({ sound: p.ringtone, vibrate: p.vibrate });
+      return stop;
+    }
+  }, [callState?.incoming]);
+
+  useEffect(() => {
+    if (permission === "granted" && user?.id) {
+      subscribeToPush();
+    }
+  }, [permission, user?.id, subscribeToPush]);
+
+  useSocket({
+    onMessage: (message) => {
+      if (message.chatId === activeChat?.id) {
+        addMessage(message);
+      }
+      if (message.senderId !== user?.id) {
+        const prefs = getNotifPrefs();
+        const chatObj = chats.find((c) => c.id === message.chatId);
+        if (chatObj?.isGroup ? !prefs.groups : !prefs.messages) return;
+        const senderName = message.sender?.username || "Someone";
+        const chatName = chatObj?.isGroup ? (chatObj.name || "Group") : senderName;
+        const previewText = message.text
+          ? message.text
+          : message.type === "image" ? "📷 Photo" : message.type === "video" ? "🎬 Video" : message.type === "audio" ? "🎤 Audio" : "Message";
+        const body = prefs.previews ? (chatObj?.isGroup ? `${senderName}: ${previewText}` : previewText) : "New message";
+        bumpTaskbarBadge();
+        if (prefs.banner === "always" || (prefs.banner === "app-open" && document.visibilityState !== "visible")) {
+          showNotification(chatName, body, message.chatId, message.sender?.avatar || undefined);
+        }
+        if (!prefs.banner || prefs.banner === "never" || document.visibilityState !== "visible" || message.chatId !== activeChat?.id) {
+          if (prefs.banner !== "always" || permission !== "granted") {
+            addToast(chatName, body, message.chatId, message.sender?.avatar || undefined);
+          }
+        }
+      }
+    },
+    onTyping: (data) => {
+      setTypingUsers((prev) => ({ ...prev, [data.chatId]: { userId: data.userId, username: data.username || "Someone" } }));
+    },
+    onStopTyping: (data) => {
+      setTypingUsers((prev) => {
+        const next = { ...prev };
+        delete next[data.chatId];
+        return next;
+      });
+    },
+    onUserOnline: () => { loadChats(); },
+    onUserOffline: () => { loadChats(); },
+    onGroupUpdated: (data) => {
+      updateChatFromSocket(data.chatId, data.chat);
+      loadChats();
+    },
+    onAddedToGroup: (data) => {
+      updateChatFromSocket(data.chatId, data.chat);
+      loadChats();
+    },
+    onRemovedFromGroup: (data) => {
+      removeChatFromState(data.chatId);
+      loadChats();
+    },
+    onGroupDeleted: (data) => {
+      removeChatFromState(data.chatId);
+      loadChats();
+    },
+    onIncomingCall: (data) => {
+      if (!getNotifPrefs().calls) return;
+      setCallState({
+        type: data.type,
+        incoming: true,
+        chatId: data.chatId,
+        callerId: data.callerId,
+        callerName: data.callerName,
+        signalData: data.signalData,
+      });
+    },
+    onSecurityAlert: (data) => {
+      const when = data.time ? new Date(data.time) : new Date();
+      addToast(
+        "Security alert",
+        `New sign-in from ${data.deviceName || "a new device"} at ${when.toLocaleTimeString()}.`,
+        undefined,
+        undefined
+      );
+    },
+    onNudge: (data) => {
+      addToast(
+        `Nudge from ${data.sender?.username || "Someone"}`,
+        "You've been nudged to read their message.",
+        data.chatId,
+        data.sender?.avatar
+      );
+    },
+  });
+
+  useEffect(() => {
+    loadChats();
+    loadUsers();
+    loadBroadcastLists();
+    if (permission === "default") {
+      requestPermission();
+    }
+    // Secure admin: only via server CLI with ADMIN_SECRET — no URL backdoor
+    // To become admin, run on server: npm run admin:promote -- your@email.com
+    if (searchParams.get("admin") === "true") {
+      const secret = prompt("Enter Admin Secret:");
+      if (!secret) return;
+      adminApi.verify(secret).then((res) => {
+        if (res.isAdmin) {
+          setAdminVerified(true);
+          setShowAdmin(true);
+        }
+      }).catch((e) => alert(e.message || "Admin verification failed"));
+    }
+  }, []);
+
+  const handleSelectUser = useCallback(async (targetUser: User) => {
+    const chat = await createChat(targetUser.id);
+    selectChat(chat);
+    setShowNewChat(false);
+    setActiveNav("chats");
+  }, [createChat, selectChat]);
+
+  const handleCreateGroup = useCallback(async (name: string, userIds: string[]) => {
+    const chat = await createGroup(name, userIds);
+    selectChat(chat);
+    setShowNewChat(false);
+    setActiveNav("chats");
+  }, [createGroup, selectChat]);
+
+  const handleSelectChat = useCallback((chat: any) => {
+    selectChat(chat);
+    setShowGroupInfo(false);
+  }, [selectChat]);
+
+  const handleOpenCall = useCallback((type: "voice" | "video") => {
+    if (!activeChat) return;
+    const other = activeChat.members.find((m) => m.id !== user?.id);
+    setCallState({
+      type,
+      incoming: false,
+      chatId: activeChat.id,
+      calleeId: other?.id,
+    });
+  }, [activeChat, user]);
+
+  const handleNavChange = useCallback((tab: NavTab) => {
+    setActiveNav(tab);
+    if (tab !== "ai") setShowAIChat(false);
+    if (tab !== "channels") setActiveChannel(null);
+  }, []);
+
+  const handleAIChatStart = useCallback((msg?: string) => {
+    setAiInitialMessage(msg);
+    setShowAIChat(true);
+  }, []);
+
+  const handleUpdateGroup = useCallback(async (data: { name?: string; description?: string; onlyAdminsSend?: boolean; onlyAdminsEdit?: boolean }) => {
+    if (!activeChat) return;
+    await updateGroup(activeChat.id, data);
+  }, [activeChat, updateGroup]);
+
+  const handleUpdateMemberRole = useCallback(async (userId: string, role: string) => {
+    if (!activeChat) return;
+    await updateMemberRole(activeChat.id, userId, role);
+  }, [activeChat, updateMemberRole]);
+
+  const handleAddMembers = useCallback(async (userIds: string[]) => {
+    if (!activeChat) return;
+    await addMembers(activeChat.id, userIds);
+  }, [activeChat, addMembers]);
+
+  const handleRemoveMember = useCallback(async (userId: string) => {
+    if (!activeChat) return;
+    await removeMember(activeChat.id, userId);
+  }, [activeChat, removeMember]);
+
+  const handleLeaveGroup = useCallback(async () => {
+    if (!activeChat) return;
+    await leaveGroup(activeChat.id);
+    setShowGroupInfo(false);
+  }, [activeChat, leaveGroup]);
+
+  const handleDeleteGroup = useCallback(async () => {
+    if (!activeChat) return;
+    await deleteGroup(activeChat.id);
+    setShowGroupInfo(false);
+  }, [activeChat, deleteGroup]);
+
+  const handleCreateBroadcast = useCallback(async (name: string, memberIds: string[]) => {
+    try {
+      await broadcastApi.create({ name, memberIds });
+      loadBroadcastLists();
+      setShowNewBroadcast(false);
+    } catch (err) {
+      console.error("Failed to create broadcast:", err);
+    }
+  }, [loadBroadcastLists]);
+
+  const handleStatusReply = useCallback(async (statusUserId: string) => {
+    const chat = await createChat(statusUserId);
+    selectChat(chat);
+    setActiveNav("chats");
+  }, [createChat, selectChat]);
+
+  const handleBack = useCallback(() => {
+    setShowGroupInfo(false);
+    setActiveChat(null as any);
+  }, [setActiveChat]);
+
+  const folderChatIds = activeFolder
+    ? new Set(folders.find(f => f.id === activeFolder)?.chats?.map((c: any) => c.chatId) || [])
+    : null;
+  const displayChats = folderChatIds ? chats.filter(c => folderChatIds.has(c.id)) : chats;
+
+  if (loading) {
+    return (
+      <div className="h-full flex flex-col items-center justify-center bg-gray-950 gap-4">
+        <Logo size="lg" />
+        <span className="text-white text-2xl font-semibold tracking-tight">Flopram</span>
+        <div className="flex gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-bounce" />
+          <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-bounce [animation-delay:150ms]" />
+          <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-bounce [animation-delay:300ms]" />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-full flex flex-col bg-gray-950">
+      <div className={`${activeChat ? "hidden md:flex" : "flex"} items-center gap-2.5 px-4 py-2 bg-gray-900 border-b border-gray-800 flex-shrink-0`}>
+        <Logo size="sm" />
+        <div className="ml-auto">
+          <GlobalSearch onSelectChat={handleSelectChat} chats={chats} />
+        </div>
+      </div>
+
+      <div className="flex flex-1 min-h-0 relative pb-14 md:pb-0">
+      <NavigationSidebar activeTab={activeNav} onTabChange={handleNavChange} />
+
+      {showAdmin && adminVerified ? (
+        <div className="flex-1 h-full">
+          <Suspense fallback={<PanelLoader />}>
+            <AdminPanel />
+          </Suspense>
+        </div>
+      ) : (<>
+
+      {/* Mobile: show either panels or chat, not both */}
+      {/* Desktop: show both side by side */}
+
+      {/* Panels (hidden on mobile when chat is active) */}
+      <div className={`${activeChat ? "hidden md:flex" : "flex"} flex-col flex-1 md:flex-none md:w-auto min-w-0 min-h-0`}>
+        {activeNav === "chats" && showSaved ? (
+          <div className="w-full md:w-[320px] h-full">
+            <SavedMessagesPanel onBack={() => setShowSaved(false)} onOpenChat={() => {}} />
+          </div>
+        ) : activeNav === "chats" && (
+          <div className="w-full md:w-[320px] h-full">
+            <ConversationList
+              chats={displayChats}
+              users={users}
+              activeChat={activeChat}
+              onSelectChat={handleSelectChat}
+              onSelectUser={handleSelectUser}
+              onNewChat={() => setShowNewChat(true)}
+          onOpenGhost={(roomId, code) => { setGhostRoom({ roomId, code }); setShowGhost(true); }}
+              onNewBroadcast={() => setShowNewBroadcast(true)}
+              onOpenSaved={() => setShowSaved(true)}
+              onOpenFolders={() => setShowFolderModal(true)}
+              folders={folders}
+              activeFolder={activeFolder}
+              onSelectFolder={(id) => setActiveFolder(id)}
+              typingUsers={typingUsers}
+              statusGroups={statusGroups}
+              broadcastLists={broadcastLists}
+            />
+          </div>
+        )}
+        <Suspense fallback={<PanelLoader />}>
+          {activeNav === "status" && <div className="flex-1 min-h-0"><StatusPanel chats={chats} onReplyToStatus={handleStatusReply} /></div>}
+          {activeNav === "calls" && <div className="flex-1 min-h-0"><CallsPanel refreshKey={callRefreshKey} /></div>}
+          {activeNav === "communities" && <div className="flex-1 min-h-0"><CommunitiesPanel users={users} onSelectChat={handleSelectChat} /></div>}
+          {activeNav === "channels" && !activeChannel && <div className="flex-1 min-h-0"><ChannelsPanel users={users} onSelectChannel={(ch) => setActiveChannel(ch)} /></div>}
+          {activeNav === "ai" && <div className="flex-1 min-h-0"><AIPanel onChatStart={handleAIChatStart} /></div>}
+          {activeNav === "settings" && <div className="flex-1 min-h-0"><SettingsPanel /></div>}
+        </Suspense>
+      </div>
+
+      {/* Chat/Channel/AI content (hidden on mobile when no chat is active) */}
+      <div className={`${activeChat || activeChannel || (activeNav === "ai" && showAIChat) ? "flex items-stretch" : "hidden md:flex md:items-stretch"} flex-1 h-full min-h-0 min-w-0 flex-col overflow-hidden`}>
+        {activeNav === "channels" && activeChannel ? (
+          <div className="flex-1 h-full">
+            <Suspense fallback={<PanelLoader />}>
+              <ChannelView channel={activeChannel} onBack={() => setActiveChannel(null)} />
+            </Suspense>
+          </div>
+        ) : activeNav === "ai" && showAIChat ? (
+          <div className="flex-1 h-full">
+            <Suspense fallback={<PanelLoader />}>
+              <AIChatWindow
+                initialMessage={aiInitialMessage}
+                onBack={() => setShowAIChat(false)}
+              />
+            </Suspense>
+          </div>
+        ) : activeChat ? (
+          <div className="flex-1 h-full flex">
+            <div className="flex-1">
+              <ChatWindow
+                chat={activeChat}
+                messages={messages}
+                onAddMessage={addMessage}
+                onAddOptimisticMessage={addOptimisticMessage}
+                onUpdateMessage={updateMessage}
+                onUpdateReaction={updateMessageReaction}
+                onOpenCall={handleOpenCall}
+                onUpdateRead={updateMessageRead}
+                onOpenGroupInfo={() => setShowGroupInfo(true)}
+                onOpenProfile={(u) => setViewProfile(u)}
+                onForward={(m) => setForwardMessage(m)}
+                onChatUpdate={(chat) => selectChat(chat)}
+                onBack={handleBack}
+                onClose={() => setActiveChat(null)}
+              />
+            </div>
+            {showGroupInfo && activeChat.isGroup && (
+              <GroupInfoPanel
+                chat={activeChat}
+                users={users}
+                onUpdateGroup={handleUpdateGroup}
+                onAddMembers={handleAddMembers}
+                onRemoveMember={handleRemoveMember}
+                onUpdateMemberRole={handleUpdateMemberRole}
+                onLeaveGroup={handleLeaveGroup}
+                onDeleteGroup={handleDeleteGroup}
+                onClose={() => setShowGroupInfo(false)}
+                onRefreshChat={(chat) => { selectChat(chat); loadChats(); }}
+              />
+            )}
+          </div>
+        ) : (
+          <div className="flex-1 flex items-center justify-center bg-gray-950 h-full">
+            <div className="text-center">
+              <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-green-600/10 flex items-center justify-center">
+                <svg className="w-10 h-10 text-green-600/50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                </svg>
+              </div>
+              <h2 className="text-xl font-medium text-gray-300 mb-2">Flopram for Desktop</h2>
+              <p className="text-gray-500 text-sm max-w-xs mx-auto">
+                Send and receive messages. Select a chat to start messaging.
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+      </>)}
+      </div>
+
+      {showNewChat && (
+        <NewChatModal
+          users={users}
+          onSelect={handleSelectUser}
+          onCreateGroup={handleCreateGroup}
+          onClose={() => setShowNewChat(false)}
+        />
+      )}
+
+      {showGhost && (
+        <GhostChat
+          initialRoomId={ghostRoom?.roomId}
+          initialCode={ghostRoom?.code}
+          onClose={() => setShowGhost(false)}
+        />
+      )}
+
+      {showNewBroadcast && (
+        <NewBroadcastModal
+          users={users}
+          onCreate={handleCreateBroadcast}
+          onClose={() => setShowNewBroadcast(false)}
+        />
+      )}
+
+      {callState && (
+        <VideoCall
+          chatId={callState.chatId}
+          calleeId={callState.calleeId}
+          type={callState.type}
+          incoming={callState.incoming}
+          callerId={callState.callerId}
+          callerName={callState.callerName}
+          signalData={callState.signalData}
+          onClose={() => { setCallState(null); setCallRefreshKey((k) => k + 1); }}
+        />
+      )}
+
+      {viewProfile && (
+        <UserProfileModal
+          user={viewProfile}
+          onClose={() => setViewProfile(null)}
+          onMessage={(u) => { handleSelectUser(u); }}
+          onAudioCall={() => {
+            const chat = chats.find(c => !c.isGroup && c.members.some(m => m.id === viewProfile.id));
+            if (chat) {
+              selectChat(chat);
+              setActiveNav("chats");
+            }
+            setViewProfile(null);
+          }}
+          onVideoCall={() => {
+            const chat = chats.find(c => !c.isGroup && c.members.some(m => m.id === viewProfile.id));
+            if (chat) {
+              selectChat(chat);
+              setActiveNav("chats");
+            }
+            setViewProfile(null);
+          }}
+          onViewChannel={(ch) => { setActiveChannel(ch); setActiveNav("channels"); }}
+        />
+      )}
+
+      {forwardMessage && (
+        <ForwardModal
+          messageId={forwardMessage.id}
+          onClose={() => setForwardMessage(null)}
+        />
+      )}
+
+      {showFolderModal && (
+        <ChatFolderModal
+          chats={chats}
+          currentUserId={user?.id || ""}
+          onFolderChange={() => { loadFolders(); }}
+          onClose={() => setShowFolderModal(false)}
+        />
+      )}
+
+      <ReminderNotifier />
+    </div>
+  );
+}

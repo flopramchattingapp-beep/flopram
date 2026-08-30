@@ -1,0 +1,25 @@
+{
+  "name": "flopram",
+  "version": "1.0.0",
+  "description": "Flopram chat application",
+  "private": true,
+  "scripts": {
+    "test": "echo \"Use 'npm run test:server', 'npm run test:client', or 'npm run test:e2e'\"",
+    "test:server": "cd server && npm test",
+    "test:client": "cd client && npm test",
+    "test:e2e": "npx playwright test",
+    "test:e2e:ui": "npx playwright test --ui",
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:server": "cd server && npm run dev",
+    "dev:client": "cd client && npm run dev",
+    "build:server": "cd server && npm run build",
+    "build:client": "cd client && npm run build"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@playwright/test": "^1.61.1",
+    "concurrently": "^10.0.5"
+  }
+}

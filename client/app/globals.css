@@ -1,0 +1,243 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: #030712;
+  color: #f3f4f6;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+input, button, textarea {
+  font-family: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Mobile safe area for bottom nav */
+@supports (padding-bottom: env(safe-area-inset-bottom)) {
+  .safe-area-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* Hide header when chat is open on mobile */
+@media (max-width: 767px) {
+  .hide-on-mobile-chat {
+    display: none;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #374151;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #4b5563;
+}
+
+/* Slide-in animation for reply preview */
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-slideIn {
+  animation: slideIn 0.2s ease-out;
+}
+
+/* ===== LIGHT THEME ===== */
+.light body,
+.light {
+  background-color: #ffffff;
+  color: #111827;
+}
+
+.light ::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+}
+
+.light ::-webkit-scrollbar-thumb:hover {
+  background: #9ca3af;
+}
+
+/* Backgrounds */
+.light .bg-gray-950 { background-color: #ffffff !important; }
+.light .bg-gray-900 { background-color: #f9fafb !important; }
+.light .bg-gray-850 { background-color: #f3f4f6 !important; }
+.light .bg-gray-800 { background-color: #e5e7eb !important; }
+.light .bg-gray-800\/50 { background-color: rgba(229, 231, 235, 0.5) !important; }
+.light .bg-gray-700 { background-color: #d1d5db !important; }
+.light .bg-gray-600 { background-color: #9ca3af !important; }
+.light .bg-gray-800\/30 { background-color: rgba(229, 231, 235, 0.3) !important; }
+.light .bg-gray-700\/50 { background-color: rgba(209, 213, 219, 0.5) !important; }
+.light .bg-gray-600\/50 { background-color: rgba(156, 163, 175, 0.5) !important; }
+.light .bg-gray-600\/30 { background-color: rgba(156, 163, 175, 0.3) !important; }
+
+/* Text */
+.light .text-white { color: #111827 !important; }
+.light .text-gray-100 { color: #1f2937 !important; }
+.light .text-gray-200 { color: #374151 !important; }
+.light .text-gray-300 { color: #374151 !important; }
+.light .text-gray-400 { color: #6b7280 !important; }
+.light .text-gray-500 { color: #9ca3af !important; }
+.light .text-gray-600 { color: #9ca3af !important; }
+
+/* Borders */
+.light .border-gray-800 { border-color: #e5e7eb !important; }
+.light .border-gray-800\/50 { border-color: rgba(229, 231, 235, 0.5) !important; }
+.light .border-gray-700 { border-color: #d1d5db !important; }
+
+/* Input fields */
+.light input.bg-gray-800,
+.light textarea.bg-gray-800 {
+  background-color: #f3f4f6 !important;
+  color: #111827 !important;
+  border-color: #d1d5db !important;
+}
+
+.light input::placeholder,
+.light textarea::placeholder {
+  color: #9ca3af !important;
+}
+
+/* Dynamic accent color via CSS variable */
+:root { --accent: #059669; }
+.light { --accent: #16a34a; }
+
+/* Dark theme green → accent */
+.bg-green-600 { background-color: var(--accent) !important; }
+.bg-green-700 { background-color: color-mix(in srgb, var(--accent), black 20%) !important; }
+.text-green-400 { color: var(--accent) !important; }
+.text-green-500 { color: var(--accent) !important; }
+.border-green-500 { border-color: var(--accent) !important; }
+.border-green-600 { border-color: var(--accent) !important; }
+.hover\:bg-green-500:hover { background-color: color-mix(in srgb, var(--accent), white 15%) !important; }
+.hover\:bg-green-700:hover { background-color: color-mix(in srgb, var(--accent), black 20%) !important; }
+.from-green-500 { --tw-gradient-from: var(--accent) !important; }
+.from-green-600 { --tw-gradient-from: var(--accent) !important; }
+.from-green-400 { --tw-gradient-from: color-mix(in srgb, var(--accent), white 20%) !important; }
+.to-green-600 { --tw-gradient-to: color-mix(in srgb, var(--accent), black 10%) !important; }
+.to-emerald-700 { --tw-gradient-to: color-mix(in srgb, var(--accent), black 25%) !important; }
+.ring-green-500 { --tw-ring-color: var(--accent) !important; }
+.focus\:border-green-500:focus { border-color: var(--accent) !important; }
+
+/* Opacity variants */
+.bg-green-600\/10 { background-color: color-mix(in srgb, var(--accent) 10%, transparent) !important; }
+.bg-green-600\/20 { background-color: color-mix(in srgb, var(--accent) 20%, transparent) !important; }
+.bg-green-600\/30 { background-color: color-mix(in srgb, var(--accent) 30%, transparent) !important; }
+.hover\:bg-green-600\/20:hover { background-color: color-mix(in srgb, var(--accent) 20%, transparent) !important; }
+.hover\:bg-green-600\/30:hover { background-color: color-mix(in srgb, var(--accent) 30%, transparent) !important; }
+.hover\:bg-green-600\/40:hover { background-color: color-mix(in srgb, var(--accent) 40%, transparent) !important; }
+
+/* Light theme overrides - keep using accent variable */
+.light .bg-green-600 { background-color: var(--accent) !important; }
+.light .bg-green-700 { background-color: color-mix(in srgb, var(--accent), black 15%) !important; }
+.light .text-green-400 { color: var(--accent) !important; }
+.light .text-green-500 { color: var(--accent) !important; }
+.light .bg-green-600\/10 { background-color: color-mix(in srgb, var(--accent) 10%, transparent) !important; }
+.light .bg-green-600\/20 { background-color: color-mix(in srgb, var(--accent) 20%, transparent) !important; }
+.light .bg-green-600\/30 { background-color: color-mix(in srgb, var(--accent) 30%, transparent) !important; }
+.light .border-green-500 { border-color: var(--accent) !important; }
+.light .border-green-600 { border-color: var(--accent) !important; }
+.light .hover\:bg-green-500:hover { background-color: color-mix(in srgb, var(--accent), white 15%) !important; }
+.light .focus\:border-green-500:focus { border-color: var(--accent) !important; }
+
+/* Red accents */
+.light .bg-red-600\/10 { background-color: rgba(220, 38, 38, 0.1) !important; }
+.light .bg-red-600\/20 { background-color: rgba(220, 38, 38, 0.2) !important; }
+.light .bg-red-600\/30 { background-color: rgba(220, 38, 38, 0.3) !important; }
+.light .text-red-400 { color: #dc2626 !important; }
+
+/* Blue accents */
+.light .bg-blue-600\/10 { background-color: rgba(37, 99, 235, 0.1) !important; }
+.light .bg-blue-600\/20 { background-color: rgba(37, 99, 235, 0.2) !important; }
+.light .text-blue-400 { color: #2563eb !important; }
+
+/* Yellow accents */
+.light .bg-yellow-600\/10 { background-color: rgba(202, 138, 4, 0.1) !important; }
+.light .text-yellow-400 { color: #ca8a04 !important; }
+
+/* Hover states */
+.light .hover\:bg-gray-800:hover { background-color: #e5e7eb !important; }
+.light .hover\:bg-gray-800\/50:hover { background-color: rgba(229, 231, 235, 0.5) !important; }
+.light .hover\:bg-gray-850:hover { background-color: #f3f4f6 !important; }
+.light .hover\:bg-gray-700:hover { background-color: #d1d5db !important; }
+.light .hover\:bg-gray-600:hover { background-color: #9ca3af !important; }
+.light .hover\:bg-green-500:hover { background-color: #22c55e !important; }
+.light .hover\:bg-green-600\/20:hover { background-color: rgba(22, 163, 74, 0.2) !important; }
+.light .hover\:bg-green-600\/30:hover { background-color: rgba(22, 163, 74, 0.3) !important; }
+.light .hover\:bg-red-600\/20:hover { background-color: rgba(220, 38, 38, 0.2) !important; }
+.light .hover\:bg-red-600\/30:hover { background-color: rgba(220, 38, 38, 0.3) !important; }
+
+/* Focus states */
+.light .focus\:border-green-500:focus { border-color: #16a34a !important; }
+
+/* Shadow for light mode depth */
+.light .shadow-2xl { box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15) !important; }
+.light .shadow-xl { box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important; }
+.light .shadow-lg { box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important; }
+
+/* -- Mobile thumb-friendly touch targets ------------------------- */
+@media (max-width: 767px), (pointer: coarse) {
+  /* All text entry fields meet the 44px minimum and stop iOS focus-zoom */
+  input[type='text'],
+  input[type='email'],
+  input[type='password'],
+  input[type='number'],
+  input[type='tel'],
+  input[type='search'],
+  input[type='url'],
+  input:not([type]),
+  textarea,
+  select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  /* Compact pill buttons keep padding but gain breathing room */
+  button.px-3.py-1,
+  button.px-3.py-1\.5,
+  button.px-3\.5.py-1\.5 {
+    min-height: 40px;
+  }
+}
+
+/* Invisible hit-area extension for small icon-only controls (mobile only) */
+@media (pointer: coarse) {
+  .icon-btn::before {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+  .icon-btn {
+    position: relative;
+  }
+}

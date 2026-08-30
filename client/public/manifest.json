@@ -1,0 +1,12 @@
+{
+  "name": "Flopram",
+  "short_name": "Flopram",
+  "description": "Chat application",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a0a0a",
+  "theme_color": "#16a34a",
+  "icons": [
+    { "src": "/logo.png", "sizes": "any", "type": "image/png" }
+  ]
+}

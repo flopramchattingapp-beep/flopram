@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: flopram-api
+    runtime: node
+    rootDir: server
+    buildCommand: npm ci && npm run build
+    startCommand: node dist/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false      # paste your Neon / external Postgres URL here
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_URL
+        sync: false      # e.g. https://flopram.vercel.app
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DISCORD_CLIENT_ID
+        sync: false
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: OAUTH_REDIRECT_BASE
+        sync: false      # e.g. https://flopram-api.onrender.com
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false

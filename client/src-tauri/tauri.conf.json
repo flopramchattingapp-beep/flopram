@@ -1,0 +1,38 @@
+{
+  "build": {
+    "beforeBuildCommand": "npm run build",
+    "beforeDevCommand": "npm run dev",
+    "devPath": "http://localhost:3000",
+    "distDir": "../out",
+    "withGlobalTauri": true
+  },
+  "package": {
+    "productName": "Flopram",
+    "version": "1.0.0"
+  },
+  "tauri": {
+    "allowlist": {
+      "all": false,
+      "shell": { "all": false, "open": true },
+      "notification": { "all": true }
+    },
+    "bundle": {
+      "active": true,
+      "category": "SocialNetworking",
+      "copyright": "© Flopram",
+      "deb": { "depends": [] },
+      "externalBin": [],
+      "icon": ["icons/icon.png"],
+      "identifier": "com.flopram.app",
+      "longDescription": "Flopram - modern chat",
+      "macOS": { "entitlements": null, "exceptionDomain": "", "frameworks": [], "providerShortName": null, "signingIdentity": null },
+      "resources": [],
+      "shortDescription": "Flopram Chat",
+      "targets": ["msi", "nsis", "appImage", "deb", "dmg"],
+      "windows": { "certificateThumbprint": null, "digestAlgorithm": "sha256", "signingIdentity": null }
+    },
+    "security": { "csp": null },
+    "updater": { "active": false },
+    "windows": [{ "fullscreen": false, "height": 800, "resizable": true, "title": "Flopram", "width": 1200 }]
+  }
+}

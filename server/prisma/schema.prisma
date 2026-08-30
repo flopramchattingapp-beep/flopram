@@ -1,0 +1,800 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  username  String   @unique
+  email     String   @unique
+  password  String
+  avatar    String?
+  phone     String?
+  online    Boolean  @default(false)
+  lastSeen  DateTime @default(now())
+
+  twoFactorEnabled Boolean @default(false)
+  pin              String?
+  recoveryEmail    String?
+  securityNotifications Boolean @default(true)
+
+  showReadReceipts Boolean @default(true)
+  theme            String  @default("dark")
+
+  lastSeenVisibility       String @default("everyone")
+  profilePicVisibility     String @default("everyone")
+  aboutVisibility          String @default("everyone")
+  statusVisibility         String @default("everyone")
+  defaultDisappearingDuration Int @default(0)
+  groupsVisibility         String @default("everyone")
+  blockedUsers             String @default("[]")
+  appLockEnabled           Boolean @default(false)
+  appLockPin               String?
+  protectIpInCalls         Boolean @default(false)
+  linkPreviewsDisabled     Boolean @default(false)
+
+  isAdmin    Boolean @default(false)
+  isVerified Boolean @default(false)
+  isBanned   Boolean @default(false)
+  banReason  String?
+
+  nudgeTokens Int @default(5)
+  presenceMode String @default("available")
+  dndUntil DateTime?
+  localeCountry String?
+  xp            Int     @default(0)
+  streak        Int     @default(0)
+  lastActiveDay DateTime?
+  customStatus  String?
+  nicknames     String  @default("{}")
+
+  chatMembers           ChatMember[]
+  messages              Message[]        @relation("MessageSender")
+  forwardedMessages     Message[]        @relation("ForwardedFrom")
+  sentCall              Call[]           @relation("CallCaller")
+  receivedCall          Call[]           @relation("CallCallee")
+  statuses              Status[]
+  statusViews           StatusView[]
+  groupStatuses         GroupStatus[]
+  groupStatusPermissions GroupStatusPermission[]
+  communities           CommunityMember[]
+  createdCommunities    Community[]
+  createdChannels       Channel[]
+  channelFollows        ChannelFollower[]
+  deviceSessions        DeviceSession[]
+  pollVotes             PollVote[]
+  starredMessages       StarredMessage[]
+  broadcastLists        BroadcastList[]
+  broadcastListMembers  BroadcastListMember[]
+  sentPayments          Payment[]         @relation("PaymentSender")
+  receivedPayments      Payment[]         @relation("PaymentReceiver")
+  activityLogs          ActivityLog[]
+  pushSubscriptions     PushSubscription[]
+  reminders             Reminder[]
+  eyeballs              EyeballBookmark[]
+  branches              Branch[]
+  sentNudges            Nudge[]         @relation("NudgeSender")
+  receivedNudges        Nudge[]         @relation("NudgeRecipient")
+  eyeballDigests        EyeballDigest[]
+  chatFolders           ChatFolder[]
+  savedMessages         SavedMessage[]
+  scheduledMessages     ScheduledMessage[]
+  stickers              Sticker[]       @relation("StickerOwner")
+  stickerPacks          StickerPack[]
+  subscription          Subscription?
+  businessProfile       BusinessProfile?
+  joinRequests          JoinRequest[]
+  feedback              Feedback[]
+  referralCode          String?   @unique
+
+  // E2E Encryption
+  preKeys               UserPreKey[]
+  signedPreKeys         UserSignedPreKey[]
+  identityKey           UserIdentityKey?
+  sessions              UserSession[]
+  senderKeys            UserSenderKey[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Chat {
+  id        String   @id @default(uuid())
+  name      String?
+  description String?
+  isGroup   Boolean  @default(false)
+  avatar    String?
+  createdBy String?
+  wallpaper String?
+  inviteCode String?  @unique
+  inviteCodeExpiresAt DateTime?
+  inviteMaxUses Int @default(0)
+  joinApproval Boolean @default(false)
+  pinnedMessageId String? @unique
+  disappearingMessagesDuration Int?
+  onlyAdminsSend Boolean @default(false)
+  onlyAdminsEdit Boolean @default(false)
+  temporalZone   String @default("permanent")
+  mood           String?
+
+  members             ChatMember[]
+  messages            Message[]        @relation("MessageChat")
+  calls               Call[]
+  groupStatuses       GroupStatus[]
+  groupStatusPermissions GroupStatusPermission[]
+  communityGroups     CommunityGroup[]
+  announcementFor     Community?
+  polls               Poll[]
+  broadcastMessages   BroadcastMessage[]
+  branches            Branch[]
+  pinnedMessage       Message?         @relation("PinnedMessage", fields: [pinnedMessageId], references: [id], onDelete: SetNull)
+  folderEntries       FolderChat[]
+  joinRequests        JoinRequest[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ChatMember {
+  id       String  @id @default(uuid())
+  userId   String
+  chatId   String
+  role     String  @default("member")
+  isMuted  Boolean @default(false)
+  archived Boolean @default(false)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, chatId])
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  text      String?
+  type      String   @default("text")
+  fileUrl   String?
+  fileName  String?
+  fileSize  Int?
+  duration  Int?
+  reactions String?
+  locationData String?
+  contactData  String?
+  linkPreview   String?
+
+  senderId String
+  chatId   String
+
+  deletedForEveryone Boolean @default(false)
+  starredBy          StarredMessage[]
+
+  replyToId String?
+  replyTo   Message? @relation("ReplyTo", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies   Message[] @relation("ReplyTo")
+
+  forwardedFromId String?
+  forwardedFrom   User?  @relation("ForwardedFrom", fields: [forwardedFromId], references: [id], onDelete: SetNull)
+
+  sender User   @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  chat   Chat   @relation("MessageChat", fields: [chatId], references: [id], onDelete: Cascade)
+  pinnedInChat Chat? @relation("PinnedMessage")
+
+  readBy String @default("[]")
+  mentions String?
+
+  anchorLat   Float?
+  anchorLng   Float?
+  anchorRadius Float?
+  anchorLabel String?
+  spoiler    Boolean @default(false)
+  selfDestructAt DateTime?
+
+  // E2E Encryption
+  e2eEncrypted Boolean @default(false)
+  senderKeyId String?
+  ciphertext String?
+
+  // Voice Messages
+  voiceUrl String?
+  voiceDuration Int?
+  voiceWaveform String?
+
+  // View-once Media
+  viewOnce Boolean @default(false)
+  viewedAt DateTime?
+  viewedBy String[] @default([])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  editHistory String?
+  editCount   Int     @default(0)
+
+  reminders    Reminder[]
+  eyeballs     EyeballBookmark[]
+
+  savedBy      SavedMessage[]
+
+  @@index([chatId])
+  @@index([senderId])
+}
+
+model StarredMessage {
+  id        String  @id @default(uuid())
+  userId    String
+  messageId String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, messageId])
+}
+
+model Poll {
+  id       String  @id @default(uuid())
+  question String
+  options  String
+  chatId   String
+  chat     Chat    @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  votes    PollVote[]
+  createdAt DateTime @default(now())
+}
+
+model PollVote {
+  id       String @id @default(uuid())
+  pollId   String
+  userId   String
+  optionIndex Int
+  poll     Poll   @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([pollId, userId])
+}
+
+model BroadcastList {
+  id         String  @id @default(uuid())
+  name       String
+  creatorId  String
+  creator    User    @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  members    BroadcastListMember[]
+  messages   BroadcastMessage[]
+  createdAt  DateTime @default(now())
+}
+
+model BroadcastListMember {
+  id              String @id @default(uuid())
+  broadcastListId String
+  userId          String
+  broadcastList   BroadcastList @relation(fields: [broadcastListId], references: [id], onDelete: Cascade)
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt       DateTime @default(now())
+
+  @@unique([broadcastListId, userId])
+}
+
+model BroadcastMessage {
+  id              String   @id @default(uuid())
+  text            String?
+  type            String   @default("text")
+  fileUrl         String?
+  fileName        String?
+  broadcastListId String
+  broadcastList   BroadcastList @relation(fields: [broadcastListId], references: [id], onDelete: Cascade)
+  chatId          String
+  chat            Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  createdAt       DateTime @default(now())
+}
+
+model DeviceSession {
+  id        String  @id @default(uuid())
+  userId    String
+  device    String
+  browser   String?
+  ip        String?
+  lastActive DateTime @default(now())
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+model Call {
+  id        String   @id @default(uuid())
+  type      String
+  status    String   @default("missed")
+  duration  Int?
+  callerId  String
+  calleeId  String
+  chatId    String
+
+  caller User  @relation("CallCaller", fields: [callerId], references: [id], onDelete: Cascade)
+  callee User  @relation("CallCallee", fields: [calleeId], references: [id], onDelete: Cascade)
+  chat   Chat  @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+}
+
+model Status {
+  id        String   @id @default(uuid())
+  text      String?
+  mediaUrl  String?
+  mediaType String?
+  backgroundColor String @default("#16a34a")
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  views     StatusView[]
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model StatusView {
+  id       String @id @default(uuid())
+  statusId String
+  userId   String
+  status   Status @relation(fields: [statusId], references: [id], onDelete: Cascade)
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([statusId, userId])
+}
+
+model GroupStatus {
+  id        String   @id @default(uuid())
+  text      String?
+  mediaUrl  String?
+  mediaType String?
+  chatId    String
+  userId    String
+  chat      Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+model GroupStatusPermission {
+  id       String @id @default(uuid())
+  chatId   String
+  userId   String
+  grantedBy String
+  chat     Chat   @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([chatId, userId])
+}
+
+model Community {
+  id                String   @id @default(uuid())
+  name              String
+  description       String?
+  avatar            String?
+  creatorId         String
+  announcementChatId String?  @unique
+  creator           User     @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  announcementChat  Chat?    @relation(fields: [announcementChatId], references: [id], onDelete: SetNull)
+  members           CommunityMember[]
+  groups            CommunityGroup[]
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model CommunityMember {
+  id          String @id @default(uuid())
+  communityId String
+  userId      String
+  role        String @default("member")
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([communityId, userId])
+}
+
+model CommunityGroup {
+  id          String @id @default(uuid())
+  communityId String
+  chatId      String
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  chat        Chat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([communityId, chatId])
+}
+
+model Channel {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  avatar      String?
+  creatorId   String
+  creator     User     @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  isPersonal  Boolean  @default(false)
+  messages    ChannelMessage[]
+  followers   ChannelFollower[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ChannelMessage {
+  id        String   @id @default(uuid())
+  text      String?
+  type      String   @default("text")
+  fileUrl   String?
+  fileName  String?
+  channelId String
+  channel   Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  reactions String   @default("{}")
+  createdAt DateTime @default(now())
+}
+
+model ChannelFollower {
+  id        String  @id @default(uuid())
+  channelId String
+  userId    String
+  channel   Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([channelId, userId])
+}
+
+model Payment {
+  id         String   @id @default(uuid())
+  fromUserId String
+  toUserId   String
+  amount     Float
+  currency   String   @default("USD")
+  note       String?
+  status     String   @default("completed")
+  fromUser   User     @relation("PaymentSender", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser     User     @relation("PaymentReceiver", fields: [toUserId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@index([fromUserId])
+  @@index([toUserId])
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid())
+  adminId   String
+  action    String
+  targetId  String?
+  details   String?
+  createdAt DateTime @default(now())
+
+  admin User @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([createdAt])
+}
+
+model PushSubscription {
+  id           String   @id @default(uuid())
+  userId       String
+  endpoint     String   @unique
+  p256dh       String
+  auth         String
+  userAgent    String?
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Reminder {
+  id        String   @id @default(uuid())
+  userId    String
+  messageId String
+  remindAt  DateTime
+  delivered Boolean  @default(false)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@index([userId, remindAt])
+}
+
+model EyeballBookmark {
+  id        String   @id @default(uuid())
+  userId    String
+  messageId String
+  read      Boolean  @default(false)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@unique([userId, messageId])
+}
+
+model Branch {
+  id              String   @id @default(uuid())
+  chatId          String
+  parentMessageId String
+  creatorId       String
+  title           String?
+  status          String   @default("draft")
+  chat            Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  creator         User     @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  branchMessages  BranchMessage[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  @@index([chatId])
+  @@index([creatorId])
+}
+
+model BranchMessage {
+  id        String   @id @default(uuid())
+  branchId  String
+  text      String?
+  type      String   @default("text")
+  senderId  String
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@index([branchId])
+}
+
+model Nudge {
+  id          String   @id @default(uuid())
+  senderId    String
+  recipientId String
+  chatId      String
+  createdAt   DateTime @default(now())
+  sender      User     @relation("NudgeSender", fields: [senderId], references: [id], onDelete: Cascade)
+  recipient   User     @relation("NudgeRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  @@index([recipientId, createdAt])
+}
+
+model EyeballDigest {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekStart DateTime
+  sentAt    DateTime @default(now())
+  @@unique([userId, weekStart])
+}
+
+model ChatFolder {
+  id        String   @id @default(uuid())
+  userId    String
+  name      String
+  emoji     String?
+  order     Int      @default(0)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chats     FolderChat[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId])
+}
+
+model FolderChat {
+  id       String @id @default(uuid())
+  folderId String
+  chatId   String
+  folder   ChatFolder @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  chat     Chat       @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  @@unique([folderId, chatId])
+}
+
+model SavedMessage {
+  id        String   @id @default(uuid())
+  userId    String
+  messageId String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@unique([userId, messageId])
+}
+
+model ScheduledMessage {
+  id        String   @id @default(uuid())
+  userId    String
+  chatId    String
+  text      String?
+  type      String   @default("text")
+  fileUrl   String?
+  fileName  String?
+  fileSize  Int?
+  scheduleAt DateTime
+  sent      Boolean  @default(false)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@index([userId])
+  @@index([scheduleAt])
+}
+
+model StickerPack {
+  id          String   @id @default(uuid())
+  name        String
+  creatorId   String
+  premium     Boolean  @default(false)
+  price       Float?
+  creator     User     @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  stickers    Sticker[]
+  isOfficial  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  @@index([creatorId])
+}
+
+model Sticker {
+  id       String      @id @default(uuid())
+  packId   String
+  imageUrl String
+  emoji    String?
+  order    Int         @default(0)
+  pack     StickerPack @relation(fields: [packId], references: [id], onDelete: Cascade)
+  ownerId  String?
+  owner    User?       @relation("StickerOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt DateTime  @default(now())
+  @@index([packId])
+}
+
+model Subscription {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  tier        String   @default("free")
+  startDate   DateTime @default(now())
+  endDate     DateTime?
+  stripeId    String?
+  autoRenew   Boolean  @default(true)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  updatedAt   DateTime @updatedAt
+}
+
+model BusinessProfile {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  businessName String
+  category    String?
+  description String?
+  hours       String?
+  address     String?
+  website     String?
+  verified    Boolean  @default(false)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model JoinRequest {
+  id        String   @id @default(uuid())
+  chatId    String
+  userId    String
+  status    String   @default("pending")
+  chat      Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@unique([chatId, userId])
+}
+
+model Feedback {
+  id        String   @id @default(uuid())
+  userId    String
+  message   String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// E2E Encryption Models
+
+model UserPreKey {
+  id        String  @id @default(uuid())
+  userId    String
+  keyId     Int
+  publicKey String
+  privateKey String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  usedAt    DateTime?
+
+  @@unique([userId, keyId])
+}
+
+model UserSignedPreKey {
+  id           String  @id @default(uuid())
+  userId       String
+  keyId        Int
+  publicKey    String
+  privateKey   String
+  signature    String
+  user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  usedAt       DateTime?
+
+  @@unique([userId, keyId])
+}
+
+model UserIdentityKey {
+  id           String  @id @default(uuid())
+  userId       String  @unique
+  publicKey    String
+  privateKey   String
+  user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+}
+
+model UserSession {
+  id              String  @id @default(uuid())
+  userId          String
+  sessionId       Int
+  remoteUserId    String
+  rootKey         String
+  chainKeySender  String
+  chainKeyReceiver String
+  senderRatchetKey String
+  receiverRatchetKey String
+  senderMessageNumber Int @default(0)
+  receiverMessageNumber Int @default(0)
+  previousCounter Int @default(0)
+  user            User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([userId, sessionId, remoteUserId])
+}
+
+model UserSenderKey {
+  id          String  @id @default(uuid())
+  userId      String
+  groupId     String
+  senderKey   String
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, groupId])
+}
+
+model GhostRoom {
+  id         String   @id @default(uuid())
+  name       String
+  ghostCode  String   @unique
+  hostId     String
+  expiresAt  DateTime
+  revealed   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  participants GhostParticipant[]
+  messages     GhostMessage[]
+}
+
+model GhostParticipant {
+  id       String  @id @default(uuid())
+  roomId   String
+  userId   String
+  alias    String
+  room     GhostRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+}
+
+model GhostMessage {
+  id        String   @id @default(uuid())
+  roomId    String
+  senderId  String
+  alias     String
+  text      String
+  createdAt DateTime @default(now())
+  room      GhostRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+}
+
+model HoneypotSession {
+  id         String   @id @default(uuid())
+  userId     String
+  difficulty String
+  flags      Json     @default("[]")
+  attempts   Int      @default(0)
+  completed  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
+
+model IntegrityRecord {
+  id        String   @id @default(uuid())
+  index     Int
+  hash      String   @unique
+  prevHash  String
+  dataHash  String
+  messageId String?
+  userId    String
+  txRef     String?
+  createdAt DateTime @default(now())
+}

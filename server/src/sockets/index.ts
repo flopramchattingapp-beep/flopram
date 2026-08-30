@@ -1,0 +1,677 @@
+﻿import { Server as HttpServer } from "http";
+import { Server } from "socket.io";
+import jwt from "jsonwebtoken";
+import { PrismaClient } from "@prisma/client";
+import { sendPushNotification } from "../routes/push";
+
+const prisma = new PrismaClient();
+
+interface UserSocket {
+  userId: string;
+  socketId: string;
+}
+
+const onlineUsers = new Map<string, Set<string>>();
+
+let ioInstance: Server | null = null;
+
+export const getIO = () => ioInstance;
+
+export const emitToUser = (userId: string, event: string, payload: any) => {
+  const sids = onlineUsers.get(userId);
+  if (sids) sids.forEach((sid) => ioInstance?.to(sid).emit(event, payload));
+};
+
+const addOnlineUser = (userId: string, socketId: string) => {
+  if (!onlineUsers.has(userId)) onlineUsers.set(userId, new Set());
+  onlineUsers.get(userId)!.add(socketId);
+};
+const removeOnlineUser = (userId: string, socketId: string) => {
+  const s = onlineUsers.get(userId);
+  if (!s) return;
+  s.delete(socketId);
+  if (s.size === 0) onlineUsers.delete(userId);
+};
+
+const parseBlocked = (raw?: string | null): string[] => {
+  try { return JSON.parse(raw || "[]"); } catch { return []; }
+};
+
+export const isBlockedBetween = async (aId: string, bId: string): Promise<boolean> => {
+  if (!aId || !bId) return false;
+  const users = await prisma.user.findMany({
+    where: { id: { in: [aId, bId] } },
+    select: { id: true, blockedUsers: true },
+  });
+  return users.some((u) => parseBlocked(u.blockedUsers).includes(u.id === aId ? bId : aId));
+};
+
+export const setupSocket = (httpServer: HttpServer) => {
+  const io = new Server(httpServer, {
+    cors: {
+      origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+        if (!origin) return callback(null, true);
+        const allowed = [
+          process.env.CLIENT_URL || "http://localhost:3000",
+          "http://127.0.0.1:3000",
+          "http://localhost:3000",
+        ];
+        if (allowed.includes(origin) || /^https?:\/\/192\.168\.\d+\.\d+:\d+$/.test(origin) || /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin)) {
+          callback(null, true);
+        } else {
+          callback(new Error("Not allowed by CORS"));
+        }
+      },
+      methods: ["GET", "POST"],
+      credentials: true,
+    },
+  });
+
+  io.use((socket, next) => {
+    const token = socket.handshake.auth.token || socket.handshake.query.token;
+    if (!token) return next(new Error("Authentication required"));
+
+    try {
+      const decoded = jwt.verify(
+        token as string,
+        process.env.JWT_SECRET!
+      ) as { userId: string };
+      (socket as any).userId = decoded.userId;
+      next();
+    } catch {
+      next(new Error("Invalid token"));
+    }
+  });
+
+  io.on("connection", async (socket) => {
+    const userId = (socket as any).userId;
+    addOnlineUser(userId, socket.id);
+
+    const connUser = await prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } }).catch(() => null);
+    const isStealthAdmin = !!connUser?.isAdmin;
+
+    if (!isStealthAdmin) {
+      await prisma.user.update({ where: { id: userId }, data: { online: true } }).catch(() => {});
+    }
+    await prisma.deviceSession.upsert({
+      where: { id: `${userId}:web` },
+      create: { id: `${userId}:web`, userId, device: "web", browser: "browser", lastActive: new Date() },
+      update: { lastActive: new Date() },
+    }).catch(() => {});
+
+    if (!isStealthAdmin) socket.broadcast.emit("user-online", { userId });
+
+    const userChats = await prisma.chatMember.findMany({
+      where: { userId },
+      select: { chatId: true },
+    });
+    userChats.forEach((chat) => socket.join(chat.chatId));
+
+    socket.on("join-chat", (chatId: string) => {
+      socket.join(chatId);
+    });
+
+    socket.on("send-message", async (data: {
+      chatId: string;
+      text: string;
+      type?: string;
+      fileUrl?: string;
+      fileName?: string;
+      fileSize?: number;
+      duration?: number;
+      replyToId?: string;
+      locationData?: string;
+      contactData?: string;
+      }) => {
+      try {
+        const chatRecord = await prisma.chat.findUnique({
+          where: { id: data.chatId },
+          include: { members: { select: { userId: true } } },
+        });
+        if (!chatRecord) return socket.emit("message-error", { error: "Chat not found" });
+        if (!chatRecord.isGroup) {
+          const other = chatRecord.members.find((m) => m.userId !== userId);
+          if (other && (await isBlockedBetween(userId, other.userId))) {
+            return socket.emit("message-error", { error: "You can no longer send messages to this contact." });
+          }
+        }
+        const mentionUsernames: string[] = [];
+        if (data.text) {
+          const mentionRegex = /@(\w+)/g;
+          let m;
+          while ((m = mentionRegex.exec(data.text)) !== null) {
+            mentionUsernames.push(m[1]);
+          }
+        }
+
+        let mentionedUserIds: string[] = [];
+        if (mentionUsernames.length > 0) {
+          const mentionedUsers = await prisma.user.findMany({
+            where: { username: { in: mentionUsernames }, isAdmin: false, isBanned: false },
+            select: { id: true },
+          });
+          mentionedUserIds = mentionedUsers.map((u) => u.id);
+        }
+
+        const message = await prisma.message.create({
+          data: {
+            text: data.text,
+            type: data.type || "text",
+            fileUrl: data.fileUrl,
+            fileName: data.fileName,
+            fileSize: data.fileSize,
+            duration: data.duration,
+            replyToId: data.replyToId,
+            locationData: data.locationData,
+            contactData: data.contactData,
+            senderId: userId,
+            chatId: data.chatId,
+            mentions: mentionedUserIds.length > 0 ? JSON.stringify(mentionedUserIds) : null,
+          },
+          include: {
+            sender: { select: { id: true, username: true, avatar: true } },
+            replyTo: {
+              select: { id: true, text: true, sender: { select: { id: true, username: true } } },
+            },
+          },
+        });
+
+        await prisma.chat.update({
+          where: { id: data.chatId },
+          data: { updatedAt: new Date() },
+        });
+
+        io.to(data.chatId).emit("receive-message", message);
+
+        // Gamification: +2 XP, daily streak tracking
+        prisma.user.findUnique({ where: { id: userId }, select: { lastActiveDay: true, streak: true } }).then((u) => {
+          if (!u) return;
+          const now = new Date();
+          const today = now.toDateString();
+          if (u.lastActiveDay && new Date(u.lastActiveDay).toDateString() === today) {
+            return prisma.user.update({ where: { id: userId }, data: { xp: { increment: 2 } } }).catch(() => {});
+          }
+          const yesterday = new Date(now.getTime() - 86400000).toDateString();
+          const streak = u.lastActiveDay && new Date(u.lastActiveDay).toDateString() === yesterday ? u.streak + 1 : 1;
+          return prisma.user.update({ where: { id: userId }, data: { xp: { increment: 2 }, streak, lastActiveDay: now } }).catch(() => {});
+        }).catch(() => {});
+
+        const chat = await prisma.chat.findUnique({
+          where: { id: data.chatId },
+          select: { isGroup: true, name: true },
+        });
+
+        const members = await prisma.chatMember.findMany({
+          where: { chatId: data.chatId, userId: { not: userId } },
+          select: { userId: true, isMuted: true },
+        });
+         const isUrgent = /\b(urgent|emergency|asap|sos)\b/i.test(message.text || "");
+         const now = new Date();
+         const recipients = members.length ? members : [];
+         for (const m of recipients) {
+            if (m.isMuted && !isUrgent) continue;
+            const isMentioned = mentionedUserIds.includes(m.userId);
+            if (!isUrgent && !isMentioned) {
+              const recipient = await prisma.user.findUnique({ where: { id: m.userId }, select: { dndUntil: true } });
+              if (recipient?.dndUntil && recipient.dndUntil > now) continue;
+            }
+            const sids = onlineUsers.get(m.userId);
+            if (sids) {
+              sids.forEach((sid) => io.to(sid).emit("notification", {
+                chatId: data.chatId,
+                message,
+                chatName: chat?.name || "Chat",
+                isGroup: chat?.isGroup,
+                isMentioned,
+                priority: isUrgent ? "high" : "normal",
+              }));
+            } else {
+             sendPushNotification(
+               m.userId,
+               (isUrgent ? "ðŸš¨ URGENT: " : "") + (isMentioned ? `@${userId} mentioned you` : (chat?.name || "Flopram")),
+               message.text || "ðŸ“· Media",
+               data.chatId
+             );
+           }
+         }
+      } catch (err) {
+        socket.emit("message-error", { error: "Failed to send message" });
+      }
+    });
+
+    socket.on("mood-sync", async (data: { chatId: string; mood: string }) => {
+      const MOODS = ["study", "party", "chill", "focus", "love", "gaming", "movie", "coffee"];
+      if (!MOODS.includes(data.mood)) return;
+      const member = await prisma.chatMember.findFirst({ where: { chatId: data.chatId, userId } });
+      if (!member) return;
+      await prisma.chat.update({ where: { id: data.chatId }, data: { mood: data.mood } }).catch(() => {});
+      io.to(data.chatId).emit("mood-sync", { chatId: data.chatId, mood: data.mood, by: userId, at: new Date().toISOString() });
+    });
+
+    socket.on("message:edit", async (data: { messageId: string; chatId: string; text: string }) => {      try {
+        if (!data.text || !data.text.trim()) return;
+        const message = await prisma.message.findUnique({ where: { id: data.messageId } });
+        if (!message || message.senderId !== userId) return;
+
+        const updated = await prisma.message.update({
+          where: { id: data.messageId },
+          data: { text: data.text.trim() },
+          include: {
+            sender: { select: { id: true, username: true, avatar: true } },
+            replyTo: {
+              select: { id: true, text: true, sender: { select: { id: true, username: true } } },
+            },
+          },
+        });
+
+        io.to(data.chatId).emit("message:edited", { chatId: data.chatId, message: { ...updated, edited: true } });
+      } catch {}
+    });
+
+    const typingTimers = new Map<string, NodeJS.Timeout>();
+
+    socket.on("typing:start", (data: { chatId: string; username?: string }) => {
+      socket.to(data.chatId).emit("typing:start", {
+        userId,
+        username: data.username || "",
+        chatId: data.chatId,
+      });
+
+      const timerKey = data.chatId;
+      if (typingTimers.has(timerKey)) {
+        clearTimeout(typingTimers.get(timerKey)!);
+      }
+      typingTimers.set(timerKey, setTimeout(() => {
+        socket.to(data.chatId).emit("typing:stop", {
+          userId,
+          chatId: data.chatId,
+        });
+        typingTimers.delete(timerKey);
+      }, 3000));
+    });
+
+    socket.on("typing:stop", (data: { chatId: string }) => {
+      const timerKey = data.chatId;
+      if (typingTimers.has(timerKey)) {
+        clearTimeout(typingTimers.get(timerKey)!);
+        typingTimers.delete(timerKey);
+      }
+      socket.to(data.chatId).emit("typing:stop", {
+        userId,
+        chatId: data.chatId,
+      });
+    });
+
+    socket.on("read-messages", async (data: { chatId: string; messageIds: string[] }) => {
+      try {
+        const chatMembers = await prisma.chatMember.findMany({
+          where: { chatId: data.chatId },
+          select: { userId: true },
+        });
+
+        const userMessages = await prisma.message.findMany({
+          where: { id: { in: data.messageIds }, chatId: data.chatId },
+        });
+
+        for (const msg of userMessages) {
+          const sender = await prisma.user.findUnique({
+            where: { id: msg.senderId },
+            select: { showReadReceipts: true },
+          });
+          if (!sender?.showReadReceipts) continue;
+
+          const readBy = msg.readBy ? JSON.parse(msg.readBy) : [];
+          if (!readBy.includes(userId)) {
+            readBy.push(userId);
+            await prisma.message.update({
+              where: { id: msg.id },
+              data: { readBy: JSON.stringify(readBy) },
+            });
+          }
+        }
+
+        io.to(data.chatId).emit("messages-read", {
+          chatId: data.chatId,
+          userId,
+          messageIds: data.messageIds,
+        });
+      } catch {
+        // silently fail
+      }
+    });
+
+    socket.on("messages:read", async (data: { chatId: string }) => {
+      try {
+        const messages = await prisma.message.findMany({
+          where: {
+            chatId: data.chatId,
+            senderId: { not: userId },
+            deletedForEveryone: false,
+          },
+        });
+
+        const updatedIds: string[] = [];
+        for (const msg of messages) {
+          const sender = await prisma.user.findUnique({
+            where: { id: msg.senderId },
+            select: { showReadReceipts: true },
+          });
+          if (!sender?.showReadReceipts) continue;
+
+          const readBy = msg.readBy ? JSON.parse(msg.readBy) : [];
+          if (!readBy.includes(userId)) {
+            readBy.push(userId);
+            await prisma.message.update({
+              where: { id: msg.id },
+              data: { readBy: JSON.stringify(readBy) },
+            });
+            updatedIds.push(msg.id);
+          }
+        }
+
+        if (updatedIds.length > 0) {
+          io.to(data.chatId).emit("messages:read:ack", {
+            chatId: data.chatId,
+            userId,
+            messageIds: updatedIds,
+          });
+        }
+      } catch {}
+    });
+
+    socket.on("delete-message", async (data: { chatId: string; messageId: string; mode: "everyone" | "me" }) => {
+      try {
+        const message = await prisma.message.findUnique({ where: { id: data.messageId } });
+        if (!message) return;
+
+        const updated = await prisma.message.update({
+          where: { id: data.messageId },
+          data: {
+            deletedForEveryone: true,
+            text: "This message was deleted",
+            fileUrl: null,
+            fileName: null,
+            fileSize: null,
+            type: "text",
+          },
+          include: {
+            sender: { select: { id: true, username: true, avatar: true } },
+          },
+        });
+
+        io.to(data.chatId).emit("message-deleted", {
+          chatId: data.chatId,
+          messageId: data.messageId,
+          message: updated,
+        });
+      } catch {}
+    });
+
+    socket.on("pin-message", async (data: { chatId: string; messageId: string | null }) => {
+      try {
+        await prisma.chat.update({
+          where: { id: data.chatId },
+          data: { pinnedMessageId: data.messageId },
+        });
+
+        io.to(data.chatId).emit("message-pinned", {
+          chatId: data.chatId,
+          messageId: data.messageId,
+        });
+      } catch {}
+    });
+
+    socket.on("poll-created", async (data: { chatId: string; poll: any }) => {
+      io.to(data.chatId).emit("poll-created", {
+        chatId: data.chatId,
+        poll: data.poll,
+      });
+    });
+
+    socket.on("poll-voted", async (data: { chatId: string; pollId: string; poll: any }) => {
+      io.to(data.chatId).emit("poll-voted", {
+        chatId: data.chatId,
+        pollId: data.pollId,
+        poll: data.poll,
+      });
+    });
+
+    socket.on("call-user", async (data: {
+      chatId: string;
+      calleeId: string;
+      type: "voice" | "video";
+      signalData: any;
+    }) => {
+      try {
+        if (await isBlockedBetween(userId, data.calleeId)) {
+          return socket.emit("call-error", { error: "You can no longer call this contact." });
+        }
+        const callerUser = await prisma.user.findUnique({ where: { id: userId }, select: { username: true } });
+        const call = await prisma.call.create({
+          data: {
+            callerId: userId,
+            calleeId: data.calleeId,
+            chatId: data.chatId,
+            type: data.type,
+            status: "missed",
+          },
+        });
+        (socket as any).activeCallId = call.id;
+
+        const calleeSids = onlineUsers.get(data.calleeId);
+        if (calleeSids) {
+          calleeSids.forEach((sid) =>
+            io.to(sid).emit("incoming-call", {
+              callerId: userId,
+              callerName: callerUser?.username || "Unknown",
+              chatId: data.chatId,
+              type: data.type,
+              signalData: data.signalData,
+              callId: call.id,
+            })
+          );
+        }
+      } catch (err) {
+        console.error("Failed to create call record:", err);
+      }
+    });
+
+    socket.on("accept-call", async (data: {
+      chatId: string;
+      callerId: string;
+      signalData: any;
+    }) => {
+      try {
+        if ((socket as any).activeCallId) {
+          await prisma.call.update({
+            where: { id: (socket as any).activeCallId },
+            data: { status: "answered" },
+          });
+        } else {
+          const existingCall = await prisma.call.findFirst({
+            where: { callerId: data.callerId, calleeId: userId, status: "missed" },
+            orderBy: { createdAt: "desc" },
+          });
+          if (existingCall) {
+            await prisma.call.update({
+              where: { id: existingCall.id },
+              data: { status: "answered" },
+            });
+            (socket as any).activeCallId = existingCall.id;
+          }
+        }
+
+        const callerSids = onlineUsers.get(data.callerId);
+        if (callerSids) {
+          callerSids.forEach((sid) =>
+            io.to(sid).emit("call-accepted", {
+              calleeId: userId,
+              signalData: data.signalData,
+            })
+          );
+        }
+      } catch (err) {
+        console.error("Failed to update call record:", err);
+      }
+    });
+
+    socket.on("ice-candidate", (data: {
+      targetUserId: string;
+      candidate: any;
+    }) => {
+      const targetSids = onlineUsers.get(data.targetUserId);
+      if (targetSids) {
+        targetSids.forEach((sid) =>
+          io.to(sid).emit("ice-candidate", {
+            fromUserId: userId,
+            candidate: data.candidate,
+          })
+        );
+      }
+    });
+
+    socket.on("end-call", async (data: { chatId: string; calleeId?: string; duration?: number }) => {
+      try {
+        const callId = (socket as any).activeCallId;
+        if (callId) {
+          const existingCall = await prisma.call.findUnique({ where: { id: callId } });
+          if (existingCall && existingCall.status === "missed") {
+            await prisma.call.update({
+              where: { id: callId },
+              data: { status: "missed" },
+            });
+          } else if (existingCall) {
+            await prisma.call.update({
+              where: { id: callId },
+              data: { duration: data.duration || 0 },
+            });
+          }
+          delete (socket as any).activeCallId;
+        }
+      } catch (err) {
+        console.error("Failed to update call end:", err);
+      }
+
+      if (data.calleeId) {
+        const calleeSids = onlineUsers.get(data.calleeId);
+        if (calleeSids) calleeSids.forEach((sid) => io.to(sid).emit("call-ended", { userId }));
+      }
+      socket.to(data.chatId).emit("call-ended", { userId });
+    });
+
+    socket.on("group-updated", (data: { chatId: string; chat: any }) => {
+      socket.to(data.chatId).emit("group-updated", { chatId: data.chatId, chat: data.chat, updatedBy: userId });
+    });
+
+    socket.on("members-added", (data: { chatId: string; chat: any; addedUserIds: string[] }) => {
+      for (const uid of data.addedUserIds) {
+        const sids = onlineUsers.get(uid);
+        if (sids) {
+          sids.forEach((sid) => io.to(sid).emit("added-to-group", { chatId: data.chatId, chat: data.chat }));
+        }
+      }
+      socket.to(data.chatId).emit("group-updated", { chatId: data.chatId, chat: data.chat, updatedBy: userId });
+    });
+
+    socket.on("members-removed", (data: { chatId: string; chat: any; removedUserIds: string[] }) => {
+      for (const uid of data.removedUserIds) {
+        const sids = onlineUsers.get(uid);
+        if (sids) {
+          sids.forEach((sid) => io.to(sid).emit("removed-from-group", { chatId: data.chatId }));
+        }
+      }
+      socket.to(data.chatId).emit("group-updated", { chatId: data.chatId, chat: data.chat, updatedBy: userId });
+    });
+
+    socket.on("member-left", (data: { chatId: string; chat: any; deleted?: boolean }) => {
+      if (data.deleted) {
+        io.to(data.chatId).emit("group-deleted", { chatId: data.chatId });
+      } else {
+        socket.to(data.chatId).emit("group-updated", { chatId: data.chatId, chat: data.chat, updatedBy: userId });
+      }
+});
+// --- MOOD SYNC EVENT ---
+    socket.on("mood-sync", async (data: { roomId: string; mood: string }) => {
+      try {
+        const { roomId, mood } = data;
+        const validMoods = ["chill", "study", "party", "focus", "love", "gaming", "movie", "coffee"];
+        const moodEffects: Record<string, { background: string; music: string; emoji: string }> = {
+          chill: { background: "#8B4513", music: "lofi", emoji: "ðŸ˜Œ" },
+          study: { background: "#f0f4ff", music: "lofi", emoji: "ðŸ“š" },
+          party: { background: "#ff00ff", music: "edm", emoji: "ðŸŽ‰" },
+          focus: { background: "#2F4F4F", music: "classical", emoji: "ðŸŽ¯" },
+          love: { background: "#FF1493", music: "romantic", emoji: "â¤ï¸" },
+          gaming: { background: "#1a1a2e", music: "game", emoji: "ðŸŽ®" },
+          movie: { background: "#000000", music: "cinematic", emoji: "ðŸŽ¬" },
+          coffee: { background: "#6F4E37", music: "acoustic", emoji: "â˜•" },
+        };
+        if (!validMoods.includes(mood)) {
+          return socket.emit("mood-sync-error", { error: "Invalid mood" });
+        }
+        const effect = moodEffects[mood] || moodEffects.chill;
+        await prisma.chat.update({ where: { id: roomId }, data: { mood } }).catch(() => {});
+        socket.to(roomId).emit("mood-sync", { userId, mood, effect, timestamp: new Date().toISOString() });
+        socket.emit("mood-sync-confirm", { success: true, mood, effect });
+      } catch (error) {
+        console.error("Mood sync error:", error);
+        socket.emit("mood-sync-error", { error: "Failed to sync mood" });
+      }
+    });
+
+    // --- GHOST MESSAGE EVENT ---
+    socket.on("ghost-message", async (data: { roomId: string; ghostToken: string; message: string }) => {
+      try {
+        const { roomId, ghostToken, message } = data;
+        const room = await prisma.ghostRoom.findUnique({ where: { id: roomId }, include: { participants: true } });
+        if (!room || room.expiresAt < new Date()) return socket.emit("ghost-error", { error: "Room inactive" });
+        if (room.ghostCode !== ghostToken) return socket.emit("ghost-error", { error: "Invalid ghost token" });
+        const me = await prisma.ghostParticipant.findUnique({ where: { roomId_userId: { roomId, userId } } });
+        if (!me) return socket.emit("ghost-error", { error: "Not a participant" });
+        const msg = await prisma.ghostMessage.create({ data: { roomId, senderId: userId, alias: me.alias, text: String(message).slice(0, 2000) } });
+        io.to(roomId).emit("ghost-message", { id: msg.id, text: msg.text, alias: msg.alias, createdAt: msg.createdAt });
+      } catch (error) {
+        console.error("Ghost message error:", error);
+        socket.emit("ghost-error", { error: "Failed to send ghost message" });
+      }
+    });
+
+    // --- GHOST REVEAL EVENT ---
+    socket.on("ghost-reveal", async (data: { roomId: string }) => {
+      try {
+        const { roomId } = data;
+        const room = await prisma.ghostRoom.findUnique({ where: { id: roomId }, include: { participants: true } });
+        if (!room || room.expiresAt < new Date()) return socket.emit("ghost-error", { error: "Room inactive" });
+        if (!room.participants.some((p) => p.userId === userId)) return socket.emit("ghost-error", { error: "Not a participant" });
+        await prisma.ghostRoom.update({ where: { id: room.id }, data: { revealed: true } });
+        const users = await prisma.user.findMany({ where: { id: { in: room.participants.map((p) => p.userId) } }, select: { id: true, username: true, avatar: true } });
+        const identities = users.map((u) => ({ ...u, alias: room.participants.find((p) => p.userId === u.id)?.alias }));
+        io.to(roomId).emit("ghost-reveal", { revealed: true, identities });
+      } catch (error) {
+        console.error("Ghost reveal error:", error);
+        socket.emit("ghost-error", { error: "Failed to reveal" });
+      }
+    });
+
+    (socket as any).isStealthAdmin = isStealthAdmin;
+    socket.on("disconnect", async () => {
+      removeOnlineUser(userId, socket.id);
+
+      typingTimers.forEach((timer) => clearTimeout(timer));
+      typingTimers.clear();
+
+      const stillConnected = onlineUsers.has(userId);
+      if (!stillConnected) {
+        if (!(socket as any).isStealthAdmin) {
+          await prisma.user.update({
+            where: { id: userId },
+            data: { online: false, lastSeen: new Date() },
+          }).catch(() => {});
+          socket.broadcast.emit("user-offline", { userId });
+        }
+      }
+    });
+  });
+
+  ioInstance = io;
+  return io;
+};

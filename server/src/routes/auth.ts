@@ -1,0 +1,665 @@
+import { Router, Request, Response } from "express";
+import bcrypt from "bcryptjs";
+import { PrismaClient } from "@prisma/client";
+import { z } from "zod";
+import crypto from "crypto";
+import { generateToken, authenticate, AuthRequest } from "../middleware/auth";
+import { upload } from "../middleware/upload";
+import { emitToUser } from "../sockets";
+
+const router = Router();
+const prisma = new PrismaClient();
+
+async function notifySecurityAlert(userId: string, message: string, device: string) {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { securityNotifications: true },
+    });
+    if (!user?.securityNotifications) return;
+    emitToUser(userId, "security-alert", { message, device, at: new Date().toISOString() });
+  } catch {}
+}
+
+async function upsertDeviceSession(userId: string, req: AuthRequest) {
+  const device = req.headers["x-device-type"] === "mobile" ? "mobile" : "web";
+  const browser = (req.headers["user-agent"] || "Flopram Web").toString();
+  await prisma.deviceSession.upsert({
+    where: { id: `${userId}:${device}` },
+    create: {
+      id: `${userId}:${device}`,
+      userId,
+      device,
+      browser,
+      lastActive: new Date(),
+    },
+    update: {
+      browser,
+      lastActive: new Date(),
+    },
+  }).catch(() => {});
+}
+
+const registerSchema = z.object({
+  username: z.string().min(3).max(30),
+  email: z.string().email(),
+  password: z.string().min(6),
+});
+
+const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string(),
+});
+
+router.post("/register", async (req: AuthRequest, res: Response) => {
+  try {
+    const { username, email, password } = registerSchema.parse(req.body);
+
+    const existing = await prisma.user.findFirst({
+      where: { OR: [{ email }, { username }] },
+    });
+    if (existing) {
+      return res.status(400).json({
+        error: existing.email === email ? "Email already in use" : "Username already taken",
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 12);
+    const referralCode = Math.random().toString(36).substring(2, 10).toUpperCase();
+    const user = await prisma.user.create({
+      data: { username, email, password: hashedPassword, referralCode },
+      select: { id: true, username: true, email: true, avatar: true, referralCode: true },
+    });
+
+    // Auto-create personal channel
+    const personalChannel = await prisma.channel.create({
+      data: {
+        name: `${username}'s Channel`,
+        description: `Personal channel of ${username}`,
+        creatorId: user.id,
+        isPersonal: true,
+        followers: { create: { userId: user.id } },
+      },
+    });
+
+    const token = generateToken(user.id);
+    await upsertDeviceSession(user.id, req as AuthRequest);
+    return res.status(201).json({ user: { ...user, referralCode }, token, personalChannel });
+  } catch (err: any) {
+    console.error("Register error:", err?.message || err, err?.stack?.substring(0, 500));
+    if (err instanceof z.ZodError) {
+      return res.status(400).json({ error: err.errors[0].message });
+    }
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.post("/login", async (req: AuthRequest, res: Response) => {
+  try {
+    const { email, password } = loginSchema.parse(req.body);
+    console.log("Login attempt for:", email);
+
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      return res.status(400).json({ error: "Invalid credentials" });
+    }
+
+    const valid = await bcrypt.compare(password, user.password);
+    if (!valid) {
+      return res.status(400).json({ error: "Invalid credentials" });
+    }
+
+    if (user.isBanned) {
+      return res.status(403).json({ error: user.banReason || "Account has been suspended" });
+    }
+
+    const device = req.headers["x-device-type"] === "mobile" ? "mobile" : "web";
+    await notifySecurityAlert(user.id, "New sign-in detected on " + device, device);
+
+    if (user.twoFactorEnabled) {
+      return res.json({
+        requiresTwoFactor: true,
+        userId: user.id,
+        email: user.email,
+      });
+    }
+
+    const token = generateToken(user.id);
+    await upsertDeviceSession(user.id, req as AuthRequest);
+    return res.json({
+      user: {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        avatar: user.avatar,
+        phone: user.phone,
+        twoFactorEnabled: user.twoFactorEnabled,
+        recoveryEmail: user.recoveryEmail,
+        securityNotifications: user.securityNotifications,
+        isAdmin: user.isAdmin,
+        isVerified: user.isVerified,
+        isBanned: user.isBanned,
+      },
+      token,
+    });
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      return res.status(400).json({ error: err.errors[0].message });
+    }
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.get("/me", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: {
+        id: true, username: true, email: true, avatar: true, phone: true,
+        online: true, lastSeen: true, twoFactorEnabled: true, recoveryEmail: true,
+        showReadReceipts: true, theme: true, securityNotifications: true,
+        lastSeenVisibility: true, profilePicVisibility: true, aboutVisibility: true,
+        statusVisibility: true, defaultDisappearingDuration: true, groupsVisibility: true,
+        blockedUsers: true, appLockEnabled: true,
+        protectIpInCalls: true, linkPreviewsDisabled: true,
+        customStatus: true, nicknames: true, xp: true, streak: true,
+        isAdmin: true, isVerified: true, isBanned: true, banReason: true,
+        createdAt: true,
+      },
+    });
+    if (!user) return res.status(404).json({ error: "User not found" });
+    await upsertDeviceSession(req.userId!, req as AuthRequest);
+    return res.json(user);
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.put("/avatar", authenticate, upload.single("avatar"), async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+
+    const avatarUrl = `/uploads/${req.file.filename}`;
+    const user = await prisma.user.update({
+      where: { id: req.userId },
+      data: { avatar: avatarUrl },
+      select: { id: true, username: true, email: true, avatar: true },
+    });
+
+    return res.json(user);
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.put("/profile", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const {
+      username, phone, showReadReceipts, theme,
+      lastSeenVisibility, profilePicVisibility, aboutVisibility, statusVisibility,
+      defaultDisappearingDuration, groupsVisibility, blockedUsers,
+      protectIpInCalls, linkPreviewsDisabled, customStatus, nicknames,
+    } = req.body;
+    const data: any = {};
+    if (username) data.username = username;
+    if (phone !== undefined) data.phone = phone;
+    if (showReadReceipts !== undefined) data.showReadReceipts = showReadReceipts;
+    if (theme !== undefined) data.theme = theme;
+    if (lastSeenVisibility !== undefined) data.lastSeenVisibility = lastSeenVisibility;
+    if (profilePicVisibility !== undefined) data.profilePicVisibility = profilePicVisibility;
+    if (aboutVisibility !== undefined) data.aboutVisibility = aboutVisibility;
+    if (statusVisibility !== undefined) data.statusVisibility = statusVisibility;
+    if (defaultDisappearingDuration !== undefined) data.defaultDisappearingDuration = defaultDisappearingDuration;
+    if (groupsVisibility !== undefined) data.groupsVisibility = groupsVisibility;
+    if (blockedUsers !== undefined) data.blockedUsers = typeof blockedUsers === "string" ? blockedUsers : JSON.stringify(blockedUsers);
+    if (customStatus !== undefined) data.customStatus = typeof customStatus === "string" ? customStatus.slice(0, 100) : null;
+    if (nicknames !== undefined) data.nicknames = typeof nicknames === "string" ? nicknames : JSON.stringify(nicknames);
+    if (protectIpInCalls !== undefined) data.protectIpInCalls = protectIpInCalls;
+    if (linkPreviewsDisabled !== undefined) data.linkPreviewsDisabled = linkPreviewsDisabled;
+
+    const user = await prisma.user.update({
+      where: { id: req.userId },
+      data,
+      select: {
+        id: true, username: true, email: true, avatar: true, phone: true,
+        showReadReceipts: true, theme: true, securityNotifications: true,
+        lastSeenVisibility: true, profilePicVisibility: true, aboutVisibility: true,
+        statusVisibility: true, defaultDisappearingDuration: true, groupsVisibility: true,
+        blockedUsers: true, appLockEnabled: true,
+        protectIpInCalls: true, linkPreviewsDisabled: true,
+        isAdmin: true, isVerified: true, isBanned: true, banReason: true,
+      },
+    });
+
+    return res.json(user);
+  } catch (err: any) {
+    if (err?.code === "P2002") {
+      return res.status(400).json({ error: "Username already taken" });
+    }
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.put("/security/notifications", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const { enabled } = req.body;
+    await prisma.user.update({
+      where: { id: req.userId! },
+      data: { securityNotifications: !!enabled },
+    });
+    return res.json({ securityNotifications: !!enabled });
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.post("/security/two-factor/verify", async (req: AuthRequest, res: Response) => {
+  try {
+    const { userId, pin } = req.body;
+    if (!userId || !pin) {
+      return res.status(400).json({ error: "User ID and PIN required" });
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.twoFactorEnabled || !user.pin) {
+      return res.status(400).json({ error: "Two-step verification not enabled" });
+    }
+
+    const valid = await bcrypt.compare(pin, user.pin);
+    if (!valid) return res.status(401).json({ error: "Invalid PIN" });
+
+    const device = req.headers["x-device-type"] === "mobile" ? "mobile" : "web";
+    await notifySecurityAlert(user.id, "New sign-in detected on " + device, device);
+
+    const token = generateToken(user.id);
+    await upsertDeviceSession(user.id, req as AuthRequest);
+    return res.json({
+      token,
+      user: {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        avatar: user.avatar,
+        phone: user.phone,
+        twoFactorEnabled: user.twoFactorEnabled,
+        recoveryEmail: user.recoveryEmail,
+        securityNotifications: user.securityNotifications,
+        isAdmin: user.isAdmin,
+        isVerified: user.isVerified,
+        isBanned: user.isBanned,
+      },
+    });
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.put("/security/two-factor", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const { enabled, pin, recoveryEmail } = req.body;
+    const data: any = { twoFactorEnabled: !!enabled };
+
+    if (enabled && pin) {
+      const hashedPin = await bcrypt.hash(pin, 10);
+      data.pin = hashedPin;
+    }
+    if (!enabled) {
+      data.pin = null;
+      data.recoveryEmail = null;
+    }
+    if (recoveryEmail) data.recoveryEmail = recoveryEmail;
+
+    await prisma.user.update({ where: { id: req.userId }, data });
+    return res.json({ twoFactorEnabled: !!enabled });
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.put("/security/change-number", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const { phone } = req.body;
+    if (!phone) return res.status(400).json({ error: "Phone number required" });
+
+    const user = await prisma.user.update({
+      where: { id: req.userId },
+      data: { phone },
+      select: { id: true, username: true, email: true, avatar: true, phone: true },
+    });
+
+    return res.json(user);
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.get("/security/request-info", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: {
+        id: true, username: true, email: true, avatar: true, phone: true,
+        twoFactorEnabled: true, recoveryEmail: true, createdAt: true, updatedAt: true,
+      },
+    });
+
+    const chatCount = await prisma.chatMember.count({ where: { userId: req.userId } });
+    const messageCount = await prisma.message.count({ where: { senderId: req.userId } });
+
+    const report = {
+      ...user,
+      stats: {
+        groupsJoined: chatCount,
+        messagesSent: messageCount,
+      },
+      exportedAt: new Date().toISOString(),
+    };
+
+    return res.json(report);
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.delete("/account", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.userId!;
+
+    await prisma.message.deleteMany({ where: { senderId: userId } });
+    await prisma.chatMember.deleteMany({ where: { userId } });
+    await prisma.status.deleteMany({ where: { userId } });
+    await prisma.statusView.deleteMany({ where: { userId } });
+    await prisma.groupStatus.deleteMany({ where: { userId } });
+    await prisma.groupStatusPermission.deleteMany({ where: { userId } });
+    await prisma.user.delete({ where: { id: userId } });
+
+    return res.json({ ok: true });
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.put("/app-lock", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const { enabled, pin } = req.body;
+    if (enabled && !pin) return res.status(400).json({ error: "PIN required" });
+
+    const data: any = { appLockEnabled: !!enabled };
+    if (enabled) {
+      const hashedPin = await bcrypt.hash(pin, 10);
+      data.appLockPin = hashedPin;
+    } else {
+      data.appLockPin = null;
+    }
+
+    await prisma.user.update({ where: { id: req.userId }, data });
+    return res.json({ appLockEnabled: !!enabled });
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.post("/app-lock/verify", async (req: AuthRequest, res: Response) => {
+  try {
+    const { email, pin } = req.body;
+    if (!email || !pin) return res.status(400).json({ error: "Email and PIN required" });
+
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user || !user.appLockEnabled || !user.appLockPin) {
+      return res.status(400).json({ error: "App lock not enabled" });
+    }
+
+    const valid = await bcrypt.compare(pin, user.appLockPin);
+    if (!valid) return res.status(401).json({ error: "Invalid PIN" });
+
+    return res.json({ ok: true });
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.get("/devices", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: { id: true, username: true, email: true },
+    });
+    if (!user) return res.status(404).json({ error: "User not found" });
+
+    const sessions = await prisma.deviceSession.findMany({
+      where: { userId: req.userId! },
+      orderBy: { lastActive: "desc" },
+      select: {
+        id: true,
+        device: true,
+        browser: true,
+        lastActive: true,
+        createdAt: true,
+      },
+    });
+
+    const payload = sessions.map((session) => ({
+      id: session.id,
+      name: session.device === "mobile" ? "Mobile device" : session.browser ? `${session.browser}` : "Web device",
+      type: session.device,
+      userAgent: session.browser || "Flopram Web",
+      lastSeenAt: session.lastActive,
+      createdAt: session.createdAt,
+      isCurrent: false,
+    }));
+
+    if (payload.length === 0) {
+      payload.push({
+        id: `${req.userId}-current`,
+        name: "Current Device",
+        type: "web",
+        userAgent: "Flopram Web",
+        lastSeenAt: new Date(),
+        createdAt: new Date(),
+        isCurrent: true,
+      });
+    } else {
+      payload[0].isCurrent = true;
+    }
+
+    return res.json(payload);
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.delete("/devices/:id", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const deviceId = req.params.id as string;
+    const session = await prisma.deviceSession.findFirst({
+      where: { id: deviceId, userId: req.userId! },
+    });
+    if (!session) return res.status(404).json({ error: "Device session not found" });
+
+    await prisma.deviceSession.delete({ where: { id: deviceId } });
+    return res.json({ success: true });
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.post("/contacts", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const { phones } = req.body as { phones: string[] };
+    if (!phones || !Array.isArray(phones)) return res.status(400).json({ error: "Phones array required" });
+    const cleaned = phones.map((p: string) => p.replace(/[^0-9+]/g, ""));
+    const users = await prisma.user.findMany({
+      where: { phone: { in: cleaned }, isAdmin: false, isBanned: false },
+      select: { id: true, username: true, avatar: true, phone: true },
+    });
+    return res.json(users);
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.post("/invites", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const chat = await prisma.chat.create({
+      data: { isGroup: true, name: "New Group", createdBy: req.userId! },
+    });
+    await prisma.chatMember.create({
+      data: { chatId: chat.id, userId: req.userId!, role: "admin" },
+    });
+    return res.json({ chatId: chat.id, inviteCode: chat.inviteCode, name: chat.name });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || "Server error" });
+  }
+});
+
+router.post("/invites/:code/join", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const inviteCode = req.params.code as string;
+    const chat = await prisma.chat.findUnique({ where: { inviteCode } });
+    if (!chat) return res.status(404).json({ error: "Invite not found" });
+    const exists = await prisma.chatMember.findUnique({ where: { userId_chatId: { userId: req.userId!, chatId: chat.id } } });
+    if (exists) return res.status(400).json({ error: "Already a member" });
+    await prisma.chatMember.create({ data: { chatId: chat.id, userId: req.userId! } });
+    return res.json({ chatId: chat.id, name: chat.name || "Group" });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || "Server error" });
+  }
+});
+
+// ─── Social OAuth (activates when env keys are set) ───
+
+const OAUTH_PROVIDERS: Record<string, { authUrl: string; tokenUrl: string; clientIdEnv: string; clientSecretEnv: string; scope: string }> = {
+  google: {
+    authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+    tokenUrl: "https://oauth2.googleapis.com/token",
+    clientIdEnv: "GOOGLE_CLIENT_ID",
+    clientSecretEnv: "GOOGLE_CLIENT_SECRET",
+    scope: "openid email profile",
+  },
+  github: {
+    authUrl: "https://github.com/login/oauth/authorize",
+    tokenUrl: "https://github.com/login/oauth/access_token",
+    clientIdEnv: "GITHUB_CLIENT_ID",
+    clientSecretEnv: "GITHUB_CLIENT_SECRET",
+    scope: "read:user user:email",
+  },
+  discord: {
+    authUrl: "https://discord.com/api/oauth2/authorize",
+    tokenUrl: "https://discord.com/api/oauth2/token",
+    clientIdEnv: "DISCORD_CLIENT_ID",
+    clientSecretEnv: "DISCORD_CLIENT_SECRET",
+    scope: "identify email",
+  },
+};
+
+function siteOrigin(req: any): string {
+  if (process.env.OAUTH_REDIRECT_BASE) return process.env.OAUTH_REDIRECT_BASE.replace(/\/$/, "");
+  const fwdHostRaw = req.headers["x-forwarded-host"];
+  const fwdHost = Array.isArray(fwdHostRaw) ? fwdHostRaw[0] : fwdHostRaw;
+  const fwdProtoRaw = req.headers["x-forwarded-proto"];
+  const fwdProto = Array.isArray(fwdProtoRaw) ? fwdProtoRaw[0] : fwdProtoRaw;
+  if (fwdHost && fwdProto) return `${fwdProto}://${fwdHost}`;
+  const host = String(req.headers.host || "");
+  if (/^localhost|^127\.0\.0\.1|^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(host)) return `http://${host}`;
+  return `https://${host}`;
+}
+
+function oauthRedirectUri(req: any, provider: string): string {
+  return `${siteOrigin(req)}/api/auth/oauth/${provider}/callback`;
+}
+
+router.get("/oauth/:provider", async (req: Request, res: Response) => {
+  try {
+    const provider = String(req.params.provider).toLowerCase();
+    const cfg = OAUTH_PROVIDERS[provider];
+    if (!cfg) return res.status(404).json({ error: "Unknown provider" });
+    const clientId = process.env[cfg.clientIdEnv];
+    const clientSecret = process.env[cfg.clientSecretEnv];
+    if (!clientId || !clientSecret) {
+      return res.json({
+        configured: false,
+        hint: `Add ${cfg.clientIdEnv} and ${cfg.clientSecretEnv} to server/.env, then restart.`,
+      });
+    }
+    const redirectUri = oauthRedirectUri(req, provider);
+    const url = new URL(cfg.authUrl);
+    url.searchParams.set("client_id", clientId);
+    url.searchParams.set("redirect_uri", redirectUri);
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("scope", cfg.scope);
+    if (provider === "google") { url.searchParams.set("prompt", "select_account"); }
+    return res.json({ configured: true, authUrl: url.toString() });
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+async function findOrCreateOAuthUser(email: string, usernameBase: string, avatar?: string | null, provider?: string) {
+  let user = await prisma.user.findUnique({ where: { email } });
+  if (!user) {
+    let username = (usernameBase || `user${Date.now()}`).replace(/[^a-zA-Z0-9_]/g, "").slice(0, 18) || `user${Date.now()}`;
+    if (await prisma.user.findUnique({ where: { username } })) username = `${username}_${Math.floor(Math.random() * 9999)}`;
+    user = await prisma.user.create({
+      data: {
+        email,
+        username,
+        password: crypto.randomBytes(24).toString("hex"),
+        avatar: avatar || null,
+      },
+    });
+  }
+  if (user.isBanned) throw new Error("Account banned");
+  const token = generateToken(user.id);
+  return { user, token };
+}
+
+router.get("/oauth/:provider/callback", async (req: Request, res: Response) => {
+  try {
+    const provider = String(req.params.provider).toLowerCase();
+    const cfg = OAUTH_PROVIDERS[provider];
+    if (!cfg) return res.status(404).send("Unknown provider");
+    const clientId = process.env[cfg.clientIdEnv];
+    const clientSecret = process.env[cfg.clientSecretEnv];
+    if (!clientId || !clientSecret) return res.status(501).send(`${provider} login not configured`);
+    const code = new URLSearchParams(String(req.url)).get("code") || (req.query.code as string);
+    if (!code) return res.status(400).send("Missing code");
+
+    const redirectUri = oauthRedirectUri(req, provider);
+    const tokenRes = await fetch(cfg.tokenUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, code, grant_type: "authorization_code", redirect_uri: redirectUri }),
+    });
+    const tokenData: any = await tokenRes.json();
+    const accessToken = tokenData.access_token;
+    if (!accessToken) {
+      console.error(`OAuth ${provider} token exchange failed:`, JSON.stringify(tokenData), "redirect_uri used:", redirectUri);
+      return res.status(400).send(`Token exchange failed: ${tokenData.error || "unknown"} (redirect_uri=${redirectUri})`);
+    }
+
+    let email = "", name = "", avatar: string | null = null;
+    if (provider === "google") {
+      const p: any = await (await fetch("https://www.googleapis.com/oauth2/v2/userinfo", { headers: { Authorization: `Bearer ${accessToken}` } })).json();
+      email = p.email; name = p.name || p.email?.split("@")[0]; avatar = p.picture || null;
+    } else if (provider === "github") {
+      const headers = { Authorization: `Bearer ${accessToken}`, Accept: "application/vnd.github+json", "User-Agent": "flopram" };
+      const u: any = await (await fetch("https://api.github.com/user", { headers })).json();
+      const emails = (await (await fetch("https://api.github.com/user/emails", { headers })).json().catch(() => [])) as any[];
+      email = emails.find((e) => e.primary)?.email || u.email || `${u.login}@users.noreply.github.com`;
+      name = u.name || u.login; avatar = u.avatar_url || null;
+    } else if (provider === "discord") {
+      const u: any = await (await fetch("https://discord.com/api/users/@me", { headers: { Authorization: `Bearer ${accessToken}` } })).json();
+      email = u.email || `${u.id}@discord.local`; name = u.global_name || u.username; avatar = u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png` : null;
+    }
+    if (!email) return res.status(400).send("No email returned by provider");
+
+    const { token } = await findOrCreateOAuthUser(email, name, avatar, provider);
+    const clientBase = process.env.OAUTH_CLIENT_BASE || siteOrigin(req);
+    return res.redirect(`${clientBase}/login?sso_token=${token}`);
+  } catch (err: any) {
+    console.error("OAuth callback error:", err.message);
+    return res.status(500).send("OAuth failed");
+  }
+});
+
+export default router;

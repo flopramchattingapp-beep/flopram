@@ -1,0 +1,104 @@
+"use client";
+
+import Link from "next/link";
+import Logo from "@/components/Logo";
+import { useState } from "react";
+
+type Audience = "everyday" | "teams" | "tech";
+const FEATURES: Record<Audience, { title: string; icon: string; items: { t: string; d: string; icon: string }[] }> = {
+  everyday: {
+    title: "Everyday Users",
+    icon: "💬",
+    items: [
+      { t: "Private chats", d: "1:1 and groups, disappearing messages, view-once media.", icon: "🔒" },
+      { t: "Status & Stories", d: "Share moments that expire in 24h, with viewers list.", icon: "📸" },
+      { t: "Ghost Mode", d: "Anonymous rooms — pick a random alias, reveal only if you want.", icon: "👻" },
+      { t: "Voice & Video", d: "Crystal calls, hide-IP relay for extra privacy.", icon: "📞" },
+    ],
+  },
+  teams: {
+    title: "Teams & Businesses",
+    icon: "🏢",
+    items: [
+      { t: "Communities", d: "Organize groups + announcement channels in one place.", icon: "👥" },
+      { t: "Channels", d: "Broadcast to thousands, followers react, no noise.", icon: "📢" },
+      { t: "Admin & Invites", d: "Invite links with expiry, max uses, approval queue.", icon: "🔗" },
+      { t: "Business profile", d: "Verified badge, hours, catalog, auto-replies.", icon: "🏷️" },
+    ],
+  },
+  tech: {
+    title: "Tech-Savvy",
+    icon: "🧪",
+    items: [
+      { t: "Dark Chambers", d: "Tor-like 3 hops: Guard → Middle → Exit, no logs, E2EE.", icon: "🕳️" },
+      { t: "E2E & Integrity", d: "AES-GCM per chat + hash chain for tamper-evident sealing.", icon: "🔐" },
+      { t: "Honeypot Labs", d: "Safe CTF: SQLi, XSS, SSRF — learn without touching prod.", icon: "🍯" },
+      { t: "Ephemeral & Branch", d: "Self-destruct timers, chat branches, tone shifter.", icon: "⚡" },
+    ],
+  },
+};
+
+export default function FeaturesPage() {
+  const [active, setActive] = useState<Audience>("everyday");
+
+  return (
+    <div className="min-h-screen bg-[#050508] text-white flex flex-col">
+      <div className="sticky top-0 z-20 bg-[#050508]/70 backdrop-blur-xl border-b border-white/[0.06]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-2.5">
+            <Logo variant="icon" size="sm" />
+            <span className="font-semibold tracking-tight">Flopram</span>
+            <span className="hidden sm:inline text-white/30 text-xs ml-1">Features</span>
+          </Link>
+          <div className="flex items-center gap-2">
+            <Link href="/download" className="hidden sm:inline px-3 py-1.5 rounded-full bg-white/[0.06] border border-white/10 text-white/60 text-xs hover:text-white">Download</Link>
+            <Link href="/chat" className="px-4 py-1.5 rounded-full bg-white text-black text-xs font-medium hover:bg-white/90">Open App</Link>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 w-full">
+        <div className="text-center max-w-2xl mx-auto">
+          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">One app, three worlds</h1>
+          <p className="text-white/50 text-sm sm:text-base mt-2">Flopram speaks to everyday chats, team workflows, and the technically curious — without compromise.</p>
+        </div>
+
+        <div className="mt-6 flex justify-center gap-2">
+          {(Object.keys(FEATURES) as Audience[]).map((k) => (
+            <button
+              key={k}
+              onClick={() => setActive(k)}
+              className={`px-4 py-1.5 rounded-full border text-xs font-medium transition-all ${active === k ? "bg-white text-black border-white shadow" : "bg-white/[0.04] border-white/[0.06] text-white/50 hover:bg-white/[0.08] hover:text-white"}`}
+            >
+              {FEATURES[k].icon} {FEATURES[k].title}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-8 grid sm:grid-cols-2 gap-3">
+          {FEATURES[active].items.map((f) => (
+            <div key={f.t} className="rounded-2xl bg-white/[0.04] border border-white/[0.06] backdrop-blur-xl p-5 hover:bg-white/[0.06] transition-colors relative overflow-hidden group">
+              <div className="absolute inset-0 bg-gradient-to-br from-violet-600/10 via-transparent to-blue-600/10 opacity-0 group-hover:opacity-100 transition-opacity" />
+              <div className="relative">
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center text-sm">{f.icon}</div>
+                <h3 className="font-medium mt-3 text-sm">{f.t}</h3>
+                <p className="text-white/40 text-xs mt-1 leading-relaxed">{f.d}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-8 rounded-2xl bg-gradient-to-br from-violet-600/20 via-indigo-600/15 to-blue-600/20 border border-white/[0.06] backdrop-blur-xl p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div>
+            <h3 className="font-semibold">All audiences, one polished app</h3>
+            <p className="text-white/50 text-xs mt-1">Dark base, glassmorphism cards, bento layout — premium, focused, fast.</p>
+          </div>
+          <div className="flex gap-2">
+            <Link href="/download" className="px-5 py-2 rounded-full bg-white text-black text-sm font-medium hover:bg-white/90">Download v3.2.1</Link>
+            <Link href="/" className="px-5 py-2 rounded-full bg-white/[0.06] border border-white/10 text-white text-sm hover:bg-white/10">Back to Home</Link>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
