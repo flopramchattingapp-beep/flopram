@@ -4,7 +4,6 @@ import multer from 'multer';
 declare global {
   namespace Express {
     interface Request {
-      headers: any;
       user?: {
         id: string;
         email: string;
@@ -13,6 +12,7 @@ declare global {
       userId?: string;
       isAdmin?: boolean;
       file?: Express.Multer.File;
+      ip?: string;
     }
     namespace Multer {
       interface File {
@@ -40,7 +40,4 @@ export interface AuthRequest extends Request {
   isAdmin?: boolean;
   file?: Express.Multer.File;
   ip?: string;
-  params: any;
-  query: any;
-  body: any;
 }
