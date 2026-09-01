@@ -1,0 +1,1 @@
+Placeholder APK for Flopram v3.2.1 - Android - This is a PWA wrapper. For real APK, build via Capacitor: npx cap add android && ./gradlew assembleRelease
