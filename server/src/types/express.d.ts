@@ -30,7 +30,8 @@ declare global {
   }
 }
 
-export interface AuthRequest extends Request {
+// Use intersection type to properly extend Request with all its properties
+export type AuthRequest = Request & {
   user?: {
     id: string;
     email: string;
@@ -40,4 +41,4 @@ export interface AuthRequest extends Request {
   isAdmin?: boolean;
   file?: Express.Multer.File;
   ip?: string;
-}
+};
