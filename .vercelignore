@@ -1,0 +1,4 @@
+server
+render.yaml
+*.log
+node_modules
