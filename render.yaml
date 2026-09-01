@@ -15,6 +15,7 @@ services:
         generateValue: true
       - key: CLIENT_URL
         sync: false      # e.g. https://flopram.vercel.app
+        value: https://flopram.vercel.app
       - key: GEMINI_API_KEY
         sync: false
       - key: DISCORD_CLIENT_ID
@@ -22,7 +23,8 @@ services:
       - key: DISCORD_CLIENT_SECRET
         sync: false
       - key: OAUTH_REDIRECT_BASE
-        sync: false      # e.g. https://flopram-api.onrender.com
+        sync: false      # e.g. https://flopram.onrender.com
+        value: https://flopram.onrender.com
       - key: CLOUDINARY_CLOUD_NAME
         sync: false
       - key: CLOUDINARY_API_KEY
