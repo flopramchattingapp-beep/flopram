@@ -1,12 +1,12 @@
 {
   "framework": "nextjs",
-  "buildCommand": "cd client && npm run build",
+  "buildCommand": "cd client && npm install --legacy-peer-deps && npm run build",
   "outputDirectory": "client/.next",
   "installCommand": "npm install --prefix client --legacy-peer-deps && npm install --prefix server --legacy-peer-deps",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://flopram-api.onrender.com/api/:path*" },
-    { "source": "/uploads/:path*", "destination": "https://flopram-api.onrender.com/uploads/:path*" },
-    { "source": "/socket.io/:path*", "destination": "https://flopram-api.onrender.com/socket.io/:path*" }
+    { "source": "/api/:path*", "destination": "https://flopram.onrender.com/api/:path*" },
+    { "source": "/uploads/:path*", "destination": "https://flopram.onrender.com/uploads/:path*" },
+    { "source": "/socket.io/:path*", "destination": "https://flopram.onrender.com/socket.io/:path*" }
   ],
   "headers": [
     {
