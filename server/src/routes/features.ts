@@ -40,16 +40,16 @@ const valid = ["permanent", "24h", "30d", "7d", "3d", "1h"];
 
 router.post("/reminders", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { messageId, hours } = req.body;
-    if (!messageId || hours == null) {
-      return res.status(400).json({ error: "messageId and hours are required" });
+    const { message, hours } = req.body;
+    if (!message || hours == null) {
+      return res.status(400).json({ error: "message and hours are required" });
     }
-    const message = await prisma.message.findUnique({ where: { id: messageId } });
+    const message = await prisma.message.findUnique({ where: { id: message } });
     if (!message) return res.status(404).json({ error: "Message not found" });
 
     const remindAt = new Date(Date.now() + hours * 60 * 60 * 1000);
     const reminder = await prisma.reminder.create({
-      data: { userId: req.userId!, messageId, remindAt },
+      data: { userId: req.userId!, message, remindAt },
     });
     return res.json(reminder);
   } catch (err: any) {
@@ -88,16 +88,16 @@ router.post("/reminders/:id/dismiss", authenticate, async (req: AuthRequest, res
 
 router.post("/eyeballs", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { messageId } = req.body;
-    if (!messageId) return res.status(400).json({ error: "messageId is required" });
+    const { message } = req.body;
+    if (!message) return res.status(400).json({ error: "message is required" });
 
     const existing = await prisma.eyeballBookmark.findUnique({
-      where: { userId_messageId: { userId: req.userId!, messageId } },
+      where: { userId_message: { userId: req.userId!, message } },
     });
     if (existing) return res.json(existing);
 
     const bookmark = await prisma.eyeballBookmark.create({
-      data: { userId: req.userId!, messageId },
+      data: { userId: req.userId!, message },
     });
     return res.json(bookmark);
   } catch (err: any) {
@@ -171,15 +171,15 @@ router.get("/eyeballs/digest", authenticate, async (req: AuthRequest, res: Respo
 
 router.post("/anchor", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { messageId, lat, lng, radius, label } = req.body;
-    if (!messageId) return res.status(400).json({ error: "messageId is required" });
+    const { message, lat, lng, radius, label } = req.body;
+    if (!message) return res.status(400).json({ error: "message is required" });
 
-    const message = await prisma.message.findUnique({ where: { id: messageId } });
+    const message = await prisma.message.findUnique({ where: { id: message } });
     if (!message) return res.status(404).json({ error: "Message not found" });
     if (message.senderId !== req.userId!) return res.status(403).json({ error: "Only the sender can set an anchor" });
 
     const updated = await prisma.message.update({
-      where: { id: messageId },
+      where: { id: message },
       data: { anchorLat: lat, anchorLng: lng, anchorRadius: radius, anchorLabel: label },
     });
     return res.json(updated);
