@@ -84,22 +84,22 @@ router.get("/saved", authenticate, async (req: AuthRequest, res: Response) => {
 
 router.post("/saved", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { message } = req.body;
-    const existing = await prisma.savedMessage.findUnique({ where: { userId_message: { userId: req.userId!, message } } });
+    const { messageId } = req.body;
+    const existing = await prisma.savedMessage.findUnique({ where: { userId_messageId: { userId: req.userId!, messageId } } });
     if (existing) {
       await prisma.savedMessage.delete({ where: { id: existing.id } });
       return res.json({ saved: false });
     }
-    await prisma.savedMessage.create({ data: { userId: req.userId!, message } });
+    await prisma.savedMessage.create({ data: { userId: req.userId!, messageId } });
     return res.json({ saved: true });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
 });
 
-router.delete("/saved/:message", authenticate, async (req: AuthRequest, res: Response) => {
+router.delete("/saved/:messageId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    await prisma.savedMessage.deleteMany({ where: { userId: req.userId!, message: (message as string) } });
+    await prisma.savedMessage.deleteMany({ where: { userId: req.userId!, messageId: (messageId as string) } });
     return res.json({ success: true });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
