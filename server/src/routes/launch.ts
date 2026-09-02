@@ -41,11 +41,11 @@ router.post("/folders", authenticate, async (req: AuthRequest, res: Response) =>
 router.put("/folders/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const { name, emoji, chatIds } = req.body;
-    const folder = await prisma.chatFolder.findFirst({ where: { id: req.params.id, userId: req.userId! } });
+    const folder = await prisma.chatFolder.findFirst({ where: { id: (id as string), userId: req.userId! } });
     if (!folder) return res.status(404).json({ error: "Folder not found" });
-    await prisma.folderChat.deleteMany({ where: { folderId: req.params.id } });
+    await prisma.folderChat.deleteMany({ where: { folderId: (id as string) } });
     const updated = await prisma.chatFolder.update({
-      where: { id: req.params.id },
+      where: { id: (id as string) },
       data: {
         name, emoji,
         chats: chatIds?.length ? { create: chatIds.map((c: string) => ({ chatId: c })) } : undefined,
@@ -60,7 +60,7 @@ router.put("/folders/:id", authenticate, async (req: AuthRequest, res: Response)
 
 router.delete("/folders/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    await prisma.chatFolder.deleteMany({ where: { id: req.params.id, userId: req.userId! } });
+    await prisma.chatFolder.deleteMany({ where: { id: (id as string), userId: req.userId! } });
     return res.json({ success: true });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -99,7 +99,7 @@ router.post("/saved", authenticate, async (req: AuthRequest, res: Response) => {
 
 router.delete("/saved/:messageId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    await prisma.savedMessage.deleteMany({ where: { userId: req.userId!, messageId: req.params.messageId } });
+    await prisma.savedMessage.deleteMany({ where: { userId: req.userId!, messageId: (messageId as string) } });
     return res.json({ success: true });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -135,7 +135,7 @@ router.post("/scheduled", authenticate, async (req: AuthRequest, res: Response) 
 
 router.delete("/scheduled/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    await prisma.scheduledMessage.deleteMany({ where: { id: req.params.id, userId: req.userId! } });
+    await prisma.scheduledMessage.deleteMany({ where: { id: (id as string), userId: req.userId! } });
     return res.json({ success: true });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -150,7 +150,7 @@ router.put("/invite/:chatId", authenticate, async (req: AuthRequest, res: Respon
     const code = Math.random().toString(36).substring(2, 12);
     const inviteCodeExpiresAt = expiresInHours ? new Date(Date.now() + expiresInHours * 3600000) : null;
     const chat = await prisma.chat.update({
-      where: { id: req.params.chatId },
+      where: { id: (chatId as string) },
       data: { inviteCode: code, inviteCodeExpiresAt, inviteMaxUses: maxUses || 0, joinApproval: joinApproval || false },
     });
     return res.json({ inviteCode: chat.inviteCode, inviteCodeExpiresAt, inviteMaxUses: chat.inviteMaxUses, joinApproval: chat.joinApproval });
@@ -164,7 +164,7 @@ router.put("/invite/:chatId", authenticate, async (req: AuthRequest, res: Respon
 router.get("/join-requests/:chatId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const requests = await prisma.joinRequest.findMany({
-      where: { chatId: req.params.chatId, status: "pending" },
+      where: { chatId: (chatId as string), status: "pending" },
       include: { user: { select: { id: true, username: true, avatar: true } } },
       orderBy: { createdAt: "desc" },
     });
@@ -178,7 +178,7 @@ router.put("/join-requests/:id", authenticate, async (req: AuthRequest, res: Res
   try {
     const { status } = req.body; // "approved" | "rejected"
     const request = await prisma.joinRequest.update({
-      where: { id: req.params.id },
+      where: { id: (id as string) },
       data: { status },
     });
     if (status === "approved") {
@@ -309,7 +309,7 @@ router.put("/messages/:id/self-destruct", authenticate, async (req: AuthRequest,
   try {
     const { hours } = req.body;
     const selfDestructAt = new Date(Date.now() + hours * 3600000);
-    await prisma.message.update({ where: { id: req.params.id }, data: { selfDestructAt } });
+    await prisma.message.update({ where: { id: (id as string) }, data: { selfDestructAt } });
     return res.json({ selfDestructAt });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });

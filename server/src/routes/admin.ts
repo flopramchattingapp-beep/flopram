@@ -143,7 +143,7 @@ router.get("/users", authenticate, requireAdmin, async (req: AuthRequest, res: R
 router.get("/users/:id", authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const user = await prisma.user.findUnique({
-      where: { id: req.params.id },
+      where: { id: (id as string) },
       select: {
         id: true, username: true, email: true, avatar: true, phone: true,
         online: true, lastSeen: true, isAdmin: true, isVerified: true,
@@ -156,14 +156,14 @@ router.get("/users/:id", authenticate, requireAdmin, async (req: AuthRequest, re
     if (!user) return res.status(404).json({ error: "User not found" });
 
     const recentMessages = await prisma.message.findMany({
-      where: { senderId: req.params.id },
+      where: { senderId: (id as string) },
       select: { id: true, text: true, type: true, chatId: true, createdAt: true },
       orderBy: { createdAt: "desc" },
       take: 20,
     });
 
     const chats = await prisma.chatMember.findMany({
-      where: { userId: req.params.id },
+      where: { userId: (id as string) },
       select: { chat: { select: { id: true, name: true, isGroup: true } } },
       take: 30,
     });
@@ -178,7 +178,7 @@ router.put("/users/:id/ban", authenticate, requireAdmin, async (req: AuthRequest
   try {
     const { ban, reason } = req.body;
     const user = await prisma.user.update({
-      where: { id: req.params.id },
+      where: { id: (id as string) },
       data: { isBanned: !!ban, banReason: ban ? (reason || "Banned by admin") : null },
       select: { id: true, username: true, isBanned: true, banReason: true },
     });
@@ -202,7 +202,7 @@ router.put("/users/:id/verify", authenticate, requireAdmin, async (req: AuthRequ
   try {
     const { verified } = req.body;
     const user = await prisma.user.update({
-      where: { id: req.params.id },
+      where: { id: (id as string) },
       data: { isVerified: !!verified },
       select: { id: true, username: true, isVerified: true },
     });
@@ -233,7 +233,7 @@ router.put("/users/:id/admin", authenticate, requireAdmin, async (req: AuthReque
       return res.status(403).json({ error: "Admin creation is disabled for security" });
     }
     const user = await prisma.user.update({
-      where: { id: req.params.id },
+      where: { id: (id as string) },
       data: { isAdmin: !!isAdmin },
       select: { id: true, username: true, isAdmin: true },
     });
@@ -254,7 +254,7 @@ router.put("/users/:id/admin", authenticate, requireAdmin, async (req: AuthReque
 
 router.delete("/users/:id", authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
-    const target = await prisma.user.findUnique({ where: { id: req.params.id }, select: { id: true, isAdmin: true } });
+    const target = await prisma.user.findUnique({ where: { id: (id as string) }, select: { id: true, isAdmin: true } });
     if (!target) return res.status(404).json({ error: "User not found" });
     if (target.isAdmin) return res.status(403).json({ error: "Cannot delete admin users" });
 
@@ -262,7 +262,7 @@ router.delete("/users/:id", authenticate, requireAdmin, async (req: AuthRequest,
       data: { adminId: req.userId!, action: "DELETE_USER", targetId: req.params.id },
     });
 
-    await prisma.user.delete({ where: { id: req.params.id } });
+    await prisma.user.delete({ where: { id: (id as string) } });
     return res.json({ ok: true });
   } catch {
     return res.status(500).json({ error: "Server error" });
@@ -340,7 +340,7 @@ router.get("/activity", authenticate, requireAdmin, async (req: AuthRequest, res
 router.get("/messages/:chatId", authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const messages = await prisma.message.findMany({
-      where: { chatId: req.params.chatId, deletedForEveryone: false },
+      where: { chatId: (chatId as string), deletedForEveryone: false },
       include: {
         sender: { select: { id: true, username: true, avatar: true } },
       },

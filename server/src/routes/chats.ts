@@ -79,7 +79,7 @@ router.put("/:id/archive", authenticate, async (req: AuthRequest, res: Response)
   try {
     const { archived } = req.body;
     await prisma.chatMember.update({
-      where: { userId_chatId: { userId: req.userId!, chatId: req.params.id } },
+      where: { userId_chatId: { userId: req.userId!, chatId: (id as string) } },
       data: { archived: !!archived },
     });
     return res.json({ success: true, archived: !!archived });
@@ -174,7 +174,7 @@ router.get("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const chat = await prisma.chat.findFirst({
       where: {
-        id: req.params.id,
+        id: (id as string),
         members: { some: { userId: req.userId } },
       },
       include: fullChatInclude,
@@ -195,7 +195,7 @@ router.put("/:id/group", authenticate, upload.single("avatar"), async (req: Auth
   try {
     const { name, description, wallpaper, disappearingMessagesDuration, onlyAdminsSend, onlyAdminsEdit } = req.body;
     const member = await prisma.chatMember.findFirst({
-      where: { chatId: req.params.id, userId: req.userId, role: "admin" },
+      where: { chatId: (id as string), userId: req.userId, role: "admin" },
     });
     if (!member) return res.status(403).json({ error: "Only admins can edit the group" });
 
@@ -210,7 +210,7 @@ router.put("/:id/group", authenticate, upload.single("avatar"), async (req: Auth
     else if (req.body.avatar !== undefined) data.avatar = req.body.avatar;
 
     const chat = await prisma.chat.update({
-      where: { id: req.params.id },
+      where: { id: (id as string) },
       data,
       include: fullChatInclude,
     });
@@ -396,7 +396,7 @@ router.put("/:id/settings", authenticate, async (req: AuthRequest, res: Response
   try {
     const { description, onlyAdminsSend, onlyAdminsEdit } = req.body;
     const member = await prisma.chatMember.findFirst({
-      where: { chatId: req.params.id, userId: req.userId, role: "admin" },
+      where: { chatId: (id as string), userId: req.userId, role: "admin" },
     });
     if (!member) return res.status(403).json({ error: "Only admins can edit settings" });
 
@@ -406,7 +406,7 @@ router.put("/:id/settings", authenticate, async (req: AuthRequest, res: Response
     if (onlyAdminsEdit !== undefined) data.onlyAdminsEdit = onlyAdminsEdit;
 
     const chat = await prisma.chat.update({
-      where: { id: req.params.id },
+      where: { id: (id as string) },
       data,
       include: fullChatInclude,
     });
@@ -461,12 +461,12 @@ router.put("/:id/members/:userId/role", authenticate, async (req: AuthRequest, r
 router.post("/:id/invite-code", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const member = await prisma.chatMember.findFirst({
-      where: { chatId: req.params.id, userId: req.userId, role: "admin" },
+      where: { chatId: (id as string), userId: req.userId, role: "admin" },
     });
     if (!member) return res.status(403).json({ error: "Only admins can generate invite codes" });
 
     const code = Math.random().toString(36).substring(2, 12);
-    await prisma.chat.update({ where: { id: req.params.id }, data: { inviteCode: code } });
+    await prisma.chat.update({ where: { id: (id as string) }, data: { inviteCode: code } });
     return res.json({ inviteCode: code });
   } catch {
     return res.status(500).json({ error: "Server error" });
@@ -476,7 +476,7 @@ router.post("/:id/invite-code", authenticate, async (req: AuthRequest, res: Resp
 router.post("/join/:inviteCode", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const chat = await prisma.chat.findFirst({
-      where: { inviteCode: req.params.inviteCode, isGroup: true },
+      where: { inviteCode: (inviteCode as string), isGroup: true },
       include: fullChatInclude,
     });
     if (!chat) return res.status(404).json({ error: "Invalid invite code" });
@@ -498,11 +498,11 @@ router.put("/:id/wallpaper", authenticate, async (req: AuthRequest, res: Respons
   try {
     const { wallpaper } = req.body;
     const member = await prisma.chatMember.findFirst({
-      where: { chatId: req.params.id, userId: req.userId },
+      where: { chatId: (id as string), userId: req.userId },
     });
     if (!member) return res.status(403).json({ error: "Not a member" });
 
-    await prisma.chat.update({ where: { id: req.params.id }, data: { wallpaper: wallpaper || null } });
+    await prisma.chat.update({ where: { id: (id as string) }, data: { wallpaper: wallpaper || null } });
     return res.json({ ok: true });
   } catch {
     return res.status(500).json({ error: "Server error" });
@@ -564,7 +564,7 @@ router.post("/broadcast/:id/send", authenticate, async (req: AuthRequest, res: R
 
     const broadcast = await prisma.broadcastList.findFirst({
       where: {
-        id: req.params.id,
+        id: (id as string),
         OR: [
           { creatorId: req.userId },
           { members: { some: { userId: req.userId } } },
@@ -611,7 +611,7 @@ router.post("/broadcast/:id/send", authenticate, async (req: AuthRequest, res: R
 router.delete("/broadcast/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const broadcast = await prisma.broadcastList.findFirst({
-      where: { id: req.params.id, creatorId: req.userId },
+      where: { id: (id as string), creatorId: req.userId },
     });
     if (!broadcast) return res.status(404).json({ error: "Not found" });
 

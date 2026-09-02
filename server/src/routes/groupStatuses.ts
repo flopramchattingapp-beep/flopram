@@ -67,11 +67,11 @@ router.post("/chat/:chatId", authenticate, async (req: AuthRequest, res: Respons
 router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const status = await prisma.groupStatus.findFirst({
-      where: { id: req.params.id, userId: req.userId },
+      where: { id: (id as string), userId: req.userId },
     });
     if (!status) return res.status(404).json({ error: "Not found" });
 
-    await prisma.groupStatus.delete({ where: { id: req.params.id } });
+    await prisma.groupStatus.delete({ where: { id: (id as string) } });
     return res.json({ ok: true });
   } catch {
     return res.status(500).json({ error: "Server error" });
@@ -81,12 +81,12 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
 router.get("/permissions/:chatId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const member = await prisma.chatMember.findFirst({
-      where: { chatId: req.params.chatId, userId: req.userId, role: "admin" },
+      where: { chatId: (chatId as string), userId: req.userId, role: "admin" },
     });
     if (!member) return res.status(403).json({ error: "Only admins" });
 
     const permissions = await prisma.groupStatusPermission.findMany({
-      where: { chatId: req.params.chatId },
+      where: { chatId: (chatId as string) },
       include: {
         user: { select: { id: true, username: true, avatar: true } },
       },

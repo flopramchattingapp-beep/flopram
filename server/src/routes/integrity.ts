@@ -46,7 +46,7 @@ router.post("/timestamp", authenticate, async (req: AuthRequest, res: Response) 
 
 router.get("/verify/:hash", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const record = await prisma.integrityRecord.findUnique({ where: { hash: req.params.hash } });
+    const record = await prisma.integrityRecord.findUnique({ where: { hash: (hash as string) } });
     if (!record) return res.status(404).json({ error: "Record not found" });
     const recomputed = crypto
       .createHash("sha256")

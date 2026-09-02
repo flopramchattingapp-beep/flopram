@@ -213,7 +213,7 @@ router.post("/keys/signed-prekey", authenticate, async (req: AuthRequest, res: R
 router.get("/sessions/:remoteUserId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const session = await prisma.userSession.findFirst({
-      where: { userId: req.userId!, remoteUserId: req.params.remoteUserId },
+      where: { userId: req.userId!, remoteUserId: (remoteUserId as string) },
     });
     res.json(session);
   } catch (err: any) {
@@ -267,7 +267,7 @@ router.put("/sessions/:remoteUserId", authenticate, async (req: AuthRequest, res
 // Delete session
 router.delete("/sessions/:remoteUserId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    await prisma.userSession.deleteMany({ where: { userId: req.userId!, remoteUserId: req.params.remoteUserId } });
+    await prisma.userSession.deleteMany({ where: { userId: req.userId!, remoteUserId: (remoteUserId as string) } });
     res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -367,7 +367,7 @@ router.post("/decrypt", authenticate, async (req: AuthRequest, res: Response) =>
 router.get("/sender-keys/:groupId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const sk = await prisma.userSenderKey.findUnique({
-      where: { userId_groupId: { userId: req.userId!, groupId: req.params.groupId } },
+      where: { userId_groupId: { userId: req.userId!, groupId: (groupId as string) } },
     });
     res.json(sk);
   } catch (err: any) {

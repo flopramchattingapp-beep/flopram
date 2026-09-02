@@ -123,7 +123,7 @@ router.get("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.userId!;
     const channel = await prisma.channel.findUnique({
-      where: { id: req.params.id },
+      where: { id: (id as string) },
       include: {
         creator: { select: { id: true, username: true, avatar: true } },
         _count: { select: { followers: true, messages: true } },
@@ -169,7 +169,7 @@ router.post("/", authenticate, upload.single("avatar"), async (req: AuthRequest,
 
 router.put("/:id", authenticate, upload.single("avatar"), async (req: AuthRequest, res: Response) => {
   try {
-    const channel = await prisma.channel.findUnique({ where: { id: req.params.id } });
+    const channel = await prisma.channel.findUnique({ where: { id: (id as string) } });
     if (!channel) return res.status(404).json({ error: "Channel not found" });
     if (channel.creatorId !== req.userId) {
       return res.status(403).json({ error: "Only the creator can edit" });
@@ -181,7 +181,7 @@ router.put("/:id", authenticate, upload.single("avatar"), async (req: AuthReques
     if (req.file) data.avatar = `/uploads/${req.file.filename}`;
 
     const updated = await prisma.channel.update({
-      where: { id: req.params.id },
+      where: { id: (id as string) },
       data,
       include: {
         creator: { select: { id: true, username: true, avatar: true } },
@@ -197,12 +197,12 @@ router.put("/:id", authenticate, upload.single("avatar"), async (req: AuthReques
 
 router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const channel = await prisma.channel.findUnique({ where: { id: req.params.id } });
+    const channel = await prisma.channel.findUnique({ where: { id: (id as string) } });
     if (!channel) return res.status(404).json({ error: "Channel not found" });
     if (channel.creatorId !== req.userId) {
       return res.status(403).json({ error: "Only the creator can delete" });
     }
-    await prisma.channel.delete({ where: { id: req.params.id } });
+    await prisma.channel.delete({ where: { id: (id as string) } });
     res.json({ ok: true });
   } catch (err) {
     console.error("Failed to delete channel:", err);
@@ -213,7 +213,7 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
 router.post("/:id/follow", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.channelFollower.findUnique({
-      where: { channelId_userId: { channelId: req.params.id, userId: req.userId! } },
+      where: { channelId_userId: { channelId: (id as string), userId: req.userId! } },
     });
     if (existing) return res.status(400).json({ error: "Already following" });
 
@@ -229,14 +229,14 @@ router.post("/:id/follow", authenticate, async (req: AuthRequest, res: Response)
 
 router.post("/:id/unfollow", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const channel = await prisma.channel.findUnique({ where: { id: req.params.id } });
+    const channel = await prisma.channel.findUnique({ where: { id: (id as string) } });
     if (!channel) return res.status(404).json({ error: "Channel not found" });
     if (channel.creatorId === req.userId) {
       return res.status(400).json({ error: "Creator cannot unfollow" });
     }
 
     await prisma.channelFollower.delete({
-      where: { channelId_userId: { channelId: req.params.id, userId: req.userId! } },
+      where: { channelId_userId: { channelId: (id as string), userId: req.userId! } },
     });
     res.json({ ok: true });
   } catch (err) {
@@ -247,7 +247,7 @@ router.post("/:id/unfollow", authenticate, async (req: AuthRequest, res: Respons
 
 router.post("/:id/messages", authenticate, upload.single("file"), async (req: AuthRequest, res: Response) => {
   try {
-    const channel = await prisma.channel.findUnique({ where: { id: req.params.id } });
+    const channel = await prisma.channel.findUnique({ where: { id: (id as string) } });
     if (!channel) return res.status(404).json({ error: "Channel not found" });
     if (channel.creatorId !== req.userId) {
       return res.status(403).json({ error: "Only the channel creator can post" });
@@ -278,7 +278,7 @@ router.get("/:id/messages", authenticate, async (req: AuthRequest, res: Response
     const limit = 50;
 
     const messages = await prisma.channelMessage.findMany({
-      where: { channelId: req.params.id },
+      where: { channelId: (id as string) },
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * limit,
       take: limit,
@@ -297,7 +297,7 @@ router.put("/:channelId/messages/:messageId/react", authenticate, async (req: Au
     if (!emoji) return res.status(400).json({ error: "emoji required" });
 
     const message = await prisma.channelMessage.findUnique({
-      where: { id: req.params.messageId },
+      where: { id: (messageId as string) },
     });
     if (!message) return res.status(404).json({ error: "Message not found" });
 
@@ -310,7 +310,7 @@ router.put("/:channelId/messages/:messageId/react", authenticate, async (req: Au
     }
 
     const updated = await prisma.channelMessage.update({
-      where: { id: req.params.messageId },
+      where: { id: (messageId as string) },
       data: { reactions: JSON.stringify(reactions) },
     });
     res.json(updated);
@@ -322,13 +322,13 @@ router.put("/:channelId/messages/:messageId/react", authenticate, async (req: Au
 
 router.delete("/:channelId/messages/:messageId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const channel = await prisma.channel.findUnique({ where: { id: req.params.channelId } });
+    const channel = await prisma.channel.findUnique({ where: { id: (channelId as string) } });
     if (!channel) return res.status(404).json({ error: "Channel not found" });
     if (channel.creatorId !== req.userId) {
       return res.status(403).json({ error: "Only creator can delete messages" });
     }
 
-    await prisma.channelMessage.delete({ where: { id: req.params.messageId } });
+    await prisma.channelMessage.delete({ where: { id: (messageId as string) } });
     res.json({ ok: true });
   } catch (err) {
     console.error("Failed to delete message:", err);

@@ -55,7 +55,7 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
 router.get("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const community = await prisma.community.findUnique({
-      where: { id: req.params.id },
+      where: { id: (id as string) },
       include: {
         creator: { select: { id: true, username: true, avatar: true } },
         announcementChat: {
@@ -158,7 +158,7 @@ router.post("/", authenticate, upload.single("avatar"), async (req: AuthRequest,
 router.put("/:id", authenticate, upload.single("avatar"), async (req: AuthRequest, res: Response) => {
   try {
     const membership = await prisma.communityMember.findUnique({
-      where: { communityId_userId: { communityId: req.params.id, userId: req.userId! } },
+      where: { communityId_userId: { communityId: (id as string), userId: req.userId! } },
     });
     if (!membership || membership.role !== "admin") {
       return res.status(403).json({ error: "Only admins can edit" });
@@ -170,7 +170,7 @@ router.put("/:id", authenticate, upload.single("avatar"), async (req: AuthReques
     if (req.file) data.avatar = `/uploads/${req.file.filename}`;
 
     const community = await prisma.community.update({
-      where: { id: req.params.id },
+      where: { id: (id as string) },
       data,
       include: { _count: { select: { members: true, groups: true } } },
     });
@@ -183,7 +183,7 @@ router.put("/:id", authenticate, upload.single("avatar"), async (req: AuthReques
 
 router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const community = await prisma.community.findUnique({ where: { id: req.params.id } });
+    const community = await prisma.community.findUnique({ where: { id: (id as string) } });
     if (!community) return res.status(404).json({ error: "Community not found" });
     if (community.creatorId !== req.userId) {
       return res.status(403).json({ error: "Only the creator can delete" });
@@ -191,7 +191,7 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
     if (community.announcementChatId) {
       await prisma.chat.delete({ where: { id: community.announcementChatId } }).catch(() => {});
     }
-    await prisma.community.delete({ where: { id: req.params.id } });
+    await prisma.community.delete({ where: { id: (id as string) } });
     res.json({ ok: true });
   } catch (err) {
     console.error("Failed to delete community:", err);
@@ -201,11 +201,11 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
 
 router.post("/:id/join", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const community = await prisma.community.findUnique({ where: { id: req.params.id } });
+    const community = await prisma.community.findUnique({ where: { id: (id as string) } });
     if (!community) return res.status(404).json({ error: "Community not found" });
 
     const existing = await prisma.communityMember.findUnique({
-      where: { communityId_userId: { communityId: req.params.id, userId: req.userId! } },
+      where: { communityId_userId: { communityId: (id as string), userId: req.userId! } },
     });
     if (existing) return res.status(400).json({ error: "Already a member" });
 
@@ -230,13 +230,13 @@ router.post("/:id/join", authenticate, async (req: AuthRequest, res: Response) =
 
 router.post("/:id/leave", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const community = await prisma.community.findUnique({ where: { id: req.params.id } });
+    const community = await prisma.community.findUnique({ where: { id: (id as string) } });
     if (!community) return res.status(404).json({ error: "Community not found" });
     if (community.creatorId === req.userId) {
       return res.status(400).json({ error: "Creator cannot leave. Transfer ownership or delete." });
     }
     await prisma.communityMember.delete({
-      where: { communityId_userId: { communityId: req.params.id, userId: req.userId! } },
+      where: { communityId_userId: { communityId: (id as string), userId: req.userId! } },
     });
     if (community.announcementChatId) {
       await prisma.chatMember.delete({
@@ -253,7 +253,7 @@ router.post("/:id/leave", authenticate, async (req: AuthRequest, res: Response) 
 router.post("/:id/members", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const membership = await prisma.communityMember.findUnique({
-      where: { communityId_userId: { communityId: req.params.id, userId: req.userId! } },
+      where: { communityId_userId: { communityId: (id as string), userId: req.userId! } },
     });
     if (!membership || membership.role !== "admin") {
       return res.status(403).json({ error: "Only admins can add members" });
@@ -280,13 +280,13 @@ router.post("/:id/members", authenticate, async (req: AuthRequest, res: Response
 router.delete("/:id/members/:userId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const membership = await prisma.communityMember.findUnique({
-      where: { communityId_userId: { communityId: req.params.id, userId: req.userId! } },
+      where: { communityId_userId: { communityId: (id as string), userId: req.userId! } },
     });
     if (!membership || membership.role !== "admin") {
       return res.status(403).json({ error: "Only admins can remove members" });
     }
     await prisma.communityMember.delete({
-      where: { communityId_userId: { communityId: req.params.id, userId: req.params.userId } },
+      where: { communityId_userId: { communityId: (id as string), userId: (userId as string) } },
     });
     res.json({ ok: true });
   } catch (err) {
@@ -298,14 +298,14 @@ router.delete("/:id/members/:userId", authenticate, async (req: AuthRequest, res
 router.post("/:id/groups", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const membership = await prisma.communityMember.findUnique({
-      where: { communityId_userId: { communityId: req.params.id, userId: req.userId! } },
+      where: { communityId_userId: { communityId: (id as string), userId: req.userId! } },
     });
     if (!membership || membership.role !== "admin") {
       return res.status(403).json({ error: "Only admins can add groups" });
     }
 
     const groupCount = await prisma.communityGroup.count({
-      where: { communityId: req.params.id },
+      where: { communityId: (id as string) },
     });
     if (groupCount >= MAX_COMMUNITY_GROUPS) {
       return res.status(400).json({ error: `Community can have at most ${MAX_COMMUNITY_GROUPS} groups` });
@@ -321,7 +321,7 @@ router.post("/:id/groups", authenticate, async (req: AuthRequest, res: Response)
     if (!chat) return res.status(404).json({ error: "Chat not found" });
 
     const existingLink = await prisma.communityGroup.findUnique({
-      where: { communityId_chatId: { communityId: req.params.id, chatId } },
+      where: { communityId_chatId: { communityId: (id as string), chatId } },
     });
     if (existingLink) return res.status(400).json({ error: "Group already linked" });
 
@@ -345,13 +345,13 @@ router.post("/:id/groups", authenticate, async (req: AuthRequest, res: Response)
 router.delete("/:id/groups/:chatId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const membership = await prisma.communityMember.findUnique({
-      where: { communityId_userId: { communityId: req.params.id, userId: req.userId! } },
+      where: { communityId_userId: { communityId: (id as string), userId: req.userId! } },
     });
     if (!membership || membership.role !== "admin") {
       return res.status(403).json({ error: "Only admins can remove groups" });
     }
     await prisma.communityGroup.delete({
-      where: { communityId_chatId: { communityId: req.params.id, chatId: req.params.chatId } },
+      where: { communityId_chatId: { communityId: (id as string), chatId: (chatId as string) } },
     });
     res.json({ ok: true });
   } catch (err) {
@@ -363,20 +363,20 @@ router.delete("/:id/groups/:chatId", authenticate, async (req: AuthRequest, res:
 router.post("/:id/announcement/:memberId/grant", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const membership = await prisma.communityMember.findUnique({
-      where: { communityId_userId: { communityId: req.params.id, userId: req.userId! } },
+      where: { communityId_userId: { communityId: (id as string), userId: req.userId! } },
     });
     if (!membership || membership.role !== "admin") {
       return res.status(403).json({ error: "Only admins can grant posting rights" });
     }
 
-    const community = await prisma.community.findUnique({ where: { id: req.params.id } });
+    const community = await prisma.community.findUnique({ where: { id: (id as string) } });
     if (!community?.announcementChatId) {
       return res.status(400).json({ error: "No announcement group" });
     }
 
     await prisma.chatMember.upsert({
-      where: { userId_chatId: { userId: req.params.memberId, chatId: community.announcementChatId } },
-      create: { chatId: community.announcementChatId, userId: req.params.memberId, role: "admin" },
+      where: { userId_chatId: { userId: (memberId as string), chatId: community.announcementChatId } },
+      create: { chatId: community.announcementChatId, userId: (memberId as string), role: "admin" },
       update: { role: "admin" },
     });
 
@@ -390,19 +390,19 @@ router.post("/:id/announcement/:memberId/grant", authenticate, async (req: AuthR
 router.post("/:id/announcement/:memberId/revoke", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const membership = await prisma.communityMember.findUnique({
-      where: { communityId_userId: { communityId: req.params.id, userId: req.userId! } },
+      where: { communityId_userId: { communityId: (id as string), userId: req.userId! } },
     });
     if (!membership || membership.role !== "admin") {
       return res.status(403).json({ error: "Only admins can revoke posting rights" });
     }
 
-    const community = await prisma.community.findUnique({ where: { id: req.params.id } });
+    const community = await prisma.community.findUnique({ where: { id: (id as string) } });
     if (!community?.announcementChatId) {
       return res.status(400).json({ error: "No announcement group" });
     }
 
     const targetMember = await prisma.chatMember.findUnique({
-      where: { userId_chatId: { userId: req.params.memberId, chatId: community.announcementChatId } },
+      where: { userId_chatId: { userId: (memberId as string), chatId: community.announcementChatId } },
     });
     if (targetMember && targetMember.role === "admin") {
       await prisma.chatMember.update({

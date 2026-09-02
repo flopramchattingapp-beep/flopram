@@ -109,7 +109,7 @@ router.post("/:id/view", authenticate, async (req: AuthRequest, res: Response) =
   try {
     const existing = await prisma.statusView.findUnique({
       where: {
-        statusId_userId: { statusId: req.params.id, userId: req.userId! },
+        statusId_userId: { statusId: (id as string), userId: req.userId! },
       },
     });
 
@@ -127,12 +127,12 @@ router.post("/:id/view", authenticate, async (req: AuthRequest, res: Response) =
 
 router.get("/:id/views", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const status = await prisma.status.findUnique({ where: { id: req.params.id } });
+    const status = await prisma.status.findUnique({ where: { id: (id as string) } });
     if (!status) return res.status(404).json({ error: "Status not found" });
     if (status.userId !== req.userId) return res.status(403).json({ error: "Forbidden" });
 
     const views = await prisma.statusView.findMany({
-      where: { statusId: req.params.id },
+      where: { statusId: (id as string) },
       include: {
         user: { select: { id: true, username: true, avatar: true } },
       },
@@ -148,11 +148,11 @@ router.get("/:id/views", authenticate, async (req: AuthRequest, res: Response) =
 router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const status = await prisma.status.findFirst({
-      where: { id: req.params.id, userId: req.userId },
+      where: { id: (id as string), userId: req.userId },
     });
     if (!status) return res.status(404).json({ error: "Not found" });
 
-    await prisma.status.delete({ where: { id: req.params.id } });
+    await prisma.status.delete({ where: { id: (id as string) } });
     return res.json({ ok: true });
   } catch {
     return res.status(500).json({ error: "Server error" });
