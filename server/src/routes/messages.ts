@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { authenticate } from "../middleware/auth";
 import { AuthRequest } from "../types/express";
 import { upload } from "../middleware/upload";
+import { z } from "zod";
 
 const router = Router();
 const prisma = new PrismaClient();
