@@ -1,4 +1,5 @@
-import { Router, Response } from "express";
+import { Router } from "express";
+import { Response } from "express";
 import nodeCrypto from "crypto";
 import { PrismaClient } from "@prisma/client";
 import { authenticate, AuthRequest } from "../middleware/auth";
@@ -85,7 +86,7 @@ function x3dhAgree(
 // === Routes ===
 
 // Get/ensure own key bundle
-router.get("/keys/bundle", authenticate, async (req: AuthRequest, res) => {
+router.get("/keys/bundle", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.userId!;
     let identityKey = await prisma.userIdentityKey.findUnique({ where: { userId } });
@@ -121,7 +122,7 @@ router.get("/keys/bundle", authenticate, async (req: AuthRequest, res) => {
 });
 
 // Get another user's key bundle (auto-creates if missing)
-router.get("/keys/bundle/:userId", authenticate, async (req: AuthRequest, res) => {
+router.get("/keys/bundle/:userId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const targetUserId = req.params.userId;
 
@@ -158,7 +159,7 @@ router.get("/keys/bundle/:userId", authenticate, async (req: AuthRequest, res) =
 });
 
 // Publish one-time prekeys
-router.post("/keys/prekeys", authenticate, async (req: AuthRequest, res) => {
+router.post("/keys/prekeys", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.userId!;
     const { prekeys } = req.body;
@@ -179,7 +180,7 @@ router.post("/keys/prekeys", authenticate, async (req: AuthRequest, res) => {
 });
 
 // Get my unused prekeys
-router.get("/keys/prekeys", authenticate, async (req: AuthRequest, res) => {
+router.get("/keys/prekeys", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const prekeys = await prisma.userPreKey.findMany({
       where: { userId: req.userId!, usedAt: null },
@@ -193,7 +194,7 @@ router.get("/keys/prekeys", authenticate, async (req: AuthRequest, res) => {
 });
 
 // Rotate signed prekey
-router.post("/keys/signed-prekey", authenticate, async (req: AuthRequest, res) => {
+router.post("/keys/signed-prekey", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.userId!;
     const pair = generateX25519KeyPair();

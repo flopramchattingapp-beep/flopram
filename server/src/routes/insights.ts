@@ -1,4 +1,4 @@
-import { Response } from "express";`nimport { Router, Response } from "express";
+import { Router, Response } from "express";
 import { authenticate, AuthRequest } from "../middleware/auth";
 import { PrismaClient } from "@prisma/client";
 
@@ -91,4 +91,3 @@ router.put("/dnd", authenticate, async (req: AuthRequest, res: Response) => {
 });
 
 export default router;
-

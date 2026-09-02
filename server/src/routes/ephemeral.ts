@@ -1,4 +1,4 @@
-import { Response } from "express";`nimport { Router, Response } from "express";
+import { Router, Response } from "express";
 import { authenticate, AuthRequest } from "../middleware/auth";
 import { PrismaClient } from "@prisma/client";
 import crypto from "crypto";
@@ -183,4 +183,3 @@ router.post("/:chatId/close", authenticate, async (req: AuthRequest, res: Respon
 
 // Auto-purge also via selfDestruct for any lingering Message with selfDestructAt (fallback)
 export default router;
-

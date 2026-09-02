@@ -1,9 +1,8 @@
-import { Response } from "express";`nimport { Router, Response } from "express";
+import { Router, Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authenticate } from "../middleware/auth";
 import { AuthRequest } from "../types/express";
 import { upload } from "../middleware/upload";
-import { z } from "zod";
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -627,72 +626,4 @@ router.put("/:id/view-once", authenticate, async (req: AuthRequest, res: Respons
   }
 });
 
-// Scheduled messages
-const scheduledMessageSchema = z.object({
-  chatId: z.string().uuid(),
-  text: z.string().optional(),
-  type: z.string().default("text"),
-  fileUrl: z.string().optional(),
-  fileName: z.string().optional(),
-  fileSize: z.number().optional(),
-  scheduleAt: z.string().datetime(),
-});
-
-router.post("/schedule", authenticate, async (req: AuthRequest, res: Response) => {
-  try {
-    const data = scheduledMessageSchema.parse(req.body);
-    const chatId = data.chatId;
-    
-    const member = await prisma.chatMember.findFirst({
-      where: { chatId, userId: req.userId },
-    });
-    if (!member) return res.status(403).json({ error: "Not a member" });
-
-    const scheduled = await prisma.scheduledMessage.create({
-      data: {
-        userId: req.userId!,
-        chatId,
-        text: data.text,
-        type: data.type,
-        fileUrl: data.fileUrl,
-        fileName: data.fileName,
-        fileSize: data.fileSize,
-        scheduleAt: new Date(data.scheduleAt),
-      },
-    });
-    return res.status(201).json(scheduled);
-  } catch (err: any) {
-    return res.status(400).json({ error: err.message || "Invalid data" });
-  }
-});
-
-router.get("/scheduled/:chatId", authenticate, async (req: AuthRequest, res: Response) => {
-  try {
-    const member = await prisma.chatMember.findFirst({
-      where: { chatId: req.params.chatId, userId: req.userId },
-    });
-    if (!member) return res.status(403).json({ error: "Not a member" });
-
-    const scheduled = await prisma.scheduledMessage.findMany({
-      where: { chatId: req.params.chatId, userId: req.userId },
-      orderBy: { scheduleAt: "asc" },
-    });
-    return res.json(scheduled);
-  } catch {
-    return res.status(500).json({ error: "Server error" });
-  }
-});
-
-router.delete("/schedule/:id", authenticate, async (req: AuthRequest, res: Response) => {
-  try {
-    const scheduled = await prisma.scheduledMessage.findUnique({ where: { id: req.params.id } });
-    if (!scheduled || scheduled.userId !== req.userId) return res.status(404).json({ error: "Not found" });
-    await prisma.scheduledMessage.delete({ where: { id: req.params.id } });
-    return res.json({ ok: true });
-  } catch {
-    return res.status(500).json({ error: "Server error" });
-  }
-});
-
 export default router;
-

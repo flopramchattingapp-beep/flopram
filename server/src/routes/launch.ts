@@ -1,4 +1,4 @@
-import { Response } from "express";`nimport { Router, Request, Response } from "express";
+import { Router, Request, Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authenticate, AuthRequest } from "../middleware/auth";
 
@@ -376,4 +376,3 @@ router.post("/redeem-invite/:code", authenticate, async (req: AuthRequest, res: 
 });
 
 export default router;
-
