@@ -1,6 +1,6 @@
 {
   "build": {
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run build && npm run export",
     "beforeDevCommand": "npm run dev",
     "devPath": "http://localhost:3000",
     "distDir": "../out",
@@ -14,25 +14,28 @@
     "allowlist": {
       "all": false,
       "shell": { "all": false, "open": true },
-      "notification": { "all": true }
+      "notification": { "all": true },
+      "fs": { "all": false, "readFile": true, "writeFile": true, "readDir": true, "createDir": true, "removeFile": true },
+      "dialog": { "all": true, "open": true, "save": true },
+      "http": { "all": true, "request": true, "scope": ["https://flopram.onrender.com/*", "https://api.github.com/*"] }
     },
     "bundle": {
       "active": true,
       "category": "SocialNetworking",
       "copyright": "© Flopram",
-      "deb": { "depends": [] },
+      "deb": { "depends": ["libwebkit2gtk-4.1-0", "libayatana-appindicator3-1", "librsvg2-common"] },
       "externalBin": [],
       "icon": ["icons/icon.png"],
       "identifier": "com.flopram.app",
       "longDescription": "Flopram - modern chat",
-      "macOS": { "entitlements": null, "exceptionDomain": "", "frameworks": [], "providerShortName": null, "signingIdentity": null },
+      "macOS": { "entitlements": "entitlements.plist", "exceptionDomain": "flopram.onrender.com", "frameworks": [], "providerShortName": null, "signingIdentity": null },
       "resources": [],
       "shortDescription": "Flopram Chat",
       "targets": ["msi", "nsis", "appImage", "deb", "dmg"],
-      "windows": { "certificateThumbprint": null, "digestAlgorithm": "sha256", "signingIdentity": null }
+      "windows": { "certificateThumbprint": null, "digestAlgorithm": "sha256", "signingIdentity": null, "nsis": { "installerIcon": "icons/icon.ico" } }
     },
-    "security": { "csp": null },
-    "updater": { "active": false },
-    "windows": [{ "fullscreen": false, "height": 800, "resizable": true, "title": "Flopram", "width": 1200 }]
+    "security": { "csp": "default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ws: wss: https://flopram.onrender.com https://api.github.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" },
+    "updater": { "active": true, "endpoints": ["https://api.github.com/repos/mark-erick/flopram/releases/latest"] },
+    "windows": [{ "fullscreen": false, "height": 800, "resizable": true, "title": "Flopram", "width": 1200, "minWidth": 800, "minHeight": 600 }]
   }
 }

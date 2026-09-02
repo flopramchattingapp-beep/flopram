@@ -58,7 +58,7 @@ async function fetchApi(path: string, options: RequestInit = {}) {
 }
 
 export const authApi = {
-  register: (data: { username: string; email: string; password: string }) =>
+  register: (data: { username: string; email: string; password: string; phone?: string }) =>
     fetchApi("/auth/register", { method: "POST", body: JSON.stringify(data) }),
   login: (data: { email: string; password: string }) =>
     fetchApi("/auth/login", { method: "POST", body: JSON.stringify(data) }),
@@ -455,9 +455,9 @@ export const launchApi = {
   getSaved: () => fetchApi("/launch/saved"),
   toggleSaved: (messageId: string) => fetchApi("/launch/saved", { method: "POST", body: JSON.stringify({ messageId }) }),
   deleteSaved: (messageId: string) => fetchApi(`/launch/saved/${messageId}`, { method: "DELETE" }),
-  getScheduled: () => fetchApi("/launch/scheduled"),
-  scheduleMessage: (chatId: string, text: string, scheduleAt: string) => fetchApi("/launch/scheduled", { method: "POST", body: JSON.stringify({ chatId, text, scheduleAt }) }),
-  deleteScheduled: (id: string) => fetchApi(`/launch/scheduled/${id}`, { method: "DELETE" }),
+  getScheduled: (chatId: string) => fetchApi(`/messages/scheduled/${chatId}`),
+  scheduleMessage: (chatId: string, text: string, scheduleAt: string) => fetchApi("/messages/schedule", { method: "POST", body: JSON.stringify({ chatId, text, scheduleAt }) }),
+  deleteScheduled: (id: string) => fetchApi(`/messages/schedule/${id}`, { method: "DELETE" }),
   updateInvite: (chatId: string, expiresInHours?: number, maxUses?: number, joinApproval?: boolean) => fetchApi(`/launch/invite/${chatId}`, { method: "PUT", body: JSON.stringify({ expiresInHours, maxUses, joinApproval }) }),
   getJoinRequests: (chatId: string) => fetchApi(`/launch/join-requests/${chatId}`),
   approveJoinRequest: (id: string, status: string) => fetchApi(`/launch/join-requests/${id}`, { method: "PUT", body: JSON.stringify({ status }) }),

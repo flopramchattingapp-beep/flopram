@@ -73,6 +73,7 @@ const [smartReplies, setSmartReplies] = useState<string[]>([]);
 const [mood, setMood] = useState<string | null>(chat.mood || null);
 const [showMoodMenu, setShowMoodMenu] = useState(false);
 const [showGhost, setShowGhost] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const chatMenuRef = useRef<HTMLDivElement>(null);
@@ -216,6 +217,19 @@ const [showGhost, setShowGhost] = useState(false);
     sock?.on("mood-sync", onMood);
     return () => { sock?.off("mood-sync", onMood); document.removeEventListener("visibilitychange", onVis); };
   }, [chat.id]);
+
+  // Visual Viewport API for keyboard handling on mobile
+  useEffect(() => {
+    const vp = window.visualViewport;
+    if (!vp) return;
+    const handleResize = () => {
+      const height = window.innerHeight - vp.height;
+      setKeyboardHeight(height > 0 ? height : 0);
+    };
+    vp.addEventListener("resize", handleResize);
+    handleResize(); // Initial measurement
+    return () => vp.removeEventListener("resize", handleResize);
+  }, []);
 
   useEffect(() => {
     setSmartReplies([]);
@@ -653,7 +667,7 @@ const [showGhost, setShowGhost] = useState(false);
         </div>
       )}
 
-      <div ref={scrollRef} onScroll={handleScroll} className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-4 py-4" style={chat.wallpaper ? { backgroundColor: "rgba(0,0,0,0.35)" } : undefined}>
+      <div ref={scrollRef} onScroll={handleScroll} className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-4 py-4" style={{ ...(chat.wallpaper ? { backgroundColor: "rgba(0,0,0,0.35)" } : {}), paddingBottom: `${keyboardHeight}px` }}>
         {displayMessages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center py-16">
             <div className="w-20 h-20 rounded-full bg-white/[0.04] border border-white/[0.06] flex items-center justify-center mb-4">

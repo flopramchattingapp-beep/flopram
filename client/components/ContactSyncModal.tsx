@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { authApi, chatsApi } from "@/lib/api";
 
 interface ContactSyncModalProps {
@@ -30,6 +30,40 @@ export default function ContactSyncModal({ onClose, onSelectUser }: ContactSyncM
     }
   };
 
+  const pickContacts = useCallback(async () => {
+    // Check if Contact Picker API is available (Chrome on Android, desktop)
+    if ("contacts" in navigator && "select" in (navigator as any).contacts) {
+      try {
+        const pickedContacts = await (navigator as any).contacts.select(["name", "tel"], { multiple: true });
+        if (pickedContacts.length > 0) {
+          const phoneNumbers = pickedContacts
+            .flatMap((c: any) => c.tel?.map((t: any) => t.value) || [])
+            .filter(Boolean);
+          if (phoneNumbers.length > 0) {
+            setContacts(phoneNumbers.join("\n"));
+            setLoading(true);
+            try {
+              const found = await authApi.syncContacts(phoneNumbers);
+              setResults(found);
+              setSynced(true);
+            } catch {
+              setResults([]);
+              setSynced(true);
+            } finally {
+              setLoading(false);
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("Contact picker cancelled or unavailable:", err);
+        // Fall through to manual entry
+      }
+    } else {
+      // iOS Safari or unsupported browsers - show manual entry
+      alert("Contact picker not available in this browser. Please paste phone numbers manually.");
+    }
+  }, []);
+
   const handleStartChat = async (userId: string) => {
     try {
       const chat = await chatsApi.create({ participantId: userId });
@@ -54,10 +88,31 @@ export default function ContactSyncModal({ onClose, onSelectUser }: ContactSyncM
             </button>
           </div>
           <p className="text-gray-400 text-xs mb-3">
-            Paste phone numbers (one per line) to find contacts on Flopram.
+            Import from phone or paste numbers (one per line) to find contacts on Flopram.
           </p>
           {!synced ? (
             <>
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  onClick={pickContacts}
+                  disabled={loading}
+                  className="w-full py-2.5 bg-green-600 text-white rounded-lg font-medium text-sm hover:bg-green-500 transition-colors disabled:opacity-40 flex items-center justify-center gap-2"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+                    <circle cx="9" cy="7" r="4" strokeWidth={2} />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M23 21v-2a4 4 0 00-3-3.87" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 3.13a4 4 0 010 7.75" />
+                  </svg>
+                  <span>Import from Phone Contacts</span>
+                </button>
+                <div className="flex items-center gap-3 text-gray-500 text-xs">
+                  <span className="flex-1 h-px bg-gray-700" />
+                  <span>or</span>
+                  <span className="flex-1 h-px bg-gray-700" />
+                </div>
+              </div>
               <textarea
                 value={contacts}
                 onChange={(e) => setContacts(e.target.value)}

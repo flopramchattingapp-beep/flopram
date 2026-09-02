@@ -78,6 +78,7 @@ export default function DownloadPage() {
 
   return (
     <div className="min-h-screen bg-[#050508] text-white flex flex-col">
+      <main className="flex-1 overflow-y-auto pb-20">
       <div className="sticky top-0 z-20 bg-[#050508]/70 backdrop-blur-xl border-b border-white/[0.06]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
@@ -268,6 +269,7 @@ export default function DownloadPage() {
           <Link href="/features" className="px-6 py-2.5 rounded-full bg-white/[0.06] border border-white/10 text-white/70 text-sm text-center hover:text-white hover:bg-white/10">Explore Features</Link>
         </div>
       </div>
+    </main>
     </div>
   );
 }

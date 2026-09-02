@@ -9,7 +9,7 @@ interface AuthContextType {
   token: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void | { requiresTwoFactor: boolean; userId: string; email: string }>;
-  register: (username: string, email: string, password: string) => Promise<void>;
+  register: (username: string, email: string, password: string, phone?: string) => Promise<void>;
   logout: () => void;
   updateUser: (user: User) => void;
   completeTwoFactor: (userId: string, pin: string) => Promise<void>;
@@ -53,8 +53,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("user", JSON.stringify(data.user));
   };
 
-  const register = async (username: string, email: string, password: string) => {
-    const data = await authApi.register({ username, email, password });
+  const register = async (username: string, email: string, password: string, phone?: string) => {
+    const data = await authApi.register({ username, email, password, phone });
     setUser(data.user);
     setToken(data.token);
     localStorage.setItem("token", data.token);

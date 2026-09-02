@@ -27,10 +27,12 @@ const securityHeaders = [
 const nextConfig = {
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
+  output: process.env.TAURI ? "export" : undefined,
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "res.cloudinary.com" },
     ],
+    unoptimized: process.env.TAURI === "true",
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

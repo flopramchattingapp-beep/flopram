@@ -9,6 +9,7 @@ import Logo from "@/components/Logo";
 export default function RegisterPage() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -20,7 +21,7 @@ export default function RegisterPage() {
     setError("");
     setLoading(true);
     try {
-      await register(username, email, password);
+      await register(username, email, password, phone);
       router.replace("/chat");
     } catch (err: any) {
       setError(err.message);
@@ -60,6 +61,18 @@ export default function RegisterPage() {
               required
               className="w-full px-4 py-2.5 bg-gray-800 text-white rounded-lg border border-gray-700 focus:outline-none focus:border-green-500 transition-colors"
               placeholder="you@example.com"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-300 mb-1">Phone (optional)</label>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              inputMode="tel"
+              autoComplete="tel"
+              className="w-full px-4 py-2.5 bg-gray-800 text-white rounded-lg border border-gray-700 focus:outline-none focus:border-green-500 transition-colors"
+              placeholder="+1 555 123 4567"
             />
           </div>
           <div>

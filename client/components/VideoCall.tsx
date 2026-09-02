@@ -108,7 +108,21 @@ export default function VideoCall({
       const pc = new RTCPeerConnection(servers);
       peerConnection.current = pc;
 
-      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      // Apply bandwidth constraints for better mobile performance
+      stream.getTracks().forEach((track) => {
+        if (track.kind === "video") {
+          const sender = pc.addTrack(track, stream);
+          // Set max bitrate: 500kbps for mobile, 2.5Mbps for desktop
+          const isMobile = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+          const maxBitrate = isMobile ? 500000 : 2500000;
+          const parameters = sender.getParameters();
+          if (!parameters.encodings) parameters.encodings = [{}];
+          parameters.encodings[0].maxBitrate = maxBitrate;
+          sender.setParameters(parameters).catch(() => {});
+        } else {
+          pc.addTrack(track, stream);
+        }
+      });
 
       pc.onicecandidate = (event) => {
         if (event.candidate) {
@@ -128,11 +142,24 @@ export default function VideoCall({
 
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
-          setCallStatus("ended");
-          cleanup();
+          // Attempt ICE restart on failure
+          if (pc.connectionState === "failed") {
+            try { pc.restartIce(); } catch {}
+          } else {
+            setCallStatus("ended");
+            cleanup();
+          }
         }
         if (pc.connectionState === "connected") setCallStatus("connected");
       };
+
+      // Handle network changes for ICE restart
+      const handleOnline = () => {
+        if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
+          try { pc.restartIce(); } catch {}
+        }
+      };
+      window.addEventListener("online", handleOnline);
 
       return pc;
     },

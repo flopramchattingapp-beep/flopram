@@ -373,15 +373,15 @@ const [showGhost, setShowGhost] = useState(false);
   }
 
   return (
-    <div className="h-full flex flex-col bg-gray-950">
-      <div className={`${activeChat ? "hidden md:flex" : "flex"} items-center gap-2.5 px-4 py-2 bg-gray-900 border-b border-gray-800 flex-shrink-0`}>
+    <div className="h-dvh flex flex-col bg-gray-950">
+      <div className={`${activeChat ? "hidden md:flex" : "flex"} items-center gap-2.5 px-4 py-2 bg-gray-900 border-b border-gray-800 flex-shrink-0 sticky top-0 z-20`}>
         <Logo size="sm" />
         <div className="ml-auto">
           <GlobalSearch onSelectChat={handleSelectChat} chats={chats} />
         </div>
       </div>
 
-      <div className="flex flex-1 min-h-0 relative pb-14 md:pb-0">
+      <div className="flex flex-1 min-h-0 relative">
       <NavigationSidebar activeTab={activeNav} onTabChange={handleNavChange} />
 
       {showAdmin && adminVerified ? (

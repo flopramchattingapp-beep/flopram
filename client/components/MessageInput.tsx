@@ -69,6 +69,7 @@ export default function MessageInput({
   const [showSchedule, setShowSchedule] = useState(false);
   const [viewOnce, setViewOnce] = useState(false);
   const [isRecordingVideo, setIsRecordingVideo] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const videoRecorderRef = useRef<MediaRecorder | null>(null);
   const videoChunksRef = useRef<Blob[]>([]);
   const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
@@ -258,6 +259,19 @@ export default function MessageInput({
   }, []);
 
   useEffect(() => {
+    const vp = window.visualViewport;
+    if (vp) {
+      const handleResize = () => {
+        const height = window.innerHeight - vp.height;
+        setKeyboardHeight(height > 0 ? height : 0);
+      };
+      vp.addEventListener("resize", handleResize);
+      handleResize();
+      return () => vp.removeEventListener("resize", handleResize);
+    }
+  }, []);
+
+  useEffect(() => {
     const handleInteraction = (e: Event) => {
       const target = e.target as Node;
       if (emojiRef.current && !emojiRef.current.contains(target)) setShowEmoji(false);
@@ -317,7 +331,7 @@ export default function MessageInput({
   const isReplyOwn = replyTo?.sender?.id === currentUserId;
 
   return (
-    <div className="border-t border-white/[0.06] p-3 bg-[#050508]/90 backdrop-blur-xl relative">
+    <div className="border-t border-white/[0.06] p-3 bg-[#050508]/90 backdrop-blur-xl relative" style={{ paddingBottom: `${keyboardHeight}px` }}>
       {recordError && (
         <div className="mb-2 px-3 py-2 bg-red-900/30 border border-red-700/50 rounded-lg flex items-center justify-between">
           <span className="text-red-400 text-xs">{recordError}</span>
