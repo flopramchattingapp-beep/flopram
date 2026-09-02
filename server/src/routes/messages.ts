@@ -114,7 +114,7 @@ router.get("/starred/:userId", authenticate, async (req: AuthRequest, res: Respo
       orderBy: { createdAt: "desc" },
       take: 100,
     });
-    return res.json(starred.map((s) => s.messageId));
+    return res.json(starred.map((s) => s.message));
   } catch {
     return res.status(500).json({ error: "Server error" });
   }
@@ -435,14 +435,14 @@ router.post("/forward/:id", authenticate, async (req: AuthRequest, res: Response
 router.put("/:id/star", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.starredMessage.findUnique({
-      where: { userId_messageId: { userId: req.userId!, messageId: (id as string) } },
+      where: { userId_message: { userId: req.userId!, message: (id as string) } },
     });
     if (existing) {
       await prisma.starredMessage.delete({ where: { id: existing.id } });
       return res.json({ starred: false });
     } else {
       await prisma.starredMessage.create({
-        data: { userId: req.userId!, messageId: (req.params.id as string) },
+        data: { userId: req.userId!, message: (req.params.id as string) },
       });
       return res.json({ starred: true });
     }
@@ -451,7 +451,7 @@ router.put("/:id/star", authenticate, async (req: AuthRequest, res: Response) =>
   }
 });
 
-router.put("/pin/:chatId/:messageId", authenticate, async (req: AuthRequest, res: Response) => {
+router.put("/pin/:chatId/:message", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const chat = await prisma.chat.findUnique({ where: { id: (chatId as string) } });
     if (!chat) return res.status(404).json({ error: "Chat not found" });
@@ -461,10 +461,10 @@ router.put("/pin/:chatId/:messageId", authenticate, async (req: AuthRequest, res
       return res.status(403).json({ error: "Only admins can pin messages" });
     }
 
-    const isUnpin = (req.params.messageId as string) === "null";
+    const isUnpin = (req.params.message as string) === "null";
     const updated = await prisma.chat.update({
       where: { id: (chatId as string) },
-      data: { pinnedMessageId: isUnpin ? null : (messageId as string) },
+      data: { pinnedMessageId: isUnpin ? null : (message as string) },
       include: {
         pinnedMessage: {
           include: { sender: { select: { id: true, username: true, avatar: true } } },

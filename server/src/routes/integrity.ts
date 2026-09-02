@@ -15,9 +15,9 @@ async function head() {
 
 router.post("/timestamp", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { messageId, message, chatId } = req.body;
-    const content = messageId ? `msg:${messageId}` : String(message || "");
-    if (!content) return res.status(400).json({ error: "message or messageId required" });
+    const { message, message, chatId } = req.body;
+    const content = message ? `msg:${message}` : String(message || "");
+    if (!content) return res.status(400).json({ error: "message or message required" });
 
     const dataHash = crypto.createHash("sha256").update(`${content}|${req.userId}|${chatId || ""}`).digest("hex");
     const prev = await head();
@@ -27,7 +27,7 @@ router.post("/timestamp", authenticate, async (req: AuthRequest, res: Response) 
     const hash = crypto.createHash("sha256").update(`${index}|${prevHash}|${dataHash}|${timestamp.toISOString()}`).digest("hex");
 
     const record = await prisma.integrityRecord.create({
-      data: { index, hash, prevHash, dataHash, messageId: messageId || null, userId: req.userId!, txRef: `flopram-tx-${hash.slice(0, 12)}`, createdAt: timestamp },
+      data: { index, hash, prevHash, dataHash, message: message || null, userId: req.userId!, txRef: `flopram-tx-${hash.slice(0, 12)}`, createdAt: timestamp },
     });
     return res.status(201).json({
       success: true,
@@ -58,10 +58,10 @@ router.get("/verify/:hash", authenticate, async (req: AuthRequest, res: Response
       chainValid = !!prev && prev.hash === record.prevHash;
     }
     let verifiedMessage: any;
-    if (record.messageId) {
-      const msg = await prisma.message.findUnique({ where: { id: record.messageId }, select: { text: true, createdAt: true } });
+    if (record.message) {
+      const msg = await prisma.message.findUnique({ where: { id: record.message }, select: { text: true, createdAt: true } });
       const currentDataHash = msg
-        ? crypto.createHash("sha256").update(`msg:${record.messageId}|${record.userId}|`).digest("hex")
+        ? crypto.createHash("sha256").update(`msg:${record.message}|${record.userId}|`).digest("hex")
         : null;
       verifiedMessage = {
         exists: !!msg,
