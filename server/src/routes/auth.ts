@@ -1,5 +1,4 @@
 import { Router, Request, Response } from "express";
-import { Response } from "express";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 import { z } from "zod";

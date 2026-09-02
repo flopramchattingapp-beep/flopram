@@ -1,5 +1,4 @@
 import { Router, Response } from "express";
-import { Response } from "express";
 import { authenticate, AuthRequest } from "../middleware/auth";
 import { PrismaClient } from "@prisma/client";
 
