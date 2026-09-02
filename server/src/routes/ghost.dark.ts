@@ -1,4 +1,4 @@
-import { Router, Response } from "express";
+import { Response } from "express";`nimport { Router, Response } from "express";
 import { authenticate, AuthRequest } from "../middleware/auth";
 import { PrismaClient } from "@prisma/client";
 import crypto from "crypto";
@@ -188,3 +188,4 @@ router.delete("/dark/:roomId/purge", authenticate, async (req: AuthRequest, res:
 });
 
 export default router;
+

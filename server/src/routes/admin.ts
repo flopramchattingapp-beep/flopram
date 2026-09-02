@@ -1,4 +1,4 @@
-import { Router, Response } from "express";
+import { Response } from "express";`nimport { Router, Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { authenticate, AuthRequest } from "../middleware/auth";
@@ -354,3 +354,4 @@ router.get("/messages/:chatId", authenticate, requireAdmin, async (req: AuthRequ
 });
 
 export default router;
+

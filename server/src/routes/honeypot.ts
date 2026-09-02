@@ -1,4 +1,4 @@
-import { Router, Response } from "express";
+import { Response } from "express";`nimport { Router, Response } from "express";
 import { authenticate, AuthRequest } from "../middleware/auth";
 import { PrismaClient } from "@prisma/client";
 import crypto from "crypto";
@@ -150,3 +150,4 @@ router.get("/leaderboard", authenticate, async (_req: AuthRequest, res: Response
 });
 
 export default router;
+

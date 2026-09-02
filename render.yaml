@@ -3,7 +3,7 @@ services:
     name: flopram-api
     runtime: node
     rootDir: server
-    buildCommand: npm ci && npm run build && npx prisma db push
+    buildCommand: npm ci --include=dev && npm run build && npx prisma db push
     startCommand: node dist/index.js
     healthCheckPath: /api/health
     envVars:

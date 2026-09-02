@@ -1,4 +1,4 @@
-import { Router, Request, Response } from "express";
+import { Response } from "express";`nimport { Router, Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -696,3 +696,4 @@ router.get("/oauth/:provider/callback", async (req: Request, res: Response) => {
 });
 
 export default router;
+

@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Response } from "express";`nimport { Router } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authenticate, AuthRequest } from "../middleware/auth";
 import { upload } from "../middleware/upload";
@@ -9,7 +9,7 @@ const prisma = new PrismaClient();
 const MAX_COMMUNITY_GROUPS = 50;
 const MAX_GROUP_MEMBERS = 1024;
 
-router.get("/", authenticate, async (req: AuthRequest, res) => {
+router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.userId!;
     const memberships = await prisma.communityMember.findMany({
@@ -51,7 +51,7 @@ router.get("/", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
-router.get("/:id", authenticate, async (req: AuthRequest, res) => {
+router.get("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const community = await prisma.community.findUnique({
       where: { id: req.params.id },
@@ -112,7 +112,7 @@ router.get("/:id", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
-router.post("/", authenticate, upload.single("avatar"), async (req: AuthRequest, res) => {
+router.post("/", authenticate, upload.single("avatar"), async (req: AuthRequest, res: Response) => {
   try {
     const { name, description } = req.body;
     if (!name?.trim()) return res.status(400).json({ error: "Name is required" });
@@ -154,7 +154,7 @@ router.post("/", authenticate, upload.single("avatar"), async (req: AuthRequest,
   }
 });
 
-router.put("/:id", authenticate, upload.single("avatar"), async (req: AuthRequest, res) => {
+router.put("/:id", authenticate, upload.single("avatar"), async (req: AuthRequest, res: Response) => {
   try {
     const membership = await prisma.communityMember.findUnique({
       where: { communityId_userId: { communityId: req.params.id, userId: req.userId! } },
@@ -180,7 +180,7 @@ router.put("/:id", authenticate, upload.single("avatar"), async (req: AuthReques
   }
 });
 
-router.delete("/:id", authenticate, async (req: AuthRequest, res) => {
+router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const community = await prisma.community.findUnique({ where: { id: req.params.id } });
     if (!community) return res.status(404).json({ error: "Community not found" });
@@ -198,7 +198,7 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
-router.post("/:id/join", authenticate, async (req: AuthRequest, res) => {
+router.post("/:id/join", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const community = await prisma.community.findUnique({ where: { id: req.params.id } });
     if (!community) return res.status(404).json({ error: "Community not found" });
@@ -227,7 +227,7 @@ router.post("/:id/join", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
-router.post("/:id/leave", authenticate, async (req: AuthRequest, res) => {
+router.post("/:id/leave", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const community = await prisma.community.findUnique({ where: { id: req.params.id } });
     if (!community) return res.status(404).json({ error: "Community not found" });
@@ -249,7 +249,7 @@ router.post("/:id/leave", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
-router.post("/:id/members", authenticate, async (req: AuthRequest, res) => {
+router.post("/:id/members", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const membership = await prisma.communityMember.findUnique({
       where: { communityId_userId: { communityId: req.params.id, userId: req.userId! } },
@@ -276,7 +276,7 @@ router.post("/:id/members", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
-router.delete("/:id/members/:userId", authenticate, async (req: AuthRequest, res) => {
+router.delete("/:id/members/:userId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const membership = await prisma.communityMember.findUnique({
       where: { communityId_userId: { communityId: req.params.id, userId: req.userId! } },
@@ -294,7 +294,7 @@ router.delete("/:id/members/:userId", authenticate, async (req: AuthRequest, res
   }
 });
 
-router.post("/:id/groups", authenticate, async (req: AuthRequest, res) => {
+router.post("/:id/groups", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const membership = await prisma.communityMember.findUnique({
       where: { communityId_userId: { communityId: req.params.id, userId: req.userId! } },
@@ -341,7 +341,7 @@ router.post("/:id/groups", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
-router.delete("/:id/groups/:chatId", authenticate, async (req: AuthRequest, res) => {
+router.delete("/:id/groups/:chatId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const membership = await prisma.communityMember.findUnique({
       where: { communityId_userId: { communityId: req.params.id, userId: req.userId! } },
@@ -359,7 +359,7 @@ router.delete("/:id/groups/:chatId", authenticate, async (req: AuthRequest, res)
   }
 });
 
-router.post("/:id/announcement/:memberId/grant", authenticate, async (req: AuthRequest, res) => {
+router.post("/:id/announcement/:memberId/grant", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const membership = await prisma.communityMember.findUnique({
       where: { communityId_userId: { communityId: req.params.id, userId: req.userId! } },
@@ -386,7 +386,7 @@ router.post("/:id/announcement/:memberId/grant", authenticate, async (req: AuthR
   }
 });
 
-router.post("/:id/announcement/:memberId/revoke", authenticate, async (req: AuthRequest, res) => {
+router.post("/:id/announcement/:memberId/revoke", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const membership = await prisma.communityMember.findUnique({
       where: { communityId_userId: { communityId: req.params.id, userId: req.userId! } },
@@ -418,3 +418,4 @@ router.post("/:id/announcement/:memberId/revoke", authenticate, async (req: Auth
 });
 
 export default router;
+

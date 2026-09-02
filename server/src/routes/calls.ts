@@ -1,11 +1,11 @@
-import { Router } from "express";
+import { Response } from "express";`nimport { Router } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authenticate, AuthRequest } from "../middleware/auth";
 
 const router = Router();
 const prisma = new PrismaClient();
 
-router.get("/", authenticate, async (req: AuthRequest, res) => {
+router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.userId!;
     const calls = await prisma.call.findMany({
@@ -26,7 +26,7 @@ router.get("/", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
-router.delete("/", authenticate, async (req: AuthRequest, res) => {
+router.delete("/", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.userId!;
     await prisma.call.deleteMany({
@@ -42,3 +42,4 @@ router.delete("/", authenticate, async (req: AuthRequest, res) => {
 });
 
 export default router;
+
