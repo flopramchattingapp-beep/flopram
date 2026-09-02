@@ -124,7 +124,7 @@ router.get("/keys/bundle", authenticate, async (req: AuthRequest, res: Response)
 // Get another user's key bundle (auto-creates if missing)
 router.get("/keys/bundle/:userId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const targetUserId = req.params.userId;
+    const targetUserId = (req.params.userId as string);
 
     // Ensure target user has keys
     let identityKey = await prisma.userIdentityKey.findUnique({ where: { userId: targetUserId } });
@@ -225,7 +225,7 @@ router.get("/sessions/:remoteUserId", authenticate, async (req: AuthRequest, res
 router.put("/sessions/:remoteUserId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const remoteUserId = req.params.remoteUserId;
+    const remoteUserId = (req.params.remoteUserId as string);
     const {
       rootKey,
       chainKeySender,
@@ -278,7 +278,7 @@ router.delete("/sessions/:remoteUserId", authenticate, async (req: AuthRequest, 
 router.post("/shared-secret/:remoteUserId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const remoteUserId = req.params.remoteUserId;
+    const remoteUserId = (req.params.remoteUserId as string);
 
     const myKey = await prisma.userIdentityKey.findUnique({ where: { userId } });
     const remoteKey = await prisma.userIdentityKey.findUnique({ where: { userId: remoteUserId } });

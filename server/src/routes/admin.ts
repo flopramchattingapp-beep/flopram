@@ -1,4 +1,5 @@
 import { Router, Response } from "express";
+import { Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { authenticate, AuthRequest } from "../middleware/auth";
@@ -187,7 +188,7 @@ router.put("/users/:id/ban", authenticate, requireAdmin, async (req: AuthRequest
       data: {
         adminId: req.userId!,
         action: ban ? "BAN_USER" : "UNBAN_USER",
-        targetId: req.params.id,
+        targetId: (req.params.id as string),
         details: reason || (ban ? "Banned by admin" : "Unbanned by admin"),
       },
     });
@@ -211,7 +212,7 @@ router.put("/users/:id/verify", authenticate, requireAdmin, async (req: AuthRequ
       data: {
         adminId: req.userId!,
         action: verified ? "VERIFY_USER" : "UNVERIFY_USER",
-        targetId: req.params.id,
+        targetId: (req.params.id as string),
       },
     });
 
@@ -242,7 +243,7 @@ router.put("/users/:id/admin", authenticate, requireAdmin, async (req: AuthReque
       data: {
         adminId: req.userId!,
         action: isAdmin ? "GRANT_ADMIN" : "REVOKE_ADMIN",
-        targetId: req.params.id,
+        targetId: (req.params.id as string),
       },
     });
 
@@ -259,7 +260,7 @@ router.delete("/users/:id", authenticate, requireAdmin, async (req: AuthRequest,
     if (target.isAdmin) return res.status(403).json({ error: "Cannot delete admin users" });
 
     await prisma.activityLog.create({
-      data: { adminId: req.userId!, action: "DELETE_USER", targetId: req.params.id },
+      data: { adminId: req.userId!, action: "DELETE_USER", targetId: (req.params.id as string) },
     });
 
     await prisma.user.delete({ where: { id: (id as string) } });

@@ -1,4 +1,5 @@
 import { Router, Response } from "express";
+import { Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authenticate } from "../middleware/auth";
 import { AuthRequest } from "../types/express";
@@ -72,7 +73,7 @@ router.get("/:chatId", authenticate, async (req: AuthRequest, res: Response) => 
     const senderId = req.query.senderId as string | undefined;
 
     const filters: any[] = [
-      { chatId: req.params.chatId },
+      { chatId: (req.params.chatId as string) },
       { chat: { members: { some: { userId: req.userId } } } },
       { deletedForEveryone: false },
     ];
@@ -175,7 +176,7 @@ router.post(
   async (req: AuthRequest, res: Response) => {
     try {
       const { text, type, replyToId, locationData, contactData, viewOnce, voiceDuration, voiceWaveform, e2eEncrypted, ciphertext } = req.body;
-      const chatId = req.params.chatId;
+      const chatId = (req.params.chatId as string);
 
       const member = await prisma.chatMember.findFirst({
         where: { chatId, userId: req.userId },
@@ -442,7 +443,7 @@ router.put("/:id/star", authenticate, async (req: AuthRequest, res: Response) =>
       return res.json({ starred: false });
     } else {
       await prisma.starredMessage.create({
-        data: { userId: req.userId!, messageId: req.params.id },
+        data: { userId: req.userId!, messageId: (req.params.id as string) },
       });
       return res.json({ starred: true });
     }
@@ -461,7 +462,7 @@ router.put("/pin/:chatId/:messageId", authenticate, async (req: AuthRequest, res
       return res.status(403).json({ error: "Only admins can pin messages" });
     }
 
-    const isUnpin = req.params.messageId === "null";
+    const isUnpin = (req.params.messageId as string) === "null";
     const updated = await prisma.chat.update({
       where: { id: (chatId as string) },
       data: { pinnedMessageId: isUnpin ? null : (messageId as string) },
@@ -513,7 +514,7 @@ router.post("/poll/:chatId", authenticate, async (req: AuthRequest, res: Respons
       data: {
         question: question.trim(),
         options: JSON.stringify(options),
-        chatId: req.params.chatId,
+        chatId: (req.params.chatId as string),
       },
       include: {
         votes: { include: { user: { select: { id: true, username: true } } } },
@@ -562,7 +563,7 @@ router.get("/polls/:chatId", authenticate, async (req: AuthRequest, res: Respons
 
 router.put("/read/:chatId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const chatId = req.params.chatId;
+    const chatId = (req.params.chatId as string);
     const member = await prisma.chatMember.findFirst({
       where: { chatId, userId: req.userId },
     });

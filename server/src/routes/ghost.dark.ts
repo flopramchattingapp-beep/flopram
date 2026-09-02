@@ -1,4 +1,5 @@
 import { Router, Response } from "express";
+import { Response } from "express";
 import { authenticate, AuthRequest } from "../middleware/auth";
 import { PrismaClient } from "@prisma/client";
 import crypto from "crypto";
@@ -130,7 +131,7 @@ router.post("/dark/:roomId/send", authenticate, async (req: AuthRequest, res: Re
     const hops = onionHops || simulateOnionHops(ciphertext);
     const msg = await prisma.ghostMessage.create({
       data: {
-        roomId: req.params.roomId,
+        roomId: (req.params.roomId as string),
         senderId: ephemeralId || alias,
         alias: alias || "Unknown",
         text: String(ciphertext).slice(0, 8000), // store ciphertext only

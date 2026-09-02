@@ -1,4 +1,5 @@
 import { Router, Request, Response } from "express";
+import { Response } from "express";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -570,7 +571,7 @@ function oauthRedirectUri(req: any, provider: string): string {
 
 router.get("/oauth/:provider", async (req: Request, res: Response) => {
   try {
-    const provider = String(req.params.provider).toLowerCase();
+    const provider = String((req.params.provider as string)).toLowerCase();
     const cfg = OAUTH_PROVIDERS[provider];
     if (!cfg) return res.status(404).json({ error: "Unknown provider" });
     const clientId = process.env[cfg.clientIdEnv];
@@ -615,7 +616,7 @@ async function findOrCreateOAuthUser(email: string, usernameBase: string, avatar
 
 router.get("/oauth/:provider/callback", async (req: Request, res: Response) => {
   try {
-    const provider = String(req.params.provider).toLowerCase();
+    const provider = String((req.params.provider as string)).toLowerCase();
     const cfg = OAUTH_PROVIDERS[provider];
     if (!cfg) return res.status(404).send("Unknown provider");
     const clientId = process.env[cfg.clientIdEnv];

@@ -1,4 +1,5 @@
 import { Router, Response } from "express";
+import { Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authenticate, AuthRequest } from "../middleware/auth";
 import { upload } from "../middleware/upload";
@@ -228,7 +229,7 @@ router.put("/:id/group", authenticate, upload.single("avatar"), async (req: Auth
 router.post("/:id/members", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const { userIds } = req.body;
-    const chatId = req.params.id;
+    const chatId = (req.params.id as string);
 
     const chat = await prisma.chat.findFirst({
       where: { id: chatId, isGroup: true, members: { some: { userId: req.userId } } },
@@ -310,7 +311,7 @@ router.delete("/:id/members/:userId", authenticate, async (req: AuthRequest, res
 
 router.post("/:id/leave", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const chatId = req.params.id;
+    const chatId = (req.params.id as string);
 
     const chat = await prisma.chat.findFirst({
       where: { id: chatId, isGroup: true, members: { some: { userId: req.userId } } },
@@ -361,7 +362,7 @@ router.post("/:id/leave", authenticate, async (req: AuthRequest, res: Response) 
 
 router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const chatId = req.params.id;
+    const chatId = (req.params.id as string);
     const chat = await prisma.chat.findUnique({ where: { id: chatId } });
     if (!chat) return res.status(404).json({ error: "Chat not found" });
 

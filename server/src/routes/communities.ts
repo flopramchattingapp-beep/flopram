@@ -210,7 +210,7 @@ router.post("/:id/join", authenticate, async (req: AuthRequest, res: Response) =
     if (existing) return res.status(400).json({ error: "Already a member" });
 
     const member = await prisma.communityMember.create({
-      data: { communityId: req.params.id, userId: req.userId! },
+      data: { communityId: (req.params.id as string), userId: req.userId! },
     });
 
     if (community.announcementChatId) {
@@ -265,7 +265,7 @@ router.post("/:id/members", authenticate, async (req: AuthRequest, res: Response
     }
 
     const data = userIds.map((uid: string) => ({
-      communityId: req.params.id,
+      communityId: (req.params.id as string),
       userId: uid,
     }));
 
@@ -326,7 +326,7 @@ router.post("/:id/groups", authenticate, async (req: AuthRequest, res: Response)
     if (existingLink) return res.status(400).json({ error: "Group already linked" });
 
     const link = await prisma.communityGroup.create({
-      data: { communityId: req.params.id, chatId },
+      data: { communityId: (req.params.id as string), chatId },
       include: {
         chat: {
           include: {

@@ -218,7 +218,7 @@ router.post("/:id/follow", authenticate, async (req: AuthRequest, res: Response)
     if (existing) return res.status(400).json({ error: "Already following" });
 
     await prisma.channelFollower.create({
-      data: { channelId: req.params.id, userId: req.userId! },
+      data: { channelId: (req.params.id as string), userId: req.userId! },
     });
     res.status(201).json({ ok: true });
   } catch (err) {
@@ -262,7 +262,7 @@ router.post("/:id/messages", authenticate, upload.single("file"), async (req: Au
         type: type || (req.file ? "file" : "text"),
         fileUrl,
         fileName: req.file?.originalname || null,
-        channelId: req.params.id,
+        channelId: (req.params.id as string),
       },
     });
     res.status(201).json(message);

@@ -1,4 +1,5 @@
 import { Router, Response } from "express";
+import { Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authenticate } from "../middleware/auth";
 import { AuthRequest } from "../types/express";
@@ -115,7 +116,7 @@ router.post("/:id/view", authenticate, async (req: AuthRequest, res: Response) =
 
     if (!existing) {
       await prisma.statusView.create({
-        data: { statusId: req.params.id, userId: req.userId! },
+        data: { statusId: (req.params.id as string), userId: req.userId! },
       });
     }
 
