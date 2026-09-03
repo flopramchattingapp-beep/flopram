@@ -38,6 +38,8 @@ const prisma = new PrismaClient({
   log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
 });
 const app = express();
+// Trust Render's reverse proxy so express-rate-limit reads the real client IP
+app.set("trust proxy", 1);
 const httpServer = createServer(app);
 
 app.use(cors({
