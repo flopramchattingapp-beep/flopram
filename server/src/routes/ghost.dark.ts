@@ -121,7 +121,7 @@ router.post("/dark/:roomId/send", authenticate, async (req: AuthRequest, res: Re
   try {
     const { ciphertext, alias, ephemeralId, onionHops } = req.body;
     if (!ciphertext?.trim()) return res.status(400).json({ error: "ciphertext required (E2EE)" });
-    const room = await prisma.ghostRoom.findUnique({ where: { id: (roomId as string) }, include: { participants: true } });
+    const room = await prisma.ghostRoom.findUnique({ where: { id: req.params.roomId }, include: { participants: true } });
     if (!room || room.expiresAt < new Date()) return res.status(410).json({ error: "Chamber inactive" });
     // Verify participant by ephemeralId (not real userId) - allow any valid ephemeralId in room
     const isParticipant = room.participants.some((p) => p.userId === ephemeralId) || room.participants.some((p) => p.alias === alias);
@@ -130,7 +130,7 @@ router.post("/dark/:roomId/send", authenticate, async (req: AuthRequest, res: Re
     const hops = onionHops || simulateOnionHops(ciphertext);
     const msg = await prisma.ghostMessage.create({
       data: {
-        roomId: (req.params.roomId as string),
+        roomId: req.params.roomId,
         senderId: ephemeralId || alias,
         alias: alias || "Unknown",
         text: String(ciphertext).slice(0, 8000), // store ciphertext only
@@ -145,7 +145,7 @@ router.post("/dark/:roomId/send", authenticate, async (req: AuthRequest, res: Re
 
 router.get("/dark/:roomId/messages", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const room = await prisma.ghostRoom.findUnique({ where: { id: (roomId as string) }, include: { participants: true } });
+    const room = await prisma.ghostRoom.findUnique({ where: { id: req.params.roomId }, include: { participants: true } });
     if (!room) return res.status(404).json({ error: "Dark chamber not found" });
     if (room.expiresAt < new Date()) return res.status(410).json({ error: "Chamber collapsed - all traces erased" });
 
@@ -176,7 +176,7 @@ router.get("/dark/:roomId/messages", authenticate, async (req: AuthRequest, res:
 // Purge dark chamber: delete all messages and participants without trace
 router.delete("/dark/:roomId/purge", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const room = await prisma.ghostRoom.findUnique({ where: { id: (roomId as string) } });
+    const room = await prisma.ghostRoom.findUnique({ where: { id: req.params.roomId } });
     if (!room) return res.status(404).json({ error: "Not found" });
     // Secure delete: overwrite before delete (simulate)
     await prisma.ghostMessage.deleteMany({ where: { roomId: room.id } });

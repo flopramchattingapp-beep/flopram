@@ -1,5 +1,4 @@
 import { Router } from "express";
-import { Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authenticate, AuthRequest } from "../middleware/auth";
 import { upload } from "../middleware/upload";
@@ -7,7 +6,7 @@ import { upload } from "../middleware/upload";
 const router = Router();
 const prisma = new PrismaClient();
 
-router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/", authenticate, async (req: AuthRequest, res) => {
   try {
     const userId = req.userId!;
     const search = req.query.search as string || "";
@@ -34,9 +33,9 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
 
     const myFollows = await prisma.channelFollower.findMany({
       where: { userId },
-      select: { channel: true },
+      select: { channelId: true },
     });
-    const myFollowIds = new Set(myFollows.map((f) => f.channel));
+    const myFollowIds = new Set(myFollows.map((f) => f.channelId));
 
     const enriched = channels.map((c) => ({
       ...c,
@@ -50,7 +49,7 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
   }
 });
 
-router.get("/my", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/my", authenticate, async (req: AuthRequest, res) => {
   try {
     const userId = req.userId!;
     const owned = await prisma.channel.findMany({
@@ -84,7 +83,7 @@ router.get("/my", authenticate, async (req: AuthRequest, res: Response) => {
   }
 });
 
-router.get("/my-personal", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/my-personal", authenticate, async (req: AuthRequest, res) => {
   try {
     const userId = req.userId!;
     let channel = await prisma.channel.findFirst({
@@ -119,11 +118,11 @@ router.get("/my-personal", authenticate, async (req: AuthRequest, res: Response)
   }
 });
 
-router.get("/:id", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/:id", authenticate, async (req: AuthRequest, res) => {
   try {
     const userId = req.userId!;
     const channel = await prisma.channel.findUnique({
-      where: { id: (id as string) },
+      where: { id: req.params.id },
       include: {
         creator: { select: { id: true, username: true, avatar: true } },
         _count: { select: { followers: true, messages: true } },
@@ -132,7 +131,7 @@ router.get("/:id", authenticate, async (req: AuthRequest, res: Response) => {
     if (!channel) return res.status(404).json({ error: "Channel not found" });
 
     const follow = await prisma.channelFollower.findUnique({
-      where: { channelId_userId: { channel: channel.id, userId } },
+      where: { channelId_userId: { channelId: channel.id, userId } },
     });
 
     res.json({ ...channel, isFollowing: !!follow });
@@ -142,7 +141,7 @@ router.get("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   }
 });
 
-router.post("/", authenticate, upload.single("avatar"), async (req: AuthRequest, res: Response) => {
+router.post("/", authenticate, upload.single("avatar"), async (req: AuthRequest, res) => {
   try {
     const { name, description } = req.body;
     if (!name?.trim()) return res.status(400).json({ error: "Name is required" });
@@ -167,9 +166,9 @@ router.post("/", authenticate, upload.single("avatar"), async (req: AuthRequest,
   }
 });
 
-router.put("/:id", authenticate, upload.single("avatar"), async (req: AuthRequest, res: Response) => {
+router.put("/:id", authenticate, upload.single("avatar"), async (req: AuthRequest, res) => {
   try {
-    const channel = await prisma.channel.findUnique({ where: { id: (id as string) } });
+    const channel = await prisma.channel.findUnique({ where: { id: req.params.id } });
     if (!channel) return res.status(404).json({ error: "Channel not found" });
     if (channel.creatorId !== req.userId) {
       return res.status(403).json({ error: "Only the creator can edit" });
@@ -181,7 +180,7 @@ router.put("/:id", authenticate, upload.single("avatar"), async (req: AuthReques
     if (req.file) data.avatar = `/uploads/${req.file.filename}`;
 
     const updated = await prisma.channel.update({
-      where: { id: (id as string) },
+      where: { id: req.params.id },
       data,
       include: {
         creator: { select: { id: true, username: true, avatar: true } },
@@ -195,14 +194,14 @@ router.put("/:id", authenticate, upload.single("avatar"), async (req: AuthReques
   }
 });
 
-router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
+router.delete("/:id", authenticate, async (req: AuthRequest, res) => {
   try {
-    const channel = await prisma.channel.findUnique({ where: { id: (id as string) } });
+    const channel = await prisma.channel.findUnique({ where: { id: req.params.id } });
     if (!channel) return res.status(404).json({ error: "Channel not found" });
     if (channel.creatorId !== req.userId) {
       return res.status(403).json({ error: "Only the creator can delete" });
     }
-    await prisma.channel.delete({ where: { id: (id as string) } });
+    await prisma.channel.delete({ where: { id: req.params.id } });
     res.json({ ok: true });
   } catch (err) {
     console.error("Failed to delete channel:", err);
@@ -210,15 +209,15 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   }
 });
 
-router.post("/:id/follow", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/:id/follow", authenticate, async (req: AuthRequest, res) => {
   try {
     const existing = await prisma.channelFollower.findUnique({
-      where: { channelId_userId: { channel: (id as string), userId: req.userId! } },
+      where: { channelId_userId: { channelId: req.params.id, userId: req.userId! } },
     });
     if (existing) return res.status(400).json({ error: "Already following" });
 
     await prisma.channelFollower.create({
-      data: { channel: (req.params.id as string), userId: req.userId! },
+      data: { channelId: req.params.id, userId: req.userId! },
     });
     res.status(201).json({ ok: true });
   } catch (err) {
@@ -227,16 +226,16 @@ router.post("/:id/follow", authenticate, async (req: AuthRequest, res: Response)
   }
 });
 
-router.post("/:id/unfollow", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/:id/unfollow", authenticate, async (req: AuthRequest, res) => {
   try {
-    const channel = await prisma.channel.findUnique({ where: { id: (id as string) } });
+    const channel = await prisma.channel.findUnique({ where: { id: req.params.id } });
     if (!channel) return res.status(404).json({ error: "Channel not found" });
     if (channel.creatorId === req.userId) {
       return res.status(400).json({ error: "Creator cannot unfollow" });
     }
 
     await prisma.channelFollower.delete({
-      where: { channelId_userId: { channel: (id as string), userId: req.userId! } },
+      where: { channelId_userId: { channelId: req.params.id, userId: req.userId! } },
     });
     res.json({ ok: true });
   } catch (err) {
@@ -245,9 +244,9 @@ router.post("/:id/unfollow", authenticate, async (req: AuthRequest, res: Respons
   }
 });
 
-router.post("/:id/messages", authenticate, upload.single("file"), async (req: AuthRequest, res: Response) => {
+router.post("/:id/messages", authenticate, upload.single("file"), async (req: AuthRequest, res) => {
   try {
-    const channel = await prisma.channel.findUnique({ where: { id: (id as string) } });
+    const channel = await prisma.channel.findUnique({ where: { id: req.params.id } });
     if (!channel) return res.status(404).json({ error: "Channel not found" });
     if (channel.creatorId !== req.userId) {
       return res.status(403).json({ error: "Only the channel creator can post" });
@@ -262,7 +261,7 @@ router.post("/:id/messages", authenticate, upload.single("file"), async (req: Au
         type: type || (req.file ? "file" : "text"),
         fileUrl,
         fileName: req.file?.originalname || null,
-        channel: (req.params.id as string),
+        channelId: req.params.id,
       },
     });
     res.status(201).json(message);
@@ -272,13 +271,13 @@ router.post("/:id/messages", authenticate, upload.single("file"), async (req: Au
   }
 });
 
-router.get("/:id/messages", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/:id/messages", authenticate, async (req: AuthRequest, res) => {
   try {
     const page = parseInt(req.query.page as string) || 1;
     const limit = 50;
 
     const messages = await prisma.channelMessage.findMany({
-      where: { channel: (id as string) },
+      where: { channelId: req.params.id },
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * limit,
       take: limit,
@@ -291,13 +290,13 @@ router.get("/:id/messages", authenticate, async (req: AuthRequest, res: Response
   }
 });
 
-router.put("/:channel/messages/:message/react", authenticate, async (req: AuthRequest, res: Response) => {
+router.put("/:channelId/messages/:messageId/react", authenticate, async (req: AuthRequest, res) => {
   try {
     const { emoji } = req.body;
     if (!emoji) return res.status(400).json({ error: "emoji required" });
 
     const message = await prisma.channelMessage.findUnique({
-      where: { id: (message as string) },
+      where: { id: req.params.messageId },
     });
     if (!message) return res.status(404).json({ error: "Message not found" });
 
@@ -310,7 +309,7 @@ router.put("/:channel/messages/:message/react", authenticate, async (req: AuthRe
     }
 
     const updated = await prisma.channelMessage.update({
-      where: { id: (message as string) },
+      where: { id: req.params.messageId },
       data: { reactions: JSON.stringify(reactions) },
     });
     res.json(updated);
@@ -320,15 +319,15 @@ router.put("/:channel/messages/:message/react", authenticate, async (req: AuthRe
   }
 });
 
-router.delete("/:channel/messages/:message", authenticate, async (req: AuthRequest, res: Response) => {
+router.delete("/:channelId/messages/:messageId", authenticate, async (req: AuthRequest, res) => {
   try {
-    const channel = await prisma.channel.findUnique({ where: { id: (channel as string) } });
+    const channel = await prisma.channel.findUnique({ where: { id: req.params.channelId } });
     if (!channel) return res.status(404).json({ error: "Channel not found" });
     if (channel.creatorId !== req.userId) {
       return res.status(403).json({ error: "Only creator can delete messages" });
     }
 
-    await prisma.channelMessage.delete({ where: { id: (message as string) } });
+    await prisma.channelMessage.delete({ where: { id: req.params.messageId } });
     res.json({ ok: true });
   } catch (err) {
     console.error("Failed to delete message:", err);

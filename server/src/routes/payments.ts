@@ -187,7 +187,7 @@ router.get("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const payment = await prisma.payment.findFirst({
       where: {
-        id: (id as string),
+        id: req.params.id,
         OR: [
           { fromUserId: req.userId },
           { toUserId: req.userId },
@@ -210,7 +210,7 @@ router.post("/:id/refund", authenticate, async (req: AuthRequest, res: Response)
   try {
     const payment = await prisma.payment.findFirst({
       where: {
-        id: (id as string),
+        id: req.params.id,
         toUserId: req.userId,
         status: "completed",
       },

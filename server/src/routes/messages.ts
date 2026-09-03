@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { authenticate } from "../middleware/auth";
 import { AuthRequest } from "../types/express";
 import { upload } from "../middleware/upload";
+import { z } from "zod";
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -72,7 +73,7 @@ router.get("/:chatId", authenticate, async (req: AuthRequest, res: Response) => 
     const senderId = req.query.senderId as string | undefined;
 
     const filters: any[] = [
-      { chatId: (req.params.chatId as string) },
+      { chatId: req.params.chatId },
       { chat: { members: { some: { userId: req.userId } } } },
       { deletedForEveryone: false },
     ];
@@ -103,7 +104,7 @@ router.get("/:chatId", authenticate, async (req: AuthRequest, res: Response) => 
 router.get("/starred/:userId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const starred = await prisma.starredMessage.findMany({
-      where: { userId: (userId as string) },
+      where: { userId: req.params.userId },
       include: {
         message: {
           include: {
@@ -114,7 +115,7 @@ router.get("/starred/:userId", authenticate, async (req: AuthRequest, res: Respo
       orderBy: { createdAt: "desc" },
       take: 100,
     });
-    return res.json(starred.map((s) => s.messageId));
+    return res.json(starred.map((s) => s.message));
   } catch {
     return res.status(500).json({ error: "Server error" });
   }
@@ -124,7 +125,7 @@ router.get("/media/:chatId", authenticate, async (req: AuthRequest, res: Respons
   try {
     const media = await prisma.message.findMany({
       where: {
-        chatId: (chatId as string),
+        chatId: req.params.chatId,
         chat: { members: { some: { userId: req.userId } } },
         type: { in: ["image", "video", "audio"] },
         deletedForEveryone: false,
@@ -145,7 +146,7 @@ router.get("/export/:chatId", authenticate, async (req: AuthRequest, res: Respon
   try {
     const messages = await prisma.message.findMany({
       where: {
-        chatId: (chatId as string),
+        chatId: req.params.chatId,
         chat: { members: { some: { userId: req.userId } } },
         deletedForEveryone: false,
       },
@@ -156,7 +157,7 @@ router.get("/export/:chatId", authenticate, async (req: AuthRequest, res: Respon
     });
 
     const chat = await prisma.chat.findUnique({
-      where: { id: (chatId as string) },
+      where: { id: req.params.chatId },
       select: { name: true, isGroup: true },
     });
 
@@ -175,7 +176,7 @@ router.post(
   async (req: AuthRequest, res: Response) => {
     try {
       const { text, type, replyToId, locationData, contactData, viewOnce, voiceDuration, voiceWaveform, e2eEncrypted, ciphertext } = req.body;
-      const chatId = (req.params.chatId as string);
+      const chatId = req.params.chatId;
 
       const member = await prisma.chatMember.findFirst({
         where: { chatId, userId: req.userId },
@@ -281,7 +282,7 @@ router.put("/:id/react", authenticate, async (req: AuthRequest, res: Response) =
   try {
     const { emoji } = req.body;
     const message = await prisma.message.findFirst({
-      where: { id: (id as string), chat: { members: { some: { userId: req.userId } } } },
+      where: { id: req.params.id, chat: { members: { some: { userId: req.userId } } } },
     });
     if (!message) return res.status(404).json({ error: "Message not found" });
 
@@ -293,7 +294,7 @@ router.put("/:id/react", authenticate, async (req: AuthRequest, res: Response) =
     }
 
     const updated = await prisma.message.update({
-      where: { id: (id as string) },
+      where: { id: req.params.id },
       data: { reactions: JSON.stringify(reactions) },
       include: {
         sender: { select: { id: true, username: true, avatar: true } },
@@ -314,7 +315,7 @@ router.put("/:id/edit", authenticate, async (req: AuthRequest, res: Response) =>
     const { text } = req.body;
     if (!text || !text.trim()) return res.status(400).json({ error: "Text is required" });
 
-    const message = await prisma.message.findUnique({ where: { id: (id as string) } });
+    const message = await prisma.message.findUnique({ where: { id: req.params.id } });
     if (!message) return res.status(404).json({ error: "Message not found" });
     if (message.senderId !== req.userId) return res.status(403).json({ error: "Only sender can edit" });
 
@@ -327,7 +328,7 @@ router.put("/:id/edit", authenticate, async (req: AuthRequest, res: Response) =>
     oldHistory.push({ text: message.text, editedAt: new Date().toISOString() });
 
     const updated = await prisma.message.update({
-      where: { id: (id as string) },
+      where: { id: req.params.id },
       data: { text: text.trim(), editHistory: JSON.stringify(oldHistory), editCount: { increment: 1 } },
       include: {
         sender: { select: { id: true, username: true, avatar: true } },
@@ -346,7 +347,7 @@ router.put("/:id/edit", authenticate, async (req: AuthRequest, res: Response) =>
 router.get("/:id/edit-history", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const message = await prisma.message.findUnique({
-      where: { id: (id as string) },
+      where: { id: req.params.id },
       select: { senderId: true, chatId: true, editHistory: true, editCount: true },
     });
     if (!message) return res.status(404).json({ error: "Message not found" });
@@ -363,7 +364,7 @@ router.get("/:id/edit-history", authenticate, async (req: AuthRequest, res: Resp
 router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const { mode } = req.query;
-    const message = await prisma.message.findUnique({ where: { id: (id as string) } });
+    const message = await prisma.message.findUnique({ where: { id: req.params.id } });
     if (!message) return res.status(404).json({ error: "Message not found" });
 
     if (mode === "everyone") {
@@ -371,7 +372,7 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
         return res.status(403).json({ error: "Only sender can delete for everyone" });
       }
       const updated = await prisma.message.update({
-        where: { id: (id as string) },
+        where: { id: req.params.id },
         data: { deletedForEveryone: true, text: "This message was deleted", fileUrl: null, fileName: null, type: "text" },
         include: {
           sender: { select: { id: true, username: true, avatar: true } },
@@ -380,7 +381,7 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
       return res.json(updated);
     } else {
       const updated = await prisma.message.update({
-        where: { id: (id as string) },
+        where: { id: req.params.id },
         data: { deletedForEveryone: true, text: "This message was deleted", fileUrl: null, fileName: null, type: "text" },
         include: {
           sender: { select: { id: true, username: true, avatar: true } },
@@ -400,7 +401,7 @@ router.post("/forward/:id", authenticate, async (req: AuthRequest, res: Response
       return res.status(400).json({ error: "targetChatIds required" });
     }
 
-    const original = await prisma.message.findUnique({ where: { id: (id as string) } });
+    const original = await prisma.message.findUnique({ where: { id: req.params.id } });
     if (!original) return res.status(404).json({ error: "Message not found" });
 
     const forwarded: any[] = [];
@@ -435,14 +436,14 @@ router.post("/forward/:id", authenticate, async (req: AuthRequest, res: Response
 router.put("/:id/star", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.starredMessage.findUnique({
-      where: { userId_message: { userId: req.userId!, message: (id as string) } },
+      where: { userId_messageId: { userId: req.userId!, messageId: req.params.id } },
     });
     if (existing) {
       await prisma.starredMessage.delete({ where: { id: existing.id } });
       return res.json({ starred: false });
     } else {
       await prisma.starredMessage.create({
-        data: { userId: req.userId!, message: (req.params.id as string) },
+        data: { userId: req.userId!, messageId: req.params.id },
       });
       return res.json({ starred: true });
     }
@@ -451,20 +452,20 @@ router.put("/:id/star", authenticate, async (req: AuthRequest, res: Response) =>
   }
 });
 
-router.put("/pin/:chatId/:message", authenticate, async (req: AuthRequest, res: Response) => {
+router.put("/pin/:chatId/:messageId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const chat = await prisma.chat.findUnique({ where: { id: (chatId as string) } });
+    const chat = await prisma.chat.findUnique({ where: { id: req.params.chatId } });
     if (!chat) return res.status(404).json({ error: "Chat not found" });
 
-    const member = await prisma.chatMember.findFirst({ where: { chatId: (chatId as string), userId: req.userId } });
+    const member = await prisma.chatMember.findFirst({ where: { chatId: req.params.chatId, userId: req.userId } });
     if (!member || member.role !== "admin") {
       return res.status(403).json({ error: "Only admins can pin messages" });
     }
 
-    const isUnpin = (req.params.message as string) === "null";
+    const isUnpin = req.params.messageId === "null";
     const updated = await prisma.chat.update({
-      where: { id: (chatId as string) },
-      data: { pinnedMessageId: isUnpin ? null : (message as string) },
+      where: { id: req.params.chatId },
+      data: { pinnedMessageId: isUnpin ? null : req.params.messageId },
       include: {
         pinnedMessage: {
           include: { sender: { select: { id: true, username: true, avatar: true } } },
@@ -480,10 +481,10 @@ router.put("/pin/:chatId/:message", authenticate, async (req: AuthRequest, res: 
 router.delete("/clear/:chatId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const member = await prisma.chatMember.findFirst({
-      where: { chatId: (chatId as string), userId: req.userId },
+      where: { chatId: req.params.chatId, userId: req.userId },
     });
     if (!member) return res.status(403).json({ error: "Not a member" });
-    await prisma.message.deleteMany({ where: { chatId: (chatId as string) } });
+    await prisma.message.deleteMany({ where: { chatId: req.params.chatId } });
     return res.json({ cleared: true });
   } catch {
     return res.status(500).json({ error: "Server error" });
@@ -494,7 +495,7 @@ router.put("/mute/:chatId", authenticate, async (req: AuthRequest, res: Response
   try {
     const { isMuted } = req.body;
     const updated = await prisma.chatMember.update({
-      where: { userId_chatId: { userId: req.userId!, chatId: (chatId as string) } },
+      where: { userId_chatId: { userId: req.userId!, chatId: req.params.chatId } },
       data: { isMuted },
     });
     return res.json(updated);
@@ -513,7 +514,7 @@ router.post("/poll/:chatId", authenticate, async (req: AuthRequest, res: Respons
       data: {
         question: question.trim(),
         options: JSON.stringify(options),
-        chatId: (req.params.chatId as string),
+        chatId: req.params.chatId,
       },
       include: {
         votes: { include: { user: { select: { id: true, username: true } } } },
@@ -528,17 +529,17 @@ router.post("/poll/:chatId", authenticate, async (req: AuthRequest, res: Respons
 router.put("/poll/vote/:pollId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const { optionIndex } = req.body;
-    const poll = await prisma.poll.findUnique({ where: { id: (pollId as string) } });
+    const poll = await prisma.poll.findUnique({ where: { id: req.params.pollId } });
     if (!poll) return res.status(404).json({ error: "Poll not found" });
 
     await prisma.pollVote.upsert({
-      where: { pollId_userId: { pollId: (pollId as string), userId: req.userId! } },
-      create: { pollId: (pollId as string), userId: req.userId!, optionIndex },
+      where: { pollId_userId: { pollId: req.params.pollId, userId: req.userId! } },
+      create: { pollId: req.params.pollId, userId: req.userId!, optionIndex },
       update: { optionIndex },
     });
 
     const updated = await prisma.poll.findUnique({
-      where: { id: (pollId as string) },
+      where: { id: req.params.pollId },
       include: { votes: { include: { user: { select: { id: true, username: true } } } } },
     });
     return res.json(updated);
@@ -550,7 +551,7 @@ router.put("/poll/vote/:pollId", authenticate, async (req: AuthRequest, res: Res
 router.get("/polls/:chatId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const polls = await prisma.poll.findMany({
-      where: { chatId: (chatId as string) },
+      where: { chatId: req.params.chatId },
       include: { votes: { include: { user: { select: { id: true, username: true } } } } },
       orderBy: { createdAt: "desc" },
     });
@@ -562,7 +563,7 @@ router.get("/polls/:chatId", authenticate, async (req: AuthRequest, res: Respons
 
 router.put("/read/:chatId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const chatId = (req.params.chatId as string);
+    const chatId = req.params.chatId;
     const member = await prisma.chatMember.findFirst({
       where: { chatId, userId: req.userId },
     });
@@ -604,7 +605,7 @@ router.put("/read/:chatId", authenticate, async (req: AuthRequest, res: Response
 // Mark a view-once message as viewed
 router.put("/:id/view-once", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const msg = await prisma.message.findUnique({ where: { id: (id as string) } });
+    const msg = await prisma.message.findUnique({ where: { id: req.params.id } });
     if (!msg) return res.status(404).json({ error: "Message not found" });
     if (!msg.viewOnce) return res.status(400).json({ error: "Not a view-once message" });
 
@@ -623,6 +624,73 @@ router.put("/:id/view-once", authenticate, async (req: AuthRequest, res: Respons
     res.json({ ok: true });
   } catch {
     res.status(500).json({ error: "Server error" });
+  }
+});
+
+// Scheduled messages
+const scheduledMessageSchema = z.object({
+  chatId: z.string().uuid(),
+  text: z.string().optional(),
+  type: z.string().default("text"),
+  fileUrl: z.string().optional(),
+  fileName: z.string().optional(),
+  fileSize: z.number().optional(),
+  scheduleAt: z.string().datetime(),
+});
+
+router.post("/schedule", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const data = scheduledMessageSchema.parse(req.body);
+    const chatId = data.chatId;
+    
+    const member = await prisma.chatMember.findFirst({
+      where: { chatId, userId: req.userId },
+    });
+    if (!member) return res.status(403).json({ error: "Not a member" });
+
+    const scheduled = await prisma.scheduledMessage.create({
+      data: {
+        userId: req.userId!,
+        chatId,
+        text: data.text,
+        type: data.type,
+        fileUrl: data.fileUrl,
+        fileName: data.fileName,
+        fileSize: data.fileSize,
+        scheduleAt: new Date(data.scheduleAt),
+      },
+    });
+    return res.status(201).json(scheduled);
+  } catch (err: any) {
+    return res.status(400).json({ error: err.message || "Invalid data" });
+  }
+});
+
+router.get("/scheduled/:chatId", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const member = await prisma.chatMember.findFirst({
+      where: { chatId: req.params.chatId, userId: req.userId },
+    });
+    if (!member) return res.status(403).json({ error: "Not a member" });
+
+    const scheduled = await prisma.scheduledMessage.findMany({
+      where: { chatId: req.params.chatId, userId: req.userId },
+      orderBy: { scheduleAt: "asc" },
+    });
+    return res.json(scheduled);
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.delete("/schedule/:id", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const scheduled = await prisma.scheduledMessage.findUnique({ where: { id: req.params.id } });
+    if (!scheduled || scheduled.userId !== req.userId) return res.status(404).json({ error: "Not found" });
+    await prisma.scheduledMessage.delete({ where: { id: req.params.id } });
+    return res.json({ ok: true });
+  } catch {
+    return res.status(500).json({ error: "Server error" });
   }
 });
 

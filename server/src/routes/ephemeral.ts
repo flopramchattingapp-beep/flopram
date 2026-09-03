@@ -101,16 +101,16 @@ router.post("/:chatId/start", authenticate, async (req: AuthRequest, res: Respon
 });
 
 router.get("/:chatId/status", authenticate, async (req: AuthRequest, res: Response) => {
-  const zone = zones.get((req.params.chatId as string));
+  const zone = zones.get(req.params.chatId);
   if (!zone || !zone.isActive) return res.json({ active: false });
   return res.json({ active: true, zone: { chatId: zone.chatId, alias: zone.alias, expiresAt: zone.expiresAt, messageCount: zone.messages.length, onionHops: zone.onionHops } });
 });
 
 router.get("/:chatId/messages", authenticate, async (req: AuthRequest, res: Response) => {
-  const zone = zones.get((req.params.chatId as string));
+  const zone = zones.get(req.params.chatId);
   if (!zone || !zone.isActive) return res.status(404).json({ error: "No active ephemeral zone" });
   if (zone.expiresAt < new Date()) {
-    zones.delete((req.params.chatId as string));
+    zones.delete(req.params.chatId);
     return res.status(410).json({ error: "Zone expired - all traces erased" });
   }
   // Return ciphertexts only, client decrypts, no persistence, no logs

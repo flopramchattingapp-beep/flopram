@@ -1,5 +1,4 @@
 import { Router } from "express";
-import { Response } from "express";
 import nodeCrypto from "crypto";
 import { PrismaClient } from "@prisma/client";
 import { authenticate, AuthRequest } from "../middleware/auth";
@@ -86,7 +85,7 @@ function x3dhAgree(
 // === Routes ===
 
 // Get/ensure own key bundle
-router.get("/keys/bundle", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/keys/bundle", authenticate, async (req: AuthRequest, res) => {
   try {
     const userId = req.userId!;
     let identityKey = await prisma.userIdentityKey.findUnique({ where: { userId } });
@@ -122,9 +121,9 @@ router.get("/keys/bundle", authenticate, async (req: AuthRequest, res: Response)
 });
 
 // Get another user's key bundle (auto-creates if missing)
-router.get("/keys/bundle/:userId", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/keys/bundle/:userId", authenticate, async (req: AuthRequest, res) => {
   try {
-    const targetUserId = (req.params.userId as string);
+    const targetUserId = req.params.userId;
 
     // Ensure target user has keys
     let identityKey = await prisma.userIdentityKey.findUnique({ where: { userId: targetUserId } });
@@ -159,7 +158,7 @@ router.get("/keys/bundle/:userId", authenticate, async (req: AuthRequest, res: R
 });
 
 // Publish one-time prekeys
-router.post("/keys/prekeys", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/keys/prekeys", authenticate, async (req: AuthRequest, res) => {
   try {
     const userId = req.userId!;
     const { prekeys } = req.body;
@@ -180,7 +179,7 @@ router.post("/keys/prekeys", authenticate, async (req: AuthRequest, res: Respons
 });
 
 // Get my unused prekeys
-router.get("/keys/prekeys", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/keys/prekeys", authenticate, async (req: AuthRequest, res) => {
   try {
     const prekeys = await prisma.userPreKey.findMany({
       where: { userId: req.userId!, usedAt: null },
@@ -194,7 +193,7 @@ router.get("/keys/prekeys", authenticate, async (req: AuthRequest, res: Response
 });
 
 // Rotate signed prekey
-router.post("/keys/signed-prekey", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/keys/signed-prekey", authenticate, async (req: AuthRequest, res) => {
   try {
     const userId = req.userId!;
     const pair = generateX25519KeyPair();
@@ -210,10 +209,10 @@ router.post("/keys/signed-prekey", authenticate, async (req: AuthRequest, res: R
 });
 
 // Get session with remote user
-router.get("/sessions/:remoteUserId", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/sessions/:remoteUserId", authenticate, async (req: AuthRequest, res) => {
   try {
     const session = await prisma.userSession.findFirst({
-      where: { userId: req.userId!, remoteUserId: (remoteUserId as string) },
+      where: { userId: req.userId!, remoteUserId: req.params.remoteUserId },
     });
     res.json(session);
   } catch (err: any) {
@@ -222,10 +221,10 @@ router.get("/sessions/:remoteUserId", authenticate, async (req: AuthRequest, res
 });
 
 // Create/update session with remote user
-router.put("/sessions/:remoteUserId", authenticate, async (req: AuthRequest, res: Response) => {
+router.put("/sessions/:remoteUserId", authenticate, async (req: AuthRequest, res) => {
   try {
     const userId = req.userId!;
-    const remoteUserId = (req.params.remoteUserId as string);
+    const remoteUserId = req.params.remoteUserId;
     const {
       rootKey,
       chainKeySender,
@@ -265,9 +264,9 @@ router.put("/sessions/:remoteUserId", authenticate, async (req: AuthRequest, res
 });
 
 // Delete session
-router.delete("/sessions/:remoteUserId", authenticate, async (req: AuthRequest, res: Response) => {
+router.delete("/sessions/:remoteUserId", authenticate, async (req: AuthRequest, res) => {
   try {
-    await prisma.userSession.deleteMany({ where: { userId: req.userId!, remoteUserId: (remoteUserId as string) } });
+    await prisma.userSession.deleteMany({ where: { userId: req.userId!, remoteUserId: req.params.remoteUserId } });
     res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -275,10 +274,10 @@ router.delete("/sessions/:remoteUserId", authenticate, async (req: AuthRequest, 
 });
 
 // Derive shared secret via ECDH with remote user's identity key
-router.post("/shared-secret/:remoteUserId", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/shared-secret/:remoteUserId", authenticate, async (req: AuthRequest, res) => {
   try {
     const userId = req.userId!;
-    const remoteUserId = (req.params.remoteUserId as string);
+    const remoteUserId = req.params.remoteUserId;
 
     const myKey = await prisma.userIdentityKey.findUnique({ where: { userId } });
     const remoteKey = await prisma.userIdentityKey.findUnique({ where: { userId: remoteUserId } });
@@ -313,7 +312,7 @@ router.post("/shared-secret/:remoteUserId", authenticate, async (req: AuthReques
 });
 
 // Encrypt a message using shared secret
-router.post("/encrypt", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/encrypt", authenticate, async (req: AuthRequest, res) => {
   try {
     const userId = req.userId!;
     const { remoteUserId, plaintext } = req.body;
@@ -341,7 +340,7 @@ router.post("/encrypt", authenticate, async (req: AuthRequest, res: Response) =>
 });
 
 // Decrypt a message using shared secret
-router.post("/decrypt", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/decrypt", authenticate, async (req: AuthRequest, res) => {
   try {
     const userId = req.userId!;
     const { remoteUserId, ciphertext, iv, keyId } = req.body;
@@ -364,10 +363,10 @@ router.post("/decrypt", authenticate, async (req: AuthRequest, res: Response) =>
 });
 
 // Get sender key for group
-router.get("/sender-keys/:groupId", authenticate, async (req: AuthRequest, res: Response) => {
+router.get("/sender-keys/:groupId", authenticate, async (req: AuthRequest, res) => {
   try {
     const sk = await prisma.userSenderKey.findUnique({
-      where: { userId_groupId: { userId: req.userId!, groupId: (groupId as string) } },
+      where: { userId_groupId: { userId: req.userId!, groupId: req.params.groupId } },
     });
     res.json(sk);
   } catch (err: any) {
@@ -376,7 +375,7 @@ router.get("/sender-keys/:groupId", authenticate, async (req: AuthRequest, res: 
 });
 
 // Set sender key for group
-router.post("/sender-keys", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/sender-keys", authenticate, async (req: AuthRequest, res) => {
   try {
     const { groupId, senderKey } = req.body;
     const sk = await prisma.userSenderKey.upsert({

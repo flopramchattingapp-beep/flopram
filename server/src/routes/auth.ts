@@ -44,6 +44,12 @@ const registerSchema = z.object({
   username: z.string().min(3).max(30),
   email: z.string().email(),
   password: z.string().min(6),
+  phone: z.string().optional(),
+});
+
+const inviteCreateSchema = z.object({
+  expiresAt: z.string().datetime().optional(),
+  maxUses: z.number().int().positive().optional(),
 });
 
 const loginSchema = z.object({
@@ -53,7 +59,7 @@ const loginSchema = z.object({
 
 router.post("/register", async (req: AuthRequest, res: Response) => {
   try {
-    const { username, email, password } = registerSchema.parse(req.body);
+    const { username, email, password, phone } = registerSchema.parse(req.body);
 
     const existing = await prisma.user.findFirst({
       where: { OR: [{ email }, { username }] },
@@ -67,7 +73,7 @@ router.post("/register", async (req: AuthRequest, res: Response) => {
     const hashedPassword = await bcrypt.hash(password, 12);
     const referralCode = Math.random().toString(36).substring(2, 10).toUpperCase();
     const user = await prisma.user.create({
-      data: { username, email, password: hashedPassword, referralCode },
+      data: { username, email, password: hashedPassword, referralCode, phone: phone || null },
       select: { id: true, username: true, email: true, avatar: true, referralCode: true },
     });
 
@@ -512,6 +518,33 @@ router.post("/invites", authenticate, async (req: AuthRequest, res: Response) =>
   }
 });
 
+router.post("/invites/:chatId", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const { expiresAt, maxUses } = inviteCreateSchema.parse(req.body);
+    const chat = await prisma.chat.findUnique({ where: { id: req.params.chatId } });
+    if (!chat) return res.status(404).json({ error: "Chat not found" });
+    if (!chat.isGroup) return res.status(400).json({ error: "Invites only for groups" });
+    
+    const member = await prisma.chatMember.findFirst({ where: { chatId: chat.id, userId: req.userId! } });
+    if (!member || member.role !== "admin") {
+      return res.status(403).json({ error: "Only admins can create invites" });
+    }
+
+    const newCode = Math.random().toString(36).substring(2, 10).toUpperCase();
+    await prisma.chat.update({
+      where: { id: chat.id },
+      data: {
+        inviteCode: newCode,
+        inviteCodeExpiresAt: expiresAt ? new Date(expiresAt) : null,
+        inviteMaxUses: maxUses || 0,
+      },
+    });
+    return res.json({ inviteCode: newCode, expiresAt: expiresAt || null, maxUses: maxUses || 0 });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || "Server error" });
+  }
+});
+
 router.post("/invites/:code/join", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const inviteCode = req.params.code as string;
@@ -570,7 +603,7 @@ function oauthRedirectUri(req: any, provider: string): string {
 
 router.get("/oauth/:provider", async (req: Request, res: Response) => {
   try {
-    const provider = String((req.params.provider as string)).toLowerCase();
+    const provider = String(req.params.provider).toLowerCase();
     const cfg = OAUTH_PROVIDERS[provider];
     if (!cfg) return res.status(404).json({ error: "Unknown provider" });
     const clientId = process.env[cfg.clientIdEnv];
@@ -615,7 +648,7 @@ async function findOrCreateOAuthUser(email: string, usernameBase: string, avatar
 
 router.get("/oauth/:provider/callback", async (req: Request, res: Response) => {
   try {
-    const provider = String((req.params.provider as string)).toLowerCase();
+    const provider = String(req.params.provider).toLowerCase();
     const cfg = OAUTH_PROVIDERS[provider];
     if (!cfg) return res.status(404).send("Unknown provider");
     const clientId = process.env[cfg.clientIdEnv];

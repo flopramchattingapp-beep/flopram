@@ -70,7 +70,7 @@ router.post("/join", authenticate, async (req: AuthRequest, res: Response) => {
 
 router.get("/:roomId/messages", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const r = await getActiveRoom((req.params.roomId as string));
+    const r = await getActiveRoom(req.params.roomId);
     if (r.error) return res.status(r.status).json({ error: r.error });
     const room = r.room!;
     const me = await prisma.ghostParticipant.findUnique({ where: { roomId_userId: { roomId: room.id, userId: req.userId! } } });
@@ -110,12 +110,12 @@ router.post("/:roomId/send", authenticate, async (req: AuthRequest, res: Respons
   try {
     const { text } = req.body;
     if (!text?.trim()) return res.status(400).json({ error: "text required" });
-    const r = await getActiveRoom((req.params.roomId as string));
+    const r = await getActiveRoom(req.params.roomId);
     if (r.error) return res.status(r.status).json({ error: r.error });
-    const me = await prisma.ghostParticipant.findUnique({ where: { roomId_userId: { roomId: (roomId as string), userId: req.userId! } } });
+    const me = await prisma.ghostParticipant.findUnique({ where: { roomId_userId: { roomId: req.params.roomId, userId: req.userId! } } });
     if (!me) return res.status(403).json({ error: "Not a participant" });
     const msg = await prisma.ghostMessage.create({
-      data: { roomId: (req.params.roomId as string), senderId: req.userId!, alias: me.alias, text: String(text).slice(0, 2000) },
+      data: { roomId: req.params.roomId, senderId: req.userId!, alias: me.alias, text: String(text).slice(0, 2000) },
     });
     return res.status(201).json({ id: msg.id, text: msg.text, mine: true, alias: msg.alias, createdAt: msg.createdAt });
   } catch {
@@ -125,7 +125,7 @@ router.post("/:roomId/send", authenticate, async (req: AuthRequest, res: Respons
 
 router.post("/:roomId/reveal", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const room = await prisma.ghostRoom.findUnique({ where: { id: (roomId as string) }, include: { participants: true } });
+    const room = await prisma.ghostRoom.findUnique({ where: { id: req.params.roomId }, include: { participants: true } });
     if (!room || room.expiresAt < new Date()) return res.status(410).json({ error: "Room inactive" });
     if (!room.participants.some((p) => p.userId === req.userId)) return res.status(403).json({ error: "Not a participant" });
     await prisma.ghostRoom.update({ where: { id: room.id }, data: { revealed: true } });
