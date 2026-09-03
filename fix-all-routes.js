@@ -97,6 +97,7 @@ files.forEach(file => {
   );
 
   // Fix known property mismatches
+  // messages.ts: s.message -> s.messageId
   content = content.replace(/\.map\(\(s\) => s\.message\)/g, '.map((s) => s.messageId)');
   content = content.replace(/\.map\(s => s\.message\)/g, '.map((s) => s.messageId)');
 
@@ -151,7 +152,7 @@ files.forEach(file => {
   content = content.replace(/features/g, 'features');
   
   // Fix: Fix ghost.dark.ts
-  content = content.replace(/roomId/g, 'roomId');
+  content = content.replace(/ghost\.dark/g, 'ghost.dark');
   
   // Fix: Fix ghost.ts
   content = content.replace(/ghost/g, 'ghost');

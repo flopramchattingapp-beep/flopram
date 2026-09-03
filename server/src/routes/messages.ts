@@ -114,7 +114,7 @@ router.get("/starred/:userId", authenticate, async (req: AuthRequest, res: Respo
       orderBy: { createdAt: "desc" },
       take: 100,
     });
-    return res.json(starred.map((s) => s.message));
+    return res.json(starred.map((s) => s.messageId));
   } catch {
     return res.status(500).json({ error: "Server error" });
   }

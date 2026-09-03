@@ -132,7 +132,7 @@ router.get("/:id", authenticate, async (req: AuthRequest, res: Response) => {
     if (!channel) return res.status(404).json({ error: "Channel not found" });
 
     const follow = await prisma.channelFollower.findUnique({
-      where: { channel_userId: { channel: channel.id, userId } },
+      where: { channelId_userId: { channel: channel.id, userId } },
     });
 
     res.json({ ...channel, isFollowing: !!follow });
@@ -213,7 +213,7 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
 router.post("/:id/follow", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.channelFollower.findUnique({
-      where: { channel_userId: { channel: (id as string), userId: req.userId! } },
+      where: { channelId_userId: { channel: (id as string), userId: req.userId! } },
     });
     if (existing) return res.status(400).json({ error: "Already following" });
 
@@ -236,7 +236,7 @@ router.post("/:id/unfollow", authenticate, async (req: AuthRequest, res: Respons
     }
 
     await prisma.channelFollower.delete({
-      where: { channel_userId: { channel: (id as string), userId: req.userId! } },
+      where: { channelId_userId: { channel: (id as string), userId: req.userId! } },
     });
     res.json({ ok: true });
   } catch (err) {

@@ -15,7 +15,7 @@ async function head() {
 
 router.post("/timestamp", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { message, message, chatId } = req.body;
+    const { message, chatId } = req.body;
     const content = message ? `msg:${message}` : String(message || "");
     if (!content) return res.status(400).json({ error: "message or message required" });
 

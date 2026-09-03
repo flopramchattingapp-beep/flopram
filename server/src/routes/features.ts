@@ -92,7 +92,7 @@ router.post("/eyeballs", authenticate, async (req: AuthRequest, res: Response) =
     if (!message) return res.status(400).json({ error: "message is required" });
 
     const existing = await prisma.eyeballBookmark.findUnique({
-      where: { userId_message: { userId: req.userId!, message } },
+      where: { userId_messageId: { userId: req.userId!, message } },
     });
     if (existing) return res.json(existing);
 
