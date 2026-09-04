@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { launchApi } from "@/lib/api";
+import { Crown, X } from "lucide-react";
 
 interface Sticker { id: string; imageUrl: string; emoji?: string; }
 interface Pack { id: string; name: string; stickers: Sticker[]; premium: boolean; }
@@ -25,8 +26,10 @@ export default function StickerPicker({ onSelect, onClose }: StickerPickerProps)
   return (
     <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl overflow-hidden w-72">
       <div className="flex items-center justify-between px-3 py-2 border-b border-gray-800">
-        <div className="flex gap-1 overflow-x-auto max-w-[200px]">{packs.map(p => <button key={p.id} onClick={() => setActivePack(p.id)} className={`px-2 py-1 rounded text-xs whitespace-nowrap ${activePack === p.id ? "bg-green-600 text-white" : "text-gray-400 hover:text-white"}`}>{p.name}{p.premium ? " 👑" : ""}</button>)}</div>
-        <button onClick={onClose} className="text-gray-400 hover:text-white"><svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg></button>
+        <div className="flex gap-1 overflow-x-auto max-w-[200px]">{packs.map(p => <button key={p.id} onClick={() => setActivePack(p.id)} className={`px-2 py-1 rounded text-xs whitespace-nowrap flex items-center gap-1 ${activePack === p.id ? "bg-green-600 text-white" : "text-gray-400 hover:text-white"}`}>{p.name}{p.premium && <Crown className="w-3 h-3" />}</button>)}</div>
+        <button onClick={onClose} className="text-gray-400 hover:text-white">
+          <X className="w-4 h-4" />
+        </button>
       </div>
       <div className="p-3">
         {loading ? <p className="text-gray-500 text-center text-sm py-4">Loading...</p> :

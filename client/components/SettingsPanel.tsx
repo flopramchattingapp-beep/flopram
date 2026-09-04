@@ -6,6 +6,7 @@ import { useNotifications } from "@/hooks/useNotifications";
 import { authApi, chatsApi, paymentsApi, messagesApi, launchApi } from "@/lib/api";
 import { getNotifPrefs, setNotifPref, playOutgoingPing, startRingtone, NotifPrefs } from "@/lib/notifPrefs";
 import { languages, t } from "@/lib/i18n";
+import { FlaskConical, Camera, User, Laptop, Shield, Palette, Globe, HelpCircle, UserPlus, Crown, Briefcase, CreditCard, Star, Settings, ChevronRight, ChevronLeft, Monitor } from "lucide-react";
 import { useTheme } from "./ThemeContext";
 import { User } from "@/lib/types";
 import SubscriptionPanel from "./SubscriptionPanel";
@@ -599,7 +600,10 @@ export default function SettingsPanel() {
           {msg && <div className="px-4 py-2 bg-green-600/20 text-green-400 text-xs text-center">{msg}</div>}
 
           <button onClick={() => setLabsView(true)} className="w-full text-left px-4 py-4 border-b border-gray-800/50 hover:bg-white/[0.03] transition-colors">
-            <p className="text-white text-sm">🧪 Labs</p>
+            <div className="flex items-center gap-2">
+              <FlaskConical className="w-4 h-4 text-gray-400" />
+              <p className="text-white text-sm">Labs</p>
+            </div>
             <p className="text-gray-500 text-xs mt-0.5">Ghost Mode, Honeypot CTF, Insights, Integrity Chain & Hyper-Locale.</p>
           </button>
 
@@ -641,7 +645,7 @@ export default function SettingsPanel() {
               {devices.map((d) => (
                 <div key={d.id} className="flex items-center justify-between p-3 bg-gray-800/50 rounded-lg">
                   <div className="flex items-center gap-3">
-                    <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+                    <Monitor className="w-5 h-5 text-gray-400" />
                     <div>
                       <p className="text-white text-xs">{d.userAgent || "Flopram Web"}</p>
                       <p className="text-gray-500 text-[10px]">Last active: {new Date(d.lastSeenAt).toLocaleDateString()}</p>
@@ -671,7 +675,7 @@ export default function SettingsPanel() {
               maxLength={100}
               value={statusDraft}
               onChange={(e) => setStatusDraft(e.target.value)}
-              placeholder="What's happening? 🚀"
+              placeholder="What's happening?"
               className="w-full px-3 py-2 bg-gray-800 text-white rounded-lg border border-gray-700 text-sm focus:outline-none focus:border-green-500"
             />
             <button onClick={async () => {
@@ -861,7 +865,7 @@ export default function SettingsPanel() {
     return (
       <div className="w-full h-full min-h-0 bg-[#050508] border-r border-white/[0.06] flex flex-col">
         <div className="flex items-center gap-3 px-4 py-3 bg-[#050508]/80 border-b border-white/[0.06] backdrop-blur-xl">
-          <button onClick={() => setView("main")} className="w-8 h-8 -ml-1 rounded-full bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-white/60 hover:text-white hover:bg-white/[0.08] active:scale-[0.96] transition-all"><svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg></button>
+          <button onClick={() => setView("main")} className="w-8 h-8 -ml-1 rounded-full bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-white/60 hover:text-white hover:bg-white/[0.08] active:scale-[0.96] transition-all"><ChevronLeft className="w-5 h-5" /></button>
           <h2 className="text-[15px] font-semibold text-white">Subscription</h2>
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto p-4"><SubscriptionPanel /></div>
@@ -873,7 +877,7 @@ export default function SettingsPanel() {
     return (
       <div className="w-full h-full min-h-0 bg-[#050508] border-r border-white/[0.06] flex flex-col">
         <div className="flex items-center gap-3 px-4 py-3 bg-[#050508]/80 border-b border-white/[0.06] backdrop-blur-xl">
-          <button onClick={() => setView("main")} className="w-8 h-8 -ml-1 rounded-full bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-white/60 hover:text-white hover:bg-white/[0.08] active:scale-[0.96] transition-all"><svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg></button>
+          <button onClick={() => setView("main")} className="w-8 h-8 -ml-1 rounded-full bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-white/60 hover:text-white hover:bg-white/[0.08] active:scale-[0.96] transition-all"><ChevronLeft className="w-5 h-5" /></button>
           <h2 className="text-[15px] font-semibold text-white">Business Profile</h2>
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto p-4"><BusinessSetup /></div>
@@ -963,7 +967,7 @@ export default function SettingsPanel() {
                 <p className="text-gray-500 text-xs mt-0.5">Default</p>
               </div>
             </div>
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
           </button>
 
           <div className="px-3 py-2 text-xs text-gray-500 font-medium uppercase tracking-wide">App Theme</div>
@@ -1103,15 +1107,16 @@ export default function SettingsPanel() {
 
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="flex flex-col items-center py-8 px-4 relative">
-          <div className="relative group cursor-pointer" onClick={() => document.querySelector<HTMLInputElement>("#avatar-input")?.click()}>
+          <button
+            type="button"
+            className="relative group cursor-pointer p-0 border-none bg-transparent outline-none"
+            onClick={() => document.querySelector<HTMLInputElement>("#avatar-input")?.click()}
+          >
             <div className="w-24 h-24 rounded-full bg-green-600 flex items-center justify-center text-3xl font-bold text-white overflow-hidden border-2 border-green-500">
               {user?.avatar ? <img src={user.avatar} alt="" className="w-full h-full object-cover" /> : user?.username?.charAt(0).toUpperCase()}
             </div>
             <div className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-              <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-              </svg>
+              <Camera className="w-6 h-6 text-white" />
             </div>
             <input id="avatar-input" type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
           </div>
@@ -1124,12 +1129,10 @@ export default function SettingsPanel() {
           <button onClick={() => setView("account")}
             className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50">
             <div className="flex items-center gap-3">
-              <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-              </svg>
+              <User className="w-5 h-5 text-gray-400" />
               <span className="text-white text-sm">{t("Account")}</span>
             </div>
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
           </button>
 
           <button onClick={() => { setView("devices"); handleLoadDevices(); }}
@@ -1140,7 +1143,7 @@ export default function SettingsPanel() {
               </svg>
               <span className="text-white text-sm">Linked Devices</span>
             </div>
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
           </button>
 
           <button onClick={() => setView("privacy")}
@@ -1151,7 +1154,7 @@ export default function SettingsPanel() {
               </svg>
               <span className="text-white text-sm">{t("Privacy")}</span>
             </div>
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
           </button>
 
           <button onClick={() => setView("applock")}
@@ -1162,7 +1165,7 @@ export default function SettingsPanel() {
               </svg>
               <span className="text-white text-sm">App Lock</span>
             </div>
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
           </button>
 
           <div className="px-4 py-3 border-b border-gray-800/50">
@@ -1214,51 +1217,43 @@ export default function SettingsPanel() {
           <button onClick={() => setView("appearance")}
             className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50">
             <div className="flex items-center gap-3">
-              <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
-              </svg>
+              <Palette className="w-5 h-5 text-gray-400" />
               <span className="text-white text-sm">{t("Appearance")}</span>
             </div>
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
           </button>
 
           {/* App Language */}
           <button onClick={() => setView("language")}
             className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50">
             <div className="flex items-center gap-3">
-              <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />
-              </svg>
+              <Globe className="w-5 h-5 text-gray-400" />
               <div>
                 <span className="text-white text-sm">{t("App Language")}</span>
                 <p className="text-gray-500 text-xs mt-0.5">{languages.find((l) => l.code === selectedLang)?.label || "English"}</p>
               </div>
             </div>
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
           </button>
 
           {/* Help & Feedback */}
           <button onClick={() => setView("help")}
             className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50">
             <div className="flex items-center gap-3">
-              <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
+              <HelpCircle className="w-5 h-5 text-gray-400" />
               <span className="text-white text-sm">{t("Help & Feedback")}</span>
             </div>
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
           </button>
 
           {/* Invite a Friend */}
           <button onClick={() => setView("invite")}
             className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50">
             <div className="flex items-center gap-3">
-              <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
-              </svg>
+              <UserPlus className="w-5 h-5 text-gray-400" />
               <span className="text-white text-sm">{t("Invite a Friend")}</span>
             </div>
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
           </button>
 
           <button onClick={() => setView("subscription")}
@@ -1267,7 +1262,7 @@ export default function SettingsPanel() {
               <svg className="w-5 h-5 text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" /></svg>
               <span className="text-white text-sm">{t("Subscription")}</span>
             </div>
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
           </button>
 
           <button onClick={() => setView("business")}
@@ -1276,7 +1271,7 @@ export default function SettingsPanel() {
               <svg className="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
               <span className="text-white text-sm">{t("Business Profile")}</span>
             </div>
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
           </button>
 
           <button onClick={() => { setView("payments"); loadPayments(); }}
@@ -1287,7 +1282,7 @@ export default function SettingsPanel() {
               </svg>
               <span className="text-white text-sm">Payments</span>
             </div>
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
           </button>
 
           <button onClick={() => { setView("starred"); loadStarredMessages(); }}
@@ -1298,7 +1293,7 @@ export default function SettingsPanel() {
               </svg>
               <span className="text-white text-sm">{t("Starred Messages")}</span>
             </div>
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
           </button>
 
           
@@ -1312,7 +1307,7 @@ export default function SettingsPanel() {
               </svg>
               <span className="text-white text-sm">{t("Advanced")}</span>
             </div>
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
           </button>
 
           <div className="px-4 py-3">

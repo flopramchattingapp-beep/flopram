@@ -2,6 +2,8 @@
 
 import { Message } from "@/lib/types";
 import { useState, useRef, useEffect } from "react";
+import { MapPin, User, GitBranch, Bell, Bookmark, Languages, Timer, File, Pin, Repeat, MoreVertical, Check, CheckCheck } from "lucide-react";
+import { useDeviceContext } from "@/context/DeviceContext";
 import ArchiveFog from "./ArchiveFog";
 import ContextAnchor from "./ContextAnchor";
 import ReactionQueries from "./ReactionQueries";
@@ -48,6 +50,7 @@ export default function MessageBubble({
   temporalZone, onBranch, onNudge, onSaved, onTranslate, onSelfDestruct, isSaved,
   isFirstInGroup = true, isLastInGroup = true,
 }: MessageBubbleProps) {
+  const { isApple, isMobile } = useDeviceContext();
   const [showReactions, setShowReactions] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [showActions, setShowActions] = useState(false);
@@ -104,7 +107,7 @@ export default function MessageBubble({
               {message.replyTo.sender?.username}: {message.replyTo.text?.slice(0, 50) || "Media"}
             </button>
           )}
-          <div className={`${isOwn ? "bg-green-600/30 text-gray-400" : "bg-gray-700/50 text-gray-500"} rounded-2xl px-4 py-2 italic text-sm ${
+          <div className={`${isOwn ? "bg-green-600/30 text-gray-400" : "bg-gray-700/50 text-gray-500"} ${isApple ? "rounded-3xl" : "rounded-2xl"} px-4 py-2 italic text-sm ${
             isOwn ? "rounded-br-md" : "rounded-bl-md"
           }`}>
             This message was deleted
@@ -162,16 +165,13 @@ export default function MessageBubble({
           return (
             <div className="space-y-1">
               <div className="bg-gray-600/50 rounded-lg p-3 text-center">
-                <svg className="w-8 h-8 mx-auto text-blue-400 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
+                <MapPin className="w-8 h-8 mx-auto text-blue-400 mb-1" />
                 <p className="text-sm text-blue-400 font-medium">{loc.label || "Shared Location"}</p>
                 {loc.lat && loc.lng && <p className="text-xs text-gray-400 mt-0.5">{loc.lat.toFixed(4)}, {loc.lng.toFixed(4)}</p>}
               </div>
             </div>
           );
-        } catch { return <p className="text-sm">📍 Location</p>; }
+        } catch { return <p className="text-sm flex items-center gap-1"><MapPin className="w-4 h-4" /> Location</p>; }
       case "contact":
         try {
           const c = JSON.parse(message.contactData || "{}");
@@ -186,21 +186,28 @@ export default function MessageBubble({
               </div>
             </div>
           );
-        } catch { return <p className="text-sm">👤 Contact</p>; }
+        } catch { return <p className="text-sm flex items-center gap-1"><User className="w-4 h-4" /> Contact</p>; }
       case "image":
         return (
-          <img
-            src={message.fileUrl!}
-            alt={message.fileName || "Image"}
-            className="max-w-64 max-h-64 rounded-lg cursor-pointer object-cover"
+          <div
+            className="relative group max-w-64 max-h-64 rounded-xl overflow-hidden cursor-pointer transition-transform hover:scale-[1.01] active:scale-[0.99]"
             onClick={() => onImageClick?.(message.fileUrl!)}
-          />
+          >
+            <img
+              src={message.fileUrl!}
+              alt={message.fileName || "Image"}
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+          </div>
         );
       case "video":
         return (
-          <video controls className="max-w-64 max-h-64 rounded-lg">
-            <source src={message.fileUrl!} />
-          </video>
+          <div className="relative group max-w-64 max-h-64 rounded-xl overflow-hidden shadow-sm">
+            <video controls className="w-full h-full object-cover">
+              <source src={message.fileUrl!} />
+            </video>
+          </div>
         );
       case "audio":
         return (
@@ -220,9 +227,7 @@ export default function MessageBubble({
             rel="noopener noreferrer"
             className="flex items-center gap-2 px-3 py-2 bg-gray-700 rounded-lg text-sm text-blue-400 hover:text-blue-300"
           >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
+            <File className="w-5 h-5" />
             {message.fileName || "File"}
           </a>
         );
@@ -295,10 +300,13 @@ export default function MessageBubble({
     return (
       <button
         onClick={(e) => { e.stopPropagation(); }}
-        className={`w-full text-left text-xs px-3 py-1.5 rounded-t-lg border-l-4 mb-1 cursor-pointer hover:brightness-110 transition-all ${isOwn ? "bg-green-700/30 border-green-400" : "bg-gray-600/30 border-blue-400"}`}
+        className={`w-full text-left text-xs px-3 py-1.5 rounded-t-lg border-l-4 mb-1 cursor-pointer hover:brightness-110 transition-all flex items-start gap-2 ${isOwn ? "bg-green-700/30 border-green-400" : "bg-gray-600/30 border-blue-400"}`}
       >
-        <span className={`font-bold ${isOwn ? "text-green-400" : "text-blue-400"}`}>{message.replyTo.sender?.username}</span>
-        <span className="text-gray-400 ml-1 truncate block">{message.replyTo.text?.slice(0, 80) || "Media"}</span>
+        <GitBranch className="w-3 h-3 mt-0.5 flex-shrink-0 opacity-60" />
+        <div className="overflow-hidden">
+          <span className={`font-bold ${isOwn ? "text-green-400" : "text-blue-400"}`}>{message.replyTo.sender?.username}</span>
+          <span className="text-gray-400 ml-1 truncate block">{message.replyTo.text?.slice(0, 80) || "Media"}</span>
+        </div>
       </button>
     );
   };
@@ -338,13 +346,18 @@ export default function MessageBubble({
       <div className="relative max-w-[78%]">
         {isPinned && (
           <div className="text-[10px] text-yellow-400 flex items-center gap-1 mb-1 px-1">
-            <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24"><path d="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z" /></svg>
+            <Pin className="w-3 h-3" />
             Pinned
           </div>
         )}
         {isLastInGroup && <span aria-hidden className={`absolute bottom-0 z-0 h-3 w-3 ${isOwn ? "-right-1 bg-emerald-500 [clip-path:polygon(0_0,100%_100%,0_100%)]" : "-left-1 bg-white/[0.08] [clip-path:polygon(100%_0,0_100%,100%_100%)]"}`} />}
-        <div onClick={() => { if (typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches) setShowActions((v) => !v); }} className={`relative z-10 ${isOwn ? "bg-gradient-to-br from-emerald-500 to-emerald-600 text-white" : "bg-white/[0.08] text-gray-100 backdrop-blur-sm"} rounded-2xl overflow-hidden ${
-          isOwn ? `${isFirstInGroup ? "rounded-tr-2xl" : "rounded-tr-md"} ${isLastInGroup ? "rounded-br-md" : "rounded-br-2xl"}` : `${isFirstInGroup ? "rounded-tl-2xl" : "rounded-tl-md"} ${isLastInGroup ? "rounded-bl-md" : "rounded-bl-2xl"}`
+        <div
+          role=\"button\"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches) setShowActions((v) => !v); } }}
+          onClick={() => { if (typeof window !== \"undefined\" && window.matchMedia(\"(pointer: coarse)\").matches) setShowActions((v) => !v); }}
+          className={`relative z-10 ${isOwn ? \"bg-gradient-to-br from-emerald-400 via-emerald-500 to-emerald-600 text-white shadow-sm\" : \"bg-white/[0.06] border border-white/[0.08] text-gray-100 backdrop-blur-sm\"} rounded-2xl overflow-hidden ${
+          isOwn ? `${isFirstInGroup ? (isApple ? "rounded-tr-3xl" : "rounded-tr-2xl") : "rounded-tr-md"} ${isLastInGroup ? "rounded-br-md" : (isApple ? "rounded-br-3xl" : "rounded-br-2xl")}` : `${isFirstInGroup ? (isApple ? "rounded-tl-3xl" : "rounded-tl-2xl") : "rounded-tl-md"} ${isLastInGroup ? "rounded-bl-md" : (isApple ? "rounded-bl-3xl" : "rounded-bl-2xl")}`
         }`}>
           {renderReply()}
           <div className="px-4 py-2">
@@ -362,9 +375,7 @@ export default function MessageBubble({
             >
               {message.forwardedFromId && (
                 <p className="text-[10px] text-gray-300 italic mb-1 flex items-center gap-1">
-                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                  </svg>
+                  <Repeat className="w-3 h-3" />
                   Forwarded from {message.forwardedFrom?.username || "unknown"}
                 </p>
               )}
@@ -384,7 +395,7 @@ export default function MessageBubble({
             {getUrlPreview()}
             {message.anchorLat != null && message.anchorLng != null && (
               <div className="mt-1 px-2 py-1 bg-blue-900/30 rounded text-[10px] text-blue-400 flex items-center gap-1">
-                📍 {message.anchorLabel || "Anchored location"} ({message.anchorRadius || 50}m)
+                <MapPin className="w-3 h-3" /> {message.anchorLabel || "Anchored location"} ({message.anchorRadius || 50}m)
               </div>
             )}
             <div className={`flex items-center gap-1 mt-1 ${isOwn ? "justify-end" : "justify-start"}`}>
@@ -410,18 +421,12 @@ export default function MessageBubble({
 
                 if (othersRead) {
                   return (
-                    <svg className="w-[18px] h-[18px] text-[#53bdeb]" viewBox="0 0 20 16" fill="none">
-                      <path d="M1.5 8.5L4.5 11.5L10.5 4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
-                      <path d="M6.5 8.5L9.5 11.5L15.5 4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
-                    </svg>
+                    <CheckCheck className="w-[18px] h-[18px] text-[#53bdeb]" />
                   );
                 }
 
                 return (
-                  <svg className="w-[18px] h-[18px] text-gray-400" viewBox="0 0 20 16" fill="none">
-                    <path d="M1.5 8.5L4.5 11.5L10.5 4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
-                    <path d="M6.5 8.5L9.5 11.5L15.5 4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
+                  <CheckCheck className="w-[18px] h-[18px] text-gray-400" />
                 );
               })()}
             </div>
@@ -443,17 +448,17 @@ export default function MessageBubble({
         <div className={`absolute top-1/2 -translate-y-1/2 ${isOwn ? "left-0 -translate-x-full -ml-2" : "right-0 translate-x-full ml-2"} flex flex-col gap-1 transition-all ${showActions ? "opacity-100 translate-x-0" : "opacity-0 pointer-events-none md:opacity-0 md:group-hover:opacity-100 md:group-hover:pointer-events-auto md:group-hover:translate-x-0"}`}>
           <button
             onClick={() => setShowReactions(!showReactions)}
-            className="w-6 h-6 bg-[#1a1a1e]/90 rounded-full border border-white/10 hover:border-white/20 hover:bg-white/10 flex items-center justify-center shadow-md backdrop-blur-md active:scale-95 transition-all text-[11px] text-white/70 hover:text-white"
+            className={`bg-[#1a1a1e]/90 rounded-full border border-white/10 hover:border-white/20 hover:bg-white/10 flex items-center justify-center shadow-md backdrop-blur-md active:scale-95 transition-all text-white/70 hover:text-white ${isMobile ? "w-8 h-8 text-xs" : "w-6 h-6 text-[11px]"}`}
             title="React"
           >
             +
           </button>
           <button
             onClick={() => setShowMenu(!showMenu)}
-            className="w-6 h-6 bg-[#1a1a1e]/90 rounded-full border border-white/10 hover:border-white/20 hover:bg-white/10 flex items-center justify-center shadow-md backdrop-blur-md active:scale-95 transition-all text-white/70 hover:text-white"
+            className={`bg-[#1a1a1e]/90 rounded-full border border-white/10 hover:border-white/20 hover:bg-white/10 flex items-center justify-center shadow-md backdrop-blur-md active:scale-95 transition-all text-white/70 hover:text-white ${isMobile ? "w-8 h-8" : "w-6 h-6"}`}
             title="More"
           >
-            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01" /></svg>
+            <MoreVertical className={`w-3 h-3`} />
           </button>
         </div>
 
@@ -472,14 +477,14 @@ export default function MessageBubble({
           >
             {onReply && <button onClick={() => { onReply(message); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700">Reply</button>}
             {onForward && <button onClick={() => { onForward(message); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700">Forward</button>}
-            {onBranch && <button onClick={() => { onBranch(message.id); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700">🌿 Branch</button>}
-            {onNudge && !isOwn && <button onClick={() => { onNudge(message.senderId); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-orange-400 hover:bg-gray-700">🔔 Nudge</button>}
-            {onSaved && <button onClick={() => { onSaved(message.id); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700">{isSaved ? "📖 Unsave" : "📖 Save"}</button>}
-            {onTranslate && message.text && <button onClick={() => { onTranslate(message.id); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700">🌐 Translate</button>}
+            {onBranch && <button onClick={() => { onBranch(message.id); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700 flex items-center gap-2"><GitBranch className="w-4 h-4" /> Branch</button>}
+            {onNudge && !isOwn && <button onClick={() => { onNudge(message.senderId); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-orange-400 hover:bg-gray-700 flex items-center gap-2"><Bell className="w-4 h-4" /> Nudge</button>}
+            {onSaved && <button onClick={() => { onSaved(message.id); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700 flex items-center gap-2"><Bookmark className="w-4 h-4" /> {isSaved ? "Unsave" : "Save"}</button>}
+            {onTranslate && message.text && <button onClick={() => { onTranslate(message.id); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700 flex items-center gap-2"><Languages className="w-4 h-4" /> Translate</button>}
             {onStar && <button onClick={() => { onStar(message.id); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700">Star</button>}
             {onPin && <button onClick={() => { onPin(message.id); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700">Pin</button>}
             {onEdit && isOwn && message.type === "text" && <button onClick={() => { onEdit(message); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700">Edit</button>}
-            {onSelfDestruct && isOwn && <button onClick={() => { onSelfDestruct(message.id); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700">⏱ Self-Destruct</button>}
+            {onSelfDestruct && isOwn && <button onClick={() => { onSelfDestruct(message.id); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700 flex items-center gap-2"><Timer className="w-4 h-4" /> Self-Destruct</button>}
             {isOwn && message.edited && message.editHistory && (
               <button onClick={() => { setShowMenu(false); alert(JSON.stringify(JSON.parse(message.editHistory!), null, 2)); }}
                 className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700">Edit history</button>

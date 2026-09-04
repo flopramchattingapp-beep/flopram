@@ -3,6 +3,8 @@
 import { useState, useEffect } from "react";
 import { launchApi } from "@/lib/api";
 import { useToast } from "@/components/ToastProvider";
+import { Folder, MessageSquare, Users, Briefcase, BookOpen, Gamepad2, Heart, Star, Music, Camera, Plane, Home, GraduationCap, ShoppingCart, Dumbbell, Film, X } from "lucide-react";
+import { useDeviceContext } from "@/context/DeviceContext";
 
 interface Folder {
   id: string; name: string; emoji?: string; chats: { chatId: string }[];
@@ -17,8 +19,9 @@ interface ChatFolderModalProps {
 }
 
 export default function ChatFolderModal({ chats, currentUserId, onFolderChange, onClose, editFolder }: ChatFolderModalProps) {
+  const { isMobile } = useDeviceContext();
   const [name, setName] = useState(editFolder?.name || "");
-  const [emoji, setEmoji] = useState(editFolder?.emoji || "📁");
+  const [emoji, setEmoji] = useState(editFolder?.emoji || "folder");
   const [selected, setSelected] = useState<string[]>(editFolder?.chats.map(c => c.chatId) || []);
   const [saving, setSaving] = useState(false);
   const { addToast } = useToast();
@@ -34,7 +37,7 @@ export default function ChatFolderModal({ chats, currentUserId, onFolderChange, 
   };
 
   const getChatIcon = (c: typeof chats[0]) => {
-    if (c.isGroup) return "👥";
+    if (c.isGroup) return <Users className="w-3 h-3" />;
     const other = c.members.find(m => m.id !== currentUserId);
     return other?.avatar ? undefined : (other?.username?.charAt(0).toUpperCase() || "?");
   };
@@ -55,20 +58,53 @@ export default function ChatFolderModal({ chats, currentUserId, onFolderChange, 
     finally { setSaving(false); }
   };
 
-  const EMOJIS = ["📁", "💬", "👨‍👩‍👧‍👦", "💼", "📖", "🎮", "❤️", "⭐", "🎵", "📸", "✈️", "🏠", "🎓", "🛒", "🏋️", "🍿"];
+  const ICON_MAP: Record<string, React.ElementType> = {
+    folder: Folder,
+    chat: MessageSquare,
+    users: Users,
+    work: Briefcase,
+    book: BookOpen,
+    game: Gamepad2,
+    heart: Heart,
+    star: Star,
+    music: Music,
+    camera: Camera,
+    travel: Plane,
+    home: Home,
+    edu: GraduationCap,
+    shop: ShoppingCart,
+    gym: Dumbbell,
+    movie: Film,
+  };
+
+  const ICON_LIST = Object.keys(ICON_MAP);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
-      <div onClick={e => e.stopPropagation()} className="bg-gray-900 rounded-2xl border border-gray-800 shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col">
+    <div className={`fixed inset-0 z-50 flex ${isMobile ? "items-end" : "items-center"} justify-center bg-black/60 backdrop-blur-sm`} onClick={onClose}>
+      <div onClick={e => e.stopPropagation()} className={`bg-gray-900 ${isMobile ? "w-full rounded-t-3xl" : "rounded-2xl w-full max-w-md"} border ${isMobile ? "border-t border-gray-800" : "border border-gray-800"} shadow-2xl max-h-[90vh] flex flex-col transition-all duration-300 ease-out`}>
+        {isMobile && (
+          <div className="w-full flex justify-center py-3 cursor-grab active:cursor-grabbing">
+            <div className="w-12 h-1.5 bg-gray-700 rounded-full" />
+          </div>
+        )}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-800">
           <h2 className="text-lg font-bold text-white">{editFolder ? "Edit Folder" : "New Folder"}</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-white"><svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg></button>
+          <button onClick={onClose} className="text-gray-400 hover:text-white">
+            <X className="w-5 h-5" />
+          </button>
         </div>
         <div className="p-5 space-y-4 flex-1 overflow-y-auto">
           <input value={name} onChange={e => setName(e.target.value)} placeholder="Folder name" className="w-full px-4 py-2.5 bg-gray-800 text-white rounded-lg border border-gray-700 focus:outline-none focus:border-green-500" />
           <div>
             <label className="text-xs text-gray-400 mb-2 block">Icon</label>
-            <div className="flex gap-2 flex-wrap">{EMOJIS.map(e => <button key={e} onClick={() => setEmoji(e)} className={`w-9 h-9 rounded-lg flex items-center justify-center text-lg ${emoji === e ? "bg-green-600 border-green-500" : "bg-gray-800 border-gray-700"} border hover:border-green-500`}>{e}</button>)}</div>
+            <div className="flex gap-2 flex-wrap">{ICON_LIST.map(id => {
+              const Icon = ICON_MAP[id];
+              return (
+                <button key={id} onClick={() => setEmoji(id)} className={`w-9 h-9 rounded-lg flex items-center justify-center ${emoji === id ? "bg-green-600 border-green-500" : "bg-gray-800 border-gray-700"} border hover:border-green-500`}>
+                  <Icon className="w-5 h-5 text-white" />
+                </button>
+              );
+            })}</div>
           </div>
           <div>
             <label className="text-xs text-gray-400 mb-2 block">Chats ({selected.length} selected)</label>

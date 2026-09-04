@@ -7,6 +7,8 @@ import { useSocket } from "@/hooks/useSocket";
 import { authApi, launchApi, messagesApi, chatsApi, aiSmartApi, chatExtrasApi } from "@/lib/api";
 import { getNotifPrefs, playOutgoingPing } from "@/lib/notifPrefs";
 import { getSocket } from "@/lib/socket";
+import { Bell, Mask, Ghost, Folder, Sparkles, Pencil, Search, ChevronUp, ChevronDown, ArrowLeft, Pin, File, Repeat, MoreVertical, X } from "lucide-react";
+import { useDeviceContext } from "@/context/DeviceContext";
 import GhostChat from "./GhostChat";
 import MessageBubble from "./MessageBubble";
 import MessageInput from "./MessageInput";
@@ -17,6 +19,7 @@ import EphemeralZoneOverlay from "./EphemeralZoneOverlay";
 import InterruptibilityRadar from "./InterruptibilityRadar";
 import { featuresApi, ephemeralApi } from "@/lib/api";
 import Tooltip from "./ui/Tooltip";
+import UserProfileModal from "./UserProfileModal";
 
 interface ChatWindowProps {
   chat: Chat;
@@ -40,6 +43,7 @@ export default function ChatWindow({
   onOpenCall, onUpdateRead, onOpenGroupInfo, onOpenProfile, onForward, onChatUpdate, onBack, onClose,
 }: ChatWindowProps) {
   const { user } = useAuth();
+  const { os, type, isMobile, isApple } = useDeviceContext();
   const [typingUsers, setTypingUsers] = useState<Map<string, string>>(new Map());
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Message[]>([]);
@@ -51,7 +55,7 @@ export default function ChatWindow({
   const [decryptedTexts, setDecryptedTexts] = useState<Record<string, string>>({});
   const [showChatMenu, setShowChatMenu] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [showContactInfo, setShowContactInfo] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
   const [searchResultIndex, setSearchResultIndex] = useState(-1);
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const [contactMuted, setContactMuted] = useState(false);
@@ -413,7 +417,7 @@ const [showGhost, setShowGhost] = useState(false);
     setShowChatMenu(false); setShowListMenu(false);
     const name = window.prompt("New list name");
     if (!name) return;
-    try { await launchApi.createFolder(name, "📁", [chat.id]); } catch {}
+    try { await launchApi.createFolder(name, "<Folder className="w-4 h-4" />", [chat.id]); } catch {}
   };
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -493,11 +497,15 @@ const [showGhost, setShowGhost] = useState(false);
       {chat.wallpaper && <div className="absolute inset-0 opacity-20" style={{ backgroundImage: `url(${chat.wallpaper})`, backgroundSize: "cover", backgroundPosition: "center" }} />}
 
       {/* Header */}
-      <div className="relative z-30 flex items-center justify-between px-3 sm:px-4 py-3 border-b border-white/[0.06] bg-[#050508]/80 backdrop-blur-xl">
-        <div className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer group" onClick={() => { if (chat.isGroup) onOpenGroupInfo(); else setShowContactInfo(!showContactInfo); }}>
+      <div className={`relative z-30 flex items-center justify-between px-3 sm:px-4 py-3 border-b border-white/[0.06] ${isApple ? "bg-[#050508]/60 backdrop-blur-2xl" : "bg-[#050508]/80 backdrop-blur-xl"}`}>
+        <button
+          type="button"
+          className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer group text-left bg-transparent border-none p-0 outline-none"
+          onClick={() => { if (chat.isGroup) onOpenGroupInfo(); else setShowProfile(true); }}
+        >
           {onBack && (
             <button onClick={(e) => { e.stopPropagation(); onBack(); }} className="md:hidden w-8 h-8 -ml-1 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/60">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+              <ArrowLeft className="w-4 h-4" />
             </button>
           )}
           <div className="relative flex-shrink-0">
@@ -523,7 +531,7 @@ const [showGhost, setShowGhost] = useState(false);
           </div>
         </div>
         <div className="flex items-center gap-1 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
-          {nudgeTokens !== null && <span className="hidden sm:flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400">🔔 {nudgeTokens}</span>}
+          {nudgeTokens !== null && <span className="hidden sm:flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400"><Bell className="w-3 h-3" /> {nudgeTokens}</span>}
           <Tooltip content="Search messages" side="bottom"><button onClick={() => setShowSearch(!showSearch)} aria-label="Search messages" className={`w-9 h-9 md:w-8 md:h-8 rounded-full border flex items-center justify-center transition-all hover:scale-[1.03] active:scale-[0.96] ${showSearch ? "bg-white text-black border-white" : "bg-white/[0.06] border-white/10 text-white/60 hover:text-white hover:bg-white/10"}`}>
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
           </button></Tooltip>
@@ -551,25 +559,24 @@ const [showGhost, setShowGhost] = useState(false);
             {showChatMenu && (
               <div className="absolute right-0 top-full mt-2 w-60 bg-[#141418]/95 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl py-1.5 z-30 max-h-[70vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
                 <button onClick={() => { setShowChatMenu(false); if (chat.isGroup) onOpenGroupInfo(); else setShowContactInfo(true); }} className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-white/[0.06] text-sm text-white/80 text-left">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+                  <User className="w-4 h-4" />
                   {chat.isGroup ? "Group info" : "Contact info"}
                 </button>
                 <button onClick={() => { setShowChatMenu(false); setShowSearch(true); }} className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-white/[0.06] text-sm text-white/80 text-left">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                  <Search className="w-4 h-4" />
                   Search
                 </button>
                 <button onClick={() => { setShowChatMenu(false); setSelectMode(true); setSelectedIds(new Set()); }} className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-white/[0.06] text-sm text-white/80 text-left">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+                  <Repeat className="w-4 h-4" />
                   Select messages
                 </button>
                 <div className="h-px bg-white/[0.06] my-1" />
                 <button onClick={() => { setShowChatMenu(false); handleMuteToggle(); }} className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-white/[0.06] text-sm text-white/80 text-left">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1h6z" /></svg>
-                  Mute notifications
+                  <Bell className="w-4 h-4" /> Mute notifications
                   {contactMuted && <span className="ml-auto text-emerald-400">✓</span>}
                 </button>
                 <button onClick={() => { setShowChatMenu(false); setShowTemporalZone(true); }} className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-white/[0.06] text-sm text-white/80 text-left">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg> Disappearing messages
+                  <Timer className="w-4 h-4" /> Disappearing messages
                   <span className="ml-auto text-xs text-white/30">{chat.temporalZone || "off"}</span>
                 </button>
                 <button onClick={() => { setShowChatMenu(false); setShowEphemeral(true); }} className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-300 text-left">
@@ -588,7 +595,7 @@ const [showGhost, setShowGhost] = useState(false);
                     <div className="px-3 pt-1.5 pb-1 text-[11px] uppercase tracking-wider text-white/30">Add to list</div>
                     {foldersCache.map((f) => (
                       <button key={f.id} onClick={() => addToFolder(f)} className="w-full px-3 py-2 flex items-center gap-3 hover:bg-white/[0.06] text-sm text-white/80 text-left">
-                        <span>{f.emoji || "📁"}</span> {f.name}
+                        <span>{f.emoji ? <span className="hidden">{f.emoji}</span> : <Folder className="w-4 h-4 inline-block mr-1" />} {f.name}</span>
                         {(f.chats || []).some((c: any) => c.chatId === chat.id) && <span className="ml-auto text-emerald-400">✓</span>}
                       </button>
                     ))}
@@ -610,29 +617,29 @@ const [showGhost, setShowGhost] = useState(false);
                 )}
                 <div className="h-px bg-white/[0.06] my-1" />
                 <button onClick={() => { setShowChatMenu(false); setShowMoodMenu(!showMoodMenu); }} className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-white/[0.06] text-sm text-white/80 text-left">
-                  <span>🎭</span> Mood sync {mood ? <span className="ml-auto text-xs text-violet-300">{mood}</span> : null}
+                  <Mask className="w-4 h-4" /> Mood sync {mood ? <span className="ml-auto text-xs text-violet-300">{mood}</span> : null}
                 </button>
                 <div className="h-px bg-white/[0.06] my-1" />
                 <button onClick={() => { setShowChatMenu(false); setShowGhost(true); }} className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-white/[0.06] text-sm text-white/80 text-left">
-                  <span>👻</span> Ghost Mode
+                  <Ghost className="w-4 h-4" /> Ghost Mode
                 </button>
                 <button onClick={async () => { setShowChatMenu(false); try { await chatExtrasApi.archive(chat.id, !(chat as any).myArchived); window.location.reload(); } catch {} }} className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-white/[0.06] text-sm text-white/80 text-left">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" /></svg>
+                 <Folder className="w-4 h-4" />
                   {(chat as any).myArchived ? "Unarchive chat" : "Archive chat"}
                 </button>
                 <div className="h-px bg-white/[0.06] my-1" />
                 {!chat.isGroup && otherUser && (
                   <button onClick={handleBlockToggle} className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-red-500/10 text-sm text-red-400 text-left">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" /></svg>
+                   <Ban className="w-4 h-4" />
                     {isBlocked ? `Unblock ${otherUser.username}` : `Block ${otherUser.username}`}
                   </button>
                 )}
                 <button onClick={handleClearChat} className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-red-500/10 text-sm text-red-400 text-left">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                 <X className="w-4 h-4" />
                   Clear chat
                 </button>
                 <button onClick={handleDeleteChat} className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-red-500/10 text-sm text-red-400 text-left">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" /></svg>
+                 <X className="w-4 h-4" />
                   Delete chat
                 </button>
               </div>
@@ -644,14 +651,18 @@ const [showGhost, setShowGhost] = useState(false);
       {showSearch && (
         <div className="relative z-10 px-3 py-2.5 bg-[#050508]/80 backdrop-blur-xl border-b border-white/[0.06] flex items-center gap-2">
           <div className="flex-1 relative">
-            <svg className="w-4 h-4 text-white/30 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+            <Search className="w-4 h-4 text-white/30 absolute left-3 top-1/2 -translate-y-1/2" />
             <input type="text" value={searchQuery} onChange={(e) => { setSearchResultIndex(-1); handleSearch(e.target.value); }} placeholder="Search in conversation" autoFocus className="w-full pl-9 pr-3 py-2 bg-white/[0.06] border border-white/[0.08] rounded-full text-sm text-white placeholder:text-white/30 focus:outline-none focus:bg-white/[0.08] focus:border-white/15" />
           </div>
           {searchQuery && (<span className="text-xs text-white/40 tabular-nums">{searchResults.length ? `${searchResultIndex + 1}/${searchResults.length}` : "0/0"}</span>)}
           {searchResults.length > 0 && (
             <>
-              <button onClick={() => navigateSearchResult("up")} className="w-7 h-7 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/60 hover:text-white"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /></svg></button>
-              <button onClick={() => navigateSearchResult("down")} className="w-7 h-7 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/60 hover:text-white"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg></button>
+              <button onClick={() => navigateSearchResult("up")} className="w-7 h-7 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/60 hover:text-white">
+                <ChevronUp className="w-4 h-4" />
+              </button>
+              <button onClick={() => navigateSearchResult("down")} className="w-7 h-7 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/60 hover:text-white">
+                <ChevronDown className="w-4 h-4" />
+              </button>
             </>
           )}
           {isSearching && <span className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />}
@@ -660,11 +671,11 @@ const [showGhost, setShowGhost] = useState(false);
       )}
 
       {chat.pinnedMessage && !searchQuery && (
-        <div className="relative z-10 mx-3 mt-2 p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/15 flex items-center gap-2.5 cursor-pointer hover:bg-amber-500/[0.12] transition-colors" onClick={() => scrollToMessage(chat.pinnedMessageId!)}>
-          <span className="w-7 h-7 rounded-full bg-amber-500/15 border border-amber-500/20 flex items-center justify-center flex-shrink-0"><svg className="w-3.5 h-3.5 text-amber-400" fill="currentColor" viewBox="0 0 24 24"><path d="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z" /></svg></span>
-          <div className="min-w-0 flex-1"><p className="text-xs font-medium text-amber-300 truncate">{chat.pinnedMessage.sender?.username}: {chat.pinnedMessage.text || "Media"}</p><p className="text-[11px] text-amber-300/60">Pinned • tap to jump</p></div>
-          <svg className="w-4 h-4 text-amber-400/40" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-        </div>
+        <button className="relative z-10 mx-3 mt-2 p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/15 flex items-center gap-2.5 cursor-pointer hover:bg-amber-500/[0.12] transition-colors" onClick={() => scrollToMessage(chat.pinnedMessageId!)}>
+          <span className="w-7 h-7 rounded-full bg-amber-500/15 border border-amber-500/20 flex items-center justify-center flex-shrink-0"><Pin className="w-3.5 h-3.5 text-amber-400" /></span>
+          <div className="min-w-0 flex-1 text-left"><p className="text-xs font-medium text-amber-300 truncate">{chat.pinnedMessage.sender?.username}: {chat.pinnedMessage.text || "Media"}</p><p className="text-[11px] text-amber-300/60">Pinned • tap to jump</p></div>
+          <ChevronRight className="w-4 h-4 text-amber-400/40" />
+        </button>
       )}
 
       <div ref={scrollRef} onScroll={handleScroll} className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-4 py-4" style={{ ...(chat.wallpaper ? { backgroundColor: "rgba(0,0,0,0.35)" } : {}), paddingBottom: `${keyboardHeight}px` }}>
@@ -717,7 +728,7 @@ const [showGhost, setShowGhost] = useState(false);
 
       {showScrollDown && (
         <button onClick={() => scrollRef.current?.scrollTo({ top: 99999, behavior: "smooth" })} className="absolute z-20 bottom-20 right-4 w-9 h-9 rounded-full bg-[#1a1a1e] border border-white/10 shadow-xl flex items-center justify-center text-white/70 hover:text-white">
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m-7-7 7-7" /></svg>
+          <ChevronDown className="w-4 h-4" />
         </button>
       )}
 
@@ -733,46 +744,17 @@ const [showGhost, setShowGhost] = useState(false);
         </div>
       )}
 
-      {showContactInfo && !chat.isGroup && (() => {
+      {showProfile && !chat.isGroup && (() => {
         const other = chat.members.find((m) => m.id !== user?.id);
         if (!other) return null;
         return (
-          <div className="absolute inset-0 z-20 bg-[#050508] flex flex-col overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="px-4 py-3 border-b border-white/[0.06] bg-[#050508]/80 backdrop-blur-xl flex items-center gap-3 sticky top-0">
-              <button onClick={() => setShowContactInfo(false)} className="w-9 h-9 md:w-8 md:h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/60"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg></button>
-              <h2 className="text-white font-medium text-sm">Contact info</h2>
-            </div>
-            <div className="p-6 text-center border-b border-white/[0.06]">
-              <div className="w-24 h-24 mx-auto rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-2xl font-bold text-white overflow-hidden border border-white/10 shadow-lg">{other.avatar ? <img src={other.avatar} alt="" className="w-full h-full object-cover" /> : other.username.charAt(0).toUpperCase()}</div>
-              <h3 className="text-white font-semibold text-lg mt-3">{other.username}</h3>
-              {(other as any).customStatus && <p className="text-violet-300/80 text-sm mt-1 italic">"{(other as any).customStatus}"</p>}
-              {other.phone && <p className="text-white/50 text-sm mt-1">{other.phone}</p>}
-              <p className={`text-xs mt-1 px-2.5 py-1 rounded-full inline-flex border ${other.online ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400" : "bg-white/[0.04] border-white/10 text-white/40"}`}>{other.online ? "● Online" : formatLastSeen(other.lastSeen)}</p>
-            </div>
-            <div className="p-3 grid grid-cols-4 gap-2 border-b border-white/[0.06]">
-              {[
-                { k: "Media", icon: "M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14" },
-                { k: "Links", icon: "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" },
-                { k: "Docs", icon: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" },
-                { k: "Starred", icon: "M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" },
-              ].map((b) => (
-                <button key={b.k} className="flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06] hover:bg-white/[0.06] transition-colors">
-                  <svg className="w-5 h-5 text-white/60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={b.icon} /></svg>
-                  <span className="text-[11px] text-white/60">{b.k}</span>
-                </button>
-              ))}
-            </div>
-            <div className="px-3 py-2 space-y-1">
-              <button onClick={() => { const n = window.prompt(`Nickname for ${other.username}`, ""); if (n !== null) { chatExtrasApi.setNickname(other.id, n).catch(() => {}); window.location.reload(); } }} className="w-full text-left px-3 py-2.5 rounded-xl text-sm text-white/80 hover:bg-white/[0.04]">✏️ Set nickname</button>
-              <button onClick={handleMuteToggle} className="w-full flex items-center justify-between p-3 rounded-2xl hover:bg-white/[0.04] border border-transparent hover:border-white/[0.06] transition-colors">
-                <span className="text-sm text-white">Mute notifications</span>
-                <span className={`w-10 h-5 rounded-full relative transition-colors ${contactMuted ? "bg-white" : "bg-white/15"}`}><span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${contactMuted ? "left-5 bg-black" : "left-0.5"}`} style={{ background: contactMuted ? "black" : "white" }} /></span>
-              </button>
-              <div className="h-px bg-white/[0.06] my-1" />
-              <button className="w-full text-left px-3 py-2.5 rounded-xl text-sm text-red-400 hover:bg-red-500/10">Block {other.username}</button>
-              <button className="w-full text-left px-3 py-2.5 rounded-xl text-sm text-red-400 hover:bg-red-500/10">Report contact</button>
-            </div>
-          </div>
+          <UserProfileModal
+            user={other}
+            onClose={() => setShowProfile(false)}
+            onMessage={(u) => { setShowProfile(false); /* Handled by changing chat */ }}
+            onAudioCall={() => { setShowProfile(false); onOpenCall?.("voice"); }}
+            onVideoCall={() => { setShowProfile(false); onOpenCall?.("video"); }}
+          />
         );
       })()}
 
@@ -804,7 +786,7 @@ const [showGhost, setShowGhost] = useState(false);
 
       {smartReplies.length > 0 && !editingMessage && (
         <div className="relative z-10 flex-shrink-0 flex gap-2 px-3 py-2 overflow-x-auto border-t border-white/[0.04] bg-[#050508]/80 backdrop-blur-xl">
-          <span className="text-[11px] text-violet-400 self-center flex-shrink-0">🧠</span>
+          <span className="text-[11px] text-violet-400 self-center flex-shrink-0"><Sparkles className="w-4 h-4" /></span>
           {smartReplies.map((s, i) => (
             <button key={i} onClick={() => handleSendText(s)} className="flex-shrink-0 px-3 py-1.5 rounded-full text-xs bg-white/[0.06] border border-white/10 text-white/70 hover:bg-white/[0.12] hover:text-white transition-colors">{s}</button>
           ))}

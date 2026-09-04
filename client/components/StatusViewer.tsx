@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { StatusGroup } from "@/lib/types";
+import { X, Eye, Send } from "lucide-react";
 import { statusApi } from "@/lib/api";
 
 interface StatusViewerProps {
@@ -157,28 +158,28 @@ export default function StatusViewer({ group, startIndex, onClose, onViewed, cur
           </div>
           <span className="text-white text-sm font-medium">{group.user.username}</span>
           <span className="text-white/60 text-xs">{formatTime(currentStatus.createdAt)}</span>
-          <button onClick={onClose} className="ml-auto text-white">
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
+          <button onClick={onClose} className="ml-auto text-white" aria-label="Close">
+            <X className="w-6 h-6" />
           </button>
         </div>
 
-        <div
-          className="absolute inset-y-0 left-0 w-1/3 cursor-pointer"
+        <button
+          className="absolute inset-y-0 left-0 w-1/3 cursor-pointer opacity-0"
           onClick={(e) => { e.stopPropagation(); goPrev(); }}
           onMouseDown={() => setIsPaused(true)}
           onMouseUp={() => setIsPaused(false)}
           onTouchStart={() => setIsPaused(true)}
           onTouchEnd={() => setIsPaused(false)}
+          aria-label="Previous status"
         />
-        <div
-          className="absolute inset-y-0 right-0 w-1/3 cursor-pointer"
+        <button
+          className="absolute inset-y-0 right-0 w-1/3 cursor-pointer opacity-0"
           onClick={(e) => { e.stopPropagation(); goNext(); }}
           onMouseDown={() => setIsPaused(true)}
           onMouseUp={() => setIsPaused(false)}
           onTouchStart={() => setIsPaused(true)}
           onTouchEnd={() => setIsPaused(false)}
+          aria-label="Next status"
         />
 
         <div className="absolute bottom-0 left-0 right-0">
@@ -194,10 +195,7 @@ export default function StatusViewer({ group, startIndex, onClose, onViewed, cur
                 onClick={handleViewCountClick}
                 className="flex items-center gap-2 px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded-full transition-colors"
               >
-                <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                </svg>
+                <Eye className="w-4 h-4 text-white" />
                 <span className="text-white text-xs font-medium">
                   {loadingViewers ? "Loading..." : `${viewCount} ${viewCount === 1 ? "view" : "views"}`}
                 </span>
@@ -212,9 +210,7 @@ export default function StatusViewer({ group, startIndex, onClose, onViewed, cur
                 <span className="text-white text-sm font-semibold">Viewed by {viewers.length}</span>
                 <button onClick={(e) => { e.stopPropagation(); setShowViewers(false); }}
                   className="text-gray-400 hover:text-white">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
+                  <X className="w-5 h-5" />
                 </button>
               </div>
               {viewers.length === 0 ? (
@@ -260,9 +256,7 @@ export default function StatusViewer({ group, startIndex, onClose, onViewed, cur
                   }}
                   className="p-2 bg-green-600 text-white rounded-full hover:bg-green-500 transition-colors"
                 >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                  </svg>
+                  <Send className="w-5 h-5" />
                 </button>
               )}
             </div>

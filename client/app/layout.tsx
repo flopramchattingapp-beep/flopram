@@ -3,6 +3,7 @@ import "./globals.css";
 import Providers from "@/components/Providers";
 import { ThemeProvider } from "@/components/ThemeContext";
 import { ToastProvider } from "@/components/ToastProvider";
+import { DeviceProvider } from "@/context/DeviceContext";
 import AppLockGate from "@/components/AppLockGate";
 
 export const metadata: Metadata = {
@@ -34,13 +35,15 @@ export default function RootLayout({
       </head>
       <body>
         <ThemeProvider>
-          <Providers>
-            <ToastProvider>
-              <AppLockGate>
-                <div id="app-root" className="fixed inset-0 w-full h-full overflow-hidden">{children}</div>
-              </AppLockGate>
-            </ToastProvider>
-          </Providers>
+          <DeviceProvider>
+            <Providers>
+              <ToastProvider>
+                <AppLockGate>
+                  <div id="app-root" className="fixed inset-0 w-full h-full overflow-hidden">{children}</div>
+                </AppLockGate>
+              </ToastProvider>
+            </Providers>
+          </DeviceProvider>
         </ThemeProvider>
         <script dangerouslySetInnerHTML={{ __html: `
           if (window.visualViewport) {

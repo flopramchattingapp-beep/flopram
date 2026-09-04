@@ -2,30 +2,31 @@
 
 import Link from "next/link";
 import Logo from "@/components/Logo";
+import { Apple, Smartphone, Monitor, Terminal, Globe, Ghost, ShieldAlert, Lock, Phone, Megaphone, Banknote, MessageSquare, Building2, FlaskConical } from "lucide-react";
 
 const PLATFORM_STRIP = [
-  { id: "ios", label: "iOS", icon: "🍎", sub: "iPhone & iPad" },
-  { id: "android", label: "Android", icon: "🤖", sub: "Phone & Tablet" },
-  { id: "windows", label: "Windows", icon: "🪟", sub: "10 / 11" },
-  { id: "macos", label: "macOS", icon: "🍎", sub: "Intel & Silicon" },
-  { id: "linux", label: "Linux", icon: "🐧", sub: "AppImage • deb" },
-  { id: "web", label: "Web", icon: "🌐", sub: "No install" },
+  { id: "ios", label: "iOS", icon: Apple, sub: "iPhone & iPad" },
+  { id: "android", label: "Android", icon: Smartphone, sub: "Phone & Tablet" },
+  { id: "windows", label: "Windows", icon: Monitor, sub: "10 / 11" },
+  { id: "macos", label: "macOS", icon: Apple, sub: "Intel & Silicon" },
+  { id: "linux", label: "Linux", icon: Terminal, sub: "AppImage • deb" },
+  { id: "web", label: "Web", icon: Globe, sub: "No install" },
 ];
 
 const BENTO = [
-  { title: "Ghost Mode", desc: "Anonymous rooms with random aliases. Reveal only if you choose.", icon: "👻", span: "sm:col-span-2", grad: "from-violet-600/20 to-indigo-600/20" },
-  { title: "Dark Chambers", desc: "Onion-routed, E2EE, no logs. 3 hops: Guard → Middle → Exit.", icon: "🕳️", span: "", grad: "from-emerald-600/20 to-teal-600/20" },
-  { title: "E2E Encryption", desc: "AES-GCM 256-bit per chat. Keys in localStorage, not server.", icon: "🔒", span: "", grad: "from-blue-600/20 to-cyan-600/20" },
-  { title: "Voice & Video", desc: "WebRTC calls with hide-IP relay option.", icon: "📞", span: "", grad: "from-fuchsia-600/20 to-purple-600/20" },
-  { title: "Channels & Communities", desc: "Broadcast to thousands or small groups. Follow, post, react.", icon: "📢", span: "sm:col-span-2", grad: "from-amber-600/20 to-orange-600/20" },
-  { title: "Payments", desc: "In-chat tips and transfers.", icon: "💸", span: "", grad: "from-green-600/20 to-emerald-600/20" },
+  { title: "Ghost Mode", desc: "Anonymous rooms with random aliases. Reveal only if you choose.", icon: Ghost, span: "sm:col-span-2", grad: "from-violet-600/20 to-indigo-600/20" },
+  { title: "Dark Chambers", desc: "Onion-routed, E2EE, no logs. 3 hops: Guard → Middle → Exit.", icon: ShieldAlert, span: "", grad: "from-emerald-600/20 to-teal-600/20" },
+  { title: "E2E Encryption", desc: "AES-GCM 256-bit per chat. Keys in localStorage, not server.", icon: Lock, span: "", grad: "from-blue-600/20 to-cyan-600/20" },
+  { title: "Voice & Video", desc: "WebRTC calls with hide-IP relay option.", icon: Phone, span: "", grad: "from-fuchsia-600/20 to-purple-600/20" },
+  { title: "Channels & Communities", desc: "Broadcast to thousands or small groups. Follow, post, react.", icon: Megaphone, span: "sm:col-span-2", grad: "from-amber-600/20 to-orange-600/20" },
+  { title: "Payments", desc: "In-chat tips and transfers.", icon: Banknote, span: "", grad: "from-green-600/20 to-emerald-600/20" },
 ];
 
 const AUDIENCES = [
   {
     k: "everyday",
     title: "Everyday Users",
-    icon: "💬",
+    icon: MessageSquare,
     points: ["Private 1:1 & group chats", "Disappearing messages & view-once", "Status & stories that expire"],
     cta: "Start chatting",
     href: "/register",
@@ -33,7 +34,7 @@ const AUDIENCES = [
   {
     k: "teams",
     title: "Teams & Businesses",
-    icon: "🏢",
+    icon: Building2,
     points: ["Communities + Channels for announcements", "Admin controls, invite links with expiry", "Business profile & verification"],
     cta: "For teams",
     href: "/features#teams",
@@ -41,7 +42,7 @@ const AUDIENCES = [
   {
     k: "tech",
     title: "Tech-Savvy",
-    icon: "🧪",
+    icon: FlaskConical,
     points: ["Ghost Mode & Dark Chambers (Tor-like)", "Integrity chain & honeypot labs", "E2EE, onion routing, no metadata"],
     cta: "Explore labs",
     href: "/features#tech",
@@ -116,9 +117,9 @@ export default function Home() {
                   </div>
                   <div className="p-4 space-y-3">
                     <div className="flex gap-2"><div className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-600 to-indigo-600" /><div className="flex-1"><div className="h-3 w-24 bg-white/10 rounded-full" /><div className="h-2 w-40 bg-white/[0.06] rounded-full mt-1.5" /></div></div>
-                    <div className="bg-white text-black rounded-2xl rounded-br-md px-3 py-2 text-sm ml-8">Hey, Ghost Mode tonight? 👻</div>
-                    <div className="bg-white/[0.06] border border-white/10 rounded-2xl rounded-bl-md px-3 py-2 text-sm mr-8 text-white/90">Onion-routed. No logs. You in? 🕳️</div>
-                    <div className="flex gap-1.5 ml-8"><span className="px-2 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/20 text-emerald-300 text-[11px]">E2EE ✓</span><span className="px-2 py-1 rounded-full bg-violet-500/15 border border-violet-500/20 text-violet-300 text-[11px]">Ghost 👻</span></div>
+                    <div className="bg-white text-black rounded-2xl rounded-br-md px-3 py-2 text-sm ml-8">Hey, Ghost Mode tonight?</div>
+                    <div className="bg-white/[0.06] border border-white/10 rounded-2xl rounded-bl-md px-3 py-2 text-sm mr-8 text-white/90">Onion-routed. No logs. You in?</div>
+                    <div className="flex gap-1.5 ml-8"><span className="px-2 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/20 text-emerald-300 text-[11px]">E2EE ✓</span><span className="px-2 py-1 rounded-full bg-violet-500/15 border border-violet-500/20 text-violet-300 text-[11px]">Ghost</span></div>
                   </div>
                 </div>
               </div>
@@ -133,7 +134,7 @@ export default function Home() {
           <span className="text-white/30 text-xs whitespace-nowrap mr-2">Available on</span>
           {PLATFORM_STRIP.map((p) => (
             <Link key={p.id} href="/download" className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.04] border border-white/[0.06] hover:bg-white/[0.08] hover:border-white/10 transition-colors shrink-0">
-              <span>{p.icon}</span><span className="text-white text-xs font-medium">{p.label}</span><span className="text-white/30 text-[11px] hidden sm:inline">{p.sub}</span>
+              <p.icon className="w-4 h-4" /><span className="text-white text-xs font-medium">{p.label}</span><span className="text-white/30 text-[11px] hidden sm:inline">{p.sub}</span>
             </Link>
           ))}
           <Link href="/download" className="ml-auto hidden sm:inline text-white/40 text-xs hover:text-white whitespace-nowrap">All downloads →</Link>
@@ -150,7 +151,7 @@ export default function Home() {
           {BENTO.map((b) => (
             <div key={b.title} className={`${b.span} rounded-2xl bg-gradient-to-br ${b.grad} border border-white/[0.06] backdrop-blur-xl p-4 flex flex-col hover:bg-white/[0.04] transition-colors relative overflow-hidden group`}>
               <div className="absolute inset-0 bg-white/[0.02] opacity-0 group-hover:opacity-100 transition-opacity" />
-              <div className="text-lg">{b.icon}</div>
+              <div className="text-lg"><b.icon className="w-6 h-6" /></div>
               <h3 className="font-medium mt-1 text-sm">{b.title}</h3>
               <p className="text-white/40 text-xs mt-1 leading-relaxed">{b.desc}</p>
               <span className="mt-auto text-white/20 text-[11px] group-hover:text-white/40">Learn more →</span>
@@ -166,7 +167,7 @@ export default function Home() {
         <div className="mt-4 grid sm:grid-cols-3 gap-4">
           {AUDIENCES.map((a) => (
             <div key={a.k} className="rounded-2xl bg-white/[0.04] border border-white/[0.06] backdrop-blur-xl p-5 flex flex-col hover:bg-white/[0.06] transition-colors">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center text-lg">{a.icon}</div>
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center"><a.icon className="w-5 h-5" /></div>
               <h3 className="font-semibold mt-3">{a.title}</h3>
               <ul className="mt-2 space-y-1.5 flex-1">
                 {a.points.map((p) => (

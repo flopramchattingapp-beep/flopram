@@ -9,8 +9,12 @@ interface SpoilerMessageProps {
 export default function SpoilerMessage({ children }: SpoilerMessageProps) {
   const [revealed, setRevealed] = useState(false);
   return (
-    <span onClick={() => setRevealed(true)} className={`cursor-pointer transition-all ${revealed ? "" : "blur-sm select-none bg-gray-700 rounded px-0.5 hover:blur-[2px]"}`}>
+    <button
+      type="button"
+      onClick={() => setRevealed(true)}
+      className={`cursor-pointer transition-all ${revealed ? "" : "blur-sm select-none bg-gray-700 rounded px-0.5 hover:blur-[2px]"} inline-block text-left bg-transparent border-none p-0 font-inherit`}
+    >
       {children}
-    </span>
+    </button>
   );
 }
