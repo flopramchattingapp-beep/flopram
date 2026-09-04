@@ -20,10 +20,6 @@ jobs:
         working-directory: client
       - run: npm run build
         working-directory: client
-      - run: npm run export
-        working-directory: client
-        env:
-          TAURI: true
       - uses: actions/upload-artifact@v4
         with:
           name: web-build
@@ -36,8 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
+        with: { targets: x86_64-pc-windows-msvc }
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - uses: actions/download-artifact@v4
@@ -50,9 +45,7 @@ jobs:
           scoop install extras/tauri-dependencies
       - name: Build Tauri (Windows MSI + NSIS)
         working-directory: client
-        run: |
-          npm ci
-          npx tauri build --config src-tauri/tauri.conf.json --target x86_64-pc-windows-msvc
+        run: npx tauri build --config src-tauri/tauri.conf.json --target x86_64-pc-windows-msvc
         env:
           TAURI: "1"
       - uses: softprops/action-gh-release@v1
@@ -69,8 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-apple-darwin
+        with: { targets: x86_64-apple-darwin }
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - uses: actions/download-artifact@v4
