@@ -1,9 +1,13 @@
 "use client";
 
-import { User, Channel } from "@/lib/types";
-import { useState, useEffect } from "react";
-import { messagesApi, channelApi } from "@/lib/api";
-import { X, Eye, Hash, Send, Phone, Video, Ban, Pencil } from "lucide-react";
+import { User } from "@/lib/types";
+import { useState, useEffect, useMemo } from "react";
+import { messagesApi, channelApi, chatsApi, authApi, chatExtrasApi } from "@/lib/api";
+import { useAuth } from "@/hooks/useAuth";
+import {
+  X, Eye, Hash, Send, Phone, Video, Ban, Pencil, Check,
+  Bell, BellOff, Image as ImageIcon, FileText, Play, Loader2,
+} from "lucide-react";
 import { useDeviceContext } from "@/context/DeviceContext";
 
 interface UserProfileModalProps {
@@ -13,18 +17,75 @@ interface UserProfileModalProps {
   onAudioCall?: () => void;
   onVideoCall?: () => void;
   onViewChannel?: (channel: any) => void;
+  /** DM chat id with this user — enables shared media + mute. */
+  chatId?: string | null;
+  muted?: boolean;
+  onMutedChange?: (muted: boolean) => void;
+  onBlockedChange?: (blocked: boolean) => void;
 }
 
-export default function UserProfileModal({ user, onClose, onMessage, onAudioCall, onVideoCall, onViewChannel }: UserProfileModalProps) {
-  const { isMobile, isApple } = useDeviceContext();
-  const [sharedMediaCount, setSharedMediaCount] = useState(0);
+type MediaTab = "media" | "docs";
+
+function formatBytes(bytes: number | null | undefined) {
+  if (bytes == null || isNaN(bytes)) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function formatLastSeen(dateStr?: string) {
+  if (!dateStr) return "last seen recently";
+  const diff = Date.now() - new Date(dateStr).getTime();
+  if (diff < 60000) return "last seen just now";
+  if (diff < 3600000) return `last seen ${Math.floor(diff / 60000)}m ago`;
+  if (diff < 86400000) return `last seen ${Math.floor(diff / 3600000)}h ago`;
+  return `last seen ${new Date(dateStr).toLocaleDateString()}`;
+}
+
+export default function UserProfileModal({
+  user, onClose, onMessage, onAudioCall, onVideoCall, onViewChannel,
+  chatId = null, muted = false, onMutedChange, onBlockedChange,
+}: UserProfileModalProps) {
+  const { isMobile } = useDeviceContext();
+  const { user: me, updateUser } = useAuth();
+  const [media, setMedia] = useState<any[]>([]);
+  const [mediaLoading, setMediaLoading] = useState(false);
+  const [mediaTab, setMediaTab] = useState<MediaTab>("media");
+  const [isMuted, setIsMuted] = useState(muted);
+  const [muting, setMuting] = useState(false);
   const [blocked, setBlocked] = useState(false);
+  const [blocking, setBlocking] = useState(false);
   const [personalChannel, setPersonalChannel] = useState<any>(null);
   const [loadingChannel, setLoadingChannel] = useState(false);
+  const [editingNickname, setEditingNickname] = useState(false);
+  const [nickname, setNickname] = useState("");
+  const [savingNickname, setSavingNickname] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const myBlockedIds = useMemo(() => {
+    try { return JSON.parse((me as any)?.blockedUsers || "[]") as string[]; }
+    catch { return [] as string[]; }
+  }, [me]);
+
+  const myNicknameForUser = useMemo(() => {
+    try {
+      const map = typeof me?.nicknames === "string" ? JSON.parse(me.nicknames || "{}") : ((me as any)?.nicknames || {});
+      return (map?.[user.id] as string) || "";
+    } catch { return ""; }
+  }, [me, user.id]);
+
+  useEffect(() => { setIsMuted(muted); }, [muted]);
+  useEffect(() => { setBlocked(myBlockedIds.includes(user.id)); }, [myBlockedIds, user.id]);
+  useEffect(() => { setNickname(myNicknameForUser); }, [myNicknameForUser]);
 
   useEffect(() => {
-    messagesApi.getMedia(user.id).then((data: any[]) => setSharedMediaCount(data.length)).catch(() => {});
-  }, [user.id]);
+    if (!chatId) return;
+    setMediaLoading(true);
+    messagesApi.getMedia(chatId)
+      .then((data: any) => setMedia(Array.isArray(data) ? data : []))
+      .catch(() => setMedia([]))
+      .finally(() => setMediaLoading(false));
+  }, [chatId]);
 
   useEffect(() => {
     setLoadingChannel(true);
@@ -32,11 +93,71 @@ export default function UserProfileModal({ user, onClose, onMessage, onAudioCall
       .finally(() => setLoadingChannel(false));
   }, [user.id]);
 
+  const mediaItems = useMemo(
+    () => media.filter((m) => m?.type === "image" || m?.type === "video"),
+    [media]
+  );
+  const docItems = useMemo(
+    () => media.filter((m) => m?.type === "file" || m?.type === "audio"),
+    [media]
+  );
+
+  const handleMuteToggle = async () => {
+    if (!chatId || muting) return;
+    setError(null);
+    setMuting(true);
+    try {
+      await chatsApi.mute(chatId, !isMuted);
+      setIsMuted(!isMuted);
+      onMutedChange?.(!isMuted);
+    } catch {
+      setError("Could not change mute setting. Try again.");
+    } finally {
+      setMuting(false);
+    }
+  };
+
+  const handleBlockToggle = async () => {
+    if (blocking) return;
+    setError(null);
+    setBlocking(true);
+    try {
+      const next = blocked ? myBlockedIds.filter((id) => id !== user.id) : [...myBlockedIds, user.id];
+      const updated: any = await authApi.updateProfile({ blockedUsers: JSON.stringify(next) });
+      if (updated && me) updateUser({ ...me, blockedUsers: JSON.stringify(next) });
+      setBlocked(!blocked);
+      onBlockedChange?.(!blocked);
+    } catch {
+      setError("Could not update block list. Try again.");
+    } finally {
+      setBlocking(false);
+    }
+  };
+
+  const handleSaveNickname = async () => {
+    setError(null);
+    setSavingNickname(true);
+    try {
+      await chatExtrasApi.setNickname(user.id, nickname.trim() === "" ? null : nickname.trim());
+      const updated = await authApi.me().catch(() => null);
+      if (updated && me) updateUser(updated);
+      setEditingNickname(false);
+    } catch {
+      setError("Could not save nickname. Try again.");
+    } finally {
+      setSavingNickname(false);
+    }
+  };
+
+  const displayName = myNicknameForUser || user.username;
+
   return (
     <div className={`fixed inset-0 z-50 flex ${isMobile ? "items-end" : "items-center"} justify-center bg-black/60 backdrop-blur-sm`} onClick={onClose}>
       <div
-        className={`bg-gray-900 ${isMobile ? "w-full rounded-t-3xl" : "rounded-2xl w-80"} max-h-[90vh] overflow-hidden border ${isMobile ? "border-t border-gray-800" : "border border-gray-800"} shadow-2xl flex flex-col transition-all duration-300 ease-out`}
+        className={`bg-gray-900 ${isMobile ? "w-full rounded-t-3xl" : "rounded-2xl w-96"} max-h-[90vh] overflow-hidden border ${isMobile ? "border-t border-gray-800" : "border border-gray-800"} shadow-2xl flex flex-col transition-all duration-300 ease-out`}
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-label={`Profile of ${displayName}`}
       >
         {isMobile && (
           <div className="w-full flex justify-center py-3 cursor-grab active:cursor-grabbing">
@@ -46,6 +167,7 @@ export default function UserProfileModal({ user, onClose, onMessage, onAudioCall
         <div className={`relative h-24 bg-gradient-to-br from-green-600 to-emerald-700 flex-shrink-0 ${isMobile ? "mt-0" : ""}`}>
           <button
             onClick={onClose}
+            aria-label="Close profile"
             className="absolute top-3 right-3 p-1.5 bg-black/30 rounded-full text-white hover:bg-black/50 transition-colors"
           >
             <X className="w-4 h-4" />
@@ -57,22 +179,34 @@ export default function UserProfileModal({ user, onClose, onMessage, onAudioCall
             {user.avatar ? (
               <img src={user.avatar} alt="" className="w-full h-full object-cover" />
             ) : (
-              user.username.charAt(0).toUpperCase()
+              displayName.charAt(0).toUpperCase()
             )}
           </div>
 
           <div className="text-center mt-3">
-            <h2 className="text-white font-bold text-lg">{user.username}</h2>
+            <h2 className="text-white font-bold text-lg">{displayName}</h2>
+            {myNicknameForUser && (
+              <p className="text-gray-500 text-xs">@{user.username}</p>
+            )}
             <div className="flex items-center justify-center gap-1.5 mt-1">
               <div className={`w-2 h-2 rounded-full ${user.online ? "bg-emerald-500 animate-pulse" : "bg-gray-600"}`} />
-              <span className="text-gray-400 text-xs">{user.online ? "Online" : "Offline"}</span>
+              <span className="text-gray-400 text-xs">{user.online ? "Online" : formatLastSeen(user.lastSeen)}</span>
             </div>
             {(user as any).customStatus && (
               <p className="text-violet-400 text-xs mt-2 italic px-2 py-1 rounded-full bg-violet-500/10 inline-block mx-auto">
-                "{ (user as any).customStatus }"
+                &ldquo;{(user as any).customStatus}&rdquo;
               </p>
             )}
           </div>
+
+          {error && (
+            <div className="mt-3 px-3 py-2 bg-red-900/30 border border-red-700/50 rounded-lg text-red-400 text-xs flex items-center justify-between gap-2">
+              <span>{error}</span>
+              <button onClick={() => setError(null)} aria-label="Dismiss error" className="hover:text-red-300">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
           {user.phone && (
             <div className="mt-4 px-4 py-2.5 bg-gray-800/50 rounded-lg">
@@ -83,37 +217,103 @@ export default function UserProfileModal({ user, onClose, onMessage, onAudioCall
 
           <div className="mt-3 px-4 py-2.5 bg-gray-800/50 rounded-lg">
             <span className="text-gray-500 text-xs block">About</span>
-            <span className="text-white text-sm">Available</span>
+            <span className="text-white text-sm">{(user as any).about || "Available"}</span>
           </div>
 
-          <div className="mt-6 space-y-4">
-            <div>
-              <h3 className="text-gray-500 text-[10px] uppercase font-bold tracking-wider mb-2 px-1">Shared Media</h3>
-              <div className="grid grid-cols-3 gap-2">
-                {[1, 2, 3].map((i) => (
-                  <div key={i} className="aspect-square bg-gray-800 rounded-lg border border-white/5 overflow-hidden group relative cursor-pointer">
-                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                      <Eye className="w-4 h-4 text-white" />
-                    </div>
-                    <div className="w-full h-full bg-gray-700 animate-pulse" />
+          <div className="mt-3 px-4 py-2.5 bg-gray-800/50 rounded-lg">
+            <div className="flex items-center justify-between">
+              <div className="min-w-0">
+                <span className="text-gray-500 text-xs block">Nickname</span>
+                {editingNickname ? (
+                  <div className="flex items-center gap-2 mt-1">
+                    <input
+                      value={nickname}
+                      onChange={(e) => setNickname(e.target.value)}
+                      placeholder={user.username}
+                      maxLength={32}
+                      autoFocus
+                      className="flex-1 min-w-0 bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-white text-sm focus:outline-none focus:border-green-500"
+                    />
+                    <button onClick={handleSaveNickname} disabled={savingNickname} aria-label="Save nickname" className="p-1.5 rounded-lg bg-green-600 text-white hover:bg-green-500 disabled:opacity-50">
+                      {savingNickname ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                    </button>
+                    <button onClick={() => { setEditingNickname(false); setNickname(myNicknameForUser); }} aria-label="Cancel nickname edit" className="p-1.5 rounded-lg bg-gray-700 text-white hover:bg-gray-600">
+                      <X className="w-4 h-4" />
+                    </button>
                   </div>
-                ))}
-                {sharedMediaCount === 0 && (
-                  <p className="col-span-3 text-center text-gray-600 text-xs py-2">No shared media</p>
+                ) : (
+                  <span className="text-white text-sm">{myNicknameForUser || "Not set"}</span>
                 )}
               </div>
+              {!editingNickname && (
+                <button onClick={() => setEditingNickname(true)} aria-label="Edit nickname" className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-gray-700">
+                  <Pencil className="w-4 h-4" />
+                </button>
+              )}
             </div>
-            <div>
-              <h3 className="text-gray-500 text-[10px] uppercase font-bold tracking-wider mb-2 px-1">Mutual Contacts</h3>
-              <div className="flex flex-wrap gap-2">
-                {["Alice", "Bob"].map((name) => (
-                  <div key={name} className="px-2 py-1 bg-gray-800 rounded-full border border-white/5 text-gray-400 text-[11px]">
-                    {name}
-                  </div>
-                ))}
-                <p className="text-gray-600 text-xs italic">And 12 others</p>
+          </div>
+
+          <div className="mt-6">
+            <div className="flex items-center justify-between mb-2 px-1">
+              <h3 className="text-gray-500 text-[10px] uppercase font-bold tracking-wider">Shared Media</h3>
+              <div className="flex gap-1 text-[11px]">
+                <button onClick={() => setMediaTab("media")} className={`px-2 py-0.5 rounded-full transition-colors ${mediaTab === "media" ? "bg-white text-black font-medium" : "text-gray-400 hover:text-white"}`}>
+                  Media ({mediaItems.length})
+                </button>
+                <button onClick={() => setMediaTab("docs")} className={`px-2 py-0.5 rounded-full transition-colors ${mediaTab === "docs" ? "bg-white text-black font-medium" : "text-gray-400 hover:text-white"}`}>
+                  Docs ({docItems.length})
+                </button>
               </div>
             </div>
+            {!chatId ? (
+              <p className="text-center text-gray-600 text-xs py-3 px-2">Open the chat with {displayName} to load shared media.</p>
+            ) : mediaLoading ? (
+              <div className="grid grid-cols-3 gap-2">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <div key={i} className="aspect-square bg-gray-800 rounded-lg animate-pulse" />
+                ))}
+              </div>
+            ) : mediaTab === "media" ? (
+              mediaItems.length === 0 ? (
+                <p className="text-center text-gray-600 text-xs py-3">No photos or videos yet</p>
+              ) : (
+                <div className="grid grid-cols-3 gap-2">
+                  {mediaItems.slice(0, 9).map((m: any) => (
+                    <a key={m.id} href={m.fileUrl} target="_blank" rel="noopener noreferrer" className="aspect-square bg-gray-800 rounded-lg border border-white/5 overflow-hidden group relative block">
+                      {m.type === "image" ? (
+                        <img src={m.fileUrl} alt={m.fileName || "Shared photo"} loading="lazy" className="w-full h-full object-cover" />
+                      ) : (
+                        <span className="w-full h-full flex items-center justify-center bg-gray-800">
+                          <Play className="w-6 h-6 text-white/60" fill="currentColor" />
+                        </span>
+                      )}
+                      <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                        <Eye className="w-4 h-4 text-white" />
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              )
+            ) : docItems.length === 0 ? (
+              <p className="text-center text-gray-600 text-xs py-3">No documents yet</p>
+            ) : (
+              <div className="space-y-1.5">
+                {docItems.slice(0, 6).map((m: any) => (
+                  <a key={m.id} href={m.fileUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 px-3 py-2 bg-gray-800/50 rounded-lg hover:bg-gray-800 transition-colors">
+                    {m.type === "audio" ? <Play className="w-4 h-4 text-amber-400 flex-shrink-0" /> : <FileText className="w-4 h-4 text-blue-400 flex-shrink-0" />}
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-white text-xs truncate">{m.fileName || (m.type === "audio" ? "Voice note" : "Document")}</span>
+                      {m.fileSize != null && <span className="block text-gray-500 text-[11px]">{formatBytes(m.fileSize)}</span>}
+                    </span>
+                  </a>
+                ))}
+              </div>
+            )}
+            {media.length === 0 && chatId && !mediaLoading && (
+              <p className="col-span-3 text-center text-gray-600 text-xs py-1 flex items-center justify-center gap-1.5">
+                <ImageIcon className="w-3.5 h-3.5" /> Nothing shared yet
+              </p>
+            )}
           </div>
 
           <div className="mt-3 px-4 py-2.5 bg-gray-800/50 rounded-lg flex items-center justify-between">
@@ -122,7 +322,7 @@ export default function UserProfileModal({ user, onClose, onMessage, onAudioCall
               <span className="text-gray-400 text-xs">Channel</span>
             </div>
             {loadingChannel ? (
-              <div className="animate-spin w-4 h-4 border-2 border-purple-500 border-t-transparent rounded-full" />
+              <Loader2 className="w-4 h-4 text-purple-500 animate-spin" />
             ) : personalChannel ? (
               <button onClick={() => { onViewChannel?.(personalChannel); onClose(); }}
                 className="text-purple-400 text-xs font-medium hover:text-purple-300 transition-colors">
@@ -164,24 +364,36 @@ export default function UserProfileModal({ user, onClose, onMessage, onAudioCall
                   Video
                 </button>
               )}
-              <button
-                onClick={() => setBlocked(!blocked)}
-                className={`py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 ${blocked ? "bg-red-600/20 text-red-400" : "bg-gray-700 text-red-400 hover:bg-gray-600"}`}
-              >
-                <Ban className="w-4 h-4" />
-                {blocked ? "Unblock" : "Block"}
-              </button>
+              {chatId ? (
+                <button
+                  onClick={handleMuteToggle}
+                  disabled={muting}
+                  className={`py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-50 ${isMuted ? "bg-amber-500/15 text-amber-400 border border-amber-500/20" : "bg-gray-700 text-white hover:bg-gray-600"}`}
+                >
+                  {muting ? <Loader2 className="w-4 h-4 animate-spin" /> : isMuted ? <BellOff className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
+                  {isMuted ? "Unmute" : "Mute"}
+                </button>
+              ) : (
+                <button
+                  onClick={handleBlockToggle}
+                  disabled={blocking}
+                  className={`py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-50 ${blocked ? "bg-red-600/20 text-red-400" : "bg-gray-700 text-red-400 hover:bg-gray-600"}`}
+                >
+                  {blocking ? <Loader2 className="w-4 h-4 animate-spin" /> : <Ban className="w-4 h-4" />}
+                  {blocked ? "Unblock" : "Block"}
+                </button>
+              )}
             </div>
-            <button
-              onClick={() => {}}
-              className="w-full py-2.5 bg-gray-800 text-white rounded-lg text-sm font-medium hover:bg-gray-700 transition-colors flex items-center justify-center gap-2"
-            >
-              <Pencil className="w-4 h-4" />
-              Set Nickname
-            </button>
-            <button className="w-full py-2.5 bg-gray-800 text-red-400 rounded-lg text-sm font-medium hover:bg-red-500/10 transition-colors">
-              Report {user.username}
-            </button>
+            {chatId && (
+              <button
+                onClick={handleBlockToggle}
+                disabled={blocking}
+                className={`w-full py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-50 ${blocked ? "bg-red-600/20 text-red-400" : "bg-gray-800 text-red-400 hover:bg-red-500/10"}`}
+              >
+                {blocking ? <Loader2 className="w-4 h-4 animate-spin" /> : <Ban className="w-4 h-4" />}
+                {blocked ? `Unblock ${displayName}` : `Block ${displayName}`}
+              </button>
+            )}
           </div>
         </div>
       </div>

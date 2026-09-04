@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Megaphone, Plus, Search, Bookmark, ChevronRight, MessageCircle, Pin, VolumeX, Clock, User as UserIcon, Archive, Folder } from "lucide-react";
 import { Chat, User, StatusGroup } from "@/lib/types";
 import { useAuth } from "@/hooks/useAuth";
 import UserProfileModal from "./UserProfileModal";
@@ -106,19 +107,13 @@ export default function ConversationList({
     if (!chat.lastMessage) return chat.isGroup ? "Group chat" : "No messages yet";
     const msg = chat.lastMessage;
     if (msg.deletedForEveryone) return "This message was deleted";
+    const typeLabel = msg.type === "image" ? "Photo" : msg.type === "video" ? "Video" : msg.type === "audio" ? "Voice note" : msg.type === "file" ? "Document" : msg.type === "poll" ? "Poll" : msg.type === "location" ? "Location" : msg.type === "contact" ? "Contact" : "Message";
     if (chat.isGroup && msg.sender?.id !== user?.id) {
-      const prefix = msg.text ? `${msg.text}` : msg.type === "image" ? "📷 Photo" : msg.type === "video" ? "🎬 Video" : msg.type === "audio" ? "🎤 Audio" : msg.type === "file" ? "📄 File" : "Message";
+      const prefix = msg.text ? `${msg.text}` : typeLabel;
       return `${msg.sender?.username?.split(" ")[0] || "Someone"}: ${prefix}`;
     }
     if (msg.text) return msg.text;
-    if (msg.type === "image") return "📷 Photo";
-    if (msg.type === "video") return "🎬 Video";
-    if (msg.type === "audio") return "🎤 Audio";
-    if (msg.type === "file") return "📄 File";
-    if (msg.type === "poll") return "📊 Poll";
-    if (msg.type === "location") return "📍 Location";
-    if (msg.type === "contact") return "👤 Contact";
-    return "Message";
+    return typeLabel;
   };
   const formatLastSeen = (dateStr?: string) => {
     if (!dateStr) return "";
@@ -151,20 +146,20 @@ export default function ConversationList({
               {onNewBroadcast && (
                 <Tooltip content="New broadcast" side="bottom">
                   <button onClick={onNewBroadcast} aria-label="New broadcast" className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 active:scale-[0.96] transition-all hover:scale-[1.03]">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" /></svg>
+                    <Megaphone className="w-4 h-4" />
                   </button>
                 </Tooltip>
               )}
               <Tooltip content="New chat" side="bottom">
                 <button onClick={onNewChat} aria-label="New chat" className="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center hover:bg-white/90 active:scale-[0.96] transition-all shadow-sm hover:scale-[1.03]">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                  <Plus className="w-4 h-4" />
                 </button>
               </Tooltip>
             </div>
           </div>
 
           <div className="relative mt-3">
-            <svg className="w-4 h-4 text-white/30 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+            <Search className="w-4 h-4 text-white/30 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input type="text" placeholder="Search or start new chat" value={search} onChange={(e) => setSearch(e.target.value)} className="w-full bg-white/[0.06] border border-white/[0.08] text-white text-sm pl-10 pr-4 py-2.5 rounded-2xl placeholder:text-white/30 shadow-inner shadow-black/10 focus:outline-none focus:bg-white/[0.08] focus:border-white/15 transition-colors" />
           </div>
 
@@ -173,9 +168,10 @@ export default function ConversationList({
               { id: "all", label: "All", count: chats.filter((c) => !(c as any).myArchived).length },
               { id: "unread", label: "Unread", count: unreadCount },
               { id: "groups", label: "Groups", count: groupCount },
-              { id: "archived", label: "📦 Archived", count: chats.filter((c) => (c as any).myArchived).length },
+              { id: "archived", label: "Archived", count: chats.filter((c) => (c as any).myArchived).length },
             ] as const).map((filter) => (
               <button key={filter.id} onClick={() => { setTab("chats"); setChatFilter(filter.id); }} className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-medium whitespace-nowrap transition-all active:scale-[0.98] ${tab === "chats" && chatFilter === filter.id ? "bg-white text-black border-white shadow-sm" : "bg-white/[0.04] border-white/[0.06] text-white/55 hover:bg-white/[0.08] hover:text-white"}`}>
+                {filter.id === "archived" && <Archive className="w-3.5 h-3.5" />}
                 {filter.label}
                 {filter.id !== "all" && filter.count > 0 && <span className={`min-w-4 h-4 px-1 rounded-full flex items-center justify-center text-[9px] ${tab === "chats" && chatFilter === filter.id ? "bg-black/10" : "bg-white/10 text-white/60"}`}>{filter.count}</span>}
               </button>
@@ -191,10 +187,10 @@ export default function ConversationList({
                 <button onClick={onOpenSaved} className="w-full px-3 py-1.5 text-left group">
                   <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-gradient-to-br from-emerald-500/10 to-teal-600/10 border border-emerald-500/10 group-hover:border-emerald-500/20 group-hover:bg-emerald-500/[0.12] transition-colors">
                     <div className="w-11 h-11 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center flex-shrink-0 shadow-sm">
-                      <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" /></svg>
+                      <Bookmark className="w-5 h-5 text-white" />
                     </div>
                     <div className="flex-1 min-w-0"><p className="text-sm font-medium text-white">Saved Messages</p><p className="text-xs text-white/40">Your private notes</p></div>
-                    <svg className="w-4 h-4 text-white/20 group-hover:text-white/40" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+                    <ChevronRight className="w-4 h-4 text-white/20 group-hover:text-white/40" />
                   </div>
                 </button>
               )}
@@ -203,12 +199,12 @@ export default function ConversationList({
                 <div className="flex gap-1.5 px-3 py-2 overflow-x-auto scrollbar-none">
                   <button onClick={() => onSelectFolder?.(null)} className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition-colors ${!activeFolder ? "bg-white text-black border-white" : "bg-white/[0.06] text-white/60 border-white/10 hover:bg-white/10 hover:text-white"}`}>All</button>
                   {folders.map((f) => (
-                    <button key={f.id} onClick={() => onSelectFolder?.(f.id)} className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition-colors ${activeFolder === f.id ? "bg-white text-black border-white" : "bg-white/[0.06] text-white/60 border-white/10 hover:bg-white/10"}`}>{f.emoji || "📁"} {f.name}</button>
+                    <button key={f.id} onClick={() => onSelectFolder?.(f.id)} className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition-colors flex items-center gap-1.5 ${activeFolder === f.id ? "bg-white text-black border-white" : "bg-white/[0.06] text-white/60 border-white/10 hover:bg-white/10"}`}><Folder className="w-3.5 h-3.5" /> {f.name}</button>
                   ))}
                   {onOpenFolders && (
                     <Tooltip content="Create folder" side="top">
                       <button onClick={onOpenFolders} aria-label="Create folder" className="w-7 h-7 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/40 hover:text-white hover:scale-[1.05] active:scale-[0.95] transition-all flex-shrink-0">
-                        +
+                        <Plus className="w-4 h-4" />
                       </button>
                     </Tooltip>
                   )}
@@ -218,7 +214,7 @@ export default function ConversationList({
               {sortedChats.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
                   <div className="w-16 h-16 rounded-full bg-white/[0.04] border border-white/[0.06] flex items-center justify-center mb-3">
-                    <svg className="w-7 h-7 text-white/20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>
+                    <MessageCircle className="w-7 h-7 text-white/20" />
                   </div>
                   <p className="text-white text-sm font-medium">{search ? "No matches" : "No chats yet"}</p>
                   <p className="text-white/40 text-xs mt-1">{search ? "Try another search" : "Start a new conversation"}</p>
@@ -229,7 +225,7 @@ export default function ConversationList({
                     <div key={bl.id} className="px-3 py-1.5">
                       <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-amber-500/[0.06] border border-amber-500/10">
                         <div className="w-11 h-11 rounded-full bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white flex-shrink-0">
-                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" /></svg>
+                          <Megaphone className="w-5 h-5" />
                         </div>
                         <div className="flex-1 min-w-0"><p className="text-sm font-medium text-white truncate">{bl.name}</p><p className="text-xs text-white/40">{bl.members?.length || 0} recipients • Broadcast</p></div>
                       </div>
@@ -255,9 +251,9 @@ export default function ConversationList({
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-1.5">
-                              {hasPinned && <svg className={`w-3 h-3 flex-shrink-0 ${isActive ? "text-black/40" : "text-white/30"}`} fill="currentColor" viewBox="0 0 24 24"><path d="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z" /></svg>}
+                              {hasPinned && <Pin className={`w-3 h-3 flex-shrink-0 ${isActive ? "text-black/40" : "text-white/30"}`} />}
                               <span className={`text-sm font-medium truncate ${isActive ? "text-black" : hasUnread ? "text-white" : "text-white/90"}`}>{getChatName(chat)}</span>
-                              {muted && <svg className={`w-3 h-3 flex-shrink-0 ${isActive ? "text-black/30" : "text-white/20"}`} fill="currentColor" viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z" /></svg>}
+                              {muted && <VolumeX className={`w-3 h-3 flex-shrink-0 ${isActive ? "text-black/30" : "text-white/20"}`} />}
                               {chat.lastMessage && <span className={`text-[11px] ml-auto flex-shrink-0 ${isActive ? "text-black/40" : hasUnread ? "text-emerald-400" : "text-white/30"}`}>{formatTime(chat.lastMessage.createdAt)}</span>}
                             </div>
                             <div className="flex items-center gap-1.5 mt-0.5">
@@ -265,7 +261,7 @@ export default function ConversationList({
                                 {typing ? <span className="inline-flex items-center gap-1 text-emerald-400 font-medium"><span>{typing.username} typing</span><span className="inline-flex items-end gap-0.5 h-3"><i className="w-1 h-1 rounded-full bg-current animate-bounce" /><i className="w-1 h-1 rounded-full bg-current animate-bounce [animation-delay:150ms]" /><i className="w-1 h-1 rounded-full bg-current animate-bounce [animation-delay:300ms]" /></span></span> : formatLastMessage(chat)}
                               </p>
                               <div className="flex items-center gap-1 ml-2 flex-shrink-0">
-                                {hasDisappearing && <svg className={`w-3 h-3 ${isActive ? "text-black/30" : "text-white/20"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>}
+                                {hasDisappearing && <Clock className={`w-3 h-3 ${isActive ? "text-black/30" : "text-white/20"}`} />}
                                 {hasUnread && <span className={`min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center text-[11px] font-bold shadow-sm ${isActive ? "bg-black text-white" : "bg-emerald-500 text-[#050508]"}`}>{chat.unreadCount! > 99 ? "99+" : chat.unreadCount}</span>}
                               </div>
                             </div>
@@ -294,7 +290,7 @@ export default function ConversationList({
                   </button>
                   <Tooltip content="View profile" side="left">
                     <button onClick={(e) => { e.stopPropagation(); setProfileUser(u); }} aria-label="View profile" className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/40 hover:text-white hover:bg-white/10 hover:scale-[1.05] active:scale-[0.95] transition-all mr-1">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+                      <UserIcon className="w-4 h-4" />
                     </button>
                   </Tooltip>
                 </div>
@@ -303,7 +299,19 @@ export default function ConversationList({
           )}
         </div>
       </div>
-      {profileUser && <UserProfileModal user={profileUser} onClose={() => setProfileUser(null)} onMessage={onSelectUser} />}
+      {profileUser && (() => {
+        const dmChat = chats.find((c) => !c.isGroup && c.members.some((m) => m.id === profileUser.id));
+        const myMember = dmChat?.members.find((m) => m.id === user?.id);
+        return (
+          <UserProfileModal
+            user={profileUser}
+            onClose={() => setProfileUser(null)}
+            onMessage={onSelectUser}
+            chatId={dmChat?.id ?? null}
+            muted={myMember?.isMuted || false}
+          />
+        );
+      })()}
     </>
   );
 }

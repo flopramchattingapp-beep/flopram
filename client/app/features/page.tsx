@@ -1,39 +1,44 @@
 "use client";
 
 import Link from "next/link";
+import {
+  MessageCircle, Lock, Camera, Ghost, Phone, Building2, Users, Megaphone,
+  Link2, BadgeCheck, FlaskConical, EyeOff, ShieldCheck, Bug, Zap,
+  type LucideIcon,
+} from "lucide-react";
 import Logo from "@/components/Logo";
 import { useState } from "react";
 
 type Audience = "everyday" | "teams" | "tech";
-const FEATURES: Record<Audience, { title: string; icon: string; items: { t: string; d: string; icon: string }[] }> = {
+const FEATURES: Record<Audience, { title: string; icon: LucideIcon; items: { t: string; d: string; icon: LucideIcon }[] }> = {
   everyday: {
     title: "Everyday Users",
-    icon: "💬",
+    icon: MessageCircle,
     items: [
-      { t: "Private chats", d: "1:1 and groups, disappearing messages, view-once media.", icon: "🔒" },
-      { t: "Status & Stories", d: "Share moments that expire in 24h, with viewers list.", icon: "📸" },
-      { t: "Ghost Mode", d: "Anonymous rooms — pick a random alias, reveal only if you want.", icon: "👻" },
-      { t: "Voice & Video", d: "Crystal calls, hide-IP relay for extra privacy.", icon: "📞" },
+      { t: "Private chats", d: "1:1 and groups, disappearing messages, view-once media.", icon: Lock },
+      { t: "Status & Stories", d: "Share moments that expire in 24h, with viewers list.", icon: Camera },
+      { t: "Ghost Mode", d: "Anonymous rooms — pick a random alias, reveal only if you want.", icon: Ghost },
+      { t: "Voice & Video", d: "Crystal calls, hide-IP relay for extra privacy.", icon: Phone },
     ],
   },
   teams: {
     title: "Teams & Businesses",
-    icon: "🏢",
+    icon: Building2,
     items: [
-      { t: "Communities", d: "Organize groups + announcement channels in one place.", icon: "👥" },
-      { t: "Channels", d: "Broadcast to thousands, followers react, no noise.", icon: "📢" },
-      { t: "Admin & Invites", d: "Invite links with expiry, max uses, approval queue.", icon: "🔗" },
-      { t: "Business profile", d: "Verified badge, hours, catalog, auto-replies.", icon: "🏷️" },
+      { t: "Communities", d: "Organize groups + announcement channels in one place.", icon: Users },
+      { t: "Channels", d: "Broadcast to thousands, followers react, no noise.", icon: Megaphone },
+      { t: "Admin & Invites", d: "Invite links with expiry, max uses, approval queue.", icon: Link2 },
+      { t: "Business profile", d: "Verified badge, hours, catalog, auto-replies.", icon: BadgeCheck },
     ],
   },
   tech: {
     title: "Tech-Savvy",
-    icon: "🧪",
+    icon: FlaskConical,
     items: [
-      { t: "Dark Chambers", d: "Tor-like 3 hops: Guard → Middle → Exit, no logs, E2EE.", icon: "🕳️" },
-      { t: "E2E & Integrity", d: "AES-GCM per chat + hash chain for tamper-evident sealing.", icon: "🔐" },
-      { t: "Honeypot Labs", d: "Safe CTF: SQLi, XSS, SSRF — learn without touching prod.", icon: "🍯" },
-      { t: "Ephemeral & Branch", d: "Self-destruct timers, chat branches, tone shifter.", icon: "⚡" },
+      { t: "Dark Chambers", d: "Tor-like 3 hops: Guard, Middle, Exit — no logs, E2EE.", icon: EyeOff },
+      { t: "E2E & Integrity", d: "AES-GCM per chat + hash chain for tamper-evident sealing.", icon: ShieldCheck },
+      { t: "Honeypot Labs", d: "Safe CTF: SQLi, XSS, SSRF — learn without touching prod.", icon: Bug },
+      { t: "Ephemeral & Branch", d: "Self-destruct timers, chat branches, tone shifter.", icon: Zap },
     ],
   },
 };
@@ -64,28 +69,34 @@ export default function FeaturesPage() {
         </div>
 
         <div className="mt-6 flex justify-center gap-2">
-          {(Object.keys(FEATURES) as Audience[]).map((k) => (
-            <button
-              key={k}
-              onClick={() => setActive(k)}
-              className={`px-4 py-1.5 rounded-full border text-xs font-medium transition-all ${active === k ? "bg-white text-black border-white shadow" : "bg-white/[0.04] border-white/[0.06] text-white/50 hover:bg-white/[0.08] hover:text-white"}`}
-            >
-              {FEATURES[k].icon} {FEATURES[k].title}
-            </button>
-          ))}
+          {(Object.keys(FEATURES) as Audience[]).map((k) => {
+            const TabIcon = FEATURES[k].icon;
+            return (
+              <button
+                key={k}
+                onClick={() => setActive(k)}
+                className={`px-4 py-1.5 rounded-full border text-xs font-medium transition-all flex items-center gap-1.5 ${active === k ? "bg-white text-black border-white shadow" : "bg-white/[0.04] border-white/[0.06] text-white/50 hover:bg-white/[0.08] hover:text-white"}`}
+              >
+                <TabIcon className="w-3.5 h-3.5" /> {FEATURES[k].title}
+              </button>
+            );
+          })}
         </div>
 
         <div className="mt-8 grid sm:grid-cols-2 gap-3">
-          {FEATURES[active].items.map((f) => (
-            <div key={f.t} className="rounded-2xl bg-white/[0.04] border border-white/[0.06] backdrop-blur-xl p-5 hover:bg-white/[0.06] transition-colors relative overflow-hidden group">
-              <div className="absolute inset-0 bg-gradient-to-br from-violet-600/10 via-transparent to-blue-600/10 opacity-0 group-hover:opacity-100 transition-opacity" />
-              <div className="relative">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center text-sm">{f.icon}</div>
-                <h3 className="font-medium mt-3 text-sm">{f.t}</h3>
-                <p className="text-white/40 text-xs mt-1 leading-relaxed">{f.d}</p>
+          {FEATURES[active].items.map((f) => {
+            const ItemIcon = f.icon;
+            return (
+              <div key={f.t} className="rounded-2xl bg-white/[0.04] border border-white/[0.06] backdrop-blur-xl p-5 hover:bg-white/[0.06] transition-colors relative overflow-hidden group">
+                <div className="absolute inset-0 bg-gradient-to-br from-violet-600/10 via-transparent to-blue-600/10 opacity-0 group-hover:opacity-100 transition-opacity" />
+                <div className="relative">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center"><ItemIcon className="w-4 h-4 text-white" /></div>
+                  <h3 className="font-medium mt-3 text-sm">{f.t}</h3>
+                  <p className="text-white/40 text-xs mt-1 leading-relaxed">{f.d}</p>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <div className="mt-8 rounded-2xl bg-gradient-to-br from-violet-600/20 via-indigo-600/15 to-blue-600/20 border border-white/[0.06] backdrop-blur-xl p-6 flex flex-col sm:flex-row items-center justify-between gap-4">

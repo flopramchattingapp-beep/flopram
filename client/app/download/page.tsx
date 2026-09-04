@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { Smartphone, AppWindow, Laptop, Terminal, Globe, QrCode, ChevronDown, ArrowRight } from "lucide-react";
 import Logo from "@/components/Logo";
 import { Skeleton } from "@/components/ui/Skeleton";
 
@@ -12,12 +13,12 @@ const VERSION = "v3.2.1";
 const RELEASE_DATE = "Aug 30, 2025";
 
 const PLATFORMS = [
-  { id: "ios", label: "iOS", icon: "🍎", file: "iOS", sub: "iPhone • iPad • 14+", color: "from-zinc-700 to-zinc-800", req: "iOS 14+ • 45 MB", cta: "Download for iOS" },
-  { id: "android", label: "Android", icon: "🤖", file: ".apk", sub: "Phone • Tablet", color: "from-emerald-600 to-teal-600", req: "Android 8+ • 38 MB", cta: "Download for Android" },
-  { id: "windows", label: "Windows", icon: "🪟", file: "msi", sub: "10 / 11 • x64", color: "from-blue-600 to-cyan-600", req: "Windows 10+ • 52 MB", cta: "Download for Windows" },
-  { id: "macos", label: "macOS", icon: "🍎", file: "dmg", sub: "Intel & Silicon", color: "from-zinc-600 to-zinc-800", req: "macOS 12+ • 58 MB", cta: "Download for macOS" },
-  { id: "linux", label: "Linux", icon: "🐧", file: "appimage", sub: "AppImage • deb", color: "from-amber-600 to-orange-600", req: "Ubuntu 20+ • 55 MB", cta: "Download for Linux" },
-  { id: "web", label: "Web", icon: "🌐", file: "", sub: "No install", color: "from-violet-600 to-indigo-600", req: "Any browser • 0 MB", cta: "Open Web App", href: "/chat" },
+  { id: "ios", label: "iOS", Icon: Smartphone, file: "iOS", sub: "iPhone • iPad • 14+", color: "from-zinc-700 to-zinc-800", req: "iOS 14+ • 45 MB", cta: "Download for iOS" },
+  { id: "android", label: "Android", Icon: Smartphone, file: ".apk", sub: "Phone • Tablet", color: "from-emerald-600 to-teal-600", req: "Android 8+ • 38 MB", cta: "Download for Android" },
+  { id: "windows", label: "Windows", Icon: AppWindow, file: "msi", sub: "10 / 11 • x64", color: "from-blue-600 to-cyan-600", req: "Windows 10+ • 52 MB", cta: "Download for Windows" },
+  { id: "macos", label: "macOS", Icon: Laptop, file: "dmg", sub: "Intel & Silicon", color: "from-zinc-600 to-zinc-800", req: "macOS 12+ • 58 MB", cta: "Download for macOS" },
+  { id: "linux", label: "Linux", Icon: Terminal, file: "appimage", sub: "AppImage • deb", color: "from-amber-600 to-orange-600", req: "Ubuntu 20+ • 55 MB", cta: "Download for Linux" },
+  { id: "web", label: "Web", Icon: Globe, file: "", sub: "No install", color: "from-violet-600 to-indigo-600", req: "Any browser • 0 MB", cta: "Open Web App", href: "/chat" },
 ];
 
 const SYS_REQS: Record<string, { os: string; ram: string; disk: string; extra: string }> = {
@@ -132,7 +133,7 @@ export default function DownloadPage() {
               <div key={p.id} className="group relative rounded-2xl bg-white/[0.04] border border-white/[0.06] backdrop-blur-xl p-5 hover:bg-white/[0.06] hover:border-white/10 transition-all hover:scale-[1.01] flex flex-col overflow-hidden">
                 <div className={`absolute inset-0 bg-gradient-to-br ${p.color} opacity-0 group-hover:opacity-10 transition-opacity pointer-events-none`} />
                 <div className="relative">
-                  <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${p.color} flex items-center justify-center text-base shadow-sm`}>{p.icon}</div>
+                  <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${p.color} flex items-center justify-center shadow-sm`}><p.Icon className="w-5 h-5 text-white" /></div>
                   <div className="flex items-baseline justify-between mt-3">
                     <h3 className="font-semibold text-sm">{p.label}</h3>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/60 font-mono">{VERSION}</span>
@@ -187,9 +188,9 @@ export default function DownloadPage() {
         {/* Mobile QR Section */}
         <div className="mt-10 rounded-2xl bg-white/[0.04] border border-white/[0.06] backdrop-blur-xl p-6 grid sm:grid-cols-3 gap-6 items-center">
           <div className="sm:col-span-2">
-            <h3 className="font-semibold flex items-center gap-2">
-              <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center text-sm">📲</span> Quick phone install
-            </h3>
+              <h3 className="font-semibold flex items-center gap-2">
+                <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center"><QrCode className="w-4 h-4 text-white" /></span> Quick phone install
+              </h3>
             <p className="text-white/40 text-xs mt-1">Scan to download or open web app instantly. Works for iOS PWA and Android APK.</p>
             <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
               <div className="rounded-xl bg-white/[0.04] border border-white/[0.06] p-3 text-center">
@@ -228,13 +229,13 @@ export default function DownloadPage() {
                 <div key={p.id} className="rounded-2xl bg-white/[0.03] border border-white/[0.06] backdrop-blur-xl overflow-hidden">
                   <button onClick={() => setOpenReq(isOpen ? null : p.id)} className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-white/[0.03] transition-colors">
                     <div className="flex items-center gap-3">
-                      <span className="w-8 h-8 rounded-lg bg-white/[0.06] border border-white/10 flex items-center justify-center text-sm">{p.icon}</span>
+                      <span className="w-8 h-8 rounded-lg bg-white/[0.06] border border-white/10 flex items-center justify-center"><p.Icon className="w-4 h-4 text-white/70" /></span>
                       <div>
                         <div className="text-sm font-medium">{p.label} • {req.os}</div>
                         <div className="text-white/40 text-xs">{p.sub}</div>
                       </div>
                     </div>
-                    <span className={`w-7 h-7 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/40 transition-transform ${isOpen ? "rotate-180" : ""}`}>⌄</span>
+                    <span className={`w-7 h-7 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/40 transition-transform ${isOpen ? "rotate-180" : ""}`}><ChevronDown className="w-4 h-4" /></span>
                   </button>
                   {isOpen && (
                     <div className="px-4 pb-4 pt-0 grid sm:grid-cols-3 gap-3 text-xs">
@@ -261,7 +262,7 @@ export default function DownloadPage() {
         </div>
 
         <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-          <Link href="/chat" className="px-6 py-2.5 rounded-full bg-white text-black text-sm font-medium text-center hover:bg-white/90">Continue to Web App →</Link>
+          <Link href="/chat" className="px-6 py-2.5 rounded-full bg-white text-black text-sm font-medium text-center hover:bg-white/90 inline-flex items-center gap-1.5">Continue to Web App <ArrowRight className="w-4 h-4" /></Link>
           <Link href="/features" className="px-6 py-2.5 rounded-full bg-white/[0.06] border border-white/10 text-white/70 text-sm text-center hover:text-white hover:bg-white/10">Explore Features</Link>
         </div>
       </div>

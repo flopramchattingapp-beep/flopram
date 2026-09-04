@@ -1,6 +1,7 @@
 "use client";
 
 import { lazy, Suspense, useState, useEffect, useCallback } from "react";
+import { MessageCircle } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { useSocket } from "@/hooks/useSocket";
@@ -167,7 +168,7 @@ const [showGhost, setShowGhost] = useState(false);
         const chatName = chatObj?.isGroup ? (chatObj.name || "Group") : senderName;
         const previewText = message.text
           ? message.text
-          : message.type === "image" ? "📷 Photo" : message.type === "video" ? "🎬 Video" : message.type === "audio" ? "🎤 Audio" : "Message";
+          : message.type === "image" ? "Photo" : message.type === "video" ? "Video" : message.type === "audio" ? "Voice note" : "Message";
         const body = prefs.previews ? (chatObj?.isGroup ? `${senderName}: ${previewText}` : previewText) : "New message";
         bumpTaskbarBadge();
         if (prefs.banner === "always" || (prefs.banner === "app-open" && document.visibilityState !== "visible")) {
@@ -489,9 +490,7 @@ const [showGhost, setShowGhost] = useState(false);
           <div className="flex-1 flex items-center justify-center bg-gray-950 h-full">
             <div className="text-center">
               <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-green-600/10 flex items-center justify-center">
-                <svg className="w-10 h-10 text-green-600/50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                </svg>
+                <MessageCircle className="w-10 h-10 text-green-600/50" />
               </div>
               <h2 className="text-xl font-medium text-gray-300 mb-2">Flopram for Desktop</h2>
               <p className="text-gray-500 text-sm max-w-xs mx-auto">
@@ -546,6 +545,7 @@ const [showGhost, setShowGhost] = useState(false);
         <UserProfileModal
           user={viewProfile}
           onClose={() => setViewProfile(null)}
+          chatId={chats.find(c => !c.isGroup && c.members.some(m => m.id === viewProfile.id))?.id ?? null}
           onMessage={(u) => { handleSelectUser(u); }}
           onAudioCall={() => {
             const chat = chats.find(c => !c.isGroup && c.members.some(m => m.id === viewProfile.id));

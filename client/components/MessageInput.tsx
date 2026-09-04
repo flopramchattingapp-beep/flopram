@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { Send, Mic, X, Pencil, Paperclip, Smile, Image as ImageIcon, Eye, Video, MapPin, Contact, FileText, Sticker, CalendarClock, Sparkles, Square } from "lucide-react";
 import { Message, User } from "@/lib/types";
 import MemberPicker from "./MemberPicker";
 import ToneShifter from "./ToneShifter";
@@ -298,10 +299,8 @@ export default function MessageInput({
           </div>
           <span className="text-white/70 text-xs font-mono tabular-nums">{formatTime(recordingTime)}</span>
         </div>
-        <button onClick={stopRecording} className="w-10 h-10 bg-white text-black rounded-full hover:bg-white/90 active:scale-[0.96] transition-all flex items-center justify-center">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-          </svg>
+        <button onClick={stopRecording} aria-label="Send voice note" className="w-10 h-10 bg-white text-black rounded-full hover:bg-white/90 active:scale-[0.96] transition-all flex items-center justify-center">
+          <Send className="w-5 h-5" />
         </button>
       </div>
     );
@@ -316,11 +315,8 @@ export default function MessageInput({
             <div className="w-3 h-3 rounded-full bg-red-500 animate-pulse" />
             <span className="text-white text-sm">Recording video...</span>
           </div>
-          <button onClick={stopVideoRecording} className="w-10 h-10 bg-red-500 text-white rounded-full hover:bg-red-400 active:scale-[0.96] transition-all flex items-center justify-center">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
-            </svg>
+          <button onClick={stopVideoRecording} aria-label="Stop and send video" className="w-10 h-10 bg-red-500 text-white rounded-full hover:bg-red-400 active:scale-[0.96] transition-all flex items-center justify-center">
+            <Square className="w-5 h-5" fill="currentColor" />
           </button>
         </div>
         <video ref={videoPreviewRef} autoPlay muted playsInline className="w-32 h-32 rounded-full object-cover mx-auto border-2 border-green-500" />
@@ -335,10 +331,8 @@ export default function MessageInput({
       {recordError && (
         <div className="mb-2 px-3 py-2 bg-red-900/30 border border-red-700/50 rounded-lg flex items-center justify-between">
           <span className="text-red-400 text-xs">{recordError}</span>
-          <button onClick={() => setRecordError(null)} className="text-red-400 hover:text-red-300 ml-2">
-            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
+          <button onClick={() => setRecordError(null)} aria-label="Dismiss error" className="text-red-400 hover:text-red-300 ml-2">
+            <X className="w-3 h-3" />
           </button>
         </div>
       )}
@@ -355,10 +349,8 @@ export default function MessageInput({
               {replyTo.text || "Media"}
             </p>
           </div>
-          <button onClick={onCancelReply} className="text-gray-500 hover:text-white ml-2 p-1 rounded-full hover:bg-gray-700 transition-colors flex-shrink-0">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
+          <button onClick={onCancelReply} aria-label="Cancel reply" className="text-gray-500 hover:text-white ml-2 p-1 rounded-full hover:bg-gray-700 transition-colors flex-shrink-0">
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
@@ -366,15 +358,11 @@ export default function MessageInput({
       {editing && (
         <div className="mb-2 px-3 py-2 bg-yellow-900/30 border border-yellow-700/50 rounded-lg flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            <svg className="w-4 h-4 text-yellow-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-            </svg>
+            <Pencil className="w-4 h-4 text-yellow-400 flex-shrink-0" />
             <span className="text-yellow-400 text-xs font-medium">Editing message</span>
           </div>
-          <button onClick={onCancelEdit} className="text-gray-500 hover:text-white p-1 rounded-full hover:bg-gray-700 transition-colors flex-shrink-0">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
+          <button onClick={onCancelEdit} aria-label="Cancel edit" className="text-gray-500 hover:text-white p-1 rounded-full hover:bg-gray-700 transition-colors flex-shrink-0">
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
@@ -384,18 +372,18 @@ export default function MessageInput({
             <img src={attachmentPreviewUrl} alt="Attachment preview" className="h-14 w-14 rounded-xl object-cover border border-white/10" />
           ) : (
             <div className="h-14 w-14 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/50 flex-shrink-0">
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.6} d="M12 16v-4m0 0V8m0 4h4m-4 0H8m-3 8h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+              <FileText className="w-6 h-6" />
             </div>
           )}
           <div className="min-w-0 flex-1">
             <p className="text-sm text-white truncate">{pendingAttachment.name}</p>
             <p className="text-xs text-white/40">{pendingAttachment.type.startsWith("image/") ? "Photo" : pendingAttachment.type || "Document"} · {(pendingAttachment.size / 1024 / 1024).toFixed(pendingAttachment.size >= 1024 * 1024 ? 1 : 2)} MB</p>
           </div>
-          <button type="button" onClick={clearPendingAttachment} className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/50 hover:text-white hover:bg-white/10 active:scale-[0.96] transition-all" title="Remove attachment">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+          <button type="button" onClick={clearPendingAttachment} aria-label="Remove attachment" className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/50 hover:text-white hover:bg-white/10 active:scale-[0.96] transition-all" title="Remove attachment">
+            <X className="w-4 h-4" />
           </button>
-          <button type="button" onClick={() => { onSendFile(pendingAttachment); clearPendingAttachment(); }} className="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center hover:bg-white/90 active:scale-[0.96] transition-all" title="Send attachment">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18m0 0v-8" /></svg>
+          <button type="button" onClick={() => { onSendFile(pendingAttachment); clearPendingAttachment(); }} aria-label="Send attachment" className="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center hover:bg-white/90 active:scale-[0.96] transition-all" title="Send attachment">
+            <Send className="w-4 h-4" />
           </button>
         </div>
       )}
@@ -425,19 +413,19 @@ export default function MessageInput({
           className="absolute bottom-20 left-14 bg-[#121217]/95 border border-white/10 rounded-2xl p-2 shadow-2xl backdrop-blur-xl z-50 space-y-1"
         >
           <button onClick={() => { fileInputRef.current?.click(); setShowAttach(false); }}
-            className="flex items-center gap-2 w-full px-3 py-2 text-sm text-white/80 hover:bg-white/[0.06] rounded-xl transition-colors">
-            <span className="text-blue-400">📎</span> Document
+            className="flex items-center gap-2.5 w-full px-3 py-2 text-sm text-white/80 hover:bg-white/[0.06] rounded-xl transition-colors">
+            <FileText className="w-4 h-4 text-blue-400" /> Document
           </button>
           {onSendLocation && (
             <button onClick={() => { onSendLocation(); setShowAttach(false); }}
-              className="flex items-center gap-2 w-full px-3 py-2 text-sm text-white/80 hover:bg-white/[0.06] rounded-xl transition-colors">
-              <span className="text-green-400">📍</span> Location
+              className="flex items-center gap-2.5 w-full px-3 py-2 text-sm text-white/80 hover:bg-white/[0.06] rounded-xl transition-colors">
+              <MapPin className="w-4 h-4 text-green-400" /> Location
             </button>
           )}
           {onSendContact && (
             <button onClick={() => { onSendContact(); setShowAttach(false); }}
-              className="flex items-center gap-2 w-full px-3 py-2 text-sm text-white/80 hover:bg-white/[0.06] rounded-xl transition-colors">
-              <span className="text-purple-400">👤</span> Contact
+              className="flex items-center gap-2.5 w-full px-3 py-2 text-sm text-white/80 hover:bg-white/[0.06] rounded-xl transition-colors">
+              <Contact className="w-4 h-4 text-purple-400" /> Contact
             </button>
           )}
         </div>
@@ -478,11 +466,10 @@ export default function MessageInput({
         <button
           type="button"
           onClick={() => setShowEmoji(!showEmoji)}
+          aria-label="Open emoji picker"
           className="w-9 h-9 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all"
         >
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
+          <Smile className="w-6 h-6" />
         </button>
 
         {text.trim() && (
@@ -492,28 +479,25 @@ export default function MessageInput({
             className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all"
             title="Tone Shift"
           >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
-            </svg>
+            <Sparkles className="w-5 h-5" />
           </button>
         )}
 
-        <button type="button" onClick={() => setShowSticker(!showSticker)} className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all" title="Stickers">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+        <button type="button" onClick={() => setShowSticker(!showSticker)} aria-label="Stickers" className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all" title="Stickers">
+          <Sticker className="w-5 h-5" />
         </button>
 
-        {chatId && <button type="button" onClick={() => setShowSchedule(!showSchedule)} className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all" title="Schedule">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+        {chatId && <button type="button" onClick={() => setShowSchedule(!showSchedule)} aria-label="Schedule message" className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all" title="Schedule">
+          <CalendarClock className="w-5 h-5" />
         </button>}
 
         <button
           type="button"
           onClick={() => setShowAttach(!showAttach)}
+          aria-label="Attach file"
           className="w-9 h-9 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all"
         >
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
-          </svg>
+          <Paperclip className="w-6 h-6" />
         </button>
 
         <button
@@ -522,10 +506,7 @@ export default function MessageInput({
           className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-[0.96] transition-all ${viewOnce ? "text-emerald-400 bg-emerald-500/10" : "text-white/45 hover:text-white hover:bg-white/[0.06]"}`}
           title={viewOnce ? "View-once enabled" : "View-once disabled"}
         >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-          </svg>
+          <Eye className="w-5 h-5" />
         </button>
 
         <button
@@ -534,9 +515,7 @@ export default function MessageInput({
           className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all"
           title="Record video"
         >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-          </svg>
+          <Video className="w-5 h-5" />
         </button>
 
         <input
@@ -561,22 +540,19 @@ export default function MessageInput({
         {text.trim() ? (
           <button
             type="submit"
+            aria-label="Send message"
             className="w-10 h-10 bg-white text-black rounded-full hover:bg-white/90 active:scale-[0.96] transition-all flex items-center justify-center shadow-sm"
           >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-            </svg>
+            <Send className="w-5 h-5" />
           </button>
         ) : (
           <button
             type="button"
             onClick={startRecording}
+            aria-label="Record voice note"
             className="w-10 h-10 bg-white text-black rounded-full hover:bg-white/90 active:scale-[0.96] transition-all flex items-center justify-center shadow-sm"
           >
-            <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z" />
-              <path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z" />
-            </svg>
+            <Mic className="w-5 h-5" />
           </button>
         )}
       </form>
