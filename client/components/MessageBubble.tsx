@@ -2,7 +2,7 @@
 
 import { Message } from "@/lib/types";
 import { useState, useRef, useEffect } from "react";
-import { MapPin, User, GitBranch, Bell, Bookmark, Languages, Timer, File, FileText, FileImage, FileVideo, FileAudio, FileArchive, Pin, Repeat, MoreVertical, Check, CheckCheck, Star, SmilePlus, ExternalLink } from "lucide-react";
+import { MapPin, GitBranch, Bell, Bookmark, Languages, Timer, Pin, Repeat, MoreVertical, Check, CheckCheck, Star, SmilePlus } from "lucide-react";
 import { useDeviceContext } from "@/context/DeviceContext";
 import ArchiveFog from "./ArchiveFog";
 import ContextAnchor from "./ContextAnchor";
@@ -10,8 +10,10 @@ import ReactionQueries from "./ReactionQueries";
 import { featuresApi } from "@/lib/api";
 import { launchApi } from "@/lib/api";
 import SpoilerMessage from "./SpoilerMessage";
-import VoiceMessageBubble from "./VoiceMessageBubble";
 import ViewOnceMessage from "./ViewOnceMessage";
+import MediaMessage from "./MediaMessage";
+import DisappearingMessage from "./DisappearingMessage";
+import TranslationView from "./TranslationView";
 
 interface MessageBubbleProps {
   message: Message;
@@ -40,13 +42,15 @@ interface MessageBubbleProps {
   isSaved?: boolean;
   isFirstInGroup?: boolean;
   isLastInGroup?: boolean;
+  translatedText?: string | null;
+  onClearTranslation?: (messageId: string) => void;
 }
 
 export default function MessageBubble({
   message, isOwn, onReact, onImageClick, onSenderTap, showSender,
   onEdit, onDelete, onForward, onStar, onReply, onPin, searchHighlight, isPinned, isStarred, decryptedText, isHighlighted,
   temporalZone, onBranch, onNudge, onSaved, onTranslate, onSelfDestruct, isSaved,
-  isFirstInGroup = true, isLastInGroup = true,
+  isFirstInGroup = true, isLastInGroup = true, translatedText, onClearTranslation,
 }: MessageBubbleProps) {
   const { isApple, isMobile } = useDeviceContext();
   const [showReactions, setShowReactions] = useState(false);
@@ -155,147 +159,26 @@ export default function MessageBubble({
     );
   };
 
-  const formatBytes = (bytes: number | null | undefined) => {
-    if (bytes == null || isNaN(bytes)) return "";
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  };
-
-  const fileIcon = (name: string | null | undefined) => {
-    const ext = (name?.split(".").pop() || "").toLowerCase();
-    const cls = "w-8 h-8 flex-shrink-0";
-    if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"].includes(ext)) return <FileImage className={`${cls} text-emerald-400`} />;
-    if (["mp4", "webm", "mov", "mkv", "avi"].includes(ext)) return <FileVideo className={`${cls} text-violet-400`} />;
-    if (["mp3", "ogg", "wav", "m4a", "opus"].includes(ext)) return <FileAudio className={`${cls} text-amber-400`} />;
-    if (["zip", "rar", "7z", "tar", "gz"].includes(ext)) return <FileArchive className={`${cls} text-orange-400`} />;
-    if (["pdf", "doc", "docx", "txt", "md"].includes(ext)) return <FileText className={`${cls} text-blue-400`} />;
-    return <File className={`${cls} text-gray-400`} />;
-  };
-
   const renderContent = () => {
     switch (message.type) {
       case "location":
-        try {
-          const loc = JSON.parse(message.locationData || "{}");
-          const mapsUrl = loc.lat != null && loc.lng != null
-            ? `https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lng}`
-            : null;
-          return (
-            <div className="w-56 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]">
-              <div className="flex items-center gap-2.5 p-3">
-                <span className="w-10 h-10 rounded-full bg-blue-500/15 border border-blue-500/20 flex items-center justify-center flex-shrink-0">
-                  <MapPin className="w-5 h-5 text-blue-400" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm text-white font-medium truncate">{loc.label || "Shared Location"}</p>
-                  {loc.lat != null && loc.lng != null && (
-                    <p className="text-[11px] text-white/40 tabular-nums">{Number(loc.lat).toFixed(4)}, {Number(loc.lng).toFixed(4)}</p>
-                  )}
-                </div>
-              </div>
-              {mapsUrl && (
-                <a href={mapsUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
-                  className="flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-blue-400 bg-blue-500/10 hover:bg-blue-500/15 border-t border-white/10 transition-colors">
-                  Open in Maps <ExternalLink className="w-3 h-3" />
-                </a>
-              )}
-            </div>
-          );
-        } catch { return <p className="text-sm flex items-center gap-1"><MapPin className="w-4 h-4" /> Location</p>; }
       case "contact":
-        try {
-          const c = JSON.parse(message.contactData || "{}");
-          return (
-            <div className="w-56 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]">
-              <div className="flex items-center gap-2.5 p-3">
-                <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-sm font-bold text-white flex-shrink-0 overflow-hidden">
-                  {c.name?.charAt(0)?.toUpperCase() || <User className="w-5 h-5" />}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-white truncate">{c.name || "Contact"}</p>
-                  {c.phone && <p className="text-[11px] text-white/40 tabular-nums">{c.phone}</p>}
-                </div>
-              </div>
-              {c.phone && (
-                <a href={`tel:${c.phone}`} onClick={(e) => e.stopPropagation()}
-                  className="block px-3 py-2 text-xs font-medium text-center text-blue-400 bg-blue-500/10 hover:bg-blue-500/15 border-t border-white/10 transition-colors">
-                  Call {c.phone}
-                </a>
-              )}
-            </div>
-          );
-        } catch { return <p className="text-sm flex items-center gap-1"><User className="w-4 h-4" /> Contact</p>; }
       case "image":
-        return (
-          <div className="w-60 overflow-hidden rounded-xl border border-white/10">
-            <div
-              className="relative group max-h-64 overflow-hidden cursor-pointer bg-black/30"
-              onClick={() => onImageClick?.(message.fileUrl!)}
-              role="button"
-              tabIndex={0}
-              aria-label={`Open image ${message.fileName || ""}`}
-              onKeyDown={(e) => { if (e.key === "Enter") onImageClick?.(message.fileUrl!); }}
-            >
-              <img
-                src={message.fileUrl!}
-                alt={message.fileName || "Image"}
-                loading="lazy"
-                className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-            </div>
-            {(message.fileName || message.fileSize != null) && (
-              <div className="px-2.5 py-1.5 text-[11px] text-white/50 truncate bg-black/30">
-                {message.fileName || "Image"}{message.fileSize != null && ` • ${formatBytes(message.fileSize)}`}
-              </div>
-            )}
-          </div>
-        );
       case "video":
-        return (
-          <div className="w-60 overflow-hidden rounded-xl border border-white/10 bg-black/30">
-            <video controls playsInline preload="metadata" className="w-full max-h-64 object-cover">
-              <source src={message.fileUrl!} />
-            </video>
-            {(message.fileName || message.fileSize != null || message.duration != null) && (
-              <div className="px-2.5 py-1.5 text-[11px] text-white/50 truncate">
-                {message.fileName || "Video"}{message.fileSize != null && ` • ${formatBytes(message.fileSize)}`}
-              </div>
-            )}
-          </div>
-        );
       case "audio":
-        return (
-          <div className="rounded-xl overflow-hidden min-w-52">
-            <VoiceMessageBubble
-              fileUrl={message.fileUrl!}
-              duration={(message as any).voiceDuration || message.duration}
-              waveform={(message as any).voiceWaveform}
-            />
-          </div>
-        );
       case "file":
-        return (
-          <a
-            href={message.fileUrl!}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            className="flex items-center gap-3 p-3 w-56 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] transition-colors"
-          >
-            {fileIcon(message.fileName)}
-            <div className="min-w-0 flex-1">
-              <p className="text-sm text-white font-medium truncate">{message.fileName || "File"}</p>
-              <p className="text-[11px] text-white/40">{formatBytes(message.fileSize) || "Document"}</p>
-            </div>
-            <ExternalLink className="w-4 h-4 text-white/30 flex-shrink-0" />
-          </a>
-        );
+        return <MediaMessage message={message} onImageClick={onImageClick} />;
       default:
         const displayText = decryptedText || message.text || "";
         const content = searchHighlight ? highlightText(displayText) : renderFormattedText(displayText);
-        return <p className="text-sm whitespace-pre-wrap">{message.spoiler ? <SpoilerMessage>{content}</SpoilerMessage> : content}</p>;
+        return (
+          <>
+            <p className="text-sm whitespace-pre-wrap">{message.spoiler ? <SpoilerMessage>{content}</SpoilerMessage> : content}</p>
+            {translatedText && (
+              <TranslationView text={translatedText} onClose={() => onClearTranslation?.(message.id)} />
+            )}
+          </>
+        );
     }
   };
 
@@ -440,17 +323,19 @@ export default function MessageBubble({
                   Forwarded from {message.forwardedFrom?.username || "unknown"}
                 </p>
               )}
-              {message.viewOnce ? (
-                <ViewOnceMessage
-                  messageId={message.id}
-                  text={message.text}
-                  type={message.type}
-                  isOwn={isOwn}
-                  viewedAt={message.viewedAt}
-                >
-                  {renderContent()}
-                </ViewOnceMessage>
-              ) : renderContent()}
+              <DisappearingMessage selfDestructAt={message.selfDestructAt}>
+                {message.viewOnce ? (
+                  <ViewOnceMessage
+                    messageId={message.id}
+                    text={message.text}
+                    type={message.type}
+                    isOwn={isOwn}
+                    viewedAt={message.viewedAt}
+                  >
+                    {renderContent()}
+                  </ViewOnceMessage>
+                ) : renderContent()}
+              </DisappearingMessage>
             </ArchiveFog>
             {renderLinkPreview()}
             {getUrlPreview()}

@@ -6,8 +6,9 @@ import { messagesApi, channelApi, chatsApi, authApi, chatExtrasApi } from "@/lib
 import { useAuth } from "@/hooks/useAuth";
 import {
   X, Eye, Hash, Send, Phone, Video, Ban, Pencil, Check,
-  Bell, BellOff, Image as ImageIcon, FileText, Play, Loader2,
+  Bell, BellOff, Image as ImageIcon, FileText, Play, Loader2, CircleDollarSign,
 } from "lucide-react";
+import TipModal from "./TipModal";
 import { useDeviceContext } from "@/context/DeviceContext";
 
 interface UserProfileModalProps {
@@ -60,6 +61,7 @@ export default function UserProfileModal({
   const [editingNickname, setEditingNickname] = useState(false);
   const [nickname, setNickname] = useState("");
   const [savingNickname, setSavingNickname] = useState(false);
+  const [showTip, setShowTip] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const myBlockedIds = useMemo(() => {
@@ -384,6 +386,13 @@ export default function UserProfileModal({
                 </button>
               )}
             </div>
+            <button
+              onClick={() => setShowTip(true)}
+              className="w-full py-2.5 rounded-lg bg-accent-gold/10 border border-accent-gold/25 text-accent-gold text-sm font-medium hover:bg-accent-gold/20 transition-colors flex items-center justify-center gap-2"
+            >
+              <CircleDollarSign className="w-4 h-4" />
+              Send tip
+            </button>
             {chatId && (
               <button
                 onClick={handleBlockToggle}
@@ -393,6 +402,9 @@ export default function UserProfileModal({
                 {blocking ? <Loader2 className="w-4 h-4 animate-spin" /> : <Ban className="w-4 h-4" />}
                 {blocked ? `Unblock ${displayName}` : `Block ${displayName}`}
               </button>
+            )}
+            {showTip && (
+              <TipModal recipientId={user.id} recipientName={displayName} onClose={() => setShowTip(false)} />
             )}
           </div>
         </div>

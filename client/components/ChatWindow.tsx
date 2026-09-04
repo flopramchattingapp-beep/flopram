@@ -73,6 +73,7 @@ import InterruptibilityRadar from "./InterruptibilityRadar";
 import { featuresApi, ephemeralApi } from "@/lib/api";
 import Tooltip from "./ui/Tooltip";
 import UserProfileModal from "./UserProfileModal";
+import ChatHeader from "./ChatHeader";
 
 interface ChatWindowProps {
   chat: Chat;
@@ -202,13 +203,29 @@ export default function ChatWindow({
       });
     } catch {}
   };
+  const [translations, setTranslations] = useState<Record<string, string>>({});
   const handleTranslate = async (messageId: string) => {
+    if (translations[messageId]) {
+      setTranslations((prev) => {
+        const next = { ...prev };
+        delete next[messageId];
+        return next;
+      });
+      return;
+    }
     const msg = messages.find((m) => m.id === messageId);
     if (!msg?.text) return;
     try {
       const result = await launchApi.translate(msg.text, "English");
-      alert(`Translated: ${result.translated}`);
+      if (result?.translated) setTranslations((prev) => ({ ...prev, [messageId]: result.translated }));
     } catch {}
+  };
+  const handleClearTranslation = (messageId: string) => {
+    setTranslations((prev) => {
+      const next = { ...prev };
+      delete next[messageId];
+      return next;
+    });
   };
   const handleSelfDestruct = async (messageId: string) => {
     const h = prompt("Self-destruct after how many hours?", "1");
@@ -768,90 +785,32 @@ export default function ChatWindow({
         />
       )}
 
-      {/* Header */}
-      <div
-        className={`relative z-30 flex items-center justify-between px-3 sm:px-4 py-3 border-b border-white/[0.06] ${isApple ? "bg-[#050508]/60 backdrop-blur-2xl" : "bg-[#050508]/80 backdrop-blur-xl"}`}
+      <ChatHeader
+        title={getChatName()}
+        avatarUrl={chat.isGroup ? chat.avatar : (chat.members.find((m) => m.id !== user?.id)?.avatar || null)}
+        avatarFallback={getChatName().charAt(0).toUpperCase()}
+        avatarGradient={chat.isGroup ? "bg-gradient-to-br from-violet-500 to-indigo-600" : "bg-gradient-to-br from-emerald-500 to-teal-600"}
+        online={chat.isGroup ? null : (chat.members.find((m) => m.id !== user?.id)?.online ?? null)}
+        status={typingText ? (
+          <span className="text-emerald-400 font-medium">
+            {typingText}
+            <span className="inline-flex ml-1 gap-0.5">
+              <span className="w-1 h-1 rounded-full bg-emerald-400 animate-bounce [animation-delay:0ms]" />
+              <span className="w-1 h-1 rounded-full bg-emerald-400 animate-bounce [animation-delay:150ms]" />
+              <span className="w-1 h-1 rounded-full bg-emerald-400 animate-bounce [animation-delay:300ms]" />
+            </span>
+          </span>
+        ) : (
+          <span className="text-white/40">{getOnlineStatus()}</span>
+        )}
+        isApple={isApple}
+        showBack={!!onBack}
+        onBack={onBack}
+        onTitleTap={() => {
+          if (chat.isGroup) onOpenGroupInfo();
+          else setShowProfile(true);
+        }}
       >
-        <div className="flex items-center gap-3 min-w-0 flex-1">
-          {onBack && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onBack();
-              }}
-              className="md:hidden w-8 h-8 -ml-1 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/60"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-          )}
-          <button
-            type="button"
-            className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer group text-left bg-transparent border-none p-0 outline-none"
-            onClick={() => {
-              if (chat.isGroup) onOpenGroupInfo();
-              else setShowProfile(true);
-            }}
-          >
-            <div className="relative flex-shrink-0">
-              <div
-                className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold text-white overflow-hidden border border-white/10 shadow-sm ${chat.isGroup ? "bg-gradient-to-br from-violet-500 to-indigo-600" : "bg-gradient-to-br from-emerald-500 to-teal-600"}`}
-              >
-                {chat.isGroup ? (
-                  chat.avatar ? (
-                    <img
-                      src={chat.avatar}
-                      alt=""
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    getChatName().charAt(0).toUpperCase()
-                  )
-                ) : (
-                  (() => {
-                    const other = chat.members.find((m) => m.id !== user?.id);
-                    return other?.avatar ? (
-                      <img
-                        src={other.avatar}
-                        alt=""
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      getChatName().charAt(0).toUpperCase()
-                    );
-                  })()
-                )}
-              </div>
-              {!chat.isGroup && (
-                <span
-                  className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#050508] ${chat.members.find((m) => m.id !== user?.id)?.online ? "bg-emerald-500" : "bg-white/20"}`}
-                />
-              )}
-            </div>
-            <div className="min-w-0 flex-1">
-              <h2 className="text-white font-medium text-[15px] leading-none truncate group-hover:text-white transition-colors">
-                {getChatName()}
-              </h2>
-              <p className="text-xs mt-0.5 truncate">
-                {typingText ? (
-                  <span className="text-emerald-400 font-medium">
-                    {typingText}
-                    <span className="inline-flex ml-1 gap-0.5">
-                      <span className="w-1 h-1 rounded-full bg-emerald-400 animate-bounce [animation-delay:0ms]" />
-                      <span className="w-1 h-1 rounded-full bg-emerald-400 animate-bounce [animation-delay:150ms]" />
-                      <span className="w-1 h-1 rounded-full bg-emerald-400 animate-bounce [animation-delay:300ms]" />
-                    </span>
-                  </span>
-                ) : (
-                  <span className="text-white/40">{getOnlineStatus()}</span>
-                )}
-              </p>
-            </div>
-          </button>
-        </div>
-        <div
-          className="flex items-center gap-1 flex-shrink-0"
-          onClick={(e) => e.stopPropagation()}
-        >
           {nudgeTokens !== null && (
             <span className="hidden sm:flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400">
               <Bell className="w-3 h-3" /> {nudgeTokens}
@@ -1142,8 +1101,7 @@ export default function ChatWindow({
               </div>
             )}
           </div>
-        </div>
-      </div>
+        </ChatHeader>
 
       {showSearch && (
         <div className="relative z-10 px-3 py-2.5 bg-[#050508]/80 backdrop-blur-xl border-b border-white/[0.06] flex items-center gap-2">
@@ -1316,6 +1274,8 @@ export default function ChatWindow({
                       isPinned={chat.pinnedMessageId === msg.id}
                       isStarred={starredIds.has(msg.id)}
                       decryptedText={decryptedTexts[msg.id]}
+                      translatedText={translations[msg.id] || null}
+                      onClearTranslation={handleClearTranslation}
                       temporalZone={chat.temporalZone}
                       onSenderTap={(sender) => {
                         const full = chat.members.find(

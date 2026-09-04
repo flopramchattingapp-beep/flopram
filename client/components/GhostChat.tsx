@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { ArrowLeft, Ghost, EyeOff, Network } from "lucide-react";
 import { ghostApi } from "@/lib/api";
 import { generateEphemeralKey, encryptEphemeral, decryptEphemeral, setEphemeralKey, getEphemeralKey, wipeEphemeralKey, deriveDarkKey } from "@/lib/crypto";
 
@@ -50,7 +51,7 @@ export default function GhostChat({ initialRoomId, initialCode, onClose }: { ini
           setMessages(dec);
         } else {
           // fallback: show ciphertext with hint
-          const fallback = d.messages.map((m: any) => ({ ...m, text: `🔒 Encrypted: ${String(m.ciphertext || m.text || "").slice(0, 30)}… (key missing)` }));
+          const fallback = d.messages.map((m: any) => ({ ...m, text: `Encrypted (key missing): ${String(m.ciphertext || m.text || "").slice(0, 30)}…` }));
           setMessages(fallback);
         }
         return;
@@ -77,8 +78,10 @@ export default function GhostChat({ initialRoomId, initialCode, onClose }: { ini
   return (
     <div className="flex flex-col flex-1 min-h-0 h-full bg-[#07070c] overflow-hidden">
       <div className={`flex items-center gap-3 px-4 py-3 border-b backdrop-blur-xl ${darkMode ? "border-emerald-500/20 bg-black/90" : "border-white/[0.06] bg-[#050508]/90"}`}>
-        <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/60 hover:text-white">←</button>
-        <span className="text-xl">{darkMode ? "🕳️" : "👻"}</span>
+        <button onClick={onClose} aria-label="Close ghost chat" className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/60 hover:text-white"><ArrowLeft className="w-4 h-4" /></button>
+        <span className={`w-8 h-8 rounded-full flex items-center justify-center border ${darkMode ? "bg-emerald-500/10 border-emerald-500/20" : "bg-violet-500/10 border-violet-500/20"}`}>
+          {darkMode ? <EyeOff className="w-4 h-4 text-emerald-300" /> : <Ghost className="w-4 h-4 text-violet-300" />}
+        </span>
         <div className="min-w-0">
           <h2 className={`font-medium text-sm leading-none ${darkMode ? "text-emerald-300 font-mono tracking-wider" : "text-white"}`}>{state?.name || (darkMode ? "Dark Chamber" : "Ghost Mode")}</h2>
           {roomId && <p className="text-white/30 text-[11px] mt-0.5 font-mono truncate">{roomId.slice(0, 8)} · {darkMode && onion ? `onion ${onion.slice(0,16)}…` : `code ${code}`}</p>}
@@ -100,7 +103,7 @@ export default function GhostChat({ initialRoomId, initialCode, onClose }: { ini
           </div>
           {darkMode && (
             <div className="p-4 rounded-2xl bg-emerald-500/[0.07] border border-emerald-500/20">
-              <p className="text-emerald-300 text-sm font-mono font-bold">🕳️ DarkWeb Chamber</p>
+              <p className="text-emerald-300 text-sm font-mono font-bold flex items-center gap-2"><EyeOff className="w-4 h-4" /> DarkWeb Chamber</p>
               <p className="text-emerald-300/40 text-xs mt-1 font-mono">Onion-routed, E2EE, no logs, ephemeral aliases. Like Tor inside Flopram. Share onion link, messages auto-destruct.</p>
               <p className="text-emerald-300/30 text-[11px] mt-2 font-mono">3 hops: Guard → Middle → Exit · No IP · No metadata</p>
             </div>
@@ -121,7 +124,7 @@ export default function GhostChat({ initialRoomId, initialCode, onClose }: { ini
                   setRoomId(d.roomId); setCode(d.ghostCode);
                 }
               } catch (e: any) { setErr(e.message || "Create failed"); }
-            }} className={`mt-3 w-full py-2.5 rounded-xl text-white text-sm font-medium ${darkMode ? "bg-emerald-700 hover:bg-emerald-600 font-mono" : "bg-violet-600 hover:bg-violet-500"}`}>{darkMode ? "🕳️ Create Dark Chamber (1h)" : "🔮 Create room (1 hour)"}</button>
+            }} className={`mt-3 w-full py-2.5 rounded-xl text-white text-sm font-medium ${darkMode ? "bg-emerald-700 hover:bg-emerald-600 font-mono" : "bg-violet-600 hover:bg-violet-500"}`}>{darkMode ? "Create Dark Chamber (1h)" : "Create room (1 hour)"}</button>
             {darkMode && onion && <p className="text-emerald-300/50 text-[11px] mt-2 font-mono break-all">onion: flopram://{onion}/{roomId}#{code}</p>}
           </div>
           <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/[0.06]">
@@ -153,12 +156,12 @@ export default function GhostChat({ initialRoomId, initialCode, onClose }: { ini
         <>
           {darkMode && (
             <div className="px-4 py-2 bg-emerald-950/30 border-b border-emerald-500/20 flex items-center gap-2 overflow-x-auto">
-              <span className="text-emerald-300 text-[11px] font-mono whitespace-nowrap">🧅 {Array.isArray(hops) && hops.length > 0 ? hops.map((h) => h.relay || h).join(" → ") : "Guard → Middle → Exit"} · E2EE · No logs</span>
+              <span className="text-emerald-300 text-[11px] font-mono whitespace-nowrap flex items-center gap-1.5"><Network className="w-3.5 h-3.5" /> {Array.isArray(hops) && hops.length > 0 ? hops.map((h) => h.relay || h).join(" → ") : "Guard → Middle → Exit"} · E2EE · No logs</span>
               <span className="ml-auto text-emerald-400/50 text-[11px] font-mono whitespace-nowrap">{darkAlias || "Dark Alias"}</span>
             </div>
           )}
           <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2">
-            {messages.length === 0 && <p className="text-center text-white/25 text-xs mt-10 font-mono">{darkMode ? "Dark chamber empty — onion messages vanish on purge 🕳️" : "No messages yet — say something anonymous 👻"}</p>}
+            {messages.length === 0 && <p className="text-center text-white/25 text-xs mt-10 font-mono">{darkMode ? "Dark chamber empty — onion messages vanish on purge" : "No messages yet — say something anonymous"}</p>}
             {messages.map((m) => {
               const ident = identities?.find((i) => i.alias === m.alias);
               return (

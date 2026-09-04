@@ -5,6 +5,7 @@ import { Chat, User, Poll } from "@/lib/types";
 import { useAuth } from "@/hooks/useAuth";
 import { chatsApi, groupStatusApi, messagesApi } from "@/lib/api";
 import UserProfileModal from "./UserProfileModal";
+import PollMessage from "./PollMessage";
 
 interface GroupInfoPanelProps {
   chat: Chat;
@@ -340,6 +341,9 @@ export default function GroupInfoPanel({
                   <button onClick={handleCreatePoll} disabled={!pollQuestion.trim() || pollOptions.filter((o) => o.trim()).length < 2}
                     className="px-3 py-1 bg-green-600 text-white rounded text-xs hover:bg-green-500 disabled:opacity-40">Create</button>
                 </div>
+              </div>
+              <div className="mt-3">
+                <PollMessage chatId={chat.id} currentUserId={user?.id} compact />
               </div>
             </div>
           )}
