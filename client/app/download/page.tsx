@@ -12,11 +12,11 @@ const VERSION = "v3.2.1";
 const RELEASE_DATE = "Aug 30, 2025";
 
 const PLATFORMS = [
-  { id: "ios", label: "iOS", icon: "🍎", file: "iOS", sub: "iPhone • iPad • 14+", color: "from-zinc-700 to-zinc-800", req: "iOS 14+ • 45 MB", cta: "Download for iOS", fallbackHref: "/downloads/Flopram-v3.2.1-iOS.ipa" },
-  { id: "android", label: "Android", icon: "🤖", file: ".apk", sub: "Phone • Tablet", color: "from-emerald-600 to-teal-600", req: "Android 8+ • 38 MB", cta: "Download for Android", fallbackHref: "/downloads/Flopram-v3.2.1-Android.apk" },
-  { id: "windows", label: "Windows", icon: "🪟", file: "win", sub: "10 / 11 • x64", color: "from-blue-600 to-cyan-600", req: "Windows 10+ • 52 MB", cta: "Download for Windows", fallbackHref: "/downloads/Flopram-v3.2.1-Windows.msi" },
-  { id: "macos", label: "macOS", icon: "🍎", file: "mac", sub: "Intel & Silicon", color: "from-zinc-600 to-zinc-800", req: "macOS 12+ • 58 MB", cta: "Download for macOS", fallbackHref: "/downloads/Flopram-v3.2.1-macOS.dmg" },
-  { id: "linux", label: "Linux", icon: "🐧", file: "linux", sub: "AppImage • deb", color: "from-amber-600 to-orange-600", req: "Ubuntu 20+ • 55 MB", cta: "Download for Linux", fallbackHref: "/downloads/Flopram-v3.2.1-Linux.AppImage" },
+  { id: "ios", label: "iOS", icon: "🍎", file: "iOS", sub: "iPhone • iPad • 14+", color: "from-zinc-700 to-zinc-800", req: "iOS 14+ • 45 MB", cta: "Download for iOS" },
+  { id: "android", label: "Android", icon: "🤖", file: ".apk", sub: "Phone • Tablet", color: "from-emerald-600 to-teal-600", req: "Android 8+ • 38 MB", cta: "Download for Android" },
+  { id: "windows", label: "Windows", icon: "🪟", file: "msi", sub: "10 / 11 • x64", color: "from-blue-600 to-cyan-600", req: "Windows 10+ • 52 MB", cta: "Download for Windows" },
+  { id: "macos", label: "macOS", icon: "🍎", file: "dmg", sub: "Intel & Silicon", color: "from-zinc-600 to-zinc-800", req: "macOS 12+ • 58 MB", cta: "Download for macOS" },
+  { id: "linux", label: "Linux", icon: "🐧", file: "appimage", sub: "AppImage • deb", color: "from-amber-600 to-orange-600", req: "Ubuntu 20+ • 55 MB", cta: "Download for Linux" },
   { id: "web", label: "Web", icon: "🌐", file: "", sub: "No install", color: "from-violet-600 to-indigo-600", req: "Any browser • 0 MB", cta: "Open Web App", href: "/chat" },
 ];
 
@@ -51,7 +51,7 @@ export default function DownloadPage() {
     let cancelled = false;
     (async () => {
       try {
-        const r = await fetch("https://api.github.com/repos/flopram/releases/latest", {
+        const r = await fetch("https://api.github.com/repos/mark-erick/flopram/releases/latest", {
           headers: { Accept: "application/vnd.github.v3+json" },
         });
         if (!r.ok) throw new Error("no release");
@@ -124,7 +124,7 @@ export default function DownloadPage() {
         <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {PLATFORMS.map((p) => {
             const asset = p.file ? findAsset([p.file]) : null;
-            const href = (p as any).href || asset?.browser_download_url || (p as any).fallbackHref || (release ? release.html_url : "#");
+            const href = (p as any).href || asset?.browser_download_url || (release ? release.html_url : "#");
             const isWeb = p.id === "web";
             const isIOS = p.id === "ios";
 
@@ -171,10 +171,6 @@ export default function DownloadPage() {
                     ) : asset ? (
                       <a href={href} className="block w-full py-2.5 rounded-xl bg-white text-black text-sm font-medium text-center hover:bg-white/90 transition-colors">
                         {p.cta}
-                      </a>
-                    ) : (p as any).fallbackHref ? (
-                      <a href={(p as any).fallbackHref} className="block w-full py-2.5 rounded-xl bg-white text-black text-sm font-medium text-center hover:bg-white/90 transition-colors">
-                        {p.cta} (Placeholder)
                       </a>
                     ) : (
                       <button disabled className="w-full py-2.5 rounded-xl bg-white/[0.06] border border-white/10 text-white/20 text-sm cursor-not-allowed">

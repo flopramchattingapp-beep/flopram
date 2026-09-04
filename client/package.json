@@ -1,6 +1,6 @@
 {
   "name": "flopram-client",
-  "version": "1.0.0",
+  "version": "3.2.1",
   "private": true,
   "scripts": {
     "dev": "next dev -H 0.0.0.0",
@@ -20,6 +20,7 @@
     "tweetnacl-util": "^0.15.1"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^1.6.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",

@@ -49,10 +49,10 @@ jobs:
           scoop bucket add extras
           scoop install extras/tauri-dependencies
       - name: Build Tauri (Windows MSI + NSIS)
+        working-directory: client
         run: |
-          npm ci --prefix client
-          TAURI=1 npm run build --prefix client
-          npx tauri build --config client/src-tauri/tauri.conf.json --target x86_64-pc-windows-msvc
+          npm ci
+          npx tauri build --config src-tauri/tauri.conf.json --target x86_64-pc-windows-msvc
         env:
           TAURI: "1"
       - uses: softprops/action-gh-release@v1

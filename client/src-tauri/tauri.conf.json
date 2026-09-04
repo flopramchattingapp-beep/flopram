@@ -1,6 +1,6 @@
 {
   "build": {
-    "beforeBuildCommand": "npm run build && npm run export",
+    "beforeBuildCommand": "npm run build",
     "beforeDevCommand": "npm run dev",
     "devPath": "http://localhost:3000",
     "distDir": "../out",
@@ -8,7 +8,7 @@
   },
   "package": {
     "productName": "Flopram",
-    "version": "1.0.0"
+    "version": "3.2.1"
   },
   "tauri": {
     "allowlist": {
