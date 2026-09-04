@@ -196,6 +196,16 @@ export function useChat() {
     setMessages((prev) => [...prev, { ...message, _sending: true }]);
   }, []);
 
+  const failOptimisticMessage = useCallback((messageId: string) => {
+    setMessages((prev) =>
+      prev.map((m) => (m.id === messageId ? { ...m, _sending: false, _failed: true } : m))
+    );
+  }, []);
+
+  const removeMessage = useCallback((messageId: string) => {
+    setMessages((prev) => prev.filter((m) => m.id !== messageId));
+  }, []);
+
   const updateMessage = useCallback((message: Message) => {
     setMessages((prev) => prev.map((m) => (m.id === message.id ? message : m)));
     setChats((prev) =>
@@ -227,6 +237,8 @@ export function useChat() {
     removeChatFromState,
     addMessage,
     addOptimisticMessage,
+    failOptimisticMessage,
+    removeMessage,
     updateMessage,
     updateMessageRead,
     updateMessageReaction,

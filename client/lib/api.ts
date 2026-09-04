@@ -198,6 +198,8 @@ export const statusApi = {
     fetchApi(`/statuses/${id}/views`),
   remove: (id: string) =>
     fetchApi(`/statuses/${id}`, { method: "DELETE" }),
+  like: (id: string) =>
+    fetchApi(`/statuses/${id}/like`, { method: "POST" }),
 };
 
 export const aiApi = {

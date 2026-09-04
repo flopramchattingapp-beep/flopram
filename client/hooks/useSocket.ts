@@ -28,6 +28,16 @@ interface UseSocketOptions {
   onPollVoted?: (data: { chatId: string; pollId: string; poll: any }) => void;
   onSecurityAlert?: (data: { deviceName?: string; time?: string }) => void;
   onNudge?: (data: { senderId: string; sender?: { id: string; username: string; avatar?: string } | null; chatId: string }) => void;
+  onMessageError?: (data: { error: string; chatId?: string }) => void;
+  onCallUnavailable?: (data: { calleeId: string; chatId: string; callId?: string }) => void;
+  onCallError?: (data: { error: string }) => void;
+  onGroupCallPeers?: (data: { chatId: string; peers: { userId: string }[] }) => void;
+  onGroupCallPeerJoined?: (data: { chatId: string; userId: string; username?: string; type?: "voice" | "video" }) => void;
+  onGroupCallPeerLeft?: (data: { chatId: string; userId: string }) => void;
+  onGroupOffer?: (data: { chatId: string; fromUserId: string; signalData: any; type?: "voice" | "video" }) => void;
+  onGroupAnswer?: (data: { chatId: string; fromUserId: string; signalData: any }) => void;
+  onGroupIce?: (data: { chatId: string; fromUserId: string; candidate: any }) => void;
+  onIncomingGroupCall?: (data: { chatId: string; type: "voice" | "video"; startedBy: string; username?: string }) => void;
 }
 
 export function useSocket(options: UseSocketOptions = {}) {
@@ -67,6 +77,16 @@ export function useSocket(options: UseSocketOptions = {}) {
     if (options.onPollVoted) register("poll-voted", options.onPollVoted);
     if (options.onSecurityAlert) register("security-alert", options.onSecurityAlert);
     if (options.onNudge) register("nudge-received", options.onNudge);
+    if (options.onMessageError) register("message-error", options.onMessageError);
+    if (options.onCallUnavailable) register("call-unavailable", options.onCallUnavailable);
+    if (options.onCallError) register("call-error", options.onCallError);
+    if (options.onGroupCallPeers) register("group-call-peers", options.onGroupCallPeers);
+    if (options.onGroupCallPeerJoined) register("group-call-peer-joined", options.onGroupCallPeerJoined);
+    if (options.onGroupCallPeerLeft) register("group-call-peer-left", options.onGroupCallPeerLeft);
+    if (options.onGroupOffer) register("group-offer", options.onGroupOffer);
+    if (options.onGroupAnswer) register("group-answer", options.onGroupAnswer);
+    if (options.onGroupIce) register("group-ice", options.onGroupIce);
+    if (options.onIncomingGroupCall) register("incoming-group-call", options.onIncomingGroupCall);
 
     return () => {
       for (const { event, handler } of handlersRef.current) {
@@ -97,6 +117,48 @@ export function useSocket(options: UseSocketOptions = {}) {
     contactData?: string;
   }) => {
     socketRef.current?.emit("send-message", data);
+  }, []);
+
+  const SEND_ACK_TIMEOUT = 12000;
+
+  const sendMessageAck = useCallback((data: {
+    chatId: string;
+    text: string;
+    type?: string;
+    fileUrl?: string;
+    fileName?: string;
+    fileSize?: number;
+    duration?: number;
+    replyToId?: string;
+    locationData?: string;
+    contactData?: string;
+  }): Promise<{ ok: boolean; message?: Message; error?: string }> => {
+    return new Promise((resolve) => {
+      const sock = socketRef.current;
+      if (!sock || !sock.connected) {
+        resolve({ ok: false, error: "Not connected. Check your connection and try again." });
+        return;
+      }
+      let settled = false;
+      const done = (res: { ok: boolean; message?: Message; error?: string }) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(res);
+      };
+      const timer = setTimeout(() => done({ ok: false, error: "Send timed out. Tap to retry." }), SEND_ACK_TIMEOUT);
+      try {
+        const emitter: any = typeof (sock as any).timeout === "function"
+          ? (sock as any).timeout(SEND_ACK_TIMEOUT)
+          : sock;
+        emitter.emit("send-message", data, (err: any, res?: { ok: boolean; message?: Message; error?: string }) => {
+          if (err) done({ ok: false, error: "Send timed out. Tap to retry." });
+          else done(res || { ok: false, error: "No acknowledgement from server." });
+        });
+      } catch {
+        done({ ok: false, error: "Failed to send message." });
+      }
+    });
   }, []);
 
   const emitTyping = useCallback((chatId: string, username: string) => {
@@ -163,6 +225,26 @@ export function useSocket(options: UseSocketOptions = {}) {
     socketRef.current?.emit("end-call", data);
   }, []);
 
+  const joinGroupCall = useCallback((chatId: string, type: "voice" | "video") => {
+    socketRef.current?.emit("join-group-call", { chatId, type });
+  }, []);
+
+  const leaveGroupCall = useCallback((chatId: string) => {
+    socketRef.current?.emit("leave-group-call", { chatId });
+  }, []);
+
+  const emitGroupOffer = useCallback((chatId: string, targetUserId: string, signalData: any, type: "voice" | "video") => {
+    socketRef.current?.emit("group-offer", { chatId, targetUserId, signalData, type });
+  }, []);
+
+  const emitGroupAnswer = useCallback((chatId: string, targetUserId: string, signalData: any) => {
+    socketRef.current?.emit("group-answer", { chatId, targetUserId, signalData });
+  }, []);
+
+  const emitGroupIce = useCallback((chatId: string, targetUserId: string, candidate: any) => {
+    socketRef.current?.emit("group-ice", { chatId, targetUserId, candidate });
+  }, []);
+
   return {
     socket: socketRef.current,
     joinChat,
@@ -183,5 +265,11 @@ export function useSocket(options: UseSocketOptions = {}) {
     acceptCall,
     sendIceCandidate,
     endCall,
+    sendMessageAck,
+    joinGroupCall,
+    leaveGroupCall,
+    emitGroupOffer,
+    emitGroupAnswer,
+    emitGroupIce,
   };
 }

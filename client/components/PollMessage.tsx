@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { BarChart3, Plus, Check, Loader2 } from "lucide-react";
 import { messagesApi } from "@/lib/api";
+import { useSocket } from "@/hooks/useSocket";
 import { Poll } from "@/lib/types";
 
 interface PollMessageProps {
@@ -48,12 +49,24 @@ export default function PollMessage({ chatId, currentUserId, compact = false }: 
 
   useEffect(() => { load(); }, [chatId]);
 
+  const { emitPollCreated, emitPollVoted } = useSocket({
+    onPollCreated: (data) => {
+      if (data.chatId !== chatId || !data.poll) return;
+      setPolls((prev) => (prev.some((p) => p.id === data.poll.id) ? prev : [data.poll, ...prev]));
+    },
+    onPollVoted: (data) => {
+      if (data.chatId !== chatId || !data.poll) return;
+      setPolls((prev) => prev.map((p) => (p.id === data.pollId ? { ...p, ...data.poll } : p)));
+    },
+  });
+
   const handleVote = async (pollId: string, optionIndex: number) => {
     setVotingId(pollId + ":" + optionIndex);
     setError(null);
     try {
       const updated = await messagesApi.votePoll(pollId, optionIndex);
       setPolls((prev) => prev.map((p) => (p.id === pollId ? { ...p, ...updated } : p)));
+      emitPollVoted(chatId, pollId, updated);
     } catch {
       setError("Could not record your vote. Try again.");
     } finally {
@@ -69,6 +82,7 @@ export default function PollMessage({ chatId, currentUserId, compact = false }: 
     try {
       const poll = await messagesApi.createPoll(chatId, question.trim(), valid);
       setPolls((prev) => [poll, ...prev]);
+      emitPollCreated(chatId, poll);
       setQuestion("");
       setOptions(["", ""]);
       setShowCreate(false);

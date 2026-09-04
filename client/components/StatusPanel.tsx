@@ -9,13 +9,20 @@ import StatusCreator from "./StatusCreator";
 
 interface StatusPanelProps {
   chats?: Chat[];
-  onReplyToStatus?: (statusUserId: string, statusUsername: string) => void;
+  onReplyToStatus?: (
+    statusUserId: string,
+    statusUsername: string,
+    statusId?: string,
+    text?: string,
+    preview?: string
+  ) => void;
 }
 
 export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps) {
   const { user } = useAuth();
   const [groups, setGroups] = useState<StatusGroup[]>([]);
-  const [viewingGroup, setViewingGroup] = useState<StatusGroup | null>(null);
+  const [viewQueue, setViewQueue] = useState<StatusGroup[] | null>(null);
+  const [viewStart, setViewStart] = useState(0);
   const [showCreator, setShowCreator] = useState(false);
   const [activeTab, setActiveTab] = useState<"recent" | "groups">("recent");
   const [groupStatuses, setGroupStatuses] = useState<Record<string, any[]>>({});
@@ -44,6 +51,29 @@ export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps
 
   const myStatus = groups.find((g) => g.userId === user?.id);
   const otherGroups = groups.filter((g) => g.userId !== user?.id);
+
+  const openQueue = (queue: StatusGroup[], start: number) => {
+    setViewQueue(queue);
+    setViewStart(start);
+  };
+  const closeViewer = () => {
+    setViewQueue(null);
+    loadStatuses();
+  };
+  const handleDeleteStatus = (statusId: string) => {
+    setGroups((prev) =>
+      prev
+        .map((g) => ({ ...g, statuses: g.statuses.filter((s) => s.id !== statusId) }))
+        .filter((g) => g.statuses.length > 0)
+    );
+    setViewQueue((prev) =>
+      prev
+        ? prev
+            .map((g) => ({ ...g, statuses: g.statuses.filter((s) => s.id !== statusId) }))
+            .filter((g) => g.statuses.length > 0)
+        : prev
+    );
+  };
 
   const formatTime = (dateStr: string) => {
     const d = new Date(dateStr);
@@ -77,7 +107,7 @@ export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps
         <div className="flex-1 min-h-0 overflow-y-auto">
           {activeTab === "recent" ? (
             <>
-              <button onClick={() => (myStatus && myStatus.statuses.length > 0 ? setViewingGroup(myStatus) : setShowCreator(true))} className="w-full px-3 py-1.5 text-left group">
+              <button onClick={() => (myStatus && myStatus.statuses.length > 0 ? openQueue([myStatus], 0) : setShowCreator(true))} className="w-full px-3 py-1.5 text-left group">
                 <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-white/[0.04] border border-white/[0.06] group-hover:bg-white/[0.06] group-hover:border-white/10 transition-colors">
                   <div className="relative flex-shrink-0">
                     <div className="w-12 h-12 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-sm font-bold text-white overflow-hidden">
@@ -101,8 +131,8 @@ export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps
 
               {otherGroups.length > 0 && <div className="px-4 pt-4 pb-2 flex items-center gap-2"><span className="w-1 h-1 rounded-full bg-emerald-500" /><span className="text-[11px] tracking-[0.14em] uppercase font-semibold text-white/30">Recent updates</span></div>}
 
-              {otherGroups.map((group) => (
-                <button key={group.userId} onClick={() => setViewingGroup(group)} className="w-full px-3 py-1 text-left group">
+              {otherGroups.map((group, idx) => (
+                <button key={group.userId} onClick={() => openQueue(otherGroups, idx)} className="w-full px-3 py-1 text-left group">
                   <div className="flex items-center gap-3 p-2.5 rounded-2xl hover:bg-white/[0.04] border border-transparent hover:border-white/[0.06] transition-colors">
                     <div className={`w-12 h-12 rounded-full p-[2px] flex-shrink-0 ${group.allViewed ? "bg-white/10" : "bg-gradient-to-br from-emerald-400 via-green-500 to-teal-600"}`}>
                       <div className="w-full h-full rounded-full bg-[#050508] p-[2px]">
@@ -152,7 +182,7 @@ export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps
                       allViewed: false,
                     };
                     return (
-                      <button key={chat.id} onClick={() => setViewingGroup(convertedGroup)} className="w-full flex items-center gap-3 p-2.5 rounded-2xl hover:bg-white/[0.04] border border-transparent hover:border-white/[0.06] text-left transition-colors">
+                      <button key={chat.id} onClick={() => openQueue([convertedGroup], 0)} className="w-full flex items-center gap-3 p-2.5 rounded-2xl hover:bg-white/[0.04] border border-transparent hover:border-white/[0.06] text-left transition-colors">
                         <div className="w-11 h-11 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-sm font-bold text-white flex-shrink-0">{chat.name?.charAt(0).toUpperCase() || "G"}</div>
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-medium text-white truncate">{chat.name || "Group"}</p>
@@ -169,8 +199,20 @@ export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps
         </div>
       </div>
 
-      {viewingGroup && (
-        <StatusViewer group={viewingGroup} startIndex={0} onClose={() => { setViewingGroup(null); loadStatuses(); }} onViewed={loadStatuses} currentUserId={user?.id} onReplyToStatus={(userId) => { setViewingGroup(null); loadStatuses(); onReplyToStatus?.(userId, viewingGroup.user.username); }} />
+      {viewQueue && (
+        <StatusViewer
+          groups={viewQueue}
+          startGroupIndex={viewStart}
+          startIndex={0}
+          onClose={closeViewer}
+          onViewed={loadStatuses}
+          currentUserId={user?.id}
+          onDeleteStatus={(_gIdx, statusId) => handleDeleteStatus(statusId)}
+          onReplyToStatus={(userId, username, statusId, text, preview) => {
+            closeViewer();
+            onReplyToStatus?.(userId, username, statusId, text, preview);
+          }}
+        />
       )}
       {showCreator && <StatusCreator onCreated={() => { setShowCreator(false); loadStatuses(); }} onClose={() => setShowCreator(false)} />}
     </>

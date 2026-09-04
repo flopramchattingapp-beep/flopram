@@ -3,6 +3,7 @@
 import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { useSocket } from "@/hooks/useSocket";
 import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/components/ToastProvider";
 
 interface VideoCallProps {
   chatId: string;
@@ -28,6 +29,7 @@ export default function VideoCall({
   onClose,
 }: VideoCallProps) {
   const { user } = useAuth();
+  const { addToast } = useToast();
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
@@ -62,6 +64,18 @@ export default function VideoCall({
     onCallEnded: () => {
       setCallStatus("ended");
       cleanup();
+    },
+    onCallUnavailable: () => {
+      addToast("User unavailable", "They seem to be offline. Try again later.");
+      setCallStatus("ended");
+      cleanup();
+      onClose();
+    },
+    onCallError: (data) => {
+      addToast("Call failed", data?.error || "Could not place the call.");
+      setCallStatus("ended");
+      cleanup();
+      onClose();
     },
   });
 

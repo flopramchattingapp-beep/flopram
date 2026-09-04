@@ -5,6 +5,7 @@ import { Megaphone, Plus, Search, Bookmark, ChevronRight, MessageCircle, Pin, Vo
 import { Chat, User, StatusGroup } from "@/lib/types";
 import { useAuth } from "@/hooks/useAuth";
 import UserProfileModal from "./UserProfileModal";
+import StatusViewer from "./StatusViewer";
 import GhostModeButton from "./GhostModeButton";
 import Tooltip from "./ui/Tooltip";
 
@@ -25,6 +26,14 @@ interface ConversationListProps {
   typingUsers?: Record<string, { userId: string; username: string }>;
   statusGroups?: StatusGroup[];
   broadcastLists?: any[];
+  onReplyToStatus?: (
+    statusUserId: string,
+    statusUsername: string,
+    statusId?: string,
+    text?: string,
+    preview?: string
+  ) => void;
+  onStatusesViewed?: () => void;
 }
 
 export default function ConversationList({
@@ -44,14 +53,26 @@ export default function ConversationList({
   typingUsers = {},
   statusGroups = [],
   broadcastLists = [],
+  onReplyToStatus,
+  onStatusesViewed,
 }: ConversationListProps) {
   const { user } = useAuth();
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"chats" | "users">("chats");
   const [chatFilter, setChatFilter] = useState<"all" | "unread" | "groups" | "archived">("all");
   const [profileUser, setProfileUser] = useState<User | null>(null);
+  const [statusQueue, setStatusQueue] = useState<{ groups: StatusGroup[]; start: number } | null>(null);
 
-  const statusUserIds = new Set(statusGroups.map((g) => g.userId));
+  const unviewedUserIds = new Set(statusGroups.filter((g) => !g.allViewed).map((g) => g.userId));
+  const groupHasUnviewed = (chat: Chat) =>
+    chat.isGroup && chat.members.some((m) => m.id !== user?.id && unviewedUserIds.has(m.id));
+  const openStatusFor = (userId: string) => {
+    const queue = statusGroups.filter((g) => g.userId !== user?.id && !g.allViewed);
+    const idx = queue.findIndex((g) => g.userId === userId);
+    if (idx < 0) return false;
+    setStatusQueue({ groups: queue, start: idx });
+    return true;
+  };
 
   const filteredChats = chats.filter((c) =>
     c.name?.toLowerCase().includes(search.toLowerCase()) ||
@@ -239,15 +260,29 @@ export default function ConversationList({
                     const hasDisappearing = !!chat.disappearingMessagesDuration && chat.disappearingMessagesDuration > 0;
                     const isActive = activeChat?.id === chat.id;
                     const otherUser = !chat.isGroup ? chat.members.find((m) => m.id !== user?.id) : null;
-                    const hasStatus = otherUser && statusUserIds.has(otherUser.id);
+                    const hasRing = !!((otherUser && unviewedUserIds.has(otherUser.id)) || groupHasUnviewed(chat));
+                    const handleAvatarTap = (e: React.MouseEvent) => {
+                      e.stopPropagation();
+                      if (otherUser) {
+                        if (openStatusFor(otherUser.id)) return;
+                      } else if (chat.isGroup) {
+                        const firstUnviewed = chat.members.find((m) => m.id !== user?.id && unviewedUserIds.has(m.id));
+                        if (firstUnviewed && openStatusFor(firstUnviewed.id)) return;
+                      }
+                      onSelectChat(chat);
+                    };
                     return (
-                      <button key={chat.id} onClick={() => onSelectChat(chat)} className="w-full px-3 py-1 text-left group active:scale-[0.99] transition-transform">
+                      <div key={chat.id} role="button" tabIndex={0} onClick={() => onSelectChat(chat)} onKeyDown={(e) => { if (e.key === "Enter") onSelectChat(chat); }} className="w-full px-3 py-1 text-left group active:scale-[0.99] transition-transform cursor-pointer">
                         <div className={`flex items-center gap-3 p-2.5 rounded-2xl border transition-all ${isActive ? "bg-white text-black border-white shadow-sm" : "bg-transparent border-transparent hover:bg-white/[0.04] hover:border-white/[0.06]"}`}>
                           <div className="relative flex-shrink-0">
-                            <div className={`w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold overflow-hidden ${isActive ? "bg-black/10 text-black" : "bg-white/[0.06] border border-white/[0.08] text-white"} ${hasStatus ? "ring-2 ring-emerald-500 ring-offset-2 ring-offset-[#050508]" : ""}`}>
+                            <button
+                              onClick={handleAvatarTap}
+                              aria-label={hasRing ? `View ${getChatName(chat)} status updates` : `Open chat with ${getChatName(chat)}`}
+                              className={`w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold overflow-hidden ${isActive ? "bg-black/10 text-black" : "bg-white/[0.06] border border-white/[0.08] text-white"} ${hasRing ? "ring-2 ring-emerald-500 ring-offset-2 ring-offset-[#050508]" : ""} cursor-pointer`}
+                            >
                               {getChatAvatar(chat) ? <img src={getChatAvatar(chat)} alt="" className="w-full h-full object-cover" /> : getChatName(chat).charAt(0).toUpperCase()}
-                            </div>
-                            {otherUser?.online && !isActive && <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#050508]" />}
+                            </button>
+                            {otherUser?.online && !isActive && <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#050508] pointer-events-none" />}
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-1.5">
@@ -267,7 +302,7 @@ export default function ConversationList({
                             </div>
                           </div>
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </>
@@ -279,15 +314,19 @@ export default function ConversationList({
                 <p className="text-white/30 text-xs text-center py-8">No contacts found</p>
               ) : filteredUsers.map((u) => (
                 <div key={u.id} className="flex items-center gap-2 group">
-                  <button onClick={() => onSelectUser(u)} className="flex-1 flex items-center gap-3 p-2.5 rounded-2xl hover:bg-white/[0.04] border border-transparent hover:border-white/[0.06] text-left transition-colors">
+                  <div className="flex-1 flex items-center gap-3 p-2.5 rounded-2xl hover:bg-white/[0.04] border border-transparent hover:border-white/[0.06] text-left transition-colors">
                     <div className="relative">
-                      <div className={`w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold text-white overflow-hidden border ${statusUserIds.has(u.id) ? "border-emerald-500 ring-2 ring-emerald-500/20" : "border-white/10 bg-white/[0.06]"}`}>
+                      <button
+                        onClick={() => { if (!openStatusFor(u.id)) onSelectUser(u); }}
+                        aria-label={unviewedUserIds.has(u.id) ? `View ${u.username}'s status` : `Chat with ${u.username}`}
+                        className={`w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold text-white overflow-hidden border cursor-pointer ${unviewedUserIds.has(u.id) ? "border-emerald-500 ring-2 ring-emerald-500/20" : "border-white/10 bg-white/[0.06]"}`}
+                      >
                         {u.avatar ? <img src={u.avatar} alt="" className="w-full h-full object-cover" /> : u.username.charAt(0).toUpperCase()}
-                      </div>
-                      <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#050508] ${u.online ? "bg-emerald-500" : "bg-white/20"}`} />
+                      </button>
+                      <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#050508] pointer-events-none ${u.online ? "bg-emerald-500" : "bg-white/20"}`} />
                     </div>
-                    <div className="flex-1 min-w-0"><p className="text-sm font-medium text-white">@{u.username}</p><p className={`text-xs ${u.online ? "text-emerald-400" : "text-white/40"}`}>{u.online ? "Online" : formatLastSeen(u.lastSeen)}</p></div>
-                  </button>
+                    <button onClick={() => onSelectUser(u)} className="flex-1 min-w-0 text-left"><p className="text-sm font-medium text-white">@{u.username}</p><p className={`text-xs ${u.online ? "text-emerald-400" : "text-white/40"}`}>{u.online ? "Online" : formatLastSeen(u.lastSeen)}</p></button>
+                  </div>
                   <Tooltip content="View profile" side="left">
                     <button onClick={(e) => { e.stopPropagation(); setProfileUser(u); }} aria-label="View profile" className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/40 hover:text-white hover:bg-white/10 hover:scale-[1.05] active:scale-[0.95] transition-all mr-1">
                       <UserIcon className="w-4 h-4" />
@@ -299,6 +338,21 @@ export default function ConversationList({
           )}
         </div>
       </div>
+      {statusQueue && (
+        <StatusViewer
+          groups={statusQueue.groups}
+          startGroupIndex={statusQueue.start}
+          startIndex={0}
+          onClose={() => { setStatusQueue(null); onStatusesViewed?.(); }}
+          onViewed={() => { onStatusesViewed?.(); }}
+          currentUserId={user?.id}
+          onReplyToStatus={(userId, username, statusId, text, preview) => {
+            setStatusQueue(null);
+            onStatusesViewed?.();
+            onReplyToStatus?.(userId, username, statusId, text, preview);
+          }}
+        />
+      )}
       {profileUser && (() => {
         const dmChat = chats.find((c) => !c.isGroup && c.members.some((m) => m.id === profileUser.id));
         const myMember = dmChat?.members.find((m) => m.id === user?.id);

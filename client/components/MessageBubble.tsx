@@ -2,7 +2,7 @@
 
 import { Message } from "@/lib/types";
 import { useState, useRef, useEffect } from "react";
-import { MapPin, GitBranch, Bell, Bookmark, Languages, Timer, Pin, Repeat, MoreVertical, Check, CheckCheck, Star, SmilePlus } from "lucide-react";
+import { MapPin, GitBranch, Bell, Bookmark, Languages, Timer, Pin, Repeat, MoreVertical, Check, CheckCheck, Star, SmilePlus, AlertCircle } from "lucide-react";
 import { useDeviceContext } from "@/context/DeviceContext";
 import ArchiveFog from "./ArchiveFog";
 import ContextAnchor from "./ContextAnchor";
@@ -44,13 +44,14 @@ interface MessageBubbleProps {
   isLastInGroup?: boolean;
   translatedText?: string | null;
   onClearTranslation?: (messageId: string) => void;
+  onRetry?: (message: Message) => void;
 }
 
 export default function MessageBubble({
   message, isOwn, onReact, onImageClick, onSenderTap, showSender,
   onEdit, onDelete, onForward, onStar, onReply, onPin, searchHighlight, isPinned, isStarred, decryptedText, isHighlighted,
   temporalZone, onBranch, onNudge, onSaved, onTranslate, onSelfDestruct, isSaved,
-  isFirstInGroup = true, isLastInGroup = true, translatedText, onClearTranslation,
+  isFirstInGroup = true, isLastInGroup = true, translatedText, onClearTranslation, onRetry,
 }: MessageBubbleProps) {
   const { isApple, isMobile } = useDeviceContext();
   const [showReactions, setShowReactions] = useState(false);
@@ -350,7 +351,18 @@ export default function MessageBubble({
               )}
               {message.edited && <span className="text-xs opacity-50 mr-1">(edited)</span>}
               <span className="text-xs opacity-60">{time}</span>
-              {isOwn && (() => {
+              {message._failed && onRetry && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); onRetry(message); }}
+                  aria-label="Retry sending message"
+                  title="Not delivered — tap to retry"
+                  className="flex items-center gap-1 text-red-400 hover:text-red-300 transition-colors"
+                >
+                  <AlertCircle className="w-4 h-4" />
+                  <span className="text-[11px] font-medium">Retry</span>
+                </button>
+              )}
+              {isOwn && !message._failed && (() => {
                 const readByArr = JSON.parse(message.readBy || "[]");
                 const othersRead = readByArr.length > 0;
                 const isSending = (message as any)._sending;

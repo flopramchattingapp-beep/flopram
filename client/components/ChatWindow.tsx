@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Chat, Message, User } from "@/lib/types";
+import { Chat, Message, User, StatusGroup } from "@/lib/types";
 import { useAuth } from "@/hooks/useAuth";
 import { useSocket } from "@/hooks/useSocket";
 import {
@@ -74,6 +74,8 @@ import { featuresApi, ephemeralApi } from "@/lib/api";
 import Tooltip from "./ui/Tooltip";
 import UserProfileModal from "./UserProfileModal";
 import ChatHeader from "./ChatHeader";
+import StatusViewer from "./StatusViewer";
+import { useToast } from "./ToastProvider";
 
 interface ChatWindowProps {
   chat: Chat;
@@ -90,6 +92,17 @@ interface ChatWindowProps {
   onChatUpdate?: (chat: Chat) => void;
   onBack?: () => void;
   onClose?: () => void;
+  onFailOptimisticMessage?: (messageId: string) => void;
+  onRemoveMessage?: (messageId: string) => void;
+  statusGroups?: StatusGroup[];
+  onStatusReply?: (
+    statusUserId: string,
+    statusUsername: string,
+    statusId?: string,
+    text?: string,
+    preview?: string
+  ) => void;
+  onStatusesViewed?: () => void;
 }
 
 export default function ChatWindow({
@@ -107,8 +120,16 @@ export default function ChatWindow({
   onChatUpdate,
   onBack,
   onClose,
+  onFailOptimisticMessage,
+  onRemoveMessage,
+  statusGroups = [],
+  onStatusReply,
+  onStatusesViewed,
 }: ChatWindowProps) {
   const { user } = useAuth();
+  const { addToast } = useToast();
+  const [sockConnected, setSockConnected] = useState(true);
+  const pendingPayloads = useRef<Record<string, any>>({});
   const { os, type, isMobile, isApple } = useDeviceContext();
   const [typingUsers, setTypingUsers] = useState<Map<string, string>>(
     new Map(),
@@ -239,6 +260,7 @@ export default function ChatWindow({
   const {
     joinChat,
     sendMessage,
+    sendMessageAck,
     emitTyping,
     emitStopTyping,
     emitReadMessages,
@@ -267,7 +289,21 @@ export default function ChatWindow({
     onMessageDeleted: (data) => {
       if (data.chatId === chat.id) onUpdateMessage(data.message);
     },
+    onMessageError: (data) => {
+      if (data.chatId && data.chatId !== chat.id) return;
+      addToast("Message not delivered", data.error || "Failed to send message");
+      failNewestPending();
+    },
   });
+
+  const failNewestPending = () => {
+    const ids = Object.keys(pendingPayloads.current);
+    const last = ids[ids.length - 1];
+    if (last) {
+      delete pendingPayloads.current[last];
+      onFailOptimisticMessage?.(last);
+    }
+  };
 
   useEffect(() => {
     setEncryptionOn(isEncryptionEnabled(chat.id));
@@ -343,6 +379,28 @@ export default function ChatWindow({
     if (!next) setDecryptedTexts({});
   };
 
+  const [statusQueue, setStatusQueue] = useState<{ groups: StatusGroup[]; start: number } | null>(null);
+  const otherStatusUser = !chat.isGroup ? chat.members.find((m) => m.id !== user?.id) : null;
+  const unviewedStatusIds = new Set((statusGroups || []).filter((g) => !g.allViewed).map((g) => g.userId));
+  const groupMemberHasUnviewed = chat.isGroup && chat.members.some((m) => m.id !== user?.id && unviewedStatusIds.has(m.id));
+  const openStatusFor = (userId: string) => {
+    const queue = (statusGroups || []).filter((g) => g.userId !== user?.id && !g.allViewed);
+    const idx = queue.findIndex((g) => g.userId === userId);
+    if (idx < 0) return false;
+    setStatusQueue({ groups: queue, start: idx });
+    return true;
+  };
+  const handleAvatarTap = () => {
+    if (!chat.isGroup && otherStatusUser) {
+      if (openStatusFor(otherStatusUser.id)) return;
+    } else if (chat.isGroup) {
+      const first = chat.members.find((m) => m.id !== user?.id && unviewedStatusIds.has(m.id));
+      if (first && openStatusFor(first.id)) return;
+    }
+    if (chat.isGroup) onOpenGroupInfo();
+    else setShowProfile(true);
+  };
+
   const displayMessages = searchQuery ? searchResults : messages;
 
   useEffect(() => {
@@ -356,6 +414,23 @@ export default function ChatWindow({
     return () => {
       sock?.off("mood-sync", onMood);
       document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [chat.id]);
+
+  useEffect(() => {
+    const sock = getSocket();
+    if (!sock) {
+      setSockConnected(false);
+      return;
+    }
+    setSockConnected(sock.connected);
+    const onConnect = () => setSockConnected(true);
+    const onDisconnect = () => setSockConnected(false);
+    sock.on("connect", onConnect);
+    sock.on("disconnect", onDisconnect);
+    return () => {
+      sock.off("connect", onConnect);
+      sock.off("disconnect", onDisconnect);
     };
   }, [chat.id]);
 
@@ -397,8 +472,13 @@ export default function ChatWindow({
     async (text: string) => {
       let sendText = text;
       if (encryptionOn && text) {
-        const key = await ensureChatKey(chat.id);
-        sendText = await encryptMessage(text, key);
+        try {
+          const key = await ensureChatKey(chat.id);
+          sendText = await encryptMessage(text, key);
+        } catch {
+          addToast("Encryption failed", "Could not encrypt this message. Try again.");
+          return;
+        }
       }
       const optimisticId = `optimistic-${Date.now()}-${Math.random()}`;
       const optimisticMessage: Message = {
@@ -437,10 +517,40 @@ export default function ChatWindow({
         data.replyToId = replyTo.id;
         setReplyTo(null);
       }
-      sendMessage(data);
+      pendingPayloads.current[optimisticId] = data;
+      const res = await sendMessageAck(data);
+      delete pendingPayloads.current[optimisticId];
+      if (res.ok && res.message) {
+        onAddMessage(res.message);
+      } else {
+        onFailOptimisticMessage?.(optimisticId);
+        addToast("Message not delivered", res.error || "Failed to send message");
+        return;
+      }
       if (getNotifPrefs().outgoingSound) playOutgoingPing();
     },
-    [chat.id, replyTo, sendMessage, user, onAddOptimisticMessage, encryptionOn],
+    [chat.id, replyTo, sendMessageAck, user, onAddMessage, onAddOptimisticMessage, onFailOptimisticMessage, encryptionOn, addToast],
+  );
+
+  const handleRetryMessage = useCallback(
+    async (failed: Message) => {
+      const payload = pendingPayloads.current[failed.id];
+      const data: any = payload || { chatId: chat.id, text: failed.text || "" };
+      delete pendingPayloads.current[failed.id];
+      onRemoveMessage?.(failed.id);
+      const optimisticId = `optimistic-${Date.now()}-${Math.random()}`;
+      onAddOptimisticMessage({ ...failed, id: optimisticId, _sending: true, _failed: false, createdAt: new Date().toISOString() });
+      pendingPayloads.current[optimisticId] = data;
+      const res = await sendMessageAck(data);
+      delete pendingPayloads.current[optimisticId];
+      if (res.ok && res.message) {
+        onAddMessage(res.message);
+      } else {
+        onFailOptimisticMessage?.(optimisticId);
+        addToast("Message not delivered", res.error || "Failed to send message");
+      }
+    },
+    [chat.id, sendMessageAck, onAddMessage, onAddOptimisticMessage, onFailOptimisticMessage, onRemoveMessage, addToast],
   );
 
   const editingRef = useRef<Message | null>(null);
@@ -790,6 +900,8 @@ export default function ChatWindow({
         avatarUrl={chat.isGroup ? chat.avatar : (chat.members.find((m) => m.id !== user?.id)?.avatar || null)}
         avatarFallback={getChatName().charAt(0).toUpperCase()}
         avatarGradient={chat.isGroup ? "bg-gradient-to-br from-violet-500 to-indigo-600" : "bg-gradient-to-br from-emerald-500 to-teal-600"}
+        avatarRing={chat.isGroup ? groupMemberHasUnviewed : !!(otherStatusUser && unviewedStatusIds.has(otherStatusUser.id))}
+        onAvatarTap={handleAvatarTap}
         online={chat.isGroup ? null : (chat.members.find((m) => m.id !== user?.id)?.online ?? null)}
         status={typingText ? (
           <span className="text-emerald-400 font-medium">
@@ -1103,6 +1215,13 @@ export default function ChatWindow({
           </div>
         </ChatHeader>
 
+      {!sockConnected && (
+        <div className="relative z-10 px-4 py-2 bg-amber-500/10 border-b border-amber-500/20 flex items-center justify-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+          <span className="text-amber-300 text-xs font-medium">Reconnecting… messages will send when you&apos;re back online</span>
+        </div>
+      )}
+
       {showSearch && (
         <div className="relative z-10 px-3 py-2.5 bg-[#050508]/80 backdrop-blur-xl border-b border-white/[0.06] flex items-center gap-2">
           <div className="flex-1 relative">
@@ -1276,6 +1395,7 @@ export default function ChatWindow({
                       decryptedText={decryptedTexts[msg.id]}
                       translatedText={translations[msg.id] || null}
                       onClearTranslation={handleClearTranslation}
+                      onRetry={handleRetryMessage}
                       temporalZone={chat.temporalZone}
                       onSenderTap={(sender) => {
                         const full = chat.members.find(
@@ -1364,6 +1484,21 @@ export default function ChatWindow({
         </div>
       )}
 
+      {statusQueue && (
+        <StatusViewer
+          groups={statusQueue.groups}
+          startGroupIndex={statusQueue.start}
+          startIndex={0}
+          onClose={() => { setStatusQueue(null); onStatusesViewed?.(); }}
+          onViewed={() => { onStatusesViewed?.(); }}
+          currentUserId={user?.id}
+          onReplyToStatus={(userId, username, statusId, text, preview) => {
+            setStatusQueue(null);
+            onStatusesViewed?.();
+            onStatusReply?.(userId, username, statusId, text, preview);
+          }}
+        />
+      )}
       {showProfile &&
         !chat.isGroup &&
         (() => {

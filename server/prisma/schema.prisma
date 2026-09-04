@@ -59,6 +59,7 @@ model User {
   receivedCall          Call[]           @relation("CallCallee")
   statuses              Status[]
   statusViews           StatusView[]
+  statusLikes           StatusLike[]
   groupStatuses         GroupStatus[]
   groupStatusPermissions GroupStatusPermission[]
   communities           CommunityMember[]
@@ -327,8 +328,20 @@ model Status {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   views     StatusView[]
+  likes     StatusLike[]
   expiresAt DateTime
   createdAt DateTime @default(now())
+}
+
+model StatusLike {
+  id       String @id @default(uuid())
+  statusId String
+  userId   String
+  status   Status @relation(fields: [statusId], references: [id], onDelete: Cascade)
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([statusId, userId])
 }
 
 model StatusView {

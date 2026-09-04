@@ -16,7 +16,7 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
       },
       include: {
         user: { select: { id: true, username: true, avatar: true } },
-        _count: { select: { views: true } },
+        _count: { select: { views: true, likes: true } },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -36,11 +36,17 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
         select: { statusId: true },
       });
       const viewedSet = new Set(viewIds.map((v) => v.statusId));
+      const likeIds = await prisma.statusLike.findMany({
+        where: { userId: req.userId },
+        select: { statusId: true },
+      });
+      const likedSet = new Set(likeIds.map((l) => l.statusId));
 
       for (const userId of Object.keys(grouped)) {
         grouped[userId] = grouped[userId].map((s) => ({
           ...s,
           viewed: viewedSet.has(s.id),
+          liked: likedSet.has(s.id),
         }));
       }
     }
@@ -140,6 +146,36 @@ router.get("/:id/views", authenticate, async (req: AuthRequest, res: Response) =
     });
 
     return res.json(views);
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.post("/:id/like", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const status = await prisma.status.findUnique({ where: { id: req.params.id } });
+    if (!status) return res.status(404).json({ error: "Status not found" });
+    if (status.userId === req.userId) return res.status(400).json({ error: "You cannot like your own status" });
+
+    const existing = await prisma.statusLike.findUnique({
+      where: {
+        statusId_userId: { statusId: req.params.id, userId: req.userId! },
+      },
+    });
+
+    let liked: boolean;
+    if (existing) {
+      await prisma.statusLike.delete({ where: { id: existing.id } });
+      liked = false;
+    } else {
+      await prisma.statusLike.create({
+        data: { statusId: req.params.id, userId: req.userId! },
+      });
+      liked = true;
+    }
+
+    const count = await prisma.statusLike.count({ where: { statusId: req.params.id } });
+    return res.json({ liked, count });
   } catch {
     return res.status(500).json({ error: "Server error" });
   }

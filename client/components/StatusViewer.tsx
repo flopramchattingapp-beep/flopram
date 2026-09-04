@@ -1,33 +1,65 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { StatusGroup } from "@/lib/types";
-import { X, Eye, Send } from "lucide-react";
+import { X, Eye, Send, Heart, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 import { statusApi } from "@/lib/api";
 
 interface StatusViewerProps {
-  group: StatusGroup;
-  startIndex: number;
+  groups: StatusGroup[];
+  startGroupIndex?: number;
+  startIndex?: number;
   onClose: () => void;
   onViewed: () => void;
+  onGroupChange?: (index: number) => void;
+  onDeleteStatus?: (groupIndex: number, statusId: string) => void;
   currentUserId?: string;
-  onReplyToStatus?: (statusUserId: string, statusUsername: string, statusId: string) => void;
+  onReplyToStatus?: (
+    statusUserId: string,
+    statusUsername: string,
+    statusId: string,
+    text: string,
+    preview: string
+  ) => void;
 }
 
-export default function StatusViewer({ group, startIndex, onClose, onViewed, currentUserId, onReplyToStatus }: StatusViewerProps) {
+const DURATION = 5000;
+
+function previewOf(s: { text: string | null; mediaType: string | null }) {
+  if (s.text) return s.text.slice(0, 120);
+  if (s.mediaType === "video") return "[Video]";
+  if (s.mediaType === "image") return "[Photo]";
+  return "[Status]";
+}
+
+export default function StatusViewer({
+  groups: initialGroups,
+  startGroupIndex = 0,
+  startIndex = 0,
+  onClose,
+  onViewed,
+  onGroupChange,
+  onDeleteStatus,
+  currentUserId,
+  onReplyToStatus,
+}: StatusViewerProps) {
+  const [queue, setQueue] = useState<StatusGroup[]>(initialGroups);
+  const [gIdx, setGIdx] = useState(startGroupIndex);
   const [currentIndex, setCurrentIndex] = useState(startIndex);
-  const [progress, setProgress] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [viewers, setViewers] = useState<any[]>([]);
   const [showViewers, setShowViewers] = useState(false);
   const [loadingViewers, setLoadingViewers] = useState(false);
   const [replyText, setReplyText] = useState("");
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const [liked, setLiked] = useState(false);
+  const [likeCount, setLikeCount] = useState(0);
+  const [likeBusy, setLikeBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
-  const currentStatus = group.statuses[currentIndex];
-  const isOwnStatus = currentUserId && currentStatus?.userId === currentUserId;
-  const duration = 5000;
+  const group = queue[gIdx];
+  const currentStatus = group?.statuses[currentIndex];
+  const isOwnStatus = !!(currentUserId && currentStatus && currentStatus.userId === currentUserId);
 
   const markViewed = useCallback(async (statusId: string) => {
     try {
@@ -35,71 +67,155 @@ export default function StatusViewer({ group, startIndex, onClose, onViewed, cur
     } catch {}
   }, []);
 
-  const goNext = useCallback(() => {
-    if (currentIndex < group.statuses.length - 1) {
-      setCurrentIndex((i) => i + 1);
-      setProgress(0);
-      setShowViewers(false);
-    } else {
+  const advance = useCallback((nextG: number, nextI: number, done: boolean) => {
+    setElapsed(0);
+    setShowViewers(false);
+    setReplyText("");
+    if (done) {
       onViewed();
       onClose();
+    } else {
+      if (nextG !== gIdx) {
+        setGIdx(nextG);
+        onGroupChange?.(nextG);
+      }
+      setCurrentIndex(nextI);
     }
-  }, [currentIndex, group.statuses.length, onClose, onViewed]);
+  }, [gIdx, onClose, onViewed, onGroupChange]);
+
+  const goNext = useCallback(() => {
+    if (!group) return;
+    if (currentIndex < group.statuses.length - 1) {
+      advance(gIdx, currentIndex + 1, false);
+    } else if (gIdx < queue.length - 1) {
+      advance(gIdx + 1, 0, false);
+    } else {
+      advance(gIdx, currentIndex, true);
+    }
+  }, [group, currentIndex, gIdx, queue.length, advance]);
 
   const goPrev = useCallback(() => {
     if (currentIndex > 0) {
-      setCurrentIndex((i) => i - 1);
-      setProgress(0);
-      setShowViewers(false);
+      advance(gIdx, currentIndex - 1, false);
+    } else if (gIdx > 0) {
+      const prevLen = queue[gIdx - 1]?.statuses.length || 1;
+      advance(gIdx - 1, prevLen - 1, false);
     }
-  }, [currentIndex]);
+  }, [currentIndex, gIdx, queue, advance]);
+
+  // Progress driver: only ticks while unpaused; advancing is a separate effect.
+  useEffect(() => {
+    if (!currentStatus || isPaused) return;
+    const iv = setInterval(() => {
+      setElapsed((e) => Math.min(e + 50, DURATION));
+    }, 50);
+    return () => clearInterval(iv);
+  }, [currentStatus?.id, gIdx, isPaused]);
+
+  useEffect(() => {
+    if (elapsed >= DURATION) goNext();
+  }, [elapsed, goNext]);
+
+  // Per-status side effects: mark viewed, reset like state.
+  useEffect(() => {
+    if (!currentStatus) return;
+    markViewed(currentStatus.id);
+    setLiked(!!(currentStatus as any).liked);
+    setLikeCount(currentStatus._count?.likes || 0);
+  }, [currentStatus?.id, markViewed]);
 
   const loadViewers = useCallback(async (statusId: string) => {
-    if (!isOwnStatus) return;
     setLoadingViewers(true);
     try {
       const data = await statusApi.views(statusId);
-      setViewers(data);
+      setViewers(Array.isArray(data) ? data : []);
     } catch {}
     setLoadingViewers(false);
-  }, [isOwnStatus]);
+  }, []);
 
   const handleViewCountClick = useCallback(async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (showViewers) {
       setShowViewers(false);
+      setIsPaused(false);
       return;
     }
     if (currentStatus) {
+      setIsPaused(true);
       await loadViewers(currentStatus.id);
       setShowViewers(true);
     }
   }, [showViewers, currentStatus, loadViewers]);
 
-  useEffect(() => {
-    if (!currentStatus) return;
-    markViewed(currentStatus.id);
+  const closeViewers = useCallback(() => {
+    setShowViewers(false);
+    if (!replyText.trim()) setIsPaused(false);
+  }, [replyText]);
 
-    setProgress(0);
-    if (intervalRef.current) clearInterval(intervalRef.current);
-    if (timerRef.current) clearTimeout(timerRef.current);
+  const handleLike = useCallback(async () => {
+    if (!currentStatus || likeBusy) return;
+    setLikeBusy(true);
+    const prevLiked = liked;
+    const prevCount = likeCount;
+    setLiked(!prevLiked);
+    setLikeCount(prevCount + (prevLiked ? -1 : 1));
+    try {
+      const res = await statusApi.like(currentStatus.id);
+      setLiked(!!res.liked);
+      setLikeCount(typeof res.count === "number" ? res.count : prevCount);
+      setQueue((prev) => prev.map((g, gi) => gi !== gIdx ? g : {
+        ...g,
+        statuses: g.statuses.map((s) => s.id === currentStatus.id
+          ? { ...s, liked: !!res.liked, _count: { views: s._count?.views || 0, likes: typeof res.count === "number" ? res.count : (s._count?.likes || 0) } }
+          : s),
+      }));
+    } catch {
+      setLiked(prevLiked);
+      setLikeCount(prevCount);
+    } finally {
+      setLikeBusy(false);
+    }
+  }, [currentStatus, likeBusy, liked, likeCount, gIdx]);
 
-    const startTime = Date.now();
-    intervalRef.current = setInterval(() => {
-      if (isPaused) return;
-      const elapsed = Date.now() - startTime;
-      setProgress(Math.min((elapsed / duration) * 100, 100));
-    }, 50);
+  const handleDelete = useCallback(async () => {
+    if (!currentStatus || deleting) return;
+    if (typeof window !== "undefined" && !window.confirm("Delete this status update?")) return;
+    setDeleting(true);
+    try {
+      await statusApi.remove(currentStatus.id);
+      onDeleteStatus?.(gIdx, currentStatus.id);
+      const next = queue
+        .map((g, gi) => gi !== gIdx ? g : { ...g, statuses: g.statuses.filter((s) => s.id !== currentStatus.id) })
+        .filter((g) => g.statuses.length > 0);
+      if (next.length === 0) {
+        setQueue(next);
+        onViewed();
+        onClose();
+        return;
+      }
+      const safeG = Math.min(gIdx, next.length - 1);
+      const safeI = Math.min(currentIndex, next[safeG].statuses.length - 1);
+      setQueue(next);
+      if (safeG !== gIdx) {
+        setGIdx(safeG);
+        onGroupChange?.(safeG);
+      }
+      setCurrentIndex(Math.max(safeI, 0));
+      setElapsed(0);
+    } catch {
+    } finally {
+      setDeleting(false);
+    }
+  }, [currentStatus, deleting, gIdx, currentIndex, queue, onDeleteStatus, onViewed, onClose, onGroupChange]);
 
-    timerRef.current = setTimeout(() => {
-      goNext();
-    }, duration);
-
-    return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, [currentIndex, isPaused]);
+  const handleSendReply = useCallback(() => {
+    const text = replyText.trim();
+    if (!text || !currentStatus || !group) return;
+    onReplyToStatus?.(group.userId, group.user.username, currentStatus.id, text, previewOf(currentStatus));
+    setReplyText("");
+    setIsPaused(false);
+    onClose();
+  }, [replyText, currentStatus, group, onReplyToStatus, onClose]);
 
   const formatTime = (dateStr: string) => {
     const d = new Date(dateStr);
@@ -110,9 +226,10 @@ export default function StatusViewer({ group, startIndex, onClose, onViewed, cur
     return d.toLocaleDateString();
   };
 
-  if (!currentStatus) return null;
+  if (!group || !currentStatus) return null;
 
   const viewCount = currentStatus._count?.views || 0;
+  const progress = Math.min((elapsed / DURATION) * 100, 100);
 
   return (
     <div className="fixed inset-0 z-50 bg-black flex items-center justify-center" onClick={onClose}>
@@ -126,7 +243,7 @@ export default function StatusViewer({ group, startIndex, onClose, onViewed, cur
         >
           {currentStatus.mediaUrl ? (
             currentStatus.mediaType === "video" ? (
-              <video src={currentStatus.mediaUrl} className="w-full h-full object-cover" autoPlay muted />
+              <video src={currentStatus.mediaUrl} className="w-full h-full object-cover" autoPlay muted playsInline />
             ) : (
               <img src={currentStatus.mediaUrl} alt="" className="w-full h-full object-cover" />
             )
@@ -139,7 +256,7 @@ export default function StatusViewer({ group, startIndex, onClose, onViewed, cur
           {group.statuses.map((_, i) => (
             <div key={i} className="flex-1 h-0.5 bg-white/30 rounded-full overflow-hidden">
               <div
-                className="h-full bg-white rounded-full transition-all"
+                className="h-full bg-white rounded-full"
                 style={{
                   width: i < currentIndex ? "100%" : i === currentIndex ? `${progress}%` : "0%",
                 }}
@@ -149,19 +266,56 @@ export default function StatusViewer({ group, startIndex, onClose, onViewed, cur
         </div>
 
         <div className="absolute top-6 left-0 right-0 flex items-center px-4 gap-3">
-          <div className="w-8 h-8 rounded-full bg-green-600 flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
+          <div className="w-8 h-8 rounded-full bg-green-600 flex items-center justify-center text-white text-xs font-bold flex-shrink-0 overflow-hidden">
             {group.user.avatar ? (
               <img src={group.user.avatar} alt="" className="w-full h-full rounded-full object-cover" />
             ) : (
               group.user.username.charAt(0).toUpperCase()
             )}
           </div>
-          <span className="text-white text-sm font-medium">{group.user.username}</span>
-          <span className="text-white/60 text-xs">{formatTime(currentStatus.createdAt)}</span>
-          <button onClick={onClose} className="ml-auto text-white" aria-label="Close">
-            <X className="w-6 h-6" />
-          </button>
+          <span className="text-white text-sm font-medium truncate">{group.user.username}</span>
+          <span className="text-white/60 text-xs flex-shrink-0">{formatTime(currentStatus.createdAt)}</span>
+          {queue.length > 1 && (
+            <span className="text-white/40 text-[11px] tabular-nums flex-shrink-0">{gIdx + 1}/{queue.length}</span>
+          )}
+          <span className="ml-auto flex items-center gap-1">
+            {isOwnStatus && (
+              <button
+                onClick={(e) => { e.stopPropagation(); handleDelete(); }}
+                disabled={deleting}
+                aria-label="Delete status"
+                title="Delete status"
+                className="p-1.5 rounded-full text-white/70 hover:text-red-400 hover:bg-white/10 transition-colors disabled:opacity-50"
+              >
+                <Trash2 className="w-5 h-5" />
+              </button>
+            )}
+            <button onClick={onClose} className="p-1 rounded-full text-white hover:bg-white/10" aria-label="Close">
+              <X className="w-6 h-6" />
+            </button>
+          </span>
         </div>
+
+        {queue.length > 1 && (
+          <>
+            {gIdx > 0 || currentIndex > 0 ? (
+              <button
+                className="absolute left-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-black/40 text-white/70 hover:text-white flex items-center justify-center"
+                onClick={(e) => { e.stopPropagation(); goPrev(); }}
+                aria-label="Previous"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+            ) : null}
+            <button
+              className="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-black/40 text-white/70 hover:text-white flex items-center justify-center"
+              onClick={(e) => { e.stopPropagation(); goNext(); }}
+              aria-label="Next"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </>
+        )}
 
         <button
           className="absolute inset-y-0 left-0 w-1/3 cursor-pointer opacity-0"
@@ -208,8 +362,8 @@ export default function StatusViewer({ group, startIndex, onClose, onViewed, cur
               onClick={(e) => e.stopPropagation()}>
               <div className="sticky top-0 bg-gray-950/95 p-3 border-b border-gray-800 flex items-center justify-between">
                 <span className="text-white text-sm font-semibold">Viewed by {viewers.length}</span>
-                <button onClick={(e) => { e.stopPropagation(); setShowViewers(false); }}
-                  className="text-gray-400 hover:text-white">
+                <button onClick={(e) => { e.stopPropagation(); closeViewers(); }}
+                  className="text-gray-400 hover:text-white" aria-label="Close viewers">
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -239,27 +393,42 @@ export default function StatusViewer({ group, startIndex, onClose, onViewed, cur
         {!isOwnStatus && (
           <div className="absolute bottom-0 left-0 right-0 bg-black/60 p-3" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-2">
+              <button
+                onClick={handleLike}
+                disabled={likeBusy}
+                aria-label={liked ? "Unlike status" : "Like status"}
+                title={liked ? "Unlike" : "Like"}
+                className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-all active:scale-95 disabled:opacity-50 ${
+                  liked ? "bg-red-500/20 text-red-500" : "bg-white/10 text-white hover:bg-white/20"
+                }`}
+              >
+                <Heart className="w-5 h-5" fill={liked ? "currentColor" : "none"} />
+              </button>
               <input
                 type="text"
                 value={replyText}
                 onChange={(e) => { setReplyText(e.target.value); setIsPaused(true); }}
                 onFocus={() => setIsPaused(true)}
+                onBlur={() => { if (!replyText.trim() && !showViewers) setIsPaused(false); }}
+                onKeyDown={(e) => { if (e.key === "Enter" && replyText.trim()) handleSendReply(); }}
                 placeholder={`Reply to ${group.user.username}'s status...`}
-                className="flex-1 px-3 py-2 bg-white/10 text-white rounded-full text-sm placeholder:text-white/40 focus:outline-none focus:bg-white/20"
+                className="flex-1 min-w-0 px-3 py-2 bg-white/10 text-white rounded-full text-sm placeholder:text-white/40 focus:outline-none focus:bg-white/20"
               />
               {replyText.trim() && (
                 <button
-                  onClick={() => {
-                    onReplyToStatus?.(group.userId, group.user.username, currentStatus.id);
-                    setReplyText("");
-                    onClose();
-                  }}
-                  className="p-2 bg-green-600 text-white rounded-full hover:bg-green-500 transition-colors"
+                  onClick={handleSendReply}
+                  aria-label="Send reply"
+                  className="p-2 bg-green-600 text-white rounded-full hover:bg-green-500 transition-colors flex-shrink-0"
                 >
                   <Send className="w-5 h-5" />
                 </button>
               )}
             </div>
+            {likeCount > 0 && (
+              <p className="text-white/40 text-[11px] mt-1 ml-12 tabular-nums">
+                {likeCount} like{likeCount === 1 ? "" : "s"}
+              </p>
+            )}
           </div>
         )}
       </div>

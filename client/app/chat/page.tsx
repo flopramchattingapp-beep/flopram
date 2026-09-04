@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useState, useEffect, useCallback } from "react";
+import { lazy, Suspense, useState, useEffect, useCallback, useRef } from "react";
 import { MessageCircle } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
@@ -14,6 +14,7 @@ import ConversationList from "@/components/ConversationList";
 import ChatWindow from "@/components/ChatWindow";
 import GroupInfoPanel from "@/components/GroupInfoPanel";
 import VideoCall from "@/components/VideoCall";
+import GroupCallScreen from "@/components/GroupCallScreen";
 import NewChatModal from "@/components/NewChatModal";
 import GhostChat from "@/components/GhostChat";
 import Logo from "@/components/Logo";
@@ -24,7 +25,7 @@ import GlobalSearch from "@/components/GlobalSearch";
 import SavedMessagesPanel from "@/components/SavedMessagesPanel";
 import ChatFolderModal from "@/components/ChatFolderModal";
 import ReminderNotifier from "@/components/ReminderNotifier";
-import { statusApi, adminApi, broadcastApi } from "@/lib/api";
+import { statusApi, adminApi, broadcastApi, messagesApi } from "@/lib/api";
 import { launchApi } from "@/lib/api";
 import { Message, User, Channel, StatusGroup } from "@/lib/types";
 
@@ -78,7 +79,7 @@ function ChatPageInner() {
     loadChats, loadUsers, selectChat, createChat, createGroup,
     updateGroup, updateMemberRole, addMembers, removeMember, leaveGroup, deleteGroup,
     updateChatFromSocket, removeChatFromState,
-    addMessage, addOptimisticMessage, updateMessage, updateMessageReaction, updateMessageRead,
+    addMessage, addOptimisticMessage, failOptimisticMessage, removeMessage, updateMessage, updateMessageReaction, updateMessageRead,
     setActiveChat,
   } = useChat();
 
@@ -104,6 +105,12 @@ const [showGhost, setShowGhost] = useState(false);
   const [forwardMessage, setForwardMessage] = useState<Message | null>(null);
   const [typingUsers, setTypingUsers] = useState<Record<string, { userId: string; username: string }>>({});
   const [statusGroups, setStatusGroups] = useState<StatusGroup[]>([]);
+  const loadStatusGroups = useCallback(async () => {
+    try {
+      setStatusGroups(await statusApi.list());
+    } catch {}
+  }, []);
+  useEffect(() => { loadStatusGroups(); }, [loadStatusGroups]);
   const [broadcastLists, setBroadcastLists] = useState<any[]>([]);
   const [showNewBroadcast, setShowNewBroadcast] = useState(false);
   const [showSaved, setShowSaved] = useState(false);
@@ -155,6 +162,8 @@ const [showGhost, setShowGhost] = useState(false);
     }
   }, [permission, user?.id, subscribeToPush]);
 
+  const groupCallRef = useRef<{ chatId: string } | null>(null);
+  const chatsRef = useRef<{ id: string; name: string | null }[]>([]);
   useSocket({
     onMessage: (message) => {
       if (message.chatId === activeChat?.id) {
@@ -237,6 +246,17 @@ const [showGhost, setShowGhost] = useState(false);
         data.sender?.avatar
       );
     },
+    onIncomingGroupCall: (data) => {
+      if (!getNotifPrefs().calls) return;
+      if (groupCallRef.current && groupCallRef.current.chatId === data.chatId) return;
+      const chat = chatsRef.current.find((c) => c.id === data.chatId);
+      setGroupInvite({
+        chatId: data.chatId,
+        chatName: chat?.name || "Group call",
+        type: data.type,
+        username: data.username,
+      });
+    },
   });
 
   useEffect(() => {
@@ -279,8 +299,16 @@ const [showGhost, setShowGhost] = useState(false);
     setShowGroupInfo(false);
   }, [selectChat]);
 
+  const [groupCall, setGroupCall] = useState<{ chatId: string; chatName: string; type: "voice" | "video" } | null>(null);
+  const [groupInvite, setGroupInvite] = useState<{ chatId: string; chatName: string; type: "voice" | "video"; username?: string } | null>(null);
+  groupCallRef.current = groupCall;
+  chatsRef.current = chats;
   const handleOpenCall = useCallback((type: "voice" | "video") => {
     if (!activeChat) return;
+    if (activeChat.isGroup) {
+      setGroupCall({ chatId: activeChat.id, chatName: activeChat.name || "Group call", type });
+      return;
+    }
     const other = activeChat.members.find((m) => m.id !== user?.id);
     setCallState({
       type,
@@ -343,11 +371,26 @@ const [showGhost, setShowGhost] = useState(false);
     }
   }, [loadBroadcastLists]);
 
-  const handleStatusReply = useCallback(async (statusUserId: string) => {
-    const chat = await createChat(statusUserId);
-    selectChat(chat);
-    setActiveNav("chats");
-  }, [createChat, selectChat]);
+  const handleStatusReply = useCallback(async (
+    statusUserId: string,
+    statusUsername?: string,
+    _statusId?: string,
+    text?: string,
+    preview?: string
+  ) => {
+    try {
+      const chat = await createChat(statusUserId);
+      selectChat(chat);
+      setActiveNav("chats");
+      if (text?.trim()) {
+        const body = preview ? `${text.trim()}\n> ${preview}` : text.trim();
+        const sent = await messagesApi.send(chat.id, { text: body });
+        addMessage(sent);
+      }
+    } catch {
+      addToast("Reply not sent", `Could not send your reply${statusUsername ? ` to ${statusUsername}` : ""}. Try again from the chat.`);
+    }
+  }, [createChat, selectChat, addMessage, addToast]);
 
   const handleBack = useCallback(() => {
     setShowGroupInfo(false);
@@ -421,6 +464,8 @@ const [showGhost, setShowGhost] = useState(false);
               typingUsers={typingUsers}
               statusGroups={statusGroups}
               broadcastLists={broadcastLists}
+              onReplyToStatus={handleStatusReply}
+              onStatusesViewed={loadStatusGroups}
             />
           </div>
         )}
@@ -459,6 +504,11 @@ const [showGhost, setShowGhost] = useState(false);
                 messages={messages}
                 onAddMessage={addMessage}
                 onAddOptimisticMessage={addOptimisticMessage}
+                onFailOptimisticMessage={failOptimisticMessage}
+                onRemoveMessage={removeMessage}
+                statusGroups={statusGroups}
+                onStatusReply={handleStatusReply}
+                onStatusesViewed={loadStatusGroups}
                 onUpdateMessage={updateMessage}
                 onUpdateReaction={updateMessageReaction}
                 onOpenCall={handleOpenCall}
@@ -528,6 +578,41 @@ const [showGhost, setShowGhost] = useState(false);
         />
       )}
 
+      {groupInvite && !groupCall && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-ink-900 border border-white/10 shadow-glow-soft px-4 py-3 flex items-center gap-3">
+          <span className="relative flex-shrink-0">
+            <span className="w-10 h-10 rounded-full bg-gradient-to-br from-brand-500 to-accent-violet flex items-center justify-center text-white font-bold">
+              {(groupInvite.username || "G").charAt(0).toUpperCase()}
+            </span>
+            <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-ink-950 animate-pulse" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-white text-sm font-medium truncate">Incoming group {groupInvite.type} call</p>
+            <p className="text-white/40 text-xs truncate">{groupInvite.username ? `${groupInvite.username} started · ` : ""}{groupInvite.chatName}</p>
+          </div>
+          <button
+            onClick={() => {
+              const chat = chats.find((c) => c.id === groupInvite.chatId);
+              if (chat) {
+                selectChat(chat);
+                setActiveNav("chats");
+              }
+              setGroupCall({ chatId: groupInvite.chatId, chatName: groupInvite.chatName, type: groupInvite.type });
+              setGroupInvite(null);
+            }}
+            className="px-4 py-2 rounded-full bg-emerald-500 text-white text-xs font-semibold hover:bg-emerald-600 active:scale-95 transition-all flex-shrink-0"
+          >
+            Join
+          </button>
+          <button
+            onClick={() => setGroupInvite(null)}
+            aria-label="Dismiss group call invite"
+            className="text-white/40 hover:text-white text-xs px-1 flex-shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {callState && (
         <VideoCall
           chatId={callState.chatId}
@@ -538,6 +623,16 @@ const [showGhost, setShowGhost] = useState(false);
           callerName={callState.callerName}
           signalData={callState.signalData}
           onClose={() => { setCallState(null); setCallRefreshKey((k) => k + 1); }}
+        />
+      )}
+
+      {groupCall && (
+        <GroupCallScreen
+          chatId={groupCall.chatId}
+          chatName={groupCall.chatName}
+          type={groupCall.type}
+          members={(chats.find((c) => c.id === groupCall.chatId)?.members || []).map((m) => ({ id: m.id, username: m.username }))}
+          onClose={() => { setGroupCall(null); setCallRefreshKey((k) => k + 1); }}
         />
       )}
 

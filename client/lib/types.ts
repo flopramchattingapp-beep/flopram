@@ -96,6 +96,7 @@ export interface Message {
   editHistory?: string | null;
   createdAt: string;
   _sending?: boolean;
+  _failed?: boolean;
 }
 
 export interface Poll {
@@ -139,7 +140,8 @@ export interface Status {
   expiresAt: string;
   createdAt: string;
   viewed: boolean;
-  _count?: { views: number };
+  liked?: boolean;
+  _count?: { views: number; likes?: number };
 }
 
 export interface StatusGroup {

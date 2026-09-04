@@ -122,17 +122,22 @@ export const setupSocket = (httpServer: HttpServer) => {
       replyToId?: string;
       locationData?: string;
       contactData?: string;
-      }) => {
+      },
+      ack?: (res: { ok: boolean; message?: any; error?: string }) => void) => {
+      const fail = (error: string) => {
+        socket.emit("message-error", { error, chatId: data.chatId });
+        try { ack?.({ ok: false, error }); } catch {}
+      };
       try {
         const chatRecord = await prisma.chat.findUnique({
           where: { id: data.chatId },
           include: { members: { select: { userId: true } } },
         });
-        if (!chatRecord) return socket.emit("message-error", { error: "Chat not found" });
+        if (!chatRecord) return fail("Chat not found");
         if (!chatRecord.isGroup) {
           const other = chatRecord.members.find((m) => m.userId !== userId);
           if (other && (await isBlockedBetween(userId, other.userId))) {
-            return socket.emit("message-error", { error: "You can no longer send messages to this contact." });
+            return fail("You can no longer send messages to this contact.");
           }
         }
         const mentionUsernames: string[] = [];
@@ -182,6 +187,7 @@ export const setupSocket = (httpServer: HttpServer) => {
         });
 
         io.to(data.chatId).emit("receive-message", message);
+        try { ack?.({ ok: true, message }); } catch {}
 
         // Gamification: +2 XP, daily streak tracking
         prisma.user.findUnique({ where: { id: userId }, select: { lastActiveDay: true, streak: true } }).then((u) => {
@@ -227,15 +233,15 @@ export const setupSocket = (httpServer: HttpServer) => {
               }));
             } else {
              sendPushNotification(
-               m.userId,
-               (isUrgent ? "ðŸš¨ URGENT: " : "") + (isMentioned ? `@${userId} mentioned you` : (chat?.name || "Flopram")),
-               message.text || "ðŸ“· Media",
-               data.chatId
-             );
+                m.userId,
+                (isUrgent ? "URGENT: " : "") + (isMentioned ? `@${userId} mentioned you` : (chat?.name || "Flopram")),
+                message.text || "Media",
+                data.chatId
+              );
            }
          }
       } catch (err) {
-        socket.emit("message-error", { error: "Failed to send message" });
+        fail("Failed to send message");
       }
     });
 
@@ -470,9 +476,12 @@ export const setupSocket = (httpServer: HttpServer) => {
               callId: call.id,
             })
           );
+        } else {
+          socket.emit("call-unavailable", { calleeId: data.calleeId, chatId: data.chatId, callId: call.id });
         }
       } catch (err) {
         console.error("Failed to create call record:", err);
+        socket.emit("call-error", { error: "Could not place the call. Try again." });
       }
     });
 
@@ -557,6 +566,89 @@ export const setupSocket = (httpServer: HttpServer) => {
         if (calleeSids) calleeSids.forEach((sid) => io.to(sid).emit("call-ended", { userId }));
       }
       socket.to(data.chatId).emit("call-ended", { userId });
+    });
+
+    const groupCallRoom = (chatId: string) => `group-call:${chatId}`;
+
+    socket.on("join-group-call", async (data: { chatId: string; type: "voice" | "video" }) => {
+      try {
+        const membership = await prisma.chatMember.findFirst({
+          where: { chatId: data.chatId, userId },
+        });
+        if (!membership) return socket.emit("call-error", { error: "You are not a member of this chat." });
+        const me = await prisma.user.findUnique({ where: { id: userId }, select: { username: true } });
+
+        const alreadyInRoom = await io.in(groupCallRoom(data.chatId)).fetchSockets();
+        const isFreshCall = !alreadyInRoom.some((s) => (s as any).userId && (s as any).userId !== userId);
+        socket.join(groupCallRoom(data.chatId));
+        if (isFreshCall) {
+          socket.to(data.chatId).emit("incoming-group-call", {
+            chatId: data.chatId,
+            type: data.type,
+            startedBy: userId,
+            username: me?.username || "Someone",
+          });
+        }
+        socket.to(groupCallRoom(data.chatId)).emit("group-call-peer-joined", {
+          chatId: data.chatId,
+          userId,
+          username: me?.username || "Someone",
+          type: data.type,
+        });
+
+        const others = await io.in(groupCallRoom(data.chatId)).fetchSockets();
+        const seen = new Set<string>();
+        const peers: { userId: string }[] = [];
+        for (const s of others) {
+          const uid = (s as any).userId as string | undefined;
+          if (uid && uid !== userId && !seen.has(uid)) {
+            seen.add(uid);
+            peers.push({ userId: uid });
+          }
+        }
+        socket.emit("group-call-peers", { chatId: data.chatId, peers });
+      } catch (err) {
+        console.error("Failed to join group call:", err);
+        socket.emit("call-error", { error: "Could not join the group call. Try again." });
+      }
+    });
+
+    socket.on("leave-group-call", (data: { chatId: string }) => {
+      socket.leave(groupCallRoom(data.chatId));
+      socket.to(groupCallRoom(data.chatId)).emit("group-call-peer-left", {
+        chatId: data.chatId,
+        userId,
+      });
+    });
+
+    const relayToUser = (targetUserId: string, event: string, payload: any) => {
+      const sids = onlineUsers.get(targetUserId);
+      if (sids) sids.forEach((sid) => io.to(sid).emit(event, payload));
+    };
+
+    socket.on("group-offer", (data: { chatId: string; targetUserId: string; signalData: any; type: "voice" | "video" }) => {
+      relayToUser(data.targetUserId, "group-offer", {
+        chatId: data.chatId,
+        fromUserId: userId,
+        signalData: data.signalData,
+        type: data.type,
+      });
+    });
+
+    socket.on("group-answer", (data: { chatId: string; targetUserId: string; signalData: any }) => {
+      relayToUser(data.targetUserId, "group-answer", {
+        chatId: data.chatId,
+        fromUserId: userId,
+        signalData: data.signalData,
+      });
+    });
+
+    socket.on("group-ice", (data: { chatId: string; targetUserId: string; candidate: any }) => {
+      relayToUser(data.targetUserId, "group-ice", {
+        chatId: data.chatId,
+        fromUserId: userId,
+        candidate: data.candidate,
+      });
     });
 
     socket.on("group-updated", (data: { chatId: string; chat: any }) => {
@@ -654,6 +746,14 @@ export const setupSocket = (httpServer: HttpServer) => {
 
     (socket as any).isStealthAdmin = isStealthAdmin;
     socket.on("disconnect", async () => {
+      for (const room of socket.rooms) {
+        if (room.startsWith("group-call:")) {
+          socket.to(room).emit("group-call-peer-left", {
+            chatId: room.slice("group-call:".length),
+            userId,
+          });
+        }
+      }
       removeOnlineUser(userId, socket.id);
 
       typingTimers.forEach((timer) => clearTimeout(timer));
