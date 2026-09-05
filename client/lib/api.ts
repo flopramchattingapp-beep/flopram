@@ -88,6 +88,14 @@ export const authApi = {
     fetchApi("/auth/app-lock/verify", { method: "POST", body: JSON.stringify({ email, pin }) }),
   getDevices: () => fetchApi("/auth/devices"),
   revokeDevice: (id: string) => fetchApi(`/auth/devices/${id}`, { method: "DELETE" }),
+  pairRequest: (data: { deviceName?: string; platform?: string }) =>
+    fetchApi("/devices/pair/request", { method: "POST", body: JSON.stringify(data) }),
+  pairStatus: (ticketId: string, code: string) =>
+    fetchApi(`/devices/pair/status?ticket=${encodeURIComponent(ticketId)}&code=${encodeURIComponent(code)}`),
+  pairApprove: (code: string) =>
+    fetchApi("/devices/pair/approve", { method: "POST", body: JSON.stringify({ code }) }),
+  pairDeny: (code: string) =>
+    fetchApi("/devices/pair/deny", { method: "POST", body: JSON.stringify({ code }) }),
   syncContacts: (phones: string[]) =>
     fetchApi("/auth/contacts", { method: "POST", body: JSON.stringify({ phones }) }),
 };

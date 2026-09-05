@@ -6,6 +6,7 @@ import dotenv from "dotenv";
 import { PrismaClient } from "@prisma/client";
 import { setupSocket } from "./sockets";
 import authRoutes from "./routes/auth";
+import deviceRoutes from "./routes/devices";
 import chatRoutes from "./routes/chats";
 import messageRoutes from "./routes/messages";
 import statusRoutes from "./routes/statuses";
@@ -70,6 +71,7 @@ app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
 app.use("/api", apiLimiter);
 
 app.use("/api/auth", authRoutes);
+app.use("/api/devices", deviceRoutes);
 app.use("/api/chats", chatRoutes);
 app.use("/api/messages", messageRoutes);
 app.use("/api/statuses", statusRoutes);

@@ -13,6 +13,7 @@ interface AuthContextType {
   logout: () => void;
   updateUser: (user: User) => void;
   completeTwoFactor: (userId: string, pin: string) => Promise<void>;
+  linkDevice: (token: string, user: User) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -74,8 +75,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("user", JSON.stringify(updated));
   };
 
+  const linkDevice = (token: string, linkedUser: User) => {
+    setUser(linkedUser);
+    setToken(token);
+    localStorage.setItem("token", token);
+    localStorage.setItem("user", JSON.stringify(linkedUser));
+  };
+
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, logout, updateUser, completeTwoFactor }}>
+    <AuthContext.Provider value={{ user, token, loading, login, register, logout, updateUser, completeTwoFactor, linkDevice }}>
       {children}
     </AuthContext.Provider>
   );

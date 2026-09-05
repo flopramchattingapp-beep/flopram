@@ -303,6 +303,18 @@ model DeviceSession {
   createdAt DateTime @default(now())
 }
 
+model PairingTicket {
+  id           String   @id @default(uuid())
+  codeHash     String   @unique
+  deviceName   String   @default("Linked device")
+  platform     String   @default("web")
+  status       String   @default("pending")
+  approvedById String?
+  deviceId     String?
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+}
+
 model Call {
   id        String   @id @default(uuid())
   type      String

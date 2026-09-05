@@ -41,4 +41,5 @@ export type AuthRequest = Request & {
   isAdmin?: boolean;
   file?: Express.Multer.File;
   ip?: string;
+  deviceId?: string;
 };

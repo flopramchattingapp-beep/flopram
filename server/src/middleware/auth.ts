@@ -9,6 +9,8 @@ const prisma = new PrismaClient();
 
 interface JwtPayload {
   userId: string;
+  jti?: string;
+  kind?: string;
 }
 
 export const DEFAULT_JWT_SECRET = "development-fallback-secret";
@@ -31,6 +33,19 @@ export const authenticate = async (
   try {
     const decoded = jwt.verify(token, getJwtSecret()) as JwtPayload;
     req.userId = decoded.userId;
+    // Companion (linked-device) tokens are bound to a DeviceSession row.
+    // If the session was revoked/deleted, the token dies with it.
+    // Primary tokens carry no jti and keep working as before.
+    if (decoded.jti) {
+      const session = await prisma.deviceSession.findUnique({
+        where: { id: decoded.jti },
+        select: { id: true, userId: true },
+      }).catch(() => null);
+      if (!session || session.userId !== decoded.userId) {
+        return res.status(401).json({ error: "Linked device session revoked" });
+      }
+      req.deviceId = decoded.jti;
+    }
     try {
       const u = await prisma.user.findUnique({ where: { id: decoded.userId }, select: { id: true, email: true, username: true, isAdmin: true, isBanned: true } });
       if (u?.isBanned) return res.status(403).json({ error: "Account restricted" });
@@ -54,5 +69,11 @@ export const authenticate = async (
 export const generateToken = (userId: string): string => {
   return jwt.sign({ userId }, getJwtSecret(), {
     expiresIn: 7 * 24 * 60 * 60,
+  });
+};
+
+export const generateCompanionToken = (userId: string, deviceId: string): string => {
+  return jwt.sign({ userId, jti: deviceId, kind: "companion" }, getJwtSecret(), {
+    expiresIn: 30 * 24 * 60 * 60,
   });
 };

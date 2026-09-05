@@ -5,8 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import Logo from "@/components/Logo";
+import LinkDevicePanel from "@/components/LinkDevicePanel";
 
 export default function LoginPage() {
+  const [mode, setMode] = useState<"signin" | "link">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pin, setPin] = useState("");
@@ -111,6 +113,23 @@ export default function LoginPage() {
     );
   }
 
+  if (mode === "link") {
+    return (
+      <div className="h-full flex items-center justify-center bg-gray-950">
+        <div className="w-full flex flex-col items-center">
+          <LinkDevicePanel />
+          <button
+            type="button"
+            onClick={() => setMode("signin")}
+            className="mt-2 text-sm text-gray-400 hover:text-white transition-colors"
+          >
+            Back to sign in
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-full flex items-center justify-center bg-gray-950">
       <div className="w-full max-w-sm mx-4">
@@ -119,6 +138,22 @@ export default function LoginPage() {
             <Logo size="lg" />
           </div>
           <p className="text-gray-400 text-sm">Sign in to your account</p>
+        </div>
+        <div className="flex gap-1 p-1 rounded-full bg-gray-800/60 border border-gray-700/50 w-fit mx-auto mb-6">
+          <button
+            type="button"
+            onClick={() => setMode("signin")}
+            className="px-4 py-1.5 rounded-full text-xs font-medium bg-green-600 text-white"
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("link")}
+            className="px-4 py-1.5 rounded-full text-xs font-medium text-gray-400 hover:text-white transition-colors"
+          >
+            Link device
+          </button>
         </div>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>

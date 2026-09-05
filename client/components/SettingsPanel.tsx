@@ -442,6 +442,46 @@ export default function SettingsPanel() {
     }
   };
 
+  const [linkCode, setLinkCode] = useState("");
+  const [linkBusy, setLinkBusy] = useState(false);
+
+  const handleApproveDevice = async () => {
+    const code = linkCode.trim();
+    if (code.replace(/[^A-Za-z2-9]/g, "").length !== 8) {
+      showMsg("Enter the 8-character code from the new device");
+      return;
+    }
+    setLinkBusy(true);
+    try {
+      const res: any = await authApi.pairApprove(code);
+      setLinkCode("");
+      showMsg(`Linked ${res?.device?.name || "device"} — it can now sign itself in`);
+      handleLoadDevices();
+    } catch (err: any) {
+      showMsg(err.message);
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
+  const handleDenyDevice = async () => {
+    const code = linkCode.trim();
+    if (code.replace(/[^A-Za-z2-9]/g, "").length !== 8) {
+      showMsg("Enter the 8-character code from the new device");
+      return;
+    }
+    setLinkBusy(true);
+    try {
+      await authApi.pairDeny(code);
+      setLinkCode("");
+      showMsg("Link request declined");
+    } catch (err: any) {
+      showMsg(err.message);
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
   const loadStarredMessages = async () => {
     if (!user?.id) return;
     setLoadingStarred(true);
@@ -995,6 +1035,36 @@ export default function SettingsPanel() {
       <div className="w-full h-full min-h-0 bg-[#050508] border-r border-white/[0.06] flex flex-col">
         <SettingsHeader title="Linked Devices" onBack={() => setView("main")} />
         <div className="flex-1 min-h-0 overflow-y-auto p-3">
+          <div className="p-3 mb-2 bg-gray-800/50 rounded-lg border border-gray-700/50">
+            <p className="text-white text-xs font-medium">Link a new device</p>
+            <p className="text-gray-500 text-[11px] mt-0.5">
+              On the new device choose “Link device”, then enter its 8-character code here to approve it.
+            </p>
+            <input
+              value={linkCode}
+              onChange={(e) => setLinkCode(e.target.value.toUpperCase().replace(/[^A-Z2-9-]/g, "").slice(0, 9))}
+              placeholder="XXXX-XXXX"
+              autoComplete="off"
+              spellCheck={false}
+              className="mt-2 w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm font-mono tracking-[0.2em] text-center placeholder:text-gray-600 focus:outline-none focus:border-green-500"
+            />
+            <div className="flex gap-2 mt-2">
+              <button
+                onClick={handleApproveDevice}
+                disabled={linkBusy}
+                className="flex-1 py-2 bg-green-600 text-white rounded-lg text-xs font-medium hover:bg-green-500 transition-colors disabled:opacity-50"
+              >
+                {linkBusy ? "Working…" : "Approve & link"}
+              </button>
+              <button
+                onClick={handleDenyDevice}
+                disabled={linkBusy}
+                className="flex-1 py-2 bg-gray-700 text-gray-300 rounded-lg text-xs font-medium hover:bg-gray-600 transition-colors disabled:opacity-50"
+              >
+                Decline
+              </button>
+            </div>
+          </div>
           {devices.length === 0 ? (
             <p className="text-gray-500 text-xs text-center mt-4">
               No linked devices
