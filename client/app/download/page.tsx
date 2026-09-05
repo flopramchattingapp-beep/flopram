@@ -7,13 +7,13 @@ import Logo from "@/components/Logo";
 import { Skeleton } from "@/components/ui/Skeleton";
 
 type ReleaseAsset = { name: string; browser_download_url: string; size: number };
-type Release = { tag_name: string; assets: ReleaseAsset[]; html_url: string; published_at: string };
+type Release = { tag_name: string; assets: ReleaseAsset[]; html_url: string; published_at: string; draft?: boolean };
 
 const VERSION = "v3.2.1";
 const RELEASE_DATE = "Aug 30, 2025";
 
 const PLATFORMS = [
-  { id: "ios", label: "iOS", Icon: Smartphone, file: "iOS", sub: "iPhone • iPad • 14+", color: "from-zinc-700 to-zinc-800", req: "iOS 14+ • 45 MB", cta: "Download for iOS" },
+  { id: "ios", label: "iOS", Icon: Smartphone, file: "ipa", sub: "iPhone • iPad • 14+", color: "from-zinc-700 to-zinc-800", req: "iOS 14+ • 45 MB", cta: "Download for iOS" },
   { id: "android", label: "Android", Icon: Smartphone, file: ".apk", sub: "Phone • Tablet", color: "from-emerald-600 to-teal-600", req: "Android 8+ • 38 MB", cta: "Download for Android" },
   { id: "windows", label: "Windows", Icon: AppWindow, file: "msi", sub: "10 / 11 • x64", color: "from-blue-600 to-cyan-600", req: "Windows 10+ • 52 MB", cta: "Download for Windows" },
   { id: "macos", label: "macOS", Icon: Laptop, file: "dmg", sub: "Intel & Silicon", color: "from-zinc-600 to-zinc-800", req: "macOS 12+ • 58 MB", cta: "Download for macOS" },
@@ -44,22 +44,33 @@ function QRPlaceholder({ label }: { label: string }) {
 }
 
 export default function DownloadPage() {
-  const [release, setRelease] = useState<Release | null>(null);
+  const [desktopRelease, setDesktopRelease] = useState<Release | null>(null);
+  const [mobileRelease, setMobileRelease] = useState<Release | null>(null);
+  const [legacyRelease, setLegacyRelease] = useState<Release | null>(null);
   const [loading, setLoading] = useState(true);
   const [openReq, setOpenReq] = useState<string | null>(null);
 
+  // Separate release trains, WhatsApp-style: desktop-v* (MSI/DMG/AppImage)
+  // and mobile-v* (APK/IPA), with legacy v* releases as fallback.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const r = await fetch("https://api.github.com/repos/mark-erick/flopram/releases/latest", {
+        const r = await fetch("https://api.github.com/repos/mark-erick/flopram/releases?per_page=30", {
           headers: { Accept: "application/vnd.github.v3+json" },
         });
-        if (!r.ok) throw new Error("no release");
-        const d = (await r.json()) as Release;
-        if (!cancelled) setRelease(d);
+        if (!r.ok) throw new Error("no releases");
+        const list = ((await r.json()) as Release[]).filter((x) => !x.draft);
+        if (cancelled) return;
+        setDesktopRelease(list.find((x) => x.tag_name.startsWith("desktop-v")) || null);
+        setMobileRelease(list.find((x) => x.tag_name.startsWith("mobile-v")) || null);
+        setLegacyRelease(list.find((x) => /^v\d/.test(x.tag_name)) || null);
       } catch {
-        if (!cancelled) setRelease(null);
+        if (!cancelled) {
+          setDesktopRelease(null);
+          setMobileRelease(null);
+          setLegacyRelease(null);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -71,11 +82,15 @@ export default function DownloadPage() {
     };
   }, []);
 
-  const findAsset = (patterns: string[]) => {
-    if (!release) return null;
+  const MOBILE_IDS = ["ios", "android"];
+  const relFor = (id: string) =>
+    MOBILE_IDS.includes(id) ? mobileRelease || legacyRelease : desktopRelease || legacyRelease;
+  const findAsset = (patterns: string[], rel: Release | null) => {
+    if (!rel) return null;
     const lower = patterns.map((p) => p.toLowerCase());
-    return release.assets.find((a) => lower.some((p) => a.name.toLowerCase().includes(p))) || null;
+    return rel.assets.find((a) => lower.some((p) => a.name.toLowerCase().includes(p))) || null;
   };
+  const anyRelease = desktopRelease || mobileRelease || legacyRelease;
 
   return (
     <div className="min-h-screen bg-[#050508] text-white flex flex-col">
@@ -109,23 +124,44 @@ export default function DownloadPage() {
             <div className="mt-3 flex justify-center">
               <Skeleton className="h-3 w-40 rounded-full" />
             </div>
-          ) : release ? (
-            <p className="text-white/40 text-xs mt-2 font-mono">
-              Latest: {release.tag_name} • {new Date(release.published_at).toLocaleDateString()} •{" "}
-              <a href={release.html_url} target="_blank" rel="noreferrer" className="underline hover:text-white">
-                Release notes
-              </a>
-            </p>
+          ) : anyRelease ? (
+            <div className="text-white/40 text-xs mt-2 font-mono space-y-0.5">
+              {desktopRelease && (
+                <p>
+                  Desktop: {desktopRelease.tag_name} • {new Date(desktopRelease.published_at).toLocaleDateString()} •{" "}
+                  <a href={desktopRelease.html_url} target="_blank" rel="noreferrer" className="underline hover:text-white">
+                    Release notes
+                  </a>
+                </p>
+              )}
+              {mobileRelease && (
+                <p>
+                  Mobile: {mobileRelease.tag_name} • {new Date(mobileRelease.published_at).toLocaleDateString()} •{" "}
+                  <a href={mobileRelease.html_url} target="_blank" rel="noreferrer" className="underline hover:text-white">
+                    Release notes
+                  </a>
+                </p>
+              )}
+              {!desktopRelease && !mobileRelease && legacyRelease && (
+                <p>
+                  Latest: {legacyRelease.tag_name} • {new Date(legacyRelease.published_at).toLocaleDateString()} •{" "}
+                  <a href={legacyRelease.html_url} target="_blank" rel="noreferrer" className="underline hover:text-white">
+                    Release notes
+                  </a>
+                </p>
+              )}
+            </div>
           ) : (
-            <p className="text-white/30 text-xs mt-2">Showing {VERSION} placeholders — tag <code className="bg-white/10 px-1 py-0.5 rounded">v3.2.1</code> to publish.</p>
+            <p className="text-white/30 text-xs mt-2">No published builds yet — tag <code className="bg-white/10 px-1 py-0.5 rounded">desktop-v3.3.0</code> or <code className="bg-white/10 px-1 py-0.5 rounded">mobile-v3.3.0</code> to publish.</p>
           )}
         </div>
 
         {/* Platform cards - 6 */}
         <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {PLATFORMS.map((p) => {
-            const asset = p.file ? findAsset([p.file]) : null;
-            const href = (p as any).href || asset?.browser_download_url || (release ? release.html_url : "#");
+            const rel = relFor(p.id);
+            const asset = p.file ? findAsset([p.file], rel) : null;
+            const href = (p as any).href || asset?.browser_download_url || (rel ? rel.html_url : "#");
             const isWeb = p.id === "web";
             const isIOS = p.id === "ios";
 
@@ -136,7 +172,7 @@ export default function DownloadPage() {
                   <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${p.color} flex items-center justify-center shadow-sm`}><p.Icon className="w-5 h-5 text-white" /></div>
                   <div className="flex items-baseline justify-between mt-3">
                     <h3 className="font-semibold text-sm">{p.label}</h3>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/60 font-mono">{VERSION}</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/60 font-mono">{rel ? rel.tag_name : VERSION}</span>
                   </div>
                   <p className="text-white/40 text-xs mt-0.5">{p.sub}</p>
                   <p className="text-white/30 text-[11px] mt-1">{p.req}</p>
@@ -150,8 +186,8 @@ export default function DownloadPage() {
                       </p>
                     ) : isWeb ? (
                       <p className="text-white/30 text-xs">Instant • PWA ready</p>
-                    ) : release ? (
-                      <p className="text-white/30 text-xs">No asset in {release.tag_name}</p>
+                    ) : rel ? (
+                      <p className="text-white/30 text-xs">No asset in {rel.tag_name}</p>
                     ) : (
                       <p className="text-white/20 text-xs">Build on tag push</p>
                     )}
@@ -162,7 +198,7 @@ export default function DownloadPage() {
                       <Link href="/chat" className="block w-full py-2.5 rounded-xl bg-white text-black text-sm font-medium text-center hover:bg-white/90 transition-colors">
                         {p.cta}
                       </Link>
-                    ) : isIOS ? (
+                    ) : isIOS && !asset ? (
                       <button
                         onClick={() => alert("iOS PWA:\n1) Open flopram.com in Safari\n2) Share → Add to Home Screen\n3) Open from home screen")}
                         className="w-full py-2.5 rounded-xl bg-white text-black text-sm font-medium hover:bg-white/90 transition-colors"
