@@ -102,8 +102,8 @@ export default function DownloadPage() {
     (typeof window !== "undefined" ? `${window.location.origin}/download` : "https://flopram.vercel.app/download");
 
   return (
-    <div className="min-h-screen bg-[#050508] text-white flex flex-col">
-      <main className="flex-1 pb-20">
+    <div className="h-dvh overflow-hidden bg-[#050508] text-white flex flex-col">
+      <main className="flex-1 overflow-y-auto overscroll-contain pb-20">
       <div className="sticky top-0 z-20 bg-[#050508]/70 backdrop-blur-xl border-b border-white/[0.06]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
