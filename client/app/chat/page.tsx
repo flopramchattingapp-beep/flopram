@@ -6,6 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { useSocket } from "@/hooks/useSocket";
 import { useChat } from "@/hooks/useChat";
+import { useDeviceContext } from "@/context/DeviceContext";
+import MobileShell from "@/components/mobile/MobileShell";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useToast } from "@/components/ToastProvider";
 import { getNotifPrefs, bumpTaskbarBadge, clearTaskbarBadge, startRingtone } from "@/lib/notifPrefs";
@@ -71,6 +73,7 @@ export default function ChatPage() {
 
 function ChatPageInner() {
   const { user } = useAuth();
+  const { isMobile } = useDeviceContext();
   const searchParams = useSearchParams();
   const [showAdmin, setShowAdmin] = useState(false);
   const [adminVerified, setAdminVerified] = useState(false);
@@ -402,157 +405,66 @@ const [showGhost, setShowGhost] = useState(false);
     : null;
   const displayChats = folderChatIds ? chats.filter(c => folderChatIds.has(c.id)) : chats;
 
-  if (loading) {
-    return (
-      <div className="h-full flex flex-col items-center justify-center bg-gray-950 gap-4">
-        <Logo size="lg" />
-        <span className="text-white text-2xl font-semibold tracking-tight">Flopram</span>
-        <div className="flex gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-bounce" />
-          <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-bounce [animation-delay:150ms]" />
-          <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-bounce [animation-delay:300ms]" />
-        </div>
-      </div>
-    );
-  }
+  const groupInfoNode = showGroupInfo && activeChat && activeChat.isGroup ? (
+    <GroupInfoPanel
+      chat={activeChat}
+      users={users}
+      onUpdateGroup={handleUpdateGroup}
+      onAddMembers={handleAddMembers}
+      onRemoveMember={handleRemoveMember}
+      onUpdateMemberRole={handleUpdateMemberRole}
+      onLeaveGroup={handleLeaveGroup}
+      onDeleteGroup={handleDeleteGroup}
+      onClose={() => setShowGroupInfo(false)}
+      onRefreshChat={(chat) => { selectChat(chat); loadChats(); }}
+    />
+  ) : null;
 
-  return (
-    <div className="h-dvh flex flex-col bg-gray-950">
-      <div className={`${activeChat ? "hidden md:flex" : "flex"} items-center gap-2.5 px-4 py-2 bg-gray-900 border-b border-gray-800 flex-shrink-0 sticky top-0 z-20`}>
-        <Logo size="sm" />
-        <div className="ml-auto">
-          <GlobalSearch onSelectChat={handleSelectChat} chats={chats} />
-        </div>
-      </div>
+  const channelNode = activeChannel ? (
+    <div className="flex-1 h-full">
+      <Suspense fallback={<PanelLoader />}>
+        <ChannelView channel={activeChannel} onBack={() => setActiveChannel(null)} />
+      </Suspense>
+    </div>
+  ) : null;
 
-      <div className="flex flex-1 min-h-0 relative">
-      <NavigationSidebar activeTab={activeNav} onTabChange={handleNavChange} />
+  const aiNode = showAIChat ? (
+    <div className="flex-1 h-full">
+      <Suspense fallback={<PanelLoader />}>
+        <AIChatWindow
+          initialMessage={aiInitialMessage}
+          onBack={() => setShowAIChat(false)}
+        />
+      </Suspense>
+    </div>
+  ) : null;
 
-      {showAdmin && adminVerified ? (
-        <div className="flex-1 h-full">
-          <Suspense fallback={<PanelLoader />}>
-            <AdminPanel />
-          </Suspense>
-        </div>
-      ) : (<>
+  const conversationNode = activeChat ? (
+    <ChatWindow
+      chat={activeChat}
+      messages={messages}
+      onAddMessage={addMessage}
+      onAddOptimisticMessage={addOptimisticMessage}
+      onFailOptimisticMessage={failOptimisticMessage}
+      onRemoveMessage={removeMessage}
+      statusGroups={statusGroups}
+      onStatusReply={handleStatusReply}
+      onStatusesViewed={loadStatusGroups}
+      onUpdateMessage={updateMessage}
+      onUpdateReaction={updateMessageReaction}
+      onOpenCall={handleOpenCall}
+      onUpdateRead={updateMessageRead}
+      onOpenGroupInfo={() => setShowGroupInfo(true)}
+      onOpenProfile={(u) => setViewProfile(u)}
+      onForward={(m) => setForwardMessage(m)}
+      onChatUpdate={(chat) => selectChat(chat)}
+      onBack={handleBack}
+      onClose={() => setActiveChat(null)}
+    />
+  ) : null;
 
-      {/* Mobile: show either panels or chat, not both */}
-      {/* Desktop: show both side by side */}
-
-      {/* Panels (hidden on mobile when chat is active) */}
-      <div className={`${activeChat ? "hidden md:flex" : "flex"} flex-col flex-1 md:flex-none md:w-auto min-w-0 min-h-0`}>
-        {activeNav === "chats" && showSaved ? (
-          <div className="w-full md:w-[320px] h-full">
-            <SavedMessagesPanel onBack={() => setShowSaved(false)} onOpenChat={() => {}} />
-          </div>
-        ) : activeNav === "chats" && (
-          <div className="w-full md:w-[320px] h-full">
-            <ConversationList
-              chats={displayChats}
-              users={users}
-              activeChat={activeChat}
-              onSelectChat={handleSelectChat}
-              onSelectUser={handleSelectUser}
-              onNewChat={() => setShowNewChat(true)}
-          onOpenGhost={(roomId, code) => { setGhostRoom({ roomId, code }); setShowGhost(true); }}
-              onNewBroadcast={() => setShowNewBroadcast(true)}
-              onOpenSaved={() => setShowSaved(true)}
-              onOpenFolders={() => setShowFolderModal(true)}
-              folders={folders}
-              activeFolder={activeFolder}
-              onSelectFolder={(id) => setActiveFolder(id)}
-              typingUsers={typingUsers}
-              statusGroups={statusGroups}
-              broadcastLists={broadcastLists}
-              onReplyToStatus={handleStatusReply}
-              onStatusesViewed={loadStatusGroups}
-            />
-          </div>
-        )}
-        <Suspense fallback={<PanelLoader />}>
-          {activeNav === "status" && <div className="flex-1 min-h-0"><StatusPanel chats={chats} onReplyToStatus={handleStatusReply} /></div>}
-          {activeNav === "calls" && <div className="flex-1 min-h-0"><CallsPanel refreshKey={callRefreshKey} /></div>}
-          {activeNav === "communities" && <div className="flex-1 min-h-0"><CommunitiesPanel users={users} onSelectChat={handleSelectChat} /></div>}
-          {activeNav === "channels" && !activeChannel && <div className="flex-1 min-h-0"><ChannelsPanel users={users} onSelectChannel={(ch) => setActiveChannel(ch)} /></div>}
-          {activeNav === "ai" && <div className="flex-1 min-h-0"><AIPanel onChatStart={handleAIChatStart} /></div>}
-          {activeNav === "settings" && <div className="flex-1 min-h-0"><SettingsPanel /></div>}
-        </Suspense>
-      </div>
-
-      {/* Chat/Channel/AI content (hidden on mobile when no chat is active) */}
-      <div className={`${activeChat || activeChannel || (activeNav === "ai" && showAIChat) ? "flex items-stretch" : "hidden md:flex md:items-stretch"} flex-1 h-full min-h-0 min-w-0 flex-col overflow-hidden`}>
-        {activeNav === "channels" && activeChannel ? (
-          <div className="flex-1 h-full">
-            <Suspense fallback={<PanelLoader />}>
-              <ChannelView channel={activeChannel} onBack={() => setActiveChannel(null)} />
-            </Suspense>
-          </div>
-        ) : activeNav === "ai" && showAIChat ? (
-          <div className="flex-1 h-full">
-            <Suspense fallback={<PanelLoader />}>
-              <AIChatWindow
-                initialMessage={aiInitialMessage}
-                onBack={() => setShowAIChat(false)}
-              />
-            </Suspense>
-          </div>
-        ) : activeChat ? (
-          <div className="flex-1 h-full flex">
-            <div className="flex-1">
-              <ChatWindow
-                chat={activeChat}
-                messages={messages}
-                onAddMessage={addMessage}
-                onAddOptimisticMessage={addOptimisticMessage}
-                onFailOptimisticMessage={failOptimisticMessage}
-                onRemoveMessage={removeMessage}
-                statusGroups={statusGroups}
-                onStatusReply={handleStatusReply}
-                onStatusesViewed={loadStatusGroups}
-                onUpdateMessage={updateMessage}
-                onUpdateReaction={updateMessageReaction}
-                onOpenCall={handleOpenCall}
-                onUpdateRead={updateMessageRead}
-                onOpenGroupInfo={() => setShowGroupInfo(true)}
-                onOpenProfile={(u) => setViewProfile(u)}
-                onForward={(m) => setForwardMessage(m)}
-                onChatUpdate={(chat) => selectChat(chat)}
-                onBack={handleBack}
-                onClose={() => setActiveChat(null)}
-              />
-            </div>
-            {showGroupInfo && activeChat.isGroup && (
-              <GroupInfoPanel
-                chat={activeChat}
-                users={users}
-                onUpdateGroup={handleUpdateGroup}
-                onAddMembers={handleAddMembers}
-                onRemoveMember={handleRemoveMember}
-                onUpdateMemberRole={handleUpdateMemberRole}
-                onLeaveGroup={handleLeaveGroup}
-                onDeleteGroup={handleDeleteGroup}
-                onClose={() => setShowGroupInfo(false)}
-                onRefreshChat={(chat) => { selectChat(chat); loadChats(); }}
-              />
-            )}
-          </div>
-        ) : (
-          <div className="flex-1 flex items-center justify-center bg-gray-950 h-full">
-            <div className="text-center">
-              <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-green-600/10 flex items-center justify-center">
-                <MessageCircle className="w-10 h-10 text-green-600/50" />
-              </div>
-              <h2 className="text-xl font-medium text-gray-300 mb-2">Flopram for Desktop</h2>
-              <p className="text-gray-500 text-sm max-w-xs mx-auto">
-                Send and receive messages. Select a chat to start messaging.
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-      </>)}
-      </div>
-
+  const overlays = (
+    <>
       {showNewChat && (
         <NewChatModal
           users={users}
@@ -679,6 +591,170 @@ const [showGhost, setShowGhost] = useState(false);
       )}
 
       <ReminderNotifier />
+    </>
+  );
+
+  if (loading) {
+    return (
+      <div className="h-full flex flex-col items-center justify-center bg-gray-950 gap-4">
+        <Logo size="lg" />
+        <span className="text-white text-2xl font-semibold tracking-tight">Flopram</span>
+        <div className="flex gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-bounce" />
+          <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-bounce [animation-delay:150ms]" />
+          <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-bounce [animation-delay:300ms]" />
+        </div>
+      </div>
+    );
+  }
+
+  if (isMobile) {
+    return (
+      <div className="h-dvh flex flex-col bg-gray-950">
+      <MobileShell
+        user={user}
+        chats={displayChats}
+        users={users}
+        activeChat={activeChat}
+        activeChannel={activeChannel}
+        showAIChat={showAIChat}
+        aiInitialMessage={aiInitialMessage}
+        showSaved={showSaved}
+        typingUsers={typingUsers}
+        statusGroups={statusGroups}
+        broadcastLists={broadcastLists}
+        folders={folders}
+        activeFolder={activeFolder}
+        callRefreshKey={callRefreshKey}
+        onSelectChat={handleSelectChat}
+        onSelectUser={handleSelectUser}
+        onNewChat={() => setShowNewChat(true)}
+        onNewBroadcast={() => setShowNewBroadcast(true)}
+        onOpenSaved={() => setShowSaved(true)}
+        onOpenFolders={() => setShowFolderModal(true)}
+        onSelectFolder={(id) => setActiveFolder(id)}
+        onReplyToStatus={handleStatusReply}
+        onStatusesViewed={loadStatusGroups}
+        onOpenGhost={(roomId, code) => { setGhostRoom({ roomId, code }); setShowGhost(true); }}
+        onAIChatStart={handleAIChatStart}
+        onAIBack={() => setShowAIChat(false)}
+        onSelectChannel={(ch) => setActiveChannel(ch)}
+        onSavedBack={() => setShowSaved(false)}
+        conversation={conversationNode}
+        channelNode={channelNode}
+        aiNode={aiNode}
+        detailsNode={groupInfoNode}
+      />
+      {overlays}
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-dvh flex flex-col bg-gray-950">
+      <div className={`${activeChat ? "hidden md:flex" : "flex"} items-center gap-2.5 px-4 py-2 bg-gray-900 border-b border-gray-800 flex-shrink-0 sticky top-0 z-20`}>
+        <Logo size="sm" />
+        <div className="ml-auto">
+          <GlobalSearch onSelectChat={handleSelectChat} chats={chats} />
+        </div>
+      </div>
+
+      <div className="flex flex-1 min-h-0 relative">
+      <NavigationSidebar activeTab={activeNav} onTabChange={handleNavChange} />
+
+      {showAdmin && adminVerified ? (
+        <div className="flex-1 h-full">
+          <Suspense fallback={<PanelLoader />}>
+            <AdminPanel />
+          </Suspense>
+        </div>
+      ) : (<>
+
+      {/* Mobile: show either panels or chat, not both */}
+      {/* Desktop: show both side by side */}
+
+      {/* Panels (hidden on mobile when chat is active) */}
+      <div className={`${activeChat ? "hidden md:flex" : "flex"} flex-col flex-1 md:flex-none md:w-auto min-w-0 min-h-0`}>
+        {activeNav === "chats" && showSaved ? (
+          <div className="w-full md:w-[320px] h-full">
+            <SavedMessagesPanel onBack={() => setShowSaved(false)} onOpenChat={() => {}} />
+          </div>
+        ) : activeNav === "chats" && (
+          <div className="w-full md:w-[320px] h-full">
+            <ConversationList
+              chats={displayChats}
+              users={users}
+              activeChat={activeChat}
+              onSelectChat={handleSelectChat}
+              onSelectUser={handleSelectUser}
+              onNewChat={() => setShowNewChat(true)}
+          onOpenGhost={(roomId, code) => { setGhostRoom({ roomId, code }); setShowGhost(true); }}
+              onNewBroadcast={() => setShowNewBroadcast(true)}
+              onOpenSaved={() => setShowSaved(true)}
+              onOpenFolders={() => setShowFolderModal(true)}
+              folders={folders}
+              activeFolder={activeFolder}
+              onSelectFolder={(id) => setActiveFolder(id)}
+              typingUsers={typingUsers}
+              statusGroups={statusGroups}
+              broadcastLists={broadcastLists}
+              onReplyToStatus={handleStatusReply}
+              onStatusesViewed={loadStatusGroups}
+            />
+          </div>
+        )}
+        <Suspense fallback={<PanelLoader />}>
+          {activeNav === "status" && <div className="flex-1 min-h-0"><StatusPanel chats={chats} onReplyToStatus={handleStatusReply} /></div>}
+          {activeNav === "calls" && <div className="flex-1 min-h-0"><CallsPanel refreshKey={callRefreshKey} /></div>}
+          {activeNav === "communities" && <div className="flex-1 min-h-0"><CommunitiesPanel users={users} onSelectChat={handleSelectChat} /></div>}
+          {activeNav === "channels" && !activeChannel && <div className="flex-1 min-h-0"><ChannelsPanel users={users} onSelectChannel={(ch) => setActiveChannel(ch)} /></div>}
+          {activeNav === "ai" && <div className="flex-1 min-h-0"><AIPanel onChatStart={handleAIChatStart} /></div>}
+          {activeNav === "settings" && <div className="flex-1 min-h-0"><SettingsPanel /></div>}
+        </Suspense>
+      </div>
+
+      {/* Chat/Channel/AI content (hidden on mobile when no chat is active) */}
+      <div className={`${activeChat || activeChannel || (activeNav === "ai" && showAIChat) ? "flex items-stretch" : "hidden md:flex md:items-stretch"} flex-1 h-full min-h-0 min-w-0 flex-col overflow-hidden`}>
+        {activeNav === "channels" && activeChannel ? (
+          <div className="flex-1 h-full">
+            <Suspense fallback={<PanelLoader />}>
+              <ChannelView channel={activeChannel} onBack={() => setActiveChannel(null)} />
+            </Suspense>
+          </div>
+        ) : activeNav === "ai" && showAIChat ? (
+          <div className="flex-1 h-full">
+            <Suspense fallback={<PanelLoader />}>
+              <AIChatWindow
+                initialMessage={aiInitialMessage}
+                onBack={() => setShowAIChat(false)}
+              />
+            </Suspense>
+          </div>
+        ) : activeChat ? (
+          <div className="flex-1 h-full flex">
+            <div className="flex-1">
+              {conversationNode}
+            </div>
+            {groupInfoNode}
+          </div>
+        ) : (
+          <div className="flex-1 flex items-center justify-center bg-gray-950 h-full">
+            <div className="text-center">
+              <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-green-600/10 flex items-center justify-center">
+                <MessageCircle className="w-10 h-10 text-green-600/50" />
+              </div>
+              <h2 className="text-xl font-medium text-gray-300 mb-2">Flopram for Desktop</h2>
+              <p className="text-gray-500 text-sm max-w-xs mx-auto">
+                Send and receive messages. Select a chat to start messaging.
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+      </>)}
+      </div>
+
+      {overlays}
     </div>
   );
 }

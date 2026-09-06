@@ -2,9 +2,11 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Smartphone, AppWindow, Laptop, Terminal, Globe, QrCode, ChevronDown, ArrowRight } from "lucide-react";
+import { Smartphone, AppWindow, Laptop, Terminal, Globe, QrCode, ChevronDown, ArrowRight, BadgeCheck } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import Logo from "@/components/Logo";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { useDeviceContext } from "@/context/DeviceContext";
 
 type ReleaseAsset = { name: string; browser_download_url: string; size: number };
 type Release = { tag_name: string; assets: ReleaseAsset[]; html_url: string; published_at: string; draft?: boolean };
@@ -29,19 +31,6 @@ const SYS_REQS: Record<string, { os: string; ram: string; disk: string; extra: s
   linux: { os: "Ubuntu 20.04+ / Fedora 36+", ram: "4 GB", disk: "55 MB", extra: "chmod +x AppImage or apt install .deb" },
   web: { os: "Chrome 90+, Safari 14+, Firefox 90+", ram: "—", disk: "0 MB", extra: "PWA ready, no install" },
 };
-
-function QRPlaceholder({ label }: { label: string }) {
-  return (
-    <div className="w-36 h-36 rounded-xl bg-white p-2 flex flex-col items-center justify-center gap-1">
-      <div className="grid grid-cols-7 gap-0.5">
-        {Array.from({ length: 49 }).map((_, i) => (
-          <div key={i} className={`w-1.5 h-1.5 ${Math.random() > 0.5 ? "bg-black" : "bg-white"} ${i < 7 || i % 7 === 0 || i % 7 === 6 || i > 41 ? "bg-black" : ""}`} />
-        ))}
-      </div>
-      <span className="text-[8px] font-mono text-black/60 mt-1">{label}</span>
-    </div>
-  );
-}
 
 export default function DownloadPage() {
   const [desktopRelease, setDesktopRelease] = useState<Release | null>(null);
@@ -91,6 +80,26 @@ export default function DownloadPage() {
     return rel.assets.find((a) => lower.some((p) => a.name.toLowerCase().includes(p))) || null;
   };
   const anyRelease = desktopRelease || mobileRelease || legacyRelease;
+
+  // Detect the visitor's OS to recommend + surface their build first.
+  const { os } = useDeviceContext();
+  const OS_TO_PLATFORM: Record<string, string> = {
+    ios: "ios",
+    android: "android",
+    windows: "windows",
+    macos: "macos",
+    linux: "linux",
+  };
+  const recommendedId = OS_TO_PLATFORM[os] || null;
+  const orderedPlatforms = [...PLATFORMS].sort(
+    (a, b) => (b.id === recommendedId ? 1 : 0) - (a.id === recommendedId ? 1 : 0)
+  );
+
+  // Real QR: deep-link straight to the APK when published, else this page.
+  const apkAsset = findAsset([".apk"], mobileRelease || legacyRelease);
+  const qrValue =
+    apkAsset?.browser_download_url ||
+    (typeof window !== "undefined" ? `${window.location.origin}/download` : "https://flopram.vercel.app/download");
 
   return (
     <div className="min-h-screen bg-[#050508] text-white flex flex-col">
@@ -156,9 +165,9 @@ export default function DownloadPage() {
           )}
         </div>
 
-        {/* Platform cards - 6 */}
+        {/* Platform cards - 6 (your OS first) */}
         <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {PLATFORMS.map((p) => {
+          {orderedPlatforms.map((p) => {
             const rel = relFor(p.id);
             const asset = p.file ? findAsset([p.file], rel) : null;
             const href = (p as any).href || asset?.browser_download_url || (rel ? rel.html_url : "#");
@@ -174,6 +183,11 @@ export default function DownloadPage() {
                     <h3 className="font-semibold text-sm">{p.label}</h3>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/60 font-mono">{rel ? rel.tag_name : VERSION}</span>
                   </div>
+                  {p.id === recommendedId && (
+                    <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400">
+                      <BadgeCheck className="w-3.5 h-3.5" /> Recommended for this device
+                    </p>
+                  )}
                   <p className="text-white/40 text-xs mt-0.5">{p.sub}</p>
                   <p className="text-white/30 text-[11px] mt-1">{p.req}</p>
 
@@ -244,7 +258,10 @@ export default function DownloadPage() {
             </div>
           </div>
           <div className="flex flex-col items-center gap-3">
-            <QRPlaceholder label="flopram.com/download" />
+            <div className="rounded-xl bg-white p-2.5 flex flex-col items-center gap-1.5">
+              <QRCodeSVG value={qrValue} size={132} level="M" />
+              <span className="text-[8px] font-mono text-black/60">{apkAsset ? "Scan to download APK" : "flopram.com/download"}</span>
+            </div>
             <p className="text-white/30 text-[11px] font-mono">Scan with camera</p>
             <div className="flex gap-2">
               <a href="/chat" className="px-3 py-1.5 rounded-full bg-white text-black text-xs font-medium">Open Web</a>
