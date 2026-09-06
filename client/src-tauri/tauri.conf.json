@@ -31,7 +31,7 @@
       "macOS": { "entitlements": "entitlements.plist", "exceptionDomain": "flopram.onrender.com", "frameworks": [], "providerShortName": null, "signingIdentity": null },
       "resources": [],
       "shortDescription": "Flopram Chat",
-      "targets": ["msi", "nsis", "appImage", "deb", "dmg"],
+      "targets": "all",
       "windows": { "certificateThumbprint": null, "digestAlgorithm": "sha256", "signingIdentity": null, "nsis": { "installerIcon": "icons/icon.ico" } }
     },
     "security": { "csp": "default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ws: wss: https://flopram.onrender.com https://api.github.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" },
