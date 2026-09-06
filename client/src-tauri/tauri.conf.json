@@ -8,7 +8,7 @@
   },
   "package": {
     "productName": "Flopram",
-    "version": "3.2.1"
+    "version": "3.3.0"
   },
   "tauri": {
     "allowlist": {
@@ -25,7 +25,7 @@
       "copyright": "© Flopram",
       "deb": { "depends": ["libwebkit2gtk-4.1-0", "libayatana-appindicator3-1", "librsvg2-common"] },
       "externalBin": [],
-      "icon": ["icons/icon.png"],
+      "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
       "identifier": "com.flopram.app",
       "longDescription": "Flopram - modern chat",
       "macOS": { "entitlements": "entitlements.plist", "exceptionDomain": "flopram.onrender.com", "frameworks": [], "providerShortName": null, "signingIdentity": null },

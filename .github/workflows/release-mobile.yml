@@ -26,6 +26,9 @@ jobs:
         working-directory: client
       - run: npm run build
         working-directory: client
+        env:
+          TAURI: "true"
+          NEXT_PUBLIC_API_URL: "https://flopram.onrender.com"
       - uses: actions/upload-artifact@v4
         with:
           name: web-build
@@ -41,21 +44,27 @@ jobs:
         with: { node-version: 20 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
       - uses: actions/download-artifact@v4
         with:
           name: web-build
           path: client/out
       - run: npm ci
         working-directory: client
-      - run: npx cap add android --webDir=out || true
+      - run: npx cap add android
         working-directory: client
       - run: npx cap sync android
         working-directory: client
-      - run: cd client/android && ./gradlew assembleRelease
+      - name: Stamp APK version from package.json
+        working-directory: client
+        run: node -e 'const fs=require("fs");const v=require("./package.json").version;const p=v.split(".").map(Number);const f="android/app/build.gradle";let s=fs.readFileSync(f,"utf8");s=s.replace(/versionCode \d+/, "versionCode " + (p[0]*10000+p[1]*100+p[2]));s=s.replace(/versionName "[^"]+"/, "versionName \"" + v + "\"");fs.writeFileSync(f,s);console.log("stamped "+v)'
+      - run: cd client/android && ./gradlew assembleDebug
+      - run: mv client/android/app/build/outputs/apk/debug/app-debug.apk client/android/app/build/outputs/apk/debug/Flopram-android-debug.apk
       - uses: softprops/action-gh-release@v1
         if: startsWith(github.ref, 'refs/tags/')
         with:
-          files: client/android/app/build/outputs/apk/release/*.apk
+          files: client/android/app/build/outputs/apk/debug/Flopram-android-debug.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

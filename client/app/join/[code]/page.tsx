@@ -1,46 +1,15 @@
-"use client";
-import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { chatsApi } from "@/lib/api";
+import JoinClient from "./JoinClient";
 
-export default function JoinPage() {
-  const params = useParams() as { code: string };
-  const router = useRouter();
-  const [status, setStatus] = useState("Joining...");
-  const [error, setError] = useState("");
+// Required for static export (Tauri/Capacitor bundles): Next demands at
+// least one pre-rendered path for dynamic routes. Real invite codes keep
+// resolving on the live web app; the placeholder below just renders the
+// invalid-invite error card if ever opened directly.
+// (No `dynamicParams = false` here on purpose — the served web build must
+// keep rendering arbitrary invite codes on demand.)
+export function generateStaticParams() {
+  return [{ code: "invite" }];
+}
 
-  useEffect(() => {
-    const code = params?.code;
-    if (!code) return;
-    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
-    if (!token) {
-      router.replace(`/login?next=/join/${code}`);
-      return;
-    }
-    chatsApi.joinByInvite(code)
-      .then((chat: any) => {
-        setStatus("Joined! Redirecting...");
-        setTimeout(() => router.replace("/chat"), 800);
-      })
-      .catch((e: any) => {
-        setError(e.message || "Invalid or expired invite");
-        setStatus("");
-      });
-  }, [params, router]);
-
-  return (
-    <div className="h-full flex items-center justify-center bg-[#07070c] p-6">
-      <div className="w-full max-w-sm bg-white/[0.06] border border-white/10 rounded-2xl p-6 text-center">
-        <h1 className="text-white font-medium">Group Invite</h1>
-        <p className="text-white/50 text-sm mt-1 font-mono break-all">/join/{params?.code}</p>
-        {status && <p className="text-emerald-300 text-sm mt-4">{status}</p>}
-        {error && <p className="text-red-400 text-sm mt-4">{error}</p>}
-        {error && (
-          <button onClick={() => router.replace("/chat")} className="mt-4 w-full py-2.5 bg-violet-600 text-white rounded-xl text-sm">
-            Go to chats
-          </button>
-        )}
-      </div>
-    </div>
-  );
+export default function JoinPage({ params }: { params: { code?: string } }) {
+  return <JoinClient code={params?.code} />;
 }

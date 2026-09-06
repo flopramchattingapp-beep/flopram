@@ -11,8 +11,8 @@ import { useDeviceContext } from "@/context/DeviceContext";
 type ReleaseAsset = { name: string; browser_download_url: string; size: number };
 type Release = { tag_name: string; assets: ReleaseAsset[]; html_url: string; published_at: string; draft?: boolean };
 
-const VERSION = "v3.2.1";
-const RELEASE_DATE = "Aug 30, 2025";
+const VERSION = "v3.3.0";
+const RELEASE_DATE = "Sep 6, 2026";
 
 const PLATFORMS = [
   { id: "ios", label: "iOS", Icon: Smartphone, file: "ipa", sub: "iPhone • iPad • 14+", color: "from-zinc-700 to-zinc-800", req: "iOS 14+ • 45 MB", cta: "Download for iOS" },
@@ -102,7 +102,7 @@ export default function DownloadPage() {
     (typeof window !== "undefined" ? `${window.location.origin}/download` : "https://flopram.vercel.app/download");
 
   return (
-    <div className="min-h-screen bg-[#050508] text-white flex flex-col">
+    <div className="h-dvh overflow-hidden bg-[#050508] text-white flex flex-col">
       <main className="flex-1 overflow-y-auto pb-20">
       <div className="sticky top-0 z-20 bg-[#050508]/70 backdrop-blur-xl border-b border-white/[0.06]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
@@ -169,7 +169,7 @@ export default function DownloadPage() {
         <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {orderedPlatforms.map((p) => {
             const rel = relFor(p.id);
-            const asset = p.file ? findAsset([p.file], rel) : null;
+            const asset = p.file ? findAsset(p.id === "windows" ? ["msi", "exe"] : [p.file], rel) : null;
             const href = (p as any).href || asset?.browser_download_url || (rel ? rel.html_url : "#");
             const isWeb = p.id === "web";
             const isIOS = p.id === "ios";

@@ -1,6 +1,7 @@
 import { dedupedFetch, setCache, invalidate } from "./cache";
 
-const API_URL = "/api";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
+const API_URL = `${API_BASE}/api`;
 
 async function fetchApi(path: string, options: RequestInit = {}) {
   const method = (options.method || "GET").toUpperCase();

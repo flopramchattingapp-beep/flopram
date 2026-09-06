@@ -1,6 +1,6 @@
 {
   "name": "flopram-client",
-  "version": "3.2.1",
+  "version": "3.3.0",
   "private": true,
   "scripts": {
     "dev": "next dev -H 0.0.0.0",
@@ -12,6 +12,7 @@
     "generate-icons": "node scripts/generate-icons.js"
   },
   "dependencies": {
+    "@capacitor/android": "^6.2.2",
     "lucide-react": "^1.40.0",
     "next": "^14.2.20",
     "qrcode.react": "^4.2.0",
@@ -22,6 +23,8 @@
     "tweetnacl-util": "^0.15.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^6.2.2",
+    "@capacitor/core": "^6.2.2",
     "@tauri-apps/cli": "^1.6.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
