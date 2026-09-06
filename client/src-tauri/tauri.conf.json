@@ -35,7 +35,7 @@
       "windows": { "certificateThumbprint": null, "digestAlgorithm": "sha256", "signingIdentity": null, "nsis": { "installerIcon": "icons/icon.ico" } }
     },
     "security": { "csp": "default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ws: wss: https://flopram.onrender.com https://api.github.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" },
-    "updater": { "active": true, "endpoints": ["https://api.github.com/repos/mark-erick/flopram/releases/latest"] },
+    "updater": { "active": false },
     "windows": [{ "fullscreen": false, "height": 800, "resizable": true, "title": "Flopram", "width": 1200, "minWidth": 800, "minHeight": 600 }]
   }
 }
