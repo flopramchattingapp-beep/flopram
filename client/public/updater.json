@@ -1,11 +1,23 @@
 {
-  "version": "3.4.0",
-  "notes": "Flopram v3.4.0 — stable. Next update will be v3.4.2 with signed updater.",
-  "pub_date": "2026-09-07T03:00:00Z",
+  "version": "3.4.2",
+  "notes": "Flopram v3.4.2 - native API fix + mobile viewport + signed updater",
+  "pub_date": "2026-09-07T15:51:55.736Z",
   "platforms": {
-    "linux-x86_64": { "signature": "", "url": "https://flopram.vercel.app/downloads/Flopram_3.4.0_amd64.AppImage.tar.gz" },
-    "windows-x86_64": { "signature": "", "url": "https://flopram.vercel.app/downloads/Flopram_3.4.0_x64_en-US.msi.zip" },
-    "darwin-x86_64": { "signature": "", "url": "https://flopram.vercel.app/downloads/Flopram_3.4.0_x64.dmg.tar.gz" },
-    "darwin-aarch64": { "signature": "", "url": "https://flopram.vercel.app/downloads/Flopram_3.4.0_aarch64.dmg.tar.gz" }
+    "linux-x86_64": {
+      "signature": "",
+      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.2_amd64.AppImage.tar.gz"
+    },
+    "windows-x86_64": {
+      "signature": "",
+      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.2_x64_en-US.msi.zip"
+    },
+    "darwin-x86_64": {
+      "signature": "",
+      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.2_x64.dmg.tar.gz"
+    },
+    "darwin-aarch64": {
+      "signature": "",
+      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.2_aarch64.dmg.tar.gz"
+    }
   }
 }
