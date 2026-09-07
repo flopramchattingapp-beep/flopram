@@ -115,7 +115,7 @@ jobs:
           name: web-build
           path: client/out
       - name: Install Tauri deps (Linux)
-        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libsoup2.4-dev javascriptcoregtk-4.1-dev patchelf libssl-dev
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libsoup2.4-dev libsoup-3.0-dev libjavascriptcoregtk-4.0-dev libjavascriptcoregtk-4.1-dev patchelf libssl-dev
       - name: Build Tauri (Linux AppImage + deb)
         run: |
           npm ci --prefix client

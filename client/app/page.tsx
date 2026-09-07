@@ -84,8 +84,9 @@ function Nav() {
 
 export default function Home() {
   return (
-    <div className="min-h-screen bg-[#050508] text-white flex flex-col">
+    <div className="h-dvh overflow-hidden bg-[#050508] text-white flex flex-col">
       <Nav />
+      <div className="flex-1 overflow-y-auto overscroll-contain">
 
       {/* Hero */}
       <div className="relative overflow-hidden">
@@ -211,6 +212,7 @@ export default function Home() {
             <Link href="/features" className="px-5 py-2 rounded-full bg-white/[0.06] border border-white/10 text-white text-sm hover:bg-white/10">See features</Link>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );
