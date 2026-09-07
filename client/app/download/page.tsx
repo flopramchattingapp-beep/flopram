@@ -11,8 +11,10 @@ import { useDeviceContext } from "@/context/DeviceContext";
 type ReleaseAsset = { name: string; browser_download_url: string; size: number };
 type Release = { tag_name: string; assets: ReleaseAsset[]; html_url: string; published_at: string; draft?: boolean };
 
-const VERSION = "v3.4.2";
-const RELEASE_DATE = "Sep 8, 2026";
+const VERSION = "v3.4.1";
+const RELEASE_DATE = "Sep 7, 2026";
+const NEXT_VERSION = "v3.4.2";
+const NEXT_STATUS = "In build — auto-updates when ready";
 
 const PLATFORMS = [
   { id: "ios", label: "iOS", Icon: Smartphone, file: "ipa", sub: "iPhone • iPad • 14+", color: "from-zinc-700 to-zinc-800", req: "iOS 14+ • 45 MB", cta: "Download for iOS" },
@@ -143,13 +145,32 @@ export default function DownloadPage() {
   ];
 
   useEffect(() => {
-    // Repo is private — unauthenticated GitHub API always 404s in the browser
-    // (causing the console 404 you saw). Use hardcoded known-good releases
-    // directly; no live fetch so no Failed to load resource noise.
-    setDesktopRelease(HARDCODED.find((x) => x.tag_name.startsWith("desktop-v")) || null);
-    setMobileRelease(HARDCODED.find((x) => x.tag_name.startsWith("mobile-v")) || null);
-    setLegacyRelease(HARDCODED.find((x) => /^v\d/.test(x.tag_name)) || null);
-    setLoading(false);
+    let cancelled = false;
+    const probe = async (candidates: Release[]) => {
+      for (const cand of candidates) {
+        const url = cand.assets[0]?.browser_download_url;
+        if (!url) continue;
+        try {
+          const r = await fetch(url, { method: "HEAD", cache: "no-store" });
+          if (r.ok) return cand;
+        } catch {}
+        // offline or CORS — treat as ok to avoid blocking downloads
+        // but for Vercel public files HEAD should succeed; on error try next
+      }
+      return candidates[0] || null;
+    };
+    (async () => {
+      const desktopCands = HARDCODED.filter((x) => x.tag_name.startsWith("desktop-v"));
+      const mobileCands = HARDCODED.filter((x) => x.tag_name.startsWith("mobile-v"));
+      const [desktop, mobile] = await Promise.all([probe(desktopCands), probe(mobileCands)]);
+      if (cancelled) return;
+      // If probe picked a future 3.4.2 that 404s, it falls through to 3.4.1
+      setDesktopRelease(desktop);
+      setMobileRelease(mobile);
+      setLegacyRelease(HARDCODED.find((x) => /^v\d/.test(x.tag_name)) || null);
+      setLoading(false);
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   const MOBILE_IDS = ["ios", "android"];
@@ -210,6 +231,9 @@ export default function DownloadPage() {
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mt-3">Download Flopram</h1>
           <p className="text-white/50 text-sm mt-2">Every platform, one version. Direct downloads, no store needed. Web is instant.</p>
+          <p className="text-amber-300/80 text-xs mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20">
+            {NEXT_VERSION} {NEXT_STATUS} — download {VERSION} now, it will auto-update to {NEXT_VERSION} when ready.
+          </p>
           {loading ? (
             <div className="mt-3 flex justify-center">
               <Skeleton className="h-3 w-40 rounded-full" />
