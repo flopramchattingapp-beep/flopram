@@ -39,36 +39,61 @@ export default function DownloadPage() {
   const [loading, setLoading] = useState(true);
   const [openReq, setOpenReq] = useState<string | null>(null);
 
-  // Separate release trains, WhatsApp-style: desktop-v* (MSI/DMG/AppImage)
-  // and mobile-v* (APK/IPA), with legacy v* releases as fallback.
+  // Separate release trains: desktop-v* (MSI/DMG/AppImage) and mobile-v* (APK/IPA).
+  // Repo is private, so unauthenticated GitHub API 404s in the browser. Use
+  // hardcoded known releases with direct download URLs; still try live fetch
+  // for future releases (silently falls back to hardcoded on 404/rate-limit).
+  const HARDCODED: Release[] = [
+    {
+      tag_name: "desktop-v3.3.0",
+      html_url: "https://github.com/mark-erick/flopram/releases/tag/desktop-v3.3.0",
+      published_at: "2026-09-06T22:38:49Z",
+      assets: [
+        { name: "Flopram_3.3.0_x64_en-US.msi", browser_download_url: "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.0/Flopram_3.3.0_x64_en-US.msi", size: 0 },
+        { name: "Flopram_3.3.0_x64-setup.exe", browser_download_url: "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.0/Flopram_3.3.0_x64-setup.exe", size: 0 },
+        { name: "Flopram_3.3.0_aarch64.dmg", browser_download_url: "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.0/Flopram_3.3.0_aarch64.dmg", size: 0 },
+      ],
+    },
+    {
+      tag_name: "mobile-v3.3.0",
+      html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.3.0",
+      published_at: "2026-09-06T22:38:49Z",
+      assets: [
+        { name: "Flopram-android-debug.apk", browser_download_url: "https://github.com/mark-erick/flopram/releases/download/mobile-v3.3.0/Flopram-android-debug.apk", size: 0 },
+      ],
+    },
+    {
+      tag_name: "v3.2.1",
+      html_url: "https://github.com/mark-erick/flopram/releases/tag/v3.2.1",
+      published_at: "2026-09-04T05:02:31Z",
+      assets: [],
+    },
+  ];
+
   useEffect(() => {
     let cancelled = false;
+    const apply = (list: Release[]) => {
+      if (cancelled) return;
+      setDesktopRelease(list.find((x) => x.tag_name.startsWith("desktop-v")) || null);
+      setMobileRelease(list.find((x) => x.tag_name.startsWith("mobile-v")) || null);
+      setLegacyRelease(list.find((x) => /^v\d/.test(x.tag_name)) || null);
+    };
+    apply(HARDCODED);
+    setLoading(false);
     (async () => {
       try {
         const r = await fetch("https://api.github.com/repos/mark-erick/flopram/releases?per_page=30", {
           headers: { Accept: "application/vnd.github.v3+json" },
         });
-        if (!r.ok) throw new Error("no releases");
+        if (!r.ok) return;
         const list = ((await r.json()) as Release[]).filter((x) => !x.draft);
-        if (cancelled) return;
-        setDesktopRelease(list.find((x) => x.tag_name.startsWith("desktop-v")) || null);
-        setMobileRelease(list.find((x) => x.tag_name.startsWith("mobile-v")) || null);
-        setLegacyRelease(list.find((x) => /^v\d/.test(x.tag_name)) || null);
+        // Merge live assets over hardcoded if we got anything (keeps private-repo fallback)
+        if (list.length > 0) apply(list);
       } catch {
-        if (!cancelled) {
-          setDesktopRelease(null);
-          setMobileRelease(null);
-          setLegacyRelease(null);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
+        // Private repo or rate-limit — hardcoded stays
       }
     })();
-    const t = setTimeout(() => !cancelled && setLoading(false), 2000);
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
+    return () => { cancelled = true; };
   }, []);
 
   const MOBILE_IDS = ["ios", "android"];
@@ -196,7 +221,7 @@ export default function DownloadPage() {
                       <Skeleton className="h-3 w-24 rounded-full" />
                     ) : asset ? (
                       <p className="text-emerald-400 text-xs font-mono truncate">
-                        {asset.name} • {(asset.size / 1024 / 1024).toFixed(1)} MB
+                        {asset.name}{asset.size ? ` • ${(asset.size / 1024 / 1024).toFixed(1)} MB` : ""}
                       </p>
                     ) : isWeb ? (
                       <p className="text-white/30 text-xs">Instant • PWA ready</p>
