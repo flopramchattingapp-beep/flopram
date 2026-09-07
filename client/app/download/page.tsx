@@ -45,6 +45,24 @@ export default function DownloadPage() {
   // for future releases (silently falls back to hardcoded on 404/rate-limit).
   const HARDCODED: Release[] = [
     {
+      tag_name: "desktop-v3.3.1",
+      html_url: "https://github.com/mark-erick/flopram/releases/tag/desktop-v3.3.1",
+      published_at: "2026-09-07T01:30:00Z",
+      assets: [
+        { name: "Flopram_3.3.1_x64_en-US.msi", browser_download_url: "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.1/Flopram_3.3.1_x64_en-US.msi", size: 0 },
+        { name: "Flopram_3.3.1_x64-setup.exe", browser_download_url: "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.1/Flopram_3.3.1_x64-setup.exe", size: 0 },
+        { name: "Flopram_3.3.1_aarch64.dmg", browser_download_url: "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.1/Flopram_3.3.1_aarch64.dmg", size: 0 },
+      ],
+    },
+    {
+      tag_name: "mobile-v3.3.1",
+      html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.3.1",
+      published_at: "2026-09-07T01:30:00Z",
+      assets: [
+        { name: "Flopram-android-debug.apk", browser_download_url: "https://github.com/mark-erick/flopram/releases/download/mobile-v3.3.1/Flopram-android-debug.apk", size: 0 },
+      ],
+    },
+    {
       tag_name: "desktop-v3.3.0",
       html_url: "https://github.com/mark-erick/flopram/releases/tag/desktop-v3.3.0",
       published_at: "2026-09-06T22:38:49Z",
@@ -71,29 +89,13 @@ export default function DownloadPage() {
   ];
 
   useEffect(() => {
-    let cancelled = false;
-    const apply = (list: Release[]) => {
-      if (cancelled) return;
-      setDesktopRelease(list.find((x) => x.tag_name.startsWith("desktop-v")) || null);
-      setMobileRelease(list.find((x) => x.tag_name.startsWith("mobile-v")) || null);
-      setLegacyRelease(list.find((x) => /^v\d/.test(x.tag_name)) || null);
-    };
-    apply(HARDCODED);
+    // Repo is private — unauthenticated GitHub API always 404s in the browser
+    // (causing the console 404 you saw). Use hardcoded known-good releases
+    // directly; no live fetch so no Failed to load resource noise.
+    setDesktopRelease(HARDCODED.find((x) => x.tag_name.startsWith("desktop-v")) || null);
+    setMobileRelease(HARDCODED.find((x) => x.tag_name.startsWith("mobile-v")) || null);
+    setLegacyRelease(HARDCODED.find((x) => /^v\d/.test(x.tag_name)) || null);
     setLoading(false);
-    (async () => {
-      try {
-        const r = await fetch("https://api.github.com/repos/mark-erick/flopram/releases?per_page=30", {
-          headers: { Accept: "application/vnd.github.v3+json" },
-        });
-        if (!r.ok) return;
-        const list = ((await r.json()) as Release[]).filter((x) => !x.draft);
-        // Merge live assets over hardcoded if we got anything (keeps private-repo fallback)
-        if (list.length > 0) apply(list);
-      } catch {
-        // Private repo or rate-limit — hardcoded stays
-      }
-    })();
-    return () => { cancelled = true; };
   }, []);
 
   const MOBILE_IDS = ["ios", "android"];
