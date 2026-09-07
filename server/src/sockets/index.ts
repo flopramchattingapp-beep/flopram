@@ -47,6 +47,7 @@ export const isBlockedBetween = async (aId: string, bId: string): Promise<boolea
 };
 
 export const setupSocket = (httpServer: HttpServer) => {
+  const NATIVE_ORIGIN_RE = /^(tauri|https:\/\/tauri\.localhost|capacitor|ionic):\/\//;
   const io = new Server(httpServer, {
     cors: {
       origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
@@ -56,7 +57,7 @@ export const setupSocket = (httpServer: HttpServer) => {
           "http://127.0.0.1:3000",
           "http://localhost:3000",
         ];
-        if (allowed.includes(origin) || /^https?:\/\/192\.168\.\d+\.\d+:\d+$/.test(origin) || /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin)) {
+        if (allowed.includes(origin) || NATIVE_ORIGIN_RE.test(origin) || /^https?:\/\/192\.168\.\d+\.\d+:\d+$/.test(origin) || /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin)) {
           callback(null, true);
         } else {
           callback(new Error("Not allowed by CORS"));

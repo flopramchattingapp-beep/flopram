@@ -43,6 +43,7 @@ const app = express();
 app.set("trust proxy", 1);
 const httpServer = createServer(app);
 
+const NATIVE_ORIGIN_RE = /^(tauri|https:\/\/tauri\.localhost|capacitor|ionic):\/\//;
 app.use(cors({
   origin: (origin, callback) => {
     const allowed = [
@@ -50,7 +51,7 @@ app.use(cors({
       "http://127.0.0.1:3000",
       "http://localhost:3000",
     ];
-    if (!origin || allowed.includes(origin) || /^http:\/\/192\.168\.\d+\.\d+:\d+$/.test(origin) || /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin)) {
+    if (!origin || allowed.includes(origin) || NATIVE_ORIGIN_RE.test(origin) || /^http:\/\/192\.168\.\d+\.\d+:\d+$/.test(origin) || /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin)) {
       callback(null, true);
     } else {
       callback(null, false);

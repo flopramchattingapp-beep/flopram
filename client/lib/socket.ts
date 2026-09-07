@@ -31,7 +31,7 @@ export const getSocket = (token?: string): Socket => {
   if (!socket && token) {
     socket = io(getSocketUrl(), {
       auth: { token },
-      transports: isHttpsContext() ? ["polling", "websocket"] : ["websocket", "polling"],
+      transports: isNativeApp() || isHttpsContext() ? ["polling", "websocket"] : ["websocket", "polling"],
     });
   }
   return socket!;
