@@ -327,7 +327,8 @@ async function fetchAdmin(path: string, options: RequestInit = {}) {
   };
   if (token) headers["Authorization"] = `Bearer ${token}`;
   if (options.body instanceof FormData) delete headers["Content-Type"];
-  const res = await fetch(`${API_URL}/admin${path}`, { ...options, headers });
+  const adminUrl = !API_BASE && isNativeRuntime() ? `${RENDER_API}/api/admin${path}` : `${API_URL}/admin${path}`;
+  const res = await fetch(adminUrl, { ...options, headers });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: "Request failed" }));
     throw new Error(err.error || "Request failed");

@@ -11,8 +11,8 @@ import { useDeviceContext } from "@/context/DeviceContext";
 type ReleaseAsset = { name: string; browser_download_url: string; size: number };
 type Release = { tag_name: string; assets: ReleaseAsset[]; html_url: string; published_at: string; draft?: boolean };
 
-const VERSION = "v3.4.1";
-const RELEASE_DATE = "Sep 7, 2026";
+const VERSION = "v3.4.2";
+const RELEASE_DATE = "Sep 8, 2026";
 
 const PLATFORMS = [
   { id: "ios", label: "iOS", Icon: Smartphone, file: "ipa", sub: "iPhone • iPad • 14+", color: "from-zinc-700 to-zinc-800", req: "iOS 14+ • 45 MB", cta: "Download for iOS" },
@@ -44,6 +44,24 @@ export default function DownloadPage() {
   // hardcoded known releases with direct download URLs; still try live fetch
   // for future releases (silently falls back to hardcoded on 404/rate-limit).
   const HARDCODED: Release[] = [
+    {
+      tag_name: "desktop-v3.4.2",
+      html_url: "https://github.com/mark-erick/flopram/releases/tag/desktop-v3.4.2",
+      published_at: "2026-09-08T04:00:00Z",
+      assets: [
+        { name: "Flopram_3.4.2_x64_en-US.msi", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.4.2_x64_en-US.msi", size: 0 },
+        { name: "Flopram_3.4.2_x64-setup.exe", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.4.2_x64-setup.exe", size: 0 },
+        { name: "Flopram_3.4.2_aarch64.dmg", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.4.2_aarch64.dmg", size: 0 },
+      ],
+    },
+    {
+      tag_name: "mobile-v3.4.2",
+      html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.4.2",
+      published_at: "2026-09-08T04:00:00Z",
+      assets: [
+        { name: "Flopram-android-debug.apk", browser_download_url: "https://flopram.vercel.app/downloads/Flopram-android-debug.apk", size: 0 },
+      ],
+    },
     {
       tag_name: "desktop-v3.4.1",
       html_url: "https://github.com/mark-erick/flopram/releases/tag/desktop-v3.4.1",

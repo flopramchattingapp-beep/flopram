@@ -61,7 +61,7 @@ jobs:
           } else {
             Write-Host "::warning::Rust toolchain not found and scoop tauri-dependencies unavailable; build may fail."
           }
-      - name: Build Tauri (Windows MSI + NSIS)
+      - name: Build Tauri (Windows MSI + NSIS + updater)
         working-directory: client
         run: |
           npm ci
@@ -71,14 +71,32 @@ jobs:
           TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
           TAURI_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
           NEXT_PUBLIC_API_URL: "https://flopram.onrender.com"
+      - name: List bundles (debug)
+        shell: pwsh
+        run: Get-ChildItem -Recurse -File client/src-tauri/target | Select-Object FullName, Length | Out-String -Width 400; Get-ChildItem -Recurse -File client/src-tauri/target/x86_64-pc-windows-msvc/release/bundle 2>&1 | Out-String -Width 400
       - uses: softprops/action-gh-release@v1
         if: startsWith(github.ref, 'refs/tags/')
         with:
           files: |
             client/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/**/*.msi
             client/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/**/*.exe
+            client/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/**/*.zip
+            client/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/**/*.tar.gz
+            client/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/**/*.sig
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tauri-windows-bundle
+          path: |
+            client/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/**/*.msi
+            client/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/**/*.exe
+            client/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/**/*.zip
+            client/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/**/*.tar.gz
+            client/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/**/*.sig
+          retention-days: 14
+          if-no-files-found: warn
 
   tauri-macos:
     runs-on: macos-latest
@@ -96,7 +114,7 @@ jobs:
           path: client/out
       - name: Install Tauri deps (macOS)
         run: brew install librsvg
-      - name: Build Tauri (macOS DMG)
+      - name: Build Tauri (macOS DMG + updater)
         run: |
           npm ci --prefix client
           TAURI=1 NEXT_PUBLIC_API_URL=https://flopram.onrender.com npm run build --prefix client
@@ -106,18 +124,33 @@ jobs:
           TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
           TAURI_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
           MACOSX_DEPLOYMENT_TARGET: "12.0"
+      - name: List bundles (debug)
+        run: ls -R client/src-tauri/target/release/bundle || true; find client/src-tauri/target -name "*.sig" -o -name "*.tar.gz" | head -20
       - uses: softprops/action-gh-release@v1
         if: startsWith(github.ref, 'refs/tags/')
         with:
           files: |
             client/src-tauri/target/release/bundle/dmg/*.dmg
             client/src-tauri/target/release/bundle/macos/*.app
+            client/src-tauri/target/release/bundle/**/*.tar.gz
+            client/src-tauri/target/release/bundle/**/*.sig
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tauri-macos-bundle
+          path: |
+            client/src-tauri/target/release/bundle/**/*.dmg
+            client/src-tauri/target/release/bundle/**/*.tar.gz
+            client/src-tauri/target/release/bundle/**/*.sig
+          retention-days: 14
+          if-no-files-found: warn
 
   tauri-linux:
     runs-on: ubuntu-latest
     needs: web
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -129,7 +162,7 @@ jobs:
           path: client/out
       - name: Install Tauri deps (Linux)
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libsoup2.4-dev libsoup-3.0-dev libjavascriptcoregtk-4.0-dev libjavascriptcoregtk-4.1-dev patchelf libssl-dev
-      - name: Build Tauri (Linux AppImage + deb)
+      - name: Build Tauri (Linux AppImage + deb + updater)
         run: |
           npm ci --prefix client
           TAURI=1 NEXT_PUBLIC_API_URL=https://flopram.onrender.com npm run build --prefix client
@@ -144,5 +177,164 @@ jobs:
           files: |
             client/src-tauri/target/release/bundle/**/*.AppImage
             client/src-tauri/target/release/bundle/**/*.deb
+            client/src-tauri/target/release/bundle/**/*.tar.gz
+            client/src-tauri/target/release/bundle/**/*.sig
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish-updater:
+    runs-on: ubuntu-latest
+    needs: [tauri-windows, tauri-macos]
+    if: always() && startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: ./artifacts
+      - name: Generate updater.json + copy to public/downloads
+        run: |
+          node -e '
+          const fs=require("fs");
+          const path=require("path");
+          const tag=process.env.GITHUB_REF_NAME || "";
+          const version=tag.replace(/^desktop-v/,"") || require("./client/package.json").version;
+          const pubDate=new Date().toISOString();
+          const artifactsRoot="./artifacts";
+          function findFiles(dir, ext) {
+            const out=[];
+            if(!fs.existsSync(dir)) return out;
+            const stack=[dir];
+            while(stack.length){
+              const cur=stack.pop();
+              for(const e of fs.readdirSync(cur,{withFileTypes:true})){
+                const p=path.join(cur,e.name);
+                if(e.isDirectory()) stack.push(p);
+                else if(e.name.endsWith(ext)) out.push(p);
+              }
+            }
+            return out;
+          }
+          function readSigFor(tarPath){
+            const sigPath=tarPath+".sig";
+            if(fs.existsSync(sigPath)) return fs.readFileSync(sigPath,"utf8").trim();
+            // search for any .sig with same base
+            const dir=path.dirname(tarPath);
+            const base=path.basename(tarPath);
+            const cands=findFiles(dir,".sig").filter(p=>p.includes(base));
+            if(cands[0] && fs.existsSync(cands[0])) return fs.readFileSync(cands[0],"utf8").trim();
+            return "";
+          }
+          // Map Tauri platform keys to artifact patterns
+          // Windows: x64 msi.zip / msi.zip.sig, Linux: AppImage.tar.gz, macOS: app.tar.gz / dmg.tar.gz
+          const sigFiles=findFiles(artifactsRoot,".sig");
+          console.log("Found sig files:", sigFiles);
+          const tarFiles=findFiles(artifactsRoot,".tar.gz").concat(findFiles(artifactsRoot,".zip"));
+          console.log("Found tar/zip files:", tarFiles);
+          // Fallback: generate from downloaded artifacts listing
+          // Try to read signatures by platform
+          let winSig="", macIntelSig="", macArmSig="", linuxSig="";
+          let winUrl="", macIntelUrl="", macArmUrl="", linuxUrl="";
+          const baseUrl="https://flopram.vercel.app/downloads";
+          // Attempt to locate by name hints
+          for(const sig of sigFiles){
+            const c=fs.readFileSync(sig,"utf8").trim();
+            if(/windows|x64.*msi|msi\.zip/i.test(sig) && !winSig){ winSig=c; winUrl=baseUrl+"/Flopram_"+version+"_x64_en-US.msi.zip"; }
+            else if(/x86_64|intel/i.test(sig) && !macIntelSig){ macIntelSig=c; macIntelUrl=baseUrl+"/Flopram_"+version+"_x64.dmg.tar.gz"; }
+            else if(/aarch64|arm64/i.test(sig) && !macArmSig){ macArmSig=c; macArmUrl=baseUrl+"/Flopram_"+version+"_aarch64.dmg.tar.gz"; }
+            else if(/appimage|linux/i.test(sig) && !linuxSig){ linuxSig=c; linuxUrl=baseUrl+"/Flopram_"+version+"_amd64.AppImage.tar.gz"; }
+          }
+          // If no sigs found, leave empty (will be filled manually after checking release)
+          const updater={
+            version,
+            notes: "Flopram v"+version+" - native API fix + mobile viewport + signed updater",
+            pub_date: pubDate,
+            platforms: {
+              "linux-x86_64": { signature: linuxSig, url: linuxUrl || baseUrl+"/Flopram_"+version+"_amd64.AppImage.tar.gz" },
+              "windows-x86_64": { signature: winSig, url: winUrl || baseUrl+"/Flopram_"+version+"_x64_en-US.msi.zip" },
+              "darwin-x86_64": { signature: macIntelSig, url: macIntelUrl || baseUrl+"/Flopram_"+version+"_x64.dmg.tar.gz" },
+              "darwin-aarch64": { signature: macArmSig, url: macArmUrl || baseUrl+"/Flopram_"+version+"_aarch64.dmg.tar.gz" }
+            }
+          };
+          console.log("Generated updater.json:", JSON.stringify(updater,null,2));
+          fs.mkdirSync("client/public",{recursive:true});
+          fs.writeFileSync("client/public/updater.json", JSON.stringify(updater,null,2));
+          // Also write to root for artifact
+          fs.writeFileSync("updater.json", JSON.stringify(updater,null,2));
+          // Copy downloadable bundles to public/downloads for Vercel hosting
+          fs.mkdirSync("client/public/downloads",{recursive:true});
+          function copyArtifacts(){
+            const allFiles=findFiles(artifactsRoot,"");
+            // Actually collect all files
+            const stack=[artifactsRoot];
+            const files=[];
+            while(stack.length){
+              const cur=stack.pop();
+              if(!fs.existsSync(cur)) continue;
+              for(const e of fs.readdirSync(cur,{withFileTypes:true})){
+                const p=path.join(cur,e.name);
+                if(e.isDirectory()) stack.push(p);
+                else files.push(p);
+              }
+            }
+            for(const f of files){
+              const name=path.basename(f);
+              // Only copy relevant installer types
+              if(/\.(msi|exe|dmg|AppImage|deb|apk)$/i.test(name)){
+                const dest=path.join("client/public/downloads", name.replace(/app-.*\.apk/i,"Flopram-android-debug.apk"));
+                // Normalize to expected public names
+                let targetName=name;
+                if(/\.msi$/i.test(name) && !name.includes(version)) targetName="Flopram_"+version+"_x64_en-US.msi";
+                if(/\.exe$/i.test(name)) targetName="Flopram_"+version+"_x64-setup.exe";
+                if(/\.dmg$/i.test(name)){
+                  if(/aarch64|arm64/i.test(f) || name.includes("aarch64")) targetName="Flopram_"+version+"_aarch64.dmg";
+                  else targetName="Flopram_"+version+"_x64.dmg";
+                }
+                if(/\.AppImage$/i.test(name)) targetName="Flopram_"+version+"_amd64.AppImage";
+                const dest2=path.join("client/public/downloads", targetName);
+                try{ fs.copyFileSync(f, dest2); console.log("Copied", f, "->", dest2); }catch(e){ console.log("copy fail",e.message); }
+              }
+              if(/\.(zip|tar\.gz)$/i.test(name)){
+                const dest=path.join("client/public/downloads", name);
+                try{ fs.copyFileSync(f, dest); console.log("Copied updater", f, "->", dest); }catch{}
+                const sigSrc=f+".sig";
+                if(fs.existsSync(sigSrc)){
+                  const destSig=path.join("client/public/downloads", path.basename(sigSrc));
+                  try{ fs.copyFileSync(sigSrc, destSig); console.log("Copied sig", sigSrc, "->", destSig); }catch{}
+                }
+              }
+              if(/\.sig$/i.test(name)){
+                const dest=path.join("client/public/downloads", name);
+                try{ fs.copyFileSync(f, dest); }catch{}
+              }
+            }
+          }
+          copyArtifacts();
+          console.log("Done generating updater and copying downloads");
+          '
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+      - name: Commit updater.json + downloads to repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add client/public/updater.json client/public/downloads 2>&1 || true
+          if git diff --cached --quiet; then
+            echo "No updater changes to commit"
+            exit 0
+          fi
+          git commit -m "chore: publish updater.json + downloads for ${{ github.ref_name }} [skip ci]"
+          git push origin HEAD:master
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: softprops/action-gh-release@v1
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: |
+            updater.json
+            client/public/downloads/*.zip
+            client/public/downloads/*.tar.gz
+            client/public/downloads/*.sig
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
