@@ -10,6 +10,9 @@ import { useDeviceContext } from "@/context/DeviceContext";
 import MobileShell from "@/components/mobile/MobileShell";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useToast } from "@/components/ToastProvider";
+import OnboardingWizard from "@/components/onboarding/OnboardingWizard";
+import FeatureGuideModal from "@/components/onboarding/FeatureGuide";
+import { isOnboardingComplete, shouldShowGuide, markGuideSeen } from "@/lib/onboarding";
 import { getNotifPrefs, bumpTaskbarBadge, clearTaskbarBadge, startRingtone } from "@/lib/notifPrefs";
 import NavigationSidebar, { NavTab } from "@/components/NavigationSidebar";
 import ConversationList from "@/components/ConversationList";
@@ -122,6 +125,41 @@ const [showGhost, setShowGhost] = useState(false);
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
   const { showNotification, requestPermission, permission, subscribeToPush } = useNotifications(user?.id);
   const { addToast } = useToast();
+  const [showOnboardingWizard, setShowOnboardingWizard] = useState(false);
+  const [activeGuide, setActiveGuide] = useState<string | null>(null);
+  const { isNative } = useDeviceContext();
+
+  // Native first-launch: if onboarding not done, show wizard before anything else
+  useEffect(() => {
+    if (isNative && user && !isOnboardingComplete()) {
+      setShowOnboardingWizard(true);
+    }
+  }, [isNative, user]);
+
+  // Feature guides: show once on first visit/click, then never again unless app updates
+  useEffect(() => {
+    if (showOnboardingWizard) return;
+    const map: Record<string, string> = {
+      chats: "ghost",
+      status: "status",
+      calls: "calls",
+      communities: "communities",
+      channels: "channels",
+      ai: "ai",
+      settings: "business",
+    };
+    const gid = map[activeNav];
+    if (gid && shouldShowGuide(gid)) {
+      // Small delay so panel transition finishes
+      const t = setTimeout(() => setActiveGuide(gid), 400);
+      return () => clearTimeout(t);
+    }
+  }, [activeNav, showOnboardingWizard]);
+
+  const handleGuideClose = () => {
+    if (activeGuide) markGuideSeen(activeGuide);
+    setActiveGuide(null);
+  };
 
   const loadBroadcastLists = useCallback(async () => {
     try {
@@ -608,6 +646,15 @@ const [showGhost, setShowGhost] = useState(false);
     );
   }
 
+  // Big update: native setup + one-time guides
+  if (showOnboardingWizard) {
+    return (
+      <div className="h-dvh bg-gray-950">
+        <OnboardingWizard onDone={() => setShowOnboardingWizard(false)} />
+      </div>
+    );
+  }
+
   if (isMobile) {
     return (
       <div className="h-dvh flex flex-col bg-gray-950">
@@ -646,6 +693,7 @@ const [showGhost, setShowGhost] = useState(false);
         detailsNode={groupInfoNode}
       />
       {overlays}
+      {activeGuide && <FeatureGuideModal featureId={activeGuide} onClose={handleGuideClose} />}
       </div>
     );
   }
@@ -755,6 +803,7 @@ const [showGhost, setShowGhost] = useState(false);
       </div>
 
       {overlays}
+      {activeGuide && <FeatureGuideModal featureId={activeGuide} onClose={handleGuideClose} />}
     </div>
   );
 }

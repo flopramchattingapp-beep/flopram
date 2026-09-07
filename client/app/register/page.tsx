@@ -4,7 +4,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
+import { useDeviceContext } from "@/context/DeviceContext";
 import Logo from "@/components/Logo";
+import OnboardingWizard from "@/components/onboarding/OnboardingWizard";
+import { isOnboardingComplete } from "@/lib/onboarding";
 
 export default function RegisterPage() {
   const [username, setUsername] = useState("");
@@ -14,7 +17,9 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const { register } = useAuth();
+  const { isNative } = useDeviceContext();
   const router = useRouter();
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,13 +27,22 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       await register(username, email, password, phone);
-      router.replace("/chat");
+      // Native apps: run setup wizard before entering chat
+      if (isNative && !isOnboardingComplete()) {
+        setShowOnboarding(true);
+      } else {
+        router.replace("/chat");
+      }
     } catch (err: any) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
   };
+
+  if (showOnboarding) {
+    return <OnboardingWizard onDone={() => router.replace("/chat")} />;
+  }
 
   return (
     <div className="h-full flex items-center justify-center bg-gray-950">

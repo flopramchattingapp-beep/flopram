@@ -90,9 +90,12 @@ export default function Home() {
   const { isNative } = useDeviceContext();
 
   // Installed apps (Tauri desktop, Capacitor mobile) are messaging apps
-  // from first launch — skip the marketing landing entirely.
+  // from first launch — show sign-up first, then onboarding, never the marketing landing.
   useEffect(() => {
-    if (isNative) router.replace("/chat");
+    if (!isNative) return;
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    if (!token) router.replace("/register");
+    else router.replace("/chat");
   }, [isNative, router]);
 
   if (isNative) {
