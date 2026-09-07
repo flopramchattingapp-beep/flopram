@@ -34,8 +34,8 @@
       "targets": "all",
       "windows": { "certificateThumbprint": null, "digestAlgorithm": "sha256", "signingIdentity": null, "nsis": { "installerIcon": "icons/icon.ico" } }
     },
-    "security": { "csp": "default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ws: wss: https://flopram.onrender.com https://api.github.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" },
-    "updater": { "active": false },
+    "security": { "csp": "default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: https://flopram.vercel.app https://flopram.onrender.com; font-src 'self' data:; connect-src 'self' https://flopram.vercel.app https://flopram.onrender.com wss://flopram.onrender.com https://api.github.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" },
+    "updater": { "active": true, "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZDODdDNUNFRUQ1MTMxODYKUldTR01WSHR6c1dIYkRmQnArUWRtbVFxc2k0SldxN3dia3ZxZ3hmRHo0N1p6MENjZGtKS2d4dFgK", "endpoints": ["https://flopram.vercel.app/updater.json"] },
     "windows": [{ "fullscreen": false, "height": 800, "resizable": true, "title": "Flopram", "width": 1200, "minWidth": 800, "minHeight": 600 }]
   }
 }

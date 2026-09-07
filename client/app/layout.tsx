@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/components/ThemeContext";
 import { ToastProvider } from "@/components/ToastProvider";
 import { DeviceProvider } from "@/context/DeviceContext";
 import AppLockGate from "@/components/AppLockGate";
+import UpdateBanner from "@/components/UpdateBanner";
 
 export const metadata: Metadata = {
   title: "Flopram",
@@ -39,6 +40,7 @@ export default function RootLayout({
             <Providers>
               <ToastProvider>
                 <AppLockGate>
+                  <UpdateBanner />
                   <div id="app-root" className="fixed inset-0 w-full h-full overflow-hidden">{children}</div>
                 </AppLockGate>
               </ToastProvider>
