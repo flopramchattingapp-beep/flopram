@@ -1,6 +1,6 @@
 const ONBOARDING_KEY = "flopram_onboarding_v3";
 const GUIDES_KEY = "flopram_guides_seen_v3";
-const APP_VERSION = "3.4.0";
+const APP_VERSION = "3.4.1";
 
 export type OnboardingState = {
   completed: boolean;
