@@ -100,14 +100,14 @@ export default function Home() {
 
   if (isNative) {
     return (
-      <div className="h-dvh bg-[#050508] flex items-center justify-center">
+      <div className="h-full bg-[#050508] flex items-center justify-center">
         <div className="w-8 h-8 rounded-full border-2 border-white/10 border-t-emerald-500 animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="h-dvh overflow-hidden bg-[#050508] text-white flex flex-col">
+    <div className="h-full overflow-hidden bg-[#050508] text-white flex flex-col">
       <Nav />
       <div className="flex-1 overflow-y-auto overscroll-contain">
 

@@ -649,7 +649,7 @@ const [showGhost, setShowGhost] = useState(false);
   // Big update: native setup + one-time guides
   if (showOnboardingWizard) {
     return (
-      <div className="h-dvh bg-gray-950">
+      <div className="h-full bg-gray-950">
         <OnboardingWizard onDone={() => setShowOnboardingWizard(false)} />
       </div>
     );
@@ -657,7 +657,7 @@ const [showGhost, setShowGhost] = useState(false);
 
   if (isMobile) {
     return (
-      <div className="h-dvh flex flex-col bg-gray-950">
+      <div className="h-full flex flex-col bg-gray-950">
       <MobileShell
         user={user}
         chats={displayChats}
@@ -699,7 +699,7 @@ const [showGhost, setShowGhost] = useState(false);
   }
 
   return (
-    <div className="h-dvh flex flex-col bg-gray-950">
+    <div className="h-full flex flex-col bg-gray-950">
       <div className={`${activeChat ? "hidden md:flex" : "flex"} items-center gap-2.5 px-4 py-2 bg-gray-900 border-b border-gray-800 flex-shrink-0 sticky top-0 z-20`}>
         <Logo size="sm" />
         <div className="ml-auto">

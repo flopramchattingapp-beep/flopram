@@ -1,6 +1,17 @@
 import { dedupedFetch, setCache, invalidate } from "./cache";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
+const RENDER_API = "https://flopram.onrender.com";
+function isNativeRuntime(): boolean {
+  if (typeof window === "undefined") return false;
+  const w = window as any;
+  return !!(w.Capacitor?.isNativePlatform?.() || w.__TAURI__);
+}
+const API_BASE = (() => {
+  const env = process.env.NEXT_PUBLIC_API_URL || "";
+  if (env) return env;
+  if (isNativeRuntime()) return RENDER_API;
+  return "";
+})();
 const API_URL = `${API_BASE}/api`;
 
 async function fetchApi(path: string, options: RequestInit = {}) {
@@ -20,7 +31,12 @@ async function fetchApi(path: string, options: RequestInit = {}) {
       delete headers["Content-Type"];
     }
 
-    const res = await fetch(`${API_URL}${path}`, { ...options, headers });
+    // Native shell has no Vercel rewrite — ensure absolute URL
+    const url = API_URL.startsWith("http") ? `${API_URL}${path}` : `${API_URL}${path}`;
+    // Fallback for native where API_BASE was "" at module init but runtime is native
+    const finalUrl =
+      !API_BASE && isNativeRuntime() ? `${RENDER_API}/api${path}` : url;
+    const res = await fetch(finalUrl, { ...options, headers });
 
     if (res.status === 401) {
       localStorage.removeItem("token");
