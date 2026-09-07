@@ -2,26 +2,38 @@ import { useState, useEffect } from "react";
 
 export type DeviceOS = "ios" | "android" | "macos" | "windows" | "linux" | "unknown";
 export type DeviceType = "mobile" | "tablet" | "desktop" | "unknown";
+export type AppPlatform = "web" | "android" | "ios" | "tauri";
 
 interface DeviceInfo {
   os: DeviceOS;
   type: DeviceType;
+  platform: AppPlatform;
   isMobile: boolean;
   isApple: boolean;
+  isNative: boolean;
+  isTauri: boolean;
+  isCapacitor: boolean;
 }
 
 export function useDevice(): DeviceInfo {
   const [device, setDevice] = useState<DeviceInfo>({
     os: "unknown",
     type: "unknown",
+    platform: "web",
     isMobile: false,
     isApple: false,
+    isNative: false,
+    isTauri: false,
+    isCapacitor: false,
   });
 
   useEffect(() => {
     const detectDevice = () => {
       const ua = navigator.userAgent;
       const platform = navigator.platform;
+      const w = window as any;
+      const isTauri = !!w.__TAURI__;
+      const isCapacitor = !!w.Capacitor?.isNativePlatform?.();
 
       let os: DeviceOS = "unknown";
       let type: DeviceType = "unknown";
@@ -48,11 +60,17 @@ export function useDevice(): DeviceInfo {
         type = "desktop";
       }
 
+      const appPlatform: AppPlatform = isTauri ? "tauri" : isCapacitor ? (os === "ios" ? "ios" : "android") : "web";
+
       setDevice({
         os,
         type,
+        platform: appPlatform,
         isMobile: type === "mobile" || type === "tablet",
         isApple: os === "ios" || os === "macos",
+        isNative: isTauri || isCapacitor,
+        isTauri,
+        isCapacitor,
       });
     };
 

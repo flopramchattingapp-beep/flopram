@@ -1,13 +1,17 @@
 "use client";
 
 import React, { createContext, useContext, useMemo } from "react";
-import { useDevice, DeviceOS, DeviceType } from "@/hooks/useDevice";
+import { useDevice, DeviceOS, DeviceType, AppPlatform } from "@/hooks/useDevice";
 
 interface DeviceContextType {
   os: DeviceOS;
   type: DeviceType;
+  platform: AppPlatform;
   isMobile: boolean;
   isApple: boolean;
+  isNative: boolean;
+  isTauri: boolean;
+  isCapacitor: boolean;
 }
 
 const DeviceContext = createContext<DeviceContextType | undefined>(undefined);
