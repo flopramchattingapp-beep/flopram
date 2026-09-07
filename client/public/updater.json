@@ -1,11 +1,11 @@
 {
-  "version": "3.3.1",
-  "notes": "Flopram v3.3.1 — native apps launch straight into chat (no landing). See https://github.com/mark-erick/flopram/releases for notes.",
-  "pub_date": "2026-09-07T01:30:00Z",
+  "version": "3.4.0",
+  "notes": "Flopram v3.4.0 — Big update: native-first signup, setup wizard, and one-time feature guides. See https://github.com/mark-erick/flopram/releases for notes.",
+  "pub_date": "2026-09-07T02:00:00Z",
   "platforms": {
-    "linux-x86_64": { "signature": "", "url": "https://flopram.vercel.app/downloads/Flopram_3.3.1_amd64.AppImage.tar.gz" },
-    "windows-x86_64": { "signature": "", "url": "https://flopram.vercel.app/downloads/Flopram_3.3.1_x64_en-US.msi.zip" },
-    "darwin-x86_64": { "signature": "", "url": "https://flopram.vercel.app/downloads/Flopram_3.3.1_x64.dmg.tar.gz" },
-    "darwin-aarch64": { "signature": "", "url": "https://flopram.vercel.app/downloads/Flopram_3.3.1_aarch64.dmg.tar.gz" }
+    "linux-x86_64": { "signature": "", "url": "https://flopram.vercel.app/downloads/Flopram_3.4.0_amd64.AppImage.tar.gz" },
+    "windows-x86_64": { "signature": "", "url": "https://flopram.vercel.app/downloads/Flopram_3.4.0_x64_en-US.msi.zip" },
+    "darwin-x86_64": { "signature": "", "url": "https://flopram.vercel.app/downloads/Flopram_3.4.0_x64.dmg.tar.gz" },
+    "darwin-aarch64": { "signature": "", "url": "https://flopram.vercel.app/downloads/Flopram_3.4.0_aarch64.dmg.tar.gz" }
   }
 }

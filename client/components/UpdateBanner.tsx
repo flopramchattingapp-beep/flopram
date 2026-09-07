@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Download, X, RefreshCw } from "lucide-react";
 import { useDeviceContext } from "@/context/DeviceContext";
 
-const INSTALLED_VERSION = "3.3.1";
+const INSTALLED_VERSION = "3.4.0";
 const UPDATER_URL = "https://flopram.vercel.app/updater.json";
 
 function isNewer(latest: string, current: string): boolean {
