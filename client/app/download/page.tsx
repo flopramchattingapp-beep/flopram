@@ -49,9 +49,9 @@ export default function DownloadPage() {
       html_url: "https://github.com/mark-erick/flopram/releases/tag/desktop-v3.3.1",
       published_at: "2026-09-07T01:30:00Z",
       assets: [
-        { name: "Flopram_3.3.1_x64_en-US.msi", browser_download_url: "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.1/Flopram_3.3.1_x64_en-US.msi", size: 0 },
-        { name: "Flopram_3.3.1_x64-setup.exe", browser_download_url: "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.1/Flopram_3.3.1_x64-setup.exe", size: 0 },
-        { name: "Flopram_3.3.1_aarch64.dmg", browser_download_url: "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.1/Flopram_3.3.1_aarch64.dmg", size: 0 },
+        { name: "Flopram_3.3.1_x64_en-US.msi", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.3.1_x64_en-US.msi", size: 0 },
+        { name: "Flopram_3.3.1_x64-setup.exe", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.3.1_x64-setup.exe", size: 0 },
+        { name: "Flopram_3.3.1_aarch64.dmg", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.3.1_aarch64.dmg", size: 0 },
       ],
     },
     {
@@ -59,7 +59,7 @@ export default function DownloadPage() {
       html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.3.1",
       published_at: "2026-09-07T01:30:00Z",
       assets: [
-        { name: "Flopram-android-debug.apk", browser_download_url: "https://github.com/mark-erick/flopram/releases/download/mobile-v3.3.1/Flopram-android-debug.apk", size: 0 },
+        { name: "Flopram-android-debug.apk", browser_download_url: "https://flopram.vercel.app/downloads/Flopram-android-debug.apk", size: 0 },
       ],
     },
     {
@@ -67,9 +67,9 @@ export default function DownloadPage() {
       html_url: "https://github.com/mark-erick/flopram/releases/tag/desktop-v3.3.0",
       published_at: "2026-09-06T22:38:49Z",
       assets: [
-        { name: "Flopram_3.3.0_x64_en-US.msi", browser_download_url: "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.0/Flopram_3.3.0_x64_en-US.msi", size: 0 },
-        { name: "Flopram_3.3.0_x64-setup.exe", browser_download_url: "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.0/Flopram_3.3.0_x64-setup.exe", size: 0 },
-        { name: "Flopram_3.3.0_aarch64.dmg", browser_download_url: "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.0/Flopram_3.3.0_aarch64.dmg", size: 0 },
+        { name: "Flopram_3.3.0_x64_en-US.msi", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.3.0_x64_en-US.msi", size: 0 },
+        { name: "Flopram_3.3.0_x64-setup.exe", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.3.0_x64-setup.exe", size: 0 },
+        { name: "Flopram_3.3.0_aarch64.dmg", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.3.0_aarch64.dmg", size: 0 },
       ],
     },
     {
@@ -77,7 +77,7 @@ export default function DownloadPage() {
       html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.3.0",
       published_at: "2026-09-06T22:38:49Z",
       assets: [
-        { name: "Flopram-android-debug.apk", browser_download_url: "https://github.com/mark-erick/flopram/releases/download/mobile-v3.3.0/Flopram-android-debug.apk", size: 0 },
+        { name: "Flopram-android-debug.apk", browser_download_url: "https://flopram.vercel.app/downloads/Flopram-android-debug.apk", size: 0 },
       ],
     },
     {
