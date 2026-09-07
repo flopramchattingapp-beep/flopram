@@ -1,11 +1,11 @@
 {
-  "version": "3.3.0",
-  "notes": "Flopram v3.3.0 — desktop + mobile + web. See https://github.com/mark-erick/flopram/releases for notes.",
-  "pub_date": "2026-09-06T22:38:49Z",
+  "version": "3.3.1",
+  "notes": "Flopram v3.3.1 — native apps launch straight into chat (no landing). See https://github.com/mark-erick/flopram/releases for notes.",
+  "pub_date": "2026-09-07T01:30:00Z",
   "platforms": {
-    "linux-x86_64": { "signature": "", "url": "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.0/Flopram_3.3.0_amd64.AppImage.tar.gz" },
-    "windows-x86_64": { "signature": "", "url": "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.0/Flopram_3.3.0_x64_en-US.msi.zip" },
-    "darwin-x86_64": { "signature": "", "url": "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.0/Flopram_3.3.0_x64.dmg.tar.gz" },
-    "darwin-aarch64": { "signature": "", "url": "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.0/Flopram_3.3.0_aarch64.dmg.tar.gz" }
+    "linux-x86_64": { "signature": "", "url": "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.1/Flopram_3.3.1_amd64.AppImage.tar.gz" },
+    "windows-x86_64": { "signature": "", "url": "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.1/Flopram_3.3.1_x64_en-US.msi.zip" },
+    "darwin-x86_64": { "signature": "", "url": "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.1/Flopram_3.3.1_x64.dmg.tar.gz" },
+    "darwin-aarch64": { "signature": "", "url": "https://github.com/mark-erick/flopram/releases/download/desktop-v3.3.1/Flopram_3.3.1_aarch64.dmg.tar.gz" }
   }
 }
