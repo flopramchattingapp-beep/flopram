@@ -65,7 +65,7 @@ jobs:
         working-directory: client
         run: |
           npm ci
-          node node_modules/@tauri-apps/cli/tauri.js build --config src-tauri/tauri.conf.json --target x86_64-pc-windows-msvc --bundles msi,nsis
+          node node_modules/@tauri-apps/cli/tauri.js build --config src-tauri/tauri.conf.json --target x86_64-pc-windows-msvc --bundles msi,nsis,updater
         env:
           TAURI: "1"
           TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
@@ -118,7 +118,7 @@ jobs:
         run: |
           npm ci --prefix client
           TAURI=1 NEXT_PUBLIC_API_URL=https://flopram.onrender.com npm run build --prefix client
-          node client/node_modules/@tauri-apps/cli/tauri.js build --config client/src-tauri/tauri.conf.json --bundles dmg
+          node client/node_modules/@tauri-apps/cli/tauri.js build --config client/src-tauri/tauri.conf.json --bundles dmg,updater
         env:
           TAURI: "1"
           TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
@@ -166,7 +166,7 @@ jobs:
         run: |
           npm ci --prefix client
           TAURI=1 NEXT_PUBLIC_API_URL=https://flopram.onrender.com npm run build --prefix client
-          node client/node_modules/@tauri-apps/cli/tauri.js build --config client/src-tauri/tauri.conf.json --bundles appimage,deb
+          node client/node_modules/@tauri-apps/cli/tauri.js build --config client/src-tauri/tauri.conf.json --bundles appimage,deb,updater
         env:
           TAURI: "1"
           TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
