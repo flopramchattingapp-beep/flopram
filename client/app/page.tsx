@@ -1,7 +1,10 @@
 "use client";
 
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Logo from "@/components/Logo";
+import { useDeviceContext } from "@/context/DeviceContext";
 import { Apple, Smartphone, Monitor, Terminal, Globe, Ghost, ShieldAlert, Lock, Phone, Megaphone, Banknote, MessageSquare, Building2, FlaskConical } from "lucide-react";
 
 const PLATFORM_STRIP = [
@@ -83,6 +86,23 @@ function Nav() {
 }
 
 export default function Home() {
+  const router = useRouter();
+  const { isNative } = useDeviceContext();
+
+  // Installed apps (Tauri desktop, Capacitor mobile) are messaging apps
+  // from first launch — skip the marketing landing entirely.
+  useEffect(() => {
+    if (isNative) router.replace("/chat");
+  }, [isNative, router]);
+
+  if (isNative) {
+    return (
+      <div className="h-dvh bg-[#050508] flex items-center justify-center">
+        <div className="w-8 h-8 rounded-full border-2 border-white/10 border-t-emerald-500 animate-spin" />
+      </div>
+    );
+  }
+
   return (
     <div className="h-dvh overflow-hidden bg-[#050508] text-white flex flex-col">
       <Nav />

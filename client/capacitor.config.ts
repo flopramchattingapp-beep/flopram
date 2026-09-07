@@ -4,10 +4,10 @@ const config: CapacitorConfig = {
   appId: 'com.flopram.app',
   appName: 'Flopram',
   webDir: 'out',
-  server: {
-    url: 'https://flopram.vercel.app',
-    cleartext: false,
-  },
+  // Production APK/IPA bundles are self-contained (out/); no live server.
+  // Keeping server.url here would make every launch require Vercel and
+  // show the landing page before /chat. So we ship fully offline.
+  server: undefined,
   plugins: {
     CapacitorHttp: {
       enabled: true,
