@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 import { Download, X, RefreshCw } from "lucide-react";
 import { useDeviceContext } from "@/context/DeviceContext";
 
-const INSTALLED_VERSION = "3.4.1";
+// Inlined at build time, so every bundle (web, Tauri, APK) compares against
+// its own real version. A hardcoded constant went stale and nagged users
+// who were already up to date.
+import { version as INSTALLED_VERSION } from "../../package.json";
 const UPDATER_URL = "https://flopram.vercel.app/updater.json";
 
 function isNewer(latest: string, current: string): boolean {
