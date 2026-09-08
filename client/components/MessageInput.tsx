@@ -1,13 +1,15 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Send, Mic, X, Pencil, Paperclip, Smile, Eye, Video, Sticker, CalendarClock, Sparkles, Square, FileText } from "lucide-react";
+import { Send, Mic, X, Pencil, Paperclip, Plus, Smile, Eye, Video, Sticker, CalendarClock, Sparkles, Square, FileText } from "lucide-react";
 import AttachmentMenu from "./AttachmentMenu";
 import { Message, User } from "@/lib/types";
 import MemberPicker from "./MemberPicker";
 import ToneShifter from "./ToneShifter";
 import StickerPicker from "./StickerPicker";
 import SchedulePicker from "./SchedulePicker";
+import AttachSheet from "./mobile/AttachSheet";
+import { useDeviceContext } from "@/context/DeviceContext";
 
 const EMOJI_GRID = [
   "😀","😂","😍","🥺","😎","🤔","👍","❤️",
@@ -53,6 +55,8 @@ export default function MessageInput({
   }, [editing]);
   const [showEmoji, setShowEmoji] = useState(false);
   const [showAttach, setShowAttach] = useState(false);
+  const [showSheet, setShowSheet] = useState(false);
+  const { isMobile } = useDeviceContext();
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [recordError, setRecordError] = useState<string | null>(null);
@@ -431,6 +435,31 @@ export default function MessageInput({
         />
       )}
 
+      {isMobile && viewOnce && (
+        <button
+          type="button"
+          onClick={() => setViewOnce(false)}
+          className="mb-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-medium"
+        >
+          <Eye className="w-3.5 h-3.5" /> View once on <X className="w-3 h-3" />
+        </button>
+      )}
+
+      {isMobile && showSheet && (
+        <AttachSheet
+          onDocument={() => { fileInputRef.current?.click(); setShowSheet(false); }}
+          onLocation={onSendLocation ? () => { onSendLocation(); setShowSheet(false); } : undefined}
+          onContact={onSendContact ? () => { onSendContact(); setShowSheet(false); } : undefined}
+          onEmoji={() => { setShowEmoji(true); setShowSheet(false); }}
+          onStickers={() => { setShowSticker(true); setShowSheet(false); }}
+          onSchedule={chatId ? () => { setShowSchedule(true); setShowSheet(false); } : undefined}
+          viewOnce={viewOnce}
+          onToggleViewOnce={() => { setViewOnce((v) => !v); setShowSheet(false); }}
+          onVideoNote={() => { startVideoRecording(); setShowSheet(false); }}
+          onClose={() => setShowSheet(false)}
+        />
+      )}
+
       <form onSubmit={handleSubmit} className="flex items-end gap-1.5 relative">
         {showMentions && mentionQuery !== null && members && (
           <MemberPicker
@@ -449,60 +478,73 @@ export default function MessageInput({
             />
           </div>
         )}
-        <button
-          type="button"
-          onClick={() => setShowEmoji(!showEmoji)}
-          aria-label="Open emoji picker"
-          className="w-9 h-9 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all"
-        >
-          <Smile className="w-6 h-6" />
-        </button>
-
-        {text.trim() && (
+        {isMobile ? (
           <button
             type="button"
-            onClick={() => setShowTone(!showTone)}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all"
-            title="Tone Shift"
+            onClick={() => setShowSheet(true)}
+            aria-label="Attachments, emoji and more"
+            className="w-10 h-10 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all flex-shrink-0"
           >
-            <Sparkles className="w-5 h-5" />
+            <Plus className="w-6 h-6" />
           </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => setShowEmoji(!showEmoji)}
+              aria-label="Open emoji picker"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all"
+            >
+              <Smile className="w-6 h-6" />
+            </button>
+
+            {text.trim() && (
+              <button
+                type="button"
+                onClick={() => setShowTone(!showTone)}
+                className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all"
+                title="Tone Shift"
+              >
+                <Sparkles className="w-5 h-5" />
+              </button>
+            )}
+
+            <button type="button" onClick={() => setShowSticker(!showSticker)} aria-label="Stickers" className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all" title="Stickers">
+              <Sticker className="w-5 h-5" />
+            </button>
+
+            {chatId && <button type="button" onClick={() => setShowSchedule(!showSchedule)} aria-label="Schedule message" className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all" title="Schedule">
+              <CalendarClock className="w-5 h-5" />
+            </button>}
+
+            <button
+              type="button"
+              onClick={() => setShowAttach(!showAttach)}
+              aria-label="Attach file"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all"
+            >
+              <Paperclip className="w-6 h-6" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setViewOnce(!viewOnce)}
+              className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-[0.96] transition-all ${viewOnce ? "text-emerald-400 bg-emerald-500/10" : "text-white/45 hover:text-white hover:bg-white/[0.06]"}`}
+              title={viewOnce ? "View-once enabled" : "View-once disabled"}
+            >
+              <Eye className="w-5 h-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={startVideoRecording}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all"
+              title="Record video"
+            >
+              <Video className="w-5 h-5" />
+            </button>
+          </>
         )}
-
-        <button type="button" onClick={() => setShowSticker(!showSticker)} aria-label="Stickers" className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all" title="Stickers">
-          <Sticker className="w-5 h-5" />
-        </button>
-
-        {chatId && <button type="button" onClick={() => setShowSchedule(!showSchedule)} aria-label="Schedule message" className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all" title="Schedule">
-          <CalendarClock className="w-5 h-5" />
-        </button>}
-
-        <button
-          type="button"
-          onClick={() => setShowAttach(!showAttach)}
-          aria-label="Attach file"
-          className="w-9 h-9 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all"
-        >
-          <Paperclip className="w-6 h-6" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setViewOnce(!viewOnce)}
-          className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-[0.96] transition-all ${viewOnce ? "text-emerald-400 bg-emerald-500/10" : "text-white/45 hover:text-white hover:bg-white/[0.06]"}`}
-          title={viewOnce ? "View-once enabled" : "View-once disabled"}
-        >
-          <Eye className="w-5 h-5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={startVideoRecording}
-          className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all"
-          title="Record video"
-        >
-          <Video className="w-5 h-5" />
-        </button>
 
         <input
           type="file"

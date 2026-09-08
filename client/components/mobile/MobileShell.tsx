@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import {
   MessageCircle,
   CircleDot,
@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { Chat, User, Channel, StatusGroup } from "@/lib/types";
 import ConversationList from "@/components/ConversationList";
+import type { ChatListAction } from "@/components/mobile/ChatActionSheet";
 
 const StatusPanel = lazy(() => import("@/components/StatusPanel"));
 const CallsPanel = lazy(() => import("@/components/CallsPanel"));
@@ -61,6 +62,9 @@ interface MobileShellProps {
   onOpenSaved: () => void;
   onOpenFolders: () => void;
   onSelectFolder: (id: string | null) => void;
+  onChatAction?: (action: ChatListAction, chat: Chat) => void;
+  /** Leave the current conversation view (edge-swipe / system back target). */
+  onBack?: () => void;
   onReplyToStatus: (
     statusUserId: string,
     statusUsername?: string,
@@ -128,6 +132,9 @@ export default function MobileShell(props: MobileShellProps) {
 
   const [tab, setTab] = useState<MobileTab>("chats");
   const [moreOpen, setMoreOpen] = useState(false);
+  // Edge-swipe-to-back: drag offset while the finger is down.
+  const [edgeDx, setEdgeDx] = useState(0);
+  const edgeStart = useRef<{ x: number; y: number } | null>(null);
 
   const inConversation = !!(activeChat || activeChannel || showAIChat);
   const totalUnread = chats.reduce((n, c) => n + (c.unreadCount || 0), 0);
@@ -138,10 +145,48 @@ export default function MobileShell(props: MobileShellProps) {
     setMoreOpen(false);
   };
 
-  // ---- Full-screen conversation (slide-in, no tab bar) ----
+  // ---- Full-screen conversation (slide-in, no tab bar, no back button:
+  // back is the left-edge swipe / Android system back) ----
   if (inConversation) {
     return (
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden animate-slide-in-right">
+      <div
+        className="flex-1 min-h-0 flex flex-col overflow-hidden animate-slide-in-right"
+        style={edgeDx > 0 ? { transform: `translateX(${edgeDx}px)` } : undefined}
+        onTouchStart={(e) => {
+          // Edge-only, and never from a message bubble, so swipe-to-reply
+          // (also rightward) can never trigger a back navigation.
+          const target = e.target as HTMLElement | null;
+          if (target?.closest?.("[data-message-id]")) {
+            edgeStart.current = null;
+            return;
+          }
+          const t = e.touches[0];
+          edgeStart.current = t.clientX < 28 ? { x: t.clientX, y: t.clientY } : null;
+          if (edgeStart.current) setEdgeDx(0);
+        }}
+        onTouchMove={(e) => {
+          const s = edgeStart.current;
+          if (!s) return;
+          const t = e.touches[0];
+          const dx = t.clientX - s.x;
+          const dy = t.clientY - s.y;
+          if (dx < 0 || Math.abs(dy) > Math.abs(dx) * 0.7) {
+            edgeStart.current = null;
+            setEdgeDx(0);
+            return;
+          }
+          setEdgeDx(Math.min(dx, 120));
+        }}
+        onTouchEnd={() => {
+          if (edgeDx > 90) props.onBack?.();
+          edgeStart.current = null;
+          setEdgeDx(0);
+        }}
+        onTouchCancel={() => {
+          edgeStart.current = null;
+          setEdgeDx(0);
+        }}
+      >
         {activeChannel ? channelNode : showAIChat ? aiNode : conversation}
         {detailsNode && (
           <div className="fixed inset-0 z-40 bg-gray-950 animate-slide-in-right overflow-y-auto">
@@ -218,6 +263,7 @@ export default function MobileShell(props: MobileShellProps) {
               chats={chats}
               users={users}
               activeChat={activeChat}
+              onChatAction={props.onChatAction}
               onSelectChat={props.onSelectChat}
               onSelectUser={props.onSelectUser}
               onNewChat={props.onNewChat}

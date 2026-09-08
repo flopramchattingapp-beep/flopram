@@ -36,10 +36,12 @@ import {
   ChevronRight,
   ChevronLeft,
   Monitor,
+  ScanLine,
 } from "lucide-react";
 import { useTheme } from "./ThemeContext";
 import { User } from "@/lib/types";
 import SubscriptionPanel from "./SubscriptionPanel";
+import QRScanner from "./QRScanner";
 import BusinessSetup from "./BusinessSetup";
 import SettingsHeader from "./settings/SettingsHeader";
 import Labs from "./Labs";
@@ -444,9 +446,10 @@ export default function SettingsPanel() {
 
   const [linkCode, setLinkCode] = useState("");
   const [linkBusy, setLinkBusy] = useState(false);
+  const [showScanner, setShowScanner] = useState(false);
 
-  const handleApproveDevice = async () => {
-    const code = linkCode.trim();
+  const handleApproveDevice = async (codeOverride?: string) => {
+    const code = (codeOverride ?? linkCode).trim();
     if (code.replace(/[^A-Za-z2-9]/g, "").length !== 8) {
       showMsg("Enter the 8-character code from the new device");
       return;
@@ -462,6 +465,27 @@ export default function SettingsPanel() {
     } finally {
       setLinkBusy(false);
     }
+  };
+
+  // Camera scan of the companion's QR: {"v":1,"app":"flopram",...,"code":"XXXX-XXXX"}.
+  // Approves immediately like WhatsApp; falls back to a bare 8-char code.
+  const handleScanDecode = (text: string) => {
+    setShowScanner(false);
+    let code = "";
+    try {
+      const payload = JSON.parse(text);
+      if (payload && payload.app === "flopram" && typeof payload.code === "string") {
+        code = payload.code;
+      }
+    } catch {
+      if (/^[A-Za-z2-9]{4}-?[A-Za-z2-9]{4}$/.test(text.trim())) code = text.trim();
+    }
+    if (!code) {
+      showMsg("That QR code is not a Flopram link code");
+      return;
+    }
+    setLinkCode(code.toUpperCase());
+    handleApproveDevice(code);
   };
 
   const handleDenyDevice = async () => {
@@ -1038,8 +1062,15 @@ export default function SettingsPanel() {
           <div className="p-3 mb-2 bg-gray-800/50 rounded-lg border border-gray-700/50">
             <p className="text-white text-xs font-medium">Link a new device</p>
             <p className="text-gray-500 text-[11px] mt-0.5">
-              On the new device choose “Link device”, then enter its 8-character code here to approve it.
+              Scan the QR on the new device — or enter its 8-character code to approve it.
             </p>
+            <button
+              onClick={() => setShowScanner(true)}
+              className="mt-2 w-full py-2.5 bg-green-600 text-white rounded-lg text-xs font-medium hover:bg-green-500 transition-colors flex items-center justify-center gap-2"
+            >
+              <ScanLine className="w-4 h-4" />
+              Scan QR code
+            </button>
             <input
               value={linkCode}
               onChange={(e) => setLinkCode(e.target.value.toUpperCase().replace(/[^A-Z2-9-]/g, "").slice(0, 9))}
@@ -1050,7 +1081,7 @@ export default function SettingsPanel() {
             />
             <div className="flex gap-2 mt-2">
               <button
-                onClick={handleApproveDevice}
+                onClick={() => handleApproveDevice()}
                 disabled={linkBusy}
                 className="flex-1 py-2 bg-green-600 text-white rounded-lg text-xs font-medium hover:bg-green-500 transition-colors disabled:opacity-50"
               >
@@ -1099,6 +1130,9 @@ export default function SettingsPanel() {
             </div>
           )}
         </div>
+        {showScanner && (
+          <QRScanner onDecode={handleScanDecode} onClose={() => setShowScanner(false)} />
+        )}
       </div>
     );
   }

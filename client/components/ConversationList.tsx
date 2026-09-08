@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Megaphone, Plus, Search, Bookmark, ChevronRight, MessageCircle, Pin, VolumeX, Clock, User as UserIcon, Archive, Folder } from "lucide-react";
 import { Chat, User, StatusGroup } from "@/lib/types";
 import { resolveMediaUrl } from "@/lib/media";
 import { useAuth } from "@/hooks/useAuth";
+import ChatActionSheet, { ChatListAction } from "./mobile/ChatActionSheet";
 import UserProfileModal from "./UserProfileModal";
 import StatusViewer from "./StatusViewer";
 import GhostModeButton from "./GhostModeButton";
@@ -35,6 +36,8 @@ interface ConversationListProps {
     preview?: string
   ) => void;
   onStatusesViewed?: () => void;
+  /** Phone long-press on a conversation → action sheet. Absent = no long-press. */
+  onChatAction?: (action: ChatListAction, chat: Chat) => void;
 }
 
 export default function ConversationList({
@@ -56,6 +59,7 @@ export default function ConversationList({
   broadcastLists = [],
   onReplyToStatus,
   onStatusesViewed,
+  onChatAction,
 }: ConversationListProps) {
   const { user } = useAuth();
   const [search, setSearch] = useState("");
@@ -63,6 +67,45 @@ export default function ConversationList({
   const [chatFilter, setChatFilter] = useState<"all" | "unread" | "groups" | "archived">("all");
   const [profileUser, setProfileUser] = useState<User | null>(null);
   const [statusQueue, setStatusQueue] = useState<{ groups: StatusGroup[]; start: number } | null>(null);
+  const [sheetChat, setSheetChat] = useState<Chat | null>(null);
+  const longPressTimer = useRef<NodeJS.Timeout | null>(null);
+  const longPressFired = useRef(false);
+  const touchOrigin = useRef<{ x: number; y: number } | null>(null);
+
+  const clearLongPress = () => {
+    if (longPressTimer.current) clearTimeout(longPressTimer.current);
+    longPressTimer.current = null;
+    touchOrigin.current = null;
+  };
+
+  const onRowTouchStart = (chat: Chat) => (e: React.TouchEvent) => {
+    if (!onChatAction) return;
+    const t = e.touches[0];
+    touchOrigin.current = { x: t.clientX, y: t.clientY };
+    longPressFired.current = false;
+    longPressTimer.current = setTimeout(() => {
+      longPressFired.current = true;
+      setSheetChat(chat);
+      try { navigator.vibrate?.(15); } catch {}
+    }, 450);
+  };
+
+  const onRowTouchMove = (e: React.TouchEvent) => {
+    if (!longPressTimer.current || !touchOrigin.current) return;
+    const t = e.touches[0];
+    if (Math.hypot(t.clientX - touchOrigin.current.x, t.clientY - touchOrigin.current.y) > 10) {
+      clearLongPress();
+    }
+  };
+
+  const onRowClick = (chat: Chat) => () => {
+    // A long-press that opened the sheet must not also open the chat.
+    if (longPressFired.current) {
+      longPressFired.current = false;
+      return;
+    }
+    onSelectChat(chat);
+  };
 
   const unviewedUserIds = new Set(statusGroups.filter((g) => !g.allViewed).map((g) => g.userId));
   const groupHasUnviewed = (chat: Chat) =>
@@ -273,7 +316,18 @@ export default function ConversationList({
                       onSelectChat(chat);
                     };
                     return (
-                      <div key={chat.id} role="button" tabIndex={0} onClick={() => onSelectChat(chat)} onKeyDown={(e) => { if (e.key === "Enter") onSelectChat(chat); }} className="w-full px-3 py-1 text-left group active:scale-[0.99] transition-transform cursor-pointer">
+                      <div
+                        key={chat.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={onRowClick(chat)}
+                        onTouchStart={onRowTouchStart(chat)}
+                        onTouchMove={onRowTouchMove}
+                        onTouchEnd={clearLongPress}
+                        onTouchCancel={clearLongPress}
+                        onKeyDown={(e) => { if (e.key === "Enter") onSelectChat(chat); }}
+                        className="w-full px-3 py-1 text-left group active:scale-[0.99] transition-transform cursor-pointer select-none"
+                      >
                         <div className={`flex items-center gap-3 p-2.5 rounded-2xl border transition-all ${isActive ? "bg-white text-black border-white shadow-sm" : "bg-transparent border-transparent hover:bg-white/[0.04] hover:border-white/[0.06]"}`}>
                           <div className="relative flex-shrink-0">
                             <button
@@ -364,6 +418,29 @@ export default function ConversationList({
             onMessage={onSelectUser}
             chatId={dmChat?.id ?? null}
             muted={myMember?.isMuted || false}
+          />
+        );
+      })()}
+      {sheetChat && onChatAction && (() => {
+        const other = !sheetChat.isGroup
+          ? sheetChat.members.find((m) => m.id !== user?.id)
+          : null;
+        const name = sheetChat.name || other?.username || "Chat";
+        const avatar = sheetChat.avatar || other?.avatar || null;
+        const muted = !!sheetChat.members.find((m) => m.id === user?.id)?.isMuted;
+        const archived = (sheetChat as any).myArchived === true;
+        return (
+          <ChatActionSheet
+            chatName={name}
+            avatarUrl={avatar}
+            muted={muted}
+            archived={archived}
+            onClose={() => setSheetChat(null)}
+            onAction={(action) => {
+              const c = sheetChat;
+              setSheetChat(null);
+              onChatAction(action, c);
+            }}
           />
         );
       })()}

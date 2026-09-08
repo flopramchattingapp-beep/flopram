@@ -930,7 +930,7 @@ export default function ChatWindow({
           <span className="text-white/40">{getOnlineStatus()}</span>
         )}
         isApple={isApple}
-        showBack={!!onBack}
+        showBack={!!onBack && !isMobile}
         onBack={onBack}
         onTitleTap={() => {
           if (chat.isGroup) onOpenGroupInfo();

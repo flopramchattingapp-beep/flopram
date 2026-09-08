@@ -2,7 +2,7 @@
 
 import { Message } from "@/lib/types";
 import { useState, useRef, useEffect } from "react";
-import { MapPin, GitBranch, Bell, Bookmark, Languages, Timer, Pin, Repeat, MoreVertical, Check, CheckCheck, Star, SmilePlus, AlertCircle } from "lucide-react";
+import { MapPin, GitBranch, Bell, Bookmark, Languages, Timer, Pin, Pencil, Repeat, Reply, Forward, MoreVertical, Check, CheckCheck, Star, SmilePlus, AlertCircle, Trash2 } from "lucide-react";
 import { useDeviceContext } from "@/context/DeviceContext";
 import ArchiveFog from "./ArchiveFog";
 import ContextAnchor from "./ContextAnchor";
@@ -58,6 +58,7 @@ export default function MessageBubble({
   const [showMenu, setShowMenu] = useState(false);
   const [showActions, setShowActions] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   const longPressTimer = useRef<NodeJS.Timeout | null>(null);
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
@@ -65,9 +66,16 @@ export default function MessageBubble({
 
   useEffect(() => {
     const handleInteraction = (e: Event) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const t = e.target as Node;
+      if (menuRef.current && !menuRef.current.contains(t)) {
         setShowReactions(false);
         setShowMenu(false);
+      }
+      // Taps on the inline action bar must not dismiss it before click fires.
+      if (
+        (!menuRef.current || !menuRef.current.contains(t)) &&
+        (!barRef.current || !barRef.current.contains(t))
+      ) {
         setShowActions(false);
       }
     };
@@ -279,8 +287,28 @@ export default function MessageBubble({
     setSwipeOffset(0);
   };
 
+  // All secondary actions in one list so desktop (popup) and mobile
+  // (bottom sheet) render the same options without duplicating logic.
+  const menuItems: {
+    key: string; label: string; danger?: boolean; icon?: React.ReactNode; show: boolean; onTap: () => void;
+  }[] = [
+    ...(onReply ? [{ key: "reply", label: "Reply", icon: <Reply className="w-4 h-4" />, show: true, onTap: () => onReply(message) }] : []),
+    ...(onForward ? [{ key: "forward", label: "Forward", icon: <Forward className="w-4 h-4" />, show: true, onTap: () => onForward(message) }] : []),
+    ...(onBranch ? [{ key: "branch", label: "Branch", icon: <GitBranch className="w-4 h-4" />, show: true, onTap: () => onBranch(message.id) }] : []),
+    ...(onNudge && !isOwn ? [{ key: "nudge", label: "Nudge", icon: <Bell className="w-4 h-4" />, show: true, onTap: () => onNudge(message.senderId) }] : []),
+    ...(onSaved ? [{ key: "save", label: isSaved ? "Unsave" : "Save", icon: <Bookmark className="w-4 h-4" />, show: true, onTap: () => onSaved(message.id) }] : []),
+    ...(onTranslate && message.text ? [{ key: "translate", label: "Translate", icon: <Languages className="w-4 h-4" />, show: true, onTap: () => onTranslate(message.id) }] : []),
+    ...(onStar ? [{ key: "star", label: "Star", icon: <Star className="w-4 h-4" />, show: true, onTap: () => onStar(message.id) }] : []),
+    ...(onPin ? [{ key: "pin", label: "Pin", icon: <Pin className="w-4 h-4" />, show: true, onTap: () => onPin(message.id) }] : []),
+    ...(onEdit && isOwn && message.type === "text" ? [{ key: "edit", label: "Edit", icon: <Pencil className="w-4 h-4" />, show: true, onTap: () => onEdit(message) }] : []),
+    ...(onSelfDestruct && isOwn ? [{ key: "destruct", label: "Self-Destruct", icon: <Timer className="w-4 h-4" />, show: true, onTap: () => onSelfDestruct(message.id) }] : []),
+    ...(isOwn && message.edited && message.editHistory ? [{ key: "history", label: "Edit history", show: true, onTap: () => alert(JSON.stringify(JSON.parse(message.editHistory!), null, 2)) }] : []),
+    ...(onDelete && isOwn ? [{ key: "del-all", label: "Delete for Everyone", danger: true, icon: <Trash2 className="w-4 h-4" />, show: true, onTap: () => onDelete(message.id, "everyone") }] : []),
+    ...(onDelete ? [{ key: "del-me", label: "Delete for Me", danger: true, icon: <Trash2 className="w-4 h-4" />, show: true, onTap: () => onDelete(message.id, "me") }] : []),
+  ];
+
   return (
-    <div className={`flex ${isOwn ? "justify-end" : "justify-start"} ${isLastInGroup ? "mb-2" : "mb-0.5"} group ${isHighlighted ? "animate-pulse" : ""}`}
+    <div className={`relative flex ${isOwn ? "justify-end" : "justify-start"} ${isLastInGroup ? "mb-2" : "mb-0.5"} group ${isHighlighted ? "animate-pulse" : ""}`}
       style={{ ...(isHighlighted ? { backgroundColor: "rgba(34,197,94,0.15)", borderRadius: "8px", padding: "4px", margin: "2px 0" } : {}), transform: swipeOffset ? `translateX(${swipeOffset}px)` : undefined, transition: swipeOffset ? "none" : "transform 160ms ease" }}
       data-message-id={message.id}
       onTouchStart={handleTouchStart}
@@ -288,6 +316,18 @@ export default function MessageBubble({
       onTouchCancel={handleTouchEnd}
       onTouchMove={handleTouchMove}
     >
+      {/* Swipe-to-reply progress cue (WhatsApp-style) */}
+      {swipeOffset > 8 && onReply && (
+        <span
+          className="absolute left-1 top-1/2 z-10 w-8 h-8 rounded-full bg-emerald-500/90 flex items-center justify-center shadow-lg pointer-events-none"
+          style={{
+            transform: `translateY(-50%) scale(${Math.min(1, 0.5 + swipeOffset / 88)})`,
+            opacity: Math.min(1, swipeOffset / 30),
+          }}
+        >
+          <Reply className="w-4 h-4 text-white" />
+        </span>
+      )}
       <div className="relative max-w-[78%] min-w-0">
         {isPinned && (
           <div className="text-[10px] text-yellow-400 flex items-center gap-1 mb-1 px-1">
@@ -399,23 +439,73 @@ export default function MessageBubble({
 
         {isOwn && <ContextAnchor messageId={message.id} isOwn={isOwn} />}
 
-        <div className={`absolute top-1/2 -translate-y-1/2 ${isOwn ? "left-0 -translate-x-full -ml-2" : "right-0 translate-x-full ml-2"} flex flex-col gap-1 transition-all ${showActions ? "opacity-100 translate-x-0" : "opacity-0 pointer-events-none md:opacity-0 md:group-hover:opacity-100 md:group-hover:pointer-events-auto md:group-hover:translate-x-0"}`}>
-          <button
-            onClick={() => setShowReactions(!showReactions)}
-            aria-label="React to message"
-            className={`bg-[#1a1a1e]/90 rounded-full border border-white/10 hover:border-white/20 hover:bg-white/10 flex items-center justify-center shadow-md backdrop-blur-md active:scale-95 transition-all text-white/70 hover:text-white ${isMobile ? "w-8 h-8" : "w-6 h-6"}`}
-            title="React"
-          >
-            <SmilePlus className={isMobile ? "w-4 h-4" : "w-3.5 h-3.5"} />
-          </button>
-          <button
-            onClick={() => setShowMenu(!showMenu)}
-            className={`bg-[#1a1a1e]/90 rounded-full border border-white/10 hover:border-white/20 hover:bg-white/10 flex items-center justify-center shadow-md backdrop-blur-md active:scale-95 transition-all text-white/70 hover:text-white ${isMobile ? "w-8 h-8" : "w-6 h-6"}`}
-            title="More"
-          >
-            <MoreVertical className={`w-3 h-3`} />
-          </button>
-        </div>
+        {/* Desktop: hover side buttons (unchanged). Mobile uses the inline bar below. */}
+        {!isMobile && (
+          <div className={`absolute top-1/2 -translate-y-1/2 ${isOwn ? "left-0 -translate-x-full -ml-2" : "right-0 translate-x-full ml-2"} flex flex-col gap-1 transition-all ${showActions ? "opacity-100 translate-x-0" : "opacity-0 pointer-events-none md:opacity-0 md:group-hover:opacity-100 md:group-hover:pointer-events-auto md:group-hover:translate-x-0"}`}>
+            <button
+              onClick={() => setShowReactions(!showReactions)}
+              aria-label="React to message"
+              className="bg-[#1a1a1e]/90 rounded-full border border-white/10 hover:border-white/20 hover:bg-white/10 flex items-center justify-center shadow-md backdrop-blur-md active:scale-95 transition-all text-white/70 hover:text-white w-6 h-6"
+              title="React"
+            >
+              <SmilePlus className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setShowMenu(!showMenu)}
+              className="bg-[#1a1a1e]/90 rounded-full border border-white/10 hover:border-white/20 hover:bg-white/10 flex items-center justify-center shadow-md backdrop-blur-md active:scale-95 transition-all text-white/70 hover:text-white w-6 h-6"
+              title="More"
+            >
+              <MoreVertical className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+
+        {/* Mobile: tap a message → icon bar docked to the bubble (never overflows). */}
+        {isMobile && showActions && (
+          <div ref={barRef} className={`flex items-center gap-1.5 mt-1.5 ${isOwn ? "justify-end" : "justify-start"}`}>
+            {onReply && (
+              <button
+                onClick={() => { onReply(message); setShowActions(false); }}
+                aria-label="Reply"
+                className="w-9 h-9 rounded-full bg-[#1a1a1e]/95 border border-white/10 flex items-center justify-center text-white/80 active:scale-95 transition-all"
+              >
+                <Reply className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              onClick={() => setShowReactions((v) => !v)}
+              aria-label="React"
+              className="w-9 h-9 rounded-full bg-[#1a1a1e]/95 border border-white/10 flex items-center justify-center text-white/80 active:scale-95 transition-all"
+            >
+              <SmilePlus className="w-4 h-4" />
+            </button>
+            {onForward && (
+              <button
+                onClick={() => { onForward(message); setShowActions(false); }}
+                aria-label="Forward"
+                className="w-9 h-9 rounded-full bg-[#1a1a1e]/95 border border-white/10 flex items-center justify-center text-white/80 active:scale-95 transition-all"
+              >
+                <Forward className="w-4 h-4" />
+              </button>
+            )}
+            {onBranch && (
+              <button
+                onClick={() => { onBranch(message.id); setShowActions(false); }}
+                aria-label="Branch"
+                className="w-9 h-9 rounded-full bg-[#1a1a1e]/95 border border-white/10 flex items-center justify-center text-white/80 active:scale-95 transition-all"
+              >
+                <GitBranch className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              onClick={() => { setShowMenu(true); }}
+              aria-label="More actions"
+              className="w-9 h-9 rounded-full bg-[#1a1a1e]/95 border border-white/10 flex items-center justify-center text-white/80 active:scale-95 transition-all"
+            >
+              <MoreVertical className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         {showReactions && (
           <ReactionQueries
@@ -425,34 +515,47 @@ export default function MessageBubble({
           />
         )}
 
-        {showMenu && (
+        {/* Desktop: popup menu. Mobile: bottom sheet (a side popup would clip off-screen). */}
+        {showMenu && !isMobile && (
           <div
             ref={menuRef}
             className={`absolute top-0 ${isOwn ? "right-full mr-2" : "left-full ml-2"} -translate-y-0 bg-[#17171c]/95 rounded-2xl shadow-2xl border border-white/10 backdrop-blur-xl z-20 py-1.5 min-w-[180px]`}
           >
-            {onReply && <button onClick={() => { onReply(message); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700">Reply</button>}
-            {onForward && <button onClick={() => { onForward(message); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700">Forward</button>}
-            {onBranch && <button onClick={() => { onBranch(message.id); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700 flex items-center gap-2"><GitBranch className="w-4 h-4" /> Branch</button>}
-            {onNudge && !isOwn && <button onClick={() => { onNudge(message.senderId); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-orange-400 hover:bg-gray-700 flex items-center gap-2"><Bell className="w-4 h-4" /> Nudge</button>}
-            {onSaved && <button onClick={() => { onSaved(message.id); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700 flex items-center gap-2"><Bookmark className="w-4 h-4" /> {isSaved ? "Unsave" : "Save"}</button>}
-            {onTranslate && message.text && <button onClick={() => { onTranslate(message.id); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700 flex items-center gap-2"><Languages className="w-4 h-4" /> Translate</button>}
-            {onStar && <button onClick={() => { onStar(message.id); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700">Star</button>}
-            {onPin && <button onClick={() => { onPin(message.id); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700">Pin</button>}
-            {onEdit && isOwn && message.type === "text" && <button onClick={() => { onEdit(message); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700">Edit</button>}
-            {onSelfDestruct && isOwn && <button onClick={() => { onSelfDestruct(message.id); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700 flex items-center gap-2"><Timer className="w-4 h-4" /> Self-Destruct</button>}
-            {isOwn && message.edited && message.editHistory && (
-              <button onClick={() => { setShowMenu(false); alert(JSON.stringify(JSON.parse(message.editHistory!), null, 2)); }}
-                className="w-full px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-700">Edit history</button>
-            )}
-            {onDelete && isOwn && (
-              <>
-                <div className="border-t border-gray-700 my-1" />
-                <button onClick={() => { onDelete(message.id, "everyone"); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-red-400 hover:bg-gray-700">Delete for Everyone</button>
-              </>
-            )}
-            {onDelete && (
-              <button onClick={() => { onDelete(message.id, "me"); setShowMenu(false); }} className="w-full px-3 py-2 text-left text-sm text-red-400 hover:bg-gray-700">Delete for Me</button>
-            )}
+            {menuItems.filter((i) => i.show).map((item) => (
+              <button
+                key={item.key}
+                onClick={() => { item.onTap(); setShowMenu(false); }}
+                className={`w-full px-3 py-2 text-left text-sm hover:bg-gray-700 flex items-center gap-2 ${item.danger ? "text-red-400" : "text-gray-200"}`}
+              >
+                {item.icon}
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {showMenu && isMobile && (
+          <div className="fixed inset-0 z-50 flex items-end justify-center" onClick={() => setShowMenu(false)} role="dialog" aria-label="Message actions">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+            <div
+              ref={menuRef}
+              className="relative w-full bg-gray-900 border-t border-gray-800 rounded-t-3xl p-3 pb-8 animate-slideIn max-h-[70vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="w-12 h-1.5 bg-gray-700 rounded-full mx-auto mb-2" />
+              {menuItems.filter((i) => i.show).map((item) => (
+                <button
+                  key={item.key}
+                  onClick={() => { item.onTap(); setShowMenu(false); setShowActions(false); }}
+                  className={`w-full px-4 py-3 text-left text-[15px] rounded-xl active:bg-white/10 flex items-center gap-3 ${item.danger ? "text-red-400" : "text-white"}`}
+                >
+                  <span className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center flex-shrink-0">
+                    {item.icon}
+                  </span>
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>

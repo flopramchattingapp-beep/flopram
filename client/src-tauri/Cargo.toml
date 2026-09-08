@@ -1,6 +1,6 @@
 [package]
 name = "flopram"
-version = "3.4.4"
+version = "3.4.5"
 description = "Flopram - modern chat"
 authors = ["Flopram"]
 edition = "2021"

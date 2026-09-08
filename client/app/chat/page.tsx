@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useSocket } from "@/hooks/useSocket";
 import { useChat } from "@/hooks/useChat";
 import { useDeviceContext } from "@/context/DeviceContext";
+import { useHardwareBack } from "@/hooks/useHardwareBack";
 import MobileShell from "@/components/mobile/MobileShell";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useToast } from "@/components/ToastProvider";
@@ -30,9 +31,10 @@ import GlobalSearch from "@/components/GlobalSearch";
 import SavedMessagesPanel from "@/components/SavedMessagesPanel";
 import ChatFolderModal from "@/components/ChatFolderModal";
 import ReminderNotifier from "@/components/ReminderNotifier";
-import { statusApi, adminApi, broadcastApi, messagesApi } from "@/lib/api";
+import { statusApi, adminApi, broadcastApi, messagesApi, chatsApi, chatExtrasApi } from "@/lib/api";
 import { launchApi } from "@/lib/api";
 import { Message, User, Channel, StatusGroup } from "@/lib/types";
+import type { ChatListAction } from "@/components/mobile/ChatActionSheet";
 
 const StatusPanel = lazy(() => import("@/components/StatusPanel"));
 const CallsPanel = lazy(() => import("@/components/CallsPanel"));
@@ -340,6 +342,45 @@ const [showGhost, setShowGhost] = useState(false);
     setShowGroupInfo(false);
   }, [selectChat]);
 
+  // Phone long-press sheet on a conversation (mute/archive/clear/delete/info).
+  const handleChatAction = useCallback(async (action: ChatListAction, chat: any) => {
+    try {
+      if (action === "info") {
+        selectChat(chat);
+        if (chat.isGroup) {
+          setShowGroupInfo(true);
+        } else {
+          const other = (chat.members || []).find((m: any) => m.id !== user?.id);
+          if (other) setViewProfile(other as User);
+        }
+        return;
+      }
+      if (action === "mute") {
+        const muted = !!chat.members?.find((m: any) => m.id === user?.id)?.isMuted;
+        await chatsApi.mute(chat.id, !muted);
+        addToast(muted ? "Unmuted" : "Muted", muted ? "Notifications on for this chat." : "You won't be notified of new messages.");
+      } else if (action === "archive") {
+        const archived = !!(chat as any).myArchived;
+        await chatExtrasApi.archive(chat.id, !archived);
+        if (activeChat?.id === chat.id) setActiveChat(null as any);
+        addToast(archived ? "Unarchived" : "Archived", archived ? "Chat is back in your list." : "Chat moved to Archived.");
+      } else if (action === "clear") {
+        if (!window.confirm("Clear all messages in this chat? Media will be removed from the conversation.")) return;
+        await messagesApi.clearChat(chat.id);
+        if (activeChat?.id === chat.id) selectChat(chat);
+        addToast("Cleared", "Chat history was cleared.");
+      } else if (action === "delete") {
+        if (!window.confirm("Delete this chat? This cannot be undone.")) return;
+        await chatsApi.deleteChat(chat.id);
+        if (activeChat?.id === chat.id) setActiveChat(null as any);
+        addToast("Deleted", "Chat was deleted.");
+      }
+      loadChats();
+    } catch (err: any) {
+      addToast("Action failed", err?.message || "Could not complete the action. Try again.");
+    }
+  }, [user, activeChat, selectChat, setActiveChat, loadChats, addToast]);
+
   const [groupCall, setGroupCall] = useState<{ chatId: string; chatName: string; type: "voice" | "video" } | null>(null);
   const [groupInvite, setGroupInvite] = useState<{ chatId: string; chatName: string; type: "voice" | "video"; username?: string } | null>(null);
   groupCallRef.current = groupCall;
@@ -437,6 +478,27 @@ const [showGhost, setShowGhost] = useState(false);
     setShowGroupInfo(false);
     setActiveChat(null as any);
   }, [setActiveChat]);
+
+  // Phone back navigation (edge swipe + Android system button): close the
+  // topmost layer first, leave the conversation last. Never touches calls.
+  const handleMobileBack = useCallback(() => {
+    if (activeGuide) { handleGuideClose(); return; }
+    if (forwardMessage) { setForwardMessage(null); return; }
+    if (viewProfile) { setViewProfile(null); return; }
+    if (showNewChat) { setShowNewChat(false); return; }
+    if (showNewBroadcast) { setShowNewBroadcast(false); return; }
+    if (showGhost) { setShowGhost(false); return; }
+    if (showFolderModal) { setShowFolderModal(false); return; }
+    if (showGroupInfo) { setShowGroupInfo(false); return; }
+    if (activeChannel) { setActiveChannel(null); return; }
+    if (showAIChat) { setShowAIChat(false); return; }
+    if (showSaved) { setShowSaved(false); return; }
+    handleBack();
+  }, [activeGuide, forwardMessage, viewProfile, showNewChat, showNewBroadcast,
+    showGhost, showFolderModal, showGroupInfo, activeChannel, showAIChat,
+    showSaved, handleBack, handleGuideClose]);
+
+  useHardwareBack(isMobile ? handleMobileBack : undefined);
 
   const folderChatIds = activeFolder
     ? new Set(folders.find(f => f.id === activeFolder)?.chats?.map((c: any) => c.chatId) || [])
@@ -674,6 +736,8 @@ const [showGhost, setShowGhost] = useState(false);
         activeFolder={activeFolder}
         callRefreshKey={callRefreshKey}
         onSelectChat={handleSelectChat}
+        onChatAction={handleChatAction}
+        onBack={handleMobileBack}
         onSelectUser={handleSelectUser}
         onNewChat={() => setShowNewChat(true)}
         onNewBroadcast={() => setShowNewBroadcast(true)}

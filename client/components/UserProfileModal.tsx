@@ -5,7 +5,7 @@ import { useState, useEffect, useMemo } from "react";
 import { messagesApi, channelApi, chatsApi, authApi, chatExtrasApi } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import {
-  X, Eye, Hash, Send, Phone, Video, Ban, Pencil, Check,
+  X, Eye, Hash, Send, Phone, Video, Ban, Pencil, Check, ArrowLeft,
   Bell, BellOff, Image as ImageIcon, FileText, Play, Loader2, CircleDollarSign,
 } from "lucide-react";
 import TipModal from "./TipModal";
@@ -154,31 +154,49 @@ export default function UserProfileModal({
 
   const displayName = myNicknameForUser || user.username;
 
+  // Mobile: WhatsApp-style full-screen contact-info page (back arrow up top,
+  // big avatar, stacked info rows). Desktop keeps the centered dialog card.
   return (
-    <div className={`fixed inset-0 z-50 flex ${isMobile ? "items-end" : "items-center"} justify-center bg-black/60 backdrop-blur-sm`} onClick={onClose}>
+    <div
+      className={isMobile ? "fixed inset-0 z-50 bg-gray-950 overflow-hidden" : "fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"}
+      onClick={isMobile ? undefined : onClose}
+    >
       <div
-        className={`bg-gray-900 ${isMobile ? "w-full rounded-t-3xl" : "rounded-2xl w-96"} max-h-[90vh] overflow-hidden border ${isMobile ? "border-t border-gray-800" : "border border-gray-800"} shadow-2xl flex flex-col transition-all duration-300 ease-out`}
-        onClick={(e) => e.stopPropagation()}
+        className={isMobile
+          ? "w-full h-full overflow-y-auto overscroll-contain bg-gray-950 flex flex-col animate-slide-in-right"
+          : "bg-gray-900 rounded-2xl w-96 max-h-[90vh] overflow-hidden border border-gray-800 shadow-2xl flex flex-col transition-all duration-300 ease-out"}
+        onClick={isMobile ? undefined : (e) => e.stopPropagation()}
         role="dialog"
         aria-label={`Profile of ${displayName}`}
       >
-        {isMobile && (
-          <div className="w-full flex justify-center py-3 cursor-grab active:cursor-grabbing">
-            <div className="w-12 h-1.5 bg-gray-700 rounded-full" />
+        {isMobile ? (
+          <div className="safe-area-top sticky top-0 z-10 bg-gray-950/90 backdrop-blur-xl border-b border-white/[0.06] flex-shrink-0">
+            <div className="flex items-center gap-2 px-2 py-2">
+              <button
+                onClick={onClose}
+                aria-label="Back"
+                className="w-9 h-9 rounded-full flex items-center justify-center text-white active:scale-95 transition-transform"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <span className="text-white font-semibold text-[17px]">Contact info</span>
+            </div>
           </div>
-        )}
+        ) : null}
         <div className={`relative h-24 bg-gradient-to-br from-green-600 to-emerald-700 flex-shrink-0 ${isMobile ? "mt-0" : ""}`}>
-          <button
-            onClick={onClose}
-            aria-label="Close profile"
-            className="absolute top-3 right-3 p-1.5 bg-black/30 rounded-full text-white hover:bg-black/50 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          {!isMobile && (
+            <button
+              onClick={onClose}
+              aria-label="Close profile"
+              className="absolute top-3 right-3 p-1.5 bg-black/30 rounded-full text-white hover:bg-black/50 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
-        <div className="-mt-12 px-4 pb-4 overflow-y-auto flex-1">
-          <div className="w-24 h-24 rounded-full bg-green-600 border-4 border-gray-900 flex items-center justify-center text-3xl font-bold text-white overflow-hidden mx-auto">
+        <div className={`${isMobile ? "-mt-16 px-4 pb-8" : "-mt-12 px-4 pb-4"} ${isMobile ? "" : "overflow-y-auto flex-1"}`}>
+          <div className={`${isMobile ? "w-36 h-36 text-5xl border-[6px]" : "w-24 h-24 text-3xl border-4"} rounded-full bg-green-600 border-gray-900 flex items-center justify-center font-bold text-white overflow-hidden mx-auto shadow-xl`}>
             {user.avatar ? (
               <img src={resolveMediaUrl(user.avatar)} alt="" className="w-full h-full object-cover" />
             ) : (
