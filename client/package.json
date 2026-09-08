@@ -1,10 +1,11 @@
 {
   "name": "flopram-client",
-  "version": "3.4.3",
+  "version": "3.4.4",
   "private": true,
   "scripts": {
     "dev": "next dev -H 0.0.0.0",
     "build": "next build",
+    "build:tauri": "next build && node -e \"require('fs').rmSync('out/downloads',{recursive:true,force:true})\"",
     "tauri:build": "tauri build",
     "start": "next start",
     "test": "vitest run",

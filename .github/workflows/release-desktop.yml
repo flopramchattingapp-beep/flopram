@@ -28,6 +28,9 @@ jobs:
         env:
           TAURI: "true"
           NEXT_PUBLIC_API_URL: "https://flopram.onrender.com"
+      # Previous installers live in out/downloads (copied from public/) and
+      # must not be bundled into native apps. Vercel builds independently.
+      - run: rm -rf client/out/downloads
       - uses: actions/upload-artifact@v4
         with:
           name: web-build
@@ -114,10 +117,12 @@ jobs:
           path: client/out
       - name: Install Tauri deps (macOS)
         run: brew install librsvg
+      # NOTE: build:tauri strips out/downloads (previous installers must not be
+      # bundled into the new installer — that caused 400MB artifacts in 3.4.3).
       - name: Build Tauri (macOS DMG + updater)
         run: |
           npm ci --prefix client
-          TAURI=1 NEXT_PUBLIC_API_URL=https://flopram.onrender.com npm run build --prefix client
+          TAURI=1 NEXT_PUBLIC_API_URL=https://flopram.onrender.com npm run build:tauri --prefix client
           node client/node_modules/@tauri-apps/cli/tauri.js build --config client/src-tauri/tauri.conf.json --bundles dmg,updater
         env:
           TAURI: "1"
@@ -165,7 +170,7 @@ jobs:
       - name: Build Tauri (Linux AppImage + deb + updater)
         run: |
           npm ci --prefix client
-          TAURI=1 NEXT_PUBLIC_API_URL=https://flopram.onrender.com npm run build --prefix client
+          TAURI=1 NEXT_PUBLIC_API_URL=https://flopram.onrender.com npm run build:tauri --prefix client
           node client/node_modules/@tauri-apps/cli/tauri.js build --config client/src-tauri/tauri.conf.json --bundles appimage,deb,updater
         env:
           TAURI: "1"

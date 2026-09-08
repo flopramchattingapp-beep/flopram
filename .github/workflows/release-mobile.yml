@@ -29,6 +29,8 @@ jobs:
         env:
           TAURI: "true"
           NEXT_PUBLIC_API_URL: "https://flopram.onrender.com"
+      # Strip previous installers so they are not bundled into the APK.
+      - run: rm -rf client/out/downloads
       - uses: actions/upload-artifact@v4
         with:
           name: web-build
@@ -50,6 +52,9 @@ jobs:
         with:
           name: web-build
           path: client/out
+      # Strip previous installers: out/downloads must not be bundled into
+      # the APK (caused a 400MB APK in 3.4.3). Vercel hosting is unaffected.
+      - run: rm -rf client/out/downloads
       - run: npm ci
         working-directory: client
       - run: npx cap add android
