@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { ephemeralApi } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/media";
 import { generateEphemeralKey, encryptEphemeral, decryptEphemeral, getEphemeralKey, setEphemeralKey, wipeEphemeralKey } from "@/lib/crypto";
 
 interface Props {
@@ -137,7 +138,7 @@ export default function EphemeralZoneOverlay({ chatId, onClose, myAlias }: Props
             <div className={`max-w-[75%] px-3 py-2 rounded-2xl text-sm ${m.alias === myAlias ? "bg-emerald-600 text-white" : "bg-white/[0.06] text-white/90 border border-white/10"}`}>
               <p className="text-[10px] opacity-40 mb-0.5 font-mono">{m.alias}{m.alias === myAlias ? " (you)" : ""} · 👁 onion</p>
               {m.plain && <p>{m.plain}</p>}
-              {m.mediaUrl && <img src={m.mediaUrl} alt="" className="mt-2 max-w-full rounded-xl border border-white/10" style={{ maxHeight: "200px" }} />}
+              {m.mediaUrl && <img src={resolveMediaUrl(m.mediaUrl)} alt="" className="mt-2 max-w-full rounded-xl border border-white/10" style={{ maxHeight: "200px" }} />}
             </div>
           </div>
         ))}

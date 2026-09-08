@@ -174,7 +174,7 @@ export default function MessageBubble({
         const content = searchHighlight ? highlightText(displayText) : renderFormattedText(displayText);
         return (
           <>
-            <p className="text-sm whitespace-pre-wrap">{message.spoiler ? <SpoilerMessage>{content}</SpoilerMessage> : content}</p>
+            <p className="text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.spoiler ? <SpoilerMessage>{content}</SpoilerMessage> : content}</p>
             {translatedText && (
               <TranslationView text={translatedText} onClose={() => onClearTranslation?.(message.id)} />
             )}
@@ -288,7 +288,7 @@ export default function MessageBubble({
       onTouchCancel={handleTouchEnd}
       onTouchMove={handleTouchMove}
     >
-      <div className="relative max-w-[78%]">
+      <div className="relative max-w-[78%] min-w-0">
         {isPinned && (
           <div className="text-[10px] text-yellow-400 flex items-center gap-1 mb-1 px-1">
             <Pin className="w-3 h-3" />

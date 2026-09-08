@@ -2,6 +2,7 @@
 
 import { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
+import { resolveMediaUrl } from "@/lib/media";
 
 interface ChatHeaderProps {
   title: string;
@@ -47,7 +48,7 @@ export default function ChatHeader({
         className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold text-white overflow-hidden border border-white/10 shadow-sm shadow-glow-soft ${avatarGradient} ${avatarRing ? "ring-2 ring-emerald-500 ring-offset-2 ring-offset-[#050508]" : ""}`}
       >
         {avatarUrl ? (
-          <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
+          <img src={resolveMediaUrl(avatarUrl)} alt="" className="w-full h-full object-cover" />
         ) : (
           avatarFallback
         )}

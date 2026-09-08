@@ -3,6 +3,19 @@
 import { useState, useEffect, createContext, useContext } from "react";
 import { User } from "@/lib/types";
 import { authApi } from "@/lib/api";
+import { disconnectSocket } from "@/lib/socket";
+import { resolveMediaUrl } from "@/lib/media";
+
+// Server stores avatars as root-relative "/uploads/..." paths, which 404
+// inside Tauri/Capacitor shells. Normalize once here so every consumer of
+// useAuth().user gets a loadable URL on all platforms.
+function withResolvedAvatar(u: User | null): User | null {
+  if (!u) return u;
+  if (u.avatar && u.avatar.startsWith("/")) {
+    return { ...u, avatar: resolveMediaUrl(u.avatar) };
+  }
+  return u;
+}
 
 interface AuthContextType {
   user: User | null;
@@ -28,8 +41,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const storedUser = localStorage.getItem("user");
     if (storedToken && storedUser) {
       setToken(storedToken);
-      setUser(JSON.parse(storedUser));
-      authApi.me().then(setUser).catch(() => logout());
+      try {
+        setUser(withResolvedAvatar(JSON.parse(storedUser)));
+      } catch {
+        setUser(null);
+      }
+      authApi.me().then((u) => setUser(withResolvedAvatar(u))).catch(() => logout());
     }
     setLoading(false);
   }, []);
@@ -39,7 +56,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (data.requiresTwoFactor) {
       return { requiresTwoFactor: true, userId: data.userId, email: data.email };
     }
-    setUser(data.user);
+    const normalized = withResolvedAvatar(data.user);
+    setUser(normalized);
     setToken(data.token);
     localStorage.setItem("token", data.token);
     localStorage.setItem("user", JSON.stringify(data.user));
@@ -48,7 +66,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const completeTwoFactor = async (userId: string, pin: string) => {
     const data = await authApi.verifyTwoFactor(userId, pin);
-    setUser(data.user);
+    setUser(withResolvedAvatar(data.user));
     setToken(data.token);
     localStorage.setItem("token", data.token);
     localStorage.setItem("user", JSON.stringify(data.user));
@@ -56,13 +74,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const register = async (username: string, email: string, password: string, phone?: string) => {
     const data = await authApi.register({ username, email, password, phone });
-    setUser(data.user);
+    setUser(withResolvedAvatar(data.user));
     setToken(data.token);
     localStorage.setItem("token", data.token);
     localStorage.setItem("user", JSON.stringify(data.user));
   };
 
   const logout = () => {
+    // Drop the socket too: it was authenticated with this token, and the
+    // getSocket() singleton would otherwise keep sending as the old user
+    // after the next login (stale-auth message failures).
+    try { disconnectSocket(); } catch {}
     setUser(null);
     setToken(null);
     localStorage.removeItem("token");
@@ -71,12 +93,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateUser = (updated: User) => {
-    setUser(updated);
+    setUser(withResolvedAvatar(updated));
     localStorage.setItem("user", JSON.stringify(updated));
   };
 
   const linkDevice = (token: string, linkedUser: User) => {
-    setUser(linkedUser);
+    setUser(withResolvedAvatar(linkedUser));
     setToken(token);
     localStorage.setItem("token", token);
     localStorage.setItem("user", JSON.stringify(linkedUser));

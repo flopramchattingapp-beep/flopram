@@ -5,6 +5,7 @@ import { Call, User } from "@/lib/types";
 import { callsApi, chatsApi, authApi } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { getNotifPrefs, setNotifPref, startRingtone, NotifPrefs } from "@/lib/notifPrefs";
+import { resolveMediaUrl } from "@/lib/media";
 
 interface CallsPanelProps {
   refreshKey?: number;
@@ -341,7 +342,7 @@ export default function CallsPanel({ refreshKey, onCallback }: CallsPanelProps) 
                       <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-amber-500/[0.06] border border-amber-500/10 group-hover:bg-amber-500/[0.08] group-hover:border-amber-500/15 transition-colors">
                         <div className="relative flex-shrink-0">
                           <div className="w-11 h-11 rounded-full bg-gradient-to-br from-zinc-700 to-zinc-900 border border-white/10 flex items-center justify-center text-sm font-bold text-white overflow-hidden">
-                            {other.avatar ? <img src={other.avatar} alt="" className="w-full h-full object-cover" /> : other.username.charAt(0).toUpperCase()}
+                            {other.avatar ? <img src={resolveMediaUrl(other.avatar)} alt="" className="w-full h-full object-cover" /> : other.username.charAt(0).toUpperCase()}
                           </div>
                           <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-amber-400 border-2 border-[#050508] flex items-center justify-center"><svg className="w-3 h-3 text-black" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg></span>
                         </div>
@@ -370,7 +371,7 @@ export default function CallsPanel({ refreshKey, onCallback }: CallsPanelProps) 
                 <button key={call.id} onClick={() => onCallback?.(call)} className="w-full px-3 py-0.5 text-left group">
                   <div className="flex items-center gap-3 p-2.5 rounded-2xl hover:bg-white/[0.04] border border-transparent hover:border-white/[0.06] transition-colors">
                     <div className="w-11 h-11 rounded-full bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-sm font-bold text-white overflow-hidden flex-shrink-0">
-                      {other.avatar ? <img src={other.avatar} alt="" className="w-full h-full object-cover" /> : other.username.charAt(0).toUpperCase()}
+                      {other.avatar ? <img src={resolveMediaUrl(other.avatar)} alt="" className="w-full h-full object-cover" /> : other.username.charAt(0).toUpperCase()}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5">

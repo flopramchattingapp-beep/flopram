@@ -26,9 +26,18 @@ function getSocketUrl(): string {
 }
 
 let socket: Socket | null = null;
+let socketToken: string | null = null;
 
 export const getSocket = (token?: string): Socket => {
+  // Token changed (account switch, companion link, re-login): the cached
+  // socket is authenticated with the old token, so drop it and reconnect
+  // with the new one instead of sending as the wrong identity.
+  if (socket && token && socketToken && token !== socketToken) {
+    try { socket.disconnect(); } catch {}
+    socket = null;
+  }
   if (!socket && token) {
+    socketToken = token;
     socket = io(getSocketUrl(), {
       auth: { token },
       transports: isNativeApp() || isHttpsContext() ? ["polling", "websocket"] : ["websocket", "polling"],
@@ -39,7 +48,8 @@ export const getSocket = (token?: string): Socket => {
 
 export const disconnectSocket = () => {
   if (socket) {
-    socket.disconnect();
+    try { socket.disconnect(); } catch {}
     socket = null;
   }
+  socketToken = null;
 };

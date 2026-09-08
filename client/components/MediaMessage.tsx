@@ -1,6 +1,7 @@
 "use client";
 
 import { Message } from "@/lib/types";
+import { resolveMediaUrl } from "@/lib/media";
 import {
   MapPin, User, File, FileText, FileImage, FileVideo, FileAudio, FileArchive, ExternalLink,
 } from "lucide-react";
@@ -42,7 +43,7 @@ export default function MediaMessage({ message, onImageClick }: MediaMessageProp
           ? `https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lng}`
           : null;
         return (
-          <div className="w-56 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]">
+          <div className="w-full max-w-56 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]">
             <div className="flex items-center gap-2.5 p-3">
               <span className="w-10 h-10 rounded-full bg-blue-500/15 border border-blue-500/20 flex items-center justify-center flex-shrink-0">
                 <MapPin className="w-5 h-5 text-blue-400" />
@@ -67,7 +68,7 @@ export default function MediaMessage({ message, onImageClick }: MediaMessageProp
       try {
         const c = JSON.parse(message.contactData || "{}");
         return (
-          <div className="w-56 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]">
+          <div className="w-full max-w-56 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]">
             <div className="flex items-center gap-2.5 p-3">
               <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-sm font-bold text-white flex-shrink-0 overflow-hidden">
                 {c.name?.charAt(0)?.toUpperCase() || <User className="w-5 h-5" />}
@@ -88,20 +89,20 @@ export default function MediaMessage({ message, onImageClick }: MediaMessageProp
       } catch { return <p className="text-sm flex items-center gap-1"><User className="w-4 h-4" /> Contact</p>; }
     case "image":
       return (
-        <div className="w-60 overflow-hidden rounded-xl border border-white/10">
+        <div className="w-full max-w-60 overflow-hidden rounded-xl border border-white/10">
           <div
             className="relative group max-h-64 overflow-hidden cursor-pointer bg-black/30"
-            onClick={() => onImageClick?.(message.fileUrl!)}
+            onClick={() => onImageClick?.(resolveMediaUrl(message.fileUrl))}
             role="button"
             tabIndex={0}
             aria-label={`Open image ${message.fileName || ""}`}
-            onKeyDown={(e) => { if (e.key === "Enter") onImageClick?.(message.fileUrl!); }}
+            onKeyDown={(e) => { if (e.key === "Enter") onImageClick?.(resolveMediaUrl(message.fileUrl)); }}
           >
             <img
-              src={message.fileUrl!}
+              src={resolveMediaUrl(message.fileUrl)}
               alt={message.fileName || "Image"}
               loading="lazy"
-              className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+              className="w-full h-full max-w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
           </div>
@@ -114,9 +115,9 @@ export default function MediaMessage({ message, onImageClick }: MediaMessageProp
       );
     case "video":
       return (
-        <div className="w-60 overflow-hidden rounded-xl border border-white/10 bg-black/30">
-          <video controls playsInline preload="metadata" className="w-full max-h-64 object-cover">
-            <source src={message.fileUrl!} />
+        <div className="w-full max-w-60 overflow-hidden rounded-xl border border-white/10 bg-black/30">
+          <video controls playsInline preload="metadata" className="w-full max-w-full max-h-64 object-cover">
+            <source src={resolveMediaUrl(message.fileUrl)} />
           </video>
           {(message.fileName || message.fileSize != null || message.duration != null) && (
             <div className="px-2.5 py-1.5 text-[11px] text-white/50 truncate">
@@ -127,9 +128,9 @@ export default function MediaMessage({ message, onImageClick }: MediaMessageProp
       );
     case "audio":
       return (
-        <div className="rounded-xl overflow-hidden min-w-52">
+        <div className="rounded-xl overflow-hidden w-full max-w-52 min-w-0">
           <VoiceMessageBubble
-            fileUrl={message.fileUrl!}
+            fileUrl={resolveMediaUrl(message.fileUrl)}
             duration={(message as any).voiceDuration || message.duration}
             waveform={(message as any).voiceWaveform}
           />
@@ -138,11 +139,11 @@ export default function MediaMessage({ message, onImageClick }: MediaMessageProp
     case "file":
       return (
         <a
-          href={message.fileUrl!}
+          href={resolveMediaUrl(message.fileUrl)}
           target="_blank"
           rel="noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
-          className="flex items-center gap-3 p-3 w-56 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] transition-colors"
+          className="flex items-center gap-3 p-3 w-full max-w-56 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] transition-colors"
         >
           {fileIcon(message.fileName)}
           <div className="min-w-0 flex-1">

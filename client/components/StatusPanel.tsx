@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { StatusGroup, Chat } from "@/lib/types";
 import { statusApi, groupStatusApi } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/media";
 import { useAuth } from "@/hooks/useAuth";
 import StatusViewer from "./StatusViewer";
 import StatusCreator from "./StatusCreator";
@@ -137,7 +138,7 @@ export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps
                     <div className={`w-12 h-12 rounded-full p-[2px] flex-shrink-0 ${group.allViewed ? "bg-white/10" : "bg-gradient-to-br from-emerald-400 via-green-500 to-teal-600"}`}>
                       <div className="w-full h-full rounded-full bg-[#050508] p-[2px]">
                         <div className="w-full h-full rounded-full bg-white/[0.06] flex items-center justify-center overflow-hidden">
-                          {group.user.avatar ? <img src={group.user.avatar} alt="" className="w-full h-full object-cover" /> : <span className="text-white text-xs font-bold">{group.user.username.charAt(0).toUpperCase()}</span>}
+                          {group.user.avatar ? <img src={resolveMediaUrl(group.user.avatar)} alt="" className="w-full h-full object-cover" /> : <span className="text-white text-xs font-bold">{group.user.username.charAt(0).toUpperCase()}</span>}
                         </div>
                       </div>
                     </div>

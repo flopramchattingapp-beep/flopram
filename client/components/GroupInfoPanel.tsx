@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Chat, User, Poll } from "@/lib/types";
 import { useAuth } from "@/hooks/useAuth";
 import { chatsApi, groupStatusApi, messagesApi } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/media";
 import UserProfileModal from "./UserProfileModal";
 import PollMessage from "./PollMessage";
 
@@ -226,7 +227,7 @@ export default function GroupInfoPanel({
         <div className="p-4 border-b border-gray-800 text-center relative group">
           <div className="w-20 h-20 mx-auto mb-3 rounded-full bg-green-600 flex items-center justify-center text-2xl font-bold text-white overflow-hidden cursor-pointer"
             onClick={() => document.querySelector<HTMLInputElement>("#group-pic-input")?.click()}>
-            {chat.avatar ? <img src={chat.avatar} alt="" className="w-full h-full object-cover" /> : chat.name?.charAt(0).toUpperCase() || "G"}
+            {chat.avatar ? <img src={resolveMediaUrl(chat.avatar)} alt="" className="w-full h-full object-cover" /> : chat.name?.charAt(0).toUpperCase() || "G"}
             {isAdmin && (
               <div className="absolute inset-0 w-20 h-20 mx-auto rounded-full bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                 <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
@@ -299,8 +300,8 @@ export default function GroupInfoPanel({
                 <div className="grid grid-cols-3 gap-1">
                   {mediaMessages.map((m: any) => (
                     <div key={m.id} className="aspect-square bg-gray-800 rounded overflow-hidden">
-                      {m.type === "image" ? <img src={m.fileUrl} alt="" className="w-full h-full object-cover" /> :
-                       m.type === "video" ? <video src={m.fileUrl} className="w-full h-full object-cover" /> :
+                      {m.type === "image" ? <img src={resolveMediaUrl(m.fileUrl)} alt="" className="w-full h-full object-cover" /> :
+                       m.type === "video" ? <video src={resolveMediaUrl(m.fileUrl)} className="w-full h-full object-cover" /> :
                        <div className="w-full h-full flex items-center justify-center text-gray-500"><svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" /></svg></div>}
                     </div>
                   ))}
@@ -459,7 +460,7 @@ export default function GroupInfoPanel({
                   <button onClick={() => setProfileUser(member as User)} className="flex items-center gap-2 flex-1 text-left hover:opacity-80">
                     <div className="relative">
                       <div className="w-9 h-9 rounded-full bg-green-600 flex items-center justify-center text-sm font-bold text-white overflow-hidden">
-                        {member.avatar ? <img src={member.avatar} alt="" className="w-full h-full object-cover" /> : member.username.charAt(0).toUpperCase()}
+                        {member.avatar ? <img src={resolveMediaUrl(member.avatar)} alt="" className="w-full h-full object-cover" /> : member.username.charAt(0).toUpperCase()}
                       </div>
                       <div className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-gray-950 ${member.online ? "bg-green-500" : "bg-gray-600"}`} />
                     </div>

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Megaphone, Plus, Search, Bookmark, ChevronRight, MessageCircle, Pin, VolumeX, Clock, User as UserIcon, Archive, Folder } from "lucide-react";
 import { Chat, User, StatusGroup } from "@/lib/types";
+import { resolveMediaUrl } from "@/lib/media";
 import { useAuth } from "@/hooks/useAuth";
 import UserProfileModal from "./UserProfileModal";
 import StatusViewer from "./StatusViewer";
@@ -107,10 +108,10 @@ export default function ConversationList({
     return other?.username || "Unknown";
   };
   const getChatAvatar = (chat: Chat) => {
-    if (chat.avatar) return chat.avatar;
+    if (chat.avatar) return resolveMediaUrl(chat.avatar);
     if (!chat.isGroup) {
       const other = chat.members.find((m) => m.id !== user?.id);
-      return other?.avatar || "";
+      return resolveMediaUrl(other?.avatar);
     }
     return "";
   };
@@ -321,7 +322,7 @@ export default function ConversationList({
                         aria-label={unviewedUserIds.has(u.id) ? `View ${u.username}'s status` : `Chat with ${u.username}`}
                         className={`w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold text-white overflow-hidden border cursor-pointer ${unviewedUserIds.has(u.id) ? "border-emerald-500 ring-2 ring-emerald-500/20" : "border-white/10 bg-white/[0.06]"}`}
                       >
-                        {u.avatar ? <img src={u.avatar} alt="" className="w-full h-full object-cover" /> : u.username.charAt(0).toUpperCase()}
+                        {u.avatar ? <img src={resolveMediaUrl(u.avatar)} alt="" className="w-full h-full object-cover" /> : u.username.charAt(0).toUpperCase()}
                       </button>
                       <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#050508] pointer-events-none ${u.online ? "bg-emerald-500" : "bg-white/20"}`} />
                     </div>

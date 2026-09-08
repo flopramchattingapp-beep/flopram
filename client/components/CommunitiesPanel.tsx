@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Community, Chat, User } from "@/lib/types";
 import { communityApi, chatsApi } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/media";
 import { useAuth } from "@/hooks/useAuth";
 
 interface CommunitiesPanelProps {
@@ -139,7 +140,7 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
                     {detail.groups.map((cg: any) => (
                       <div key={cg.id} className="flex items-center gap-2 p-2 rounded-2xl hover:bg-white/[0.04] border border-transparent hover:border-white/[0.06] group">
                         <button onClick={() => onSelectChat?.(cg.chat)} className="flex-1 flex items-center gap-3 text-left">
-                          <div className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-sm font-bold text-white flex-shrink-0">{cg.chat.avatar ? <img src={cg.chat.avatar} alt="" className="w-full h-full object-cover rounded-full" /> : (cg.chat.name?.charAt(0) || "G").toUpperCase()}</div>
+                          <div className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-sm font-bold text-white flex-shrink-0">{cg.chat.avatar ? <img src={resolveMediaUrl(cg.chat.avatar)} alt="" className="w-full h-full object-cover rounded-full" /> : (cg.chat.name?.charAt(0) || "G").toUpperCase()}</div>
                           <div><p className="text-sm font-medium text-white truncate">{cg.chat.name || "Unnamed"}</p><p className="text-xs text-white/40">{cg.chat._count?.members || 0}/{MAX_MEMBERS}</p></div>
                         </button>
                         {myRole(selectedCommunity) === "admin" && <button onClick={() => handleRemoveGroup(cg.chatId)} className="opacity-0 group-hover:opacity-100 w-7 h-7 rounded-full bg-white/5 flex items-center justify-center text-white/40 hover:text-red-400">✕</button>}
@@ -153,7 +154,7 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
                 <div className="space-y-1">
                   {detail.members?.map((m: any) => (
                     <div key={m.id} className="flex items-center gap-3 p-2 rounded-xl hover:bg-white/[0.03] group">
-                      <div className="relative"><div className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-xs font-bold text-white overflow-hidden">{m.user.avatar ? <img src={m.user.avatar} alt="" className="w-full h-full object-cover" /> : m.user.username.charAt(0).toUpperCase()}</div>{m.user.online && <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-[#050508]" />}</div>
+                      <div className="relative"><div className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-xs font-bold text-white overflow-hidden">{m.user.avatar ? <img src={resolveMediaUrl(m.user.avatar)} alt="" className="w-full h-full object-cover" /> : m.user.username.charAt(0).toUpperCase()}</div>{m.user.online && <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-[#050508]" />}</div>
                       <div className="flex-1 min-w-0"><p className="text-sm text-white truncate">{m.user.username}{m.userId === user?.id && <span className="text-white/30"> • you</span>}</p></div>
                       {m.role === "admin" && <span className="px-2 py-0.5 rounded-full bg-white text-black text-[10px] font-medium">Admin</span>}
                     </div>
@@ -198,7 +199,7 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
                 <div className="px-3 space-y-1">
                   {joined.map((c) => (
                     <button key={c.id} onClick={() => { setSelectedCommunity(c); loadDetail(c.id); }} className="w-full flex items-center gap-3 p-2.5 rounded-2xl hover:bg-white/[0.04] border border-transparent hover:border-white/[0.06] text-left transition-colors group">
-                      <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-sm font-bold text-white flex-shrink-0 shadow-sm">{c.avatar ? <img src={c.avatar} alt="" className="w-full h-full object-cover rounded-2xl" /> : c.name.charAt(0).toUpperCase()}</div>
+                      <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-sm font-bold text-white flex-shrink-0 shadow-sm">{c.avatar ? <img src={resolveMediaUrl(c.avatar)} alt="" className="w-full h-full object-cover rounded-2xl" /> : c.name.charAt(0).toUpperCase()}</div>
                       <div className="flex-1 min-w-0"><p className="text-sm font-medium text-white truncate group-hover:text-white">{c.name}</p><p className="text-xs text-white/40">{c._count?.members || 0} members • {c._count?.groups || 0} groups</p></div>
                       {myRole(c) === "admin" && <span className="px-2 py-1 rounded-full bg-white text-black text-[10px] font-medium">Admin</span>}
                     </button>
@@ -212,7 +213,7 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
                 <div className="px-3 space-y-1">
                   {discoverable.map((c) => (
                     <div key={c.id} className="flex items-center gap-3 p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
-                      <div className="w-11 h-11 rounded-2xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-sm font-bold text-white flex-shrink-0">{c.avatar ? <img src={c.avatar} alt="" className="w-full h-full object-cover rounded-2xl" /> : c.name.charAt(0).toUpperCase()}</div>
+                      <div className="w-11 h-11 rounded-2xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-sm font-bold text-white flex-shrink-0">{c.avatar ? <img src={resolveMediaUrl(c.avatar)} alt="" className="w-full h-full object-cover rounded-2xl" /> : c.name.charAt(0).toUpperCase()}</div>
                       <div className="flex-1 min-w-0"><p className="text-sm font-medium text-white truncate">{c.name}</p><p className="text-xs text-white/40">{c._count?.members || 0} members</p></div>
                       <button onClick={() => handleJoin(c.id)} className="px-3.5 py-1.5 rounded-full bg-white text-black text-xs font-medium hover:bg-white/90">Join</button>
                     </div>

@@ -5,6 +5,7 @@ import { launchApi } from "@/lib/api";
 import { useToast } from "@/components/ToastProvider";
 import { Folder, MessageSquare, Users, Briefcase, BookOpen, Gamepad2, Heart, Star, Music, Camera, Plane, Home, GraduationCap, ShoppingCart, Dumbbell, Film, X } from "lucide-react";
 import { useDeviceContext } from "@/context/DeviceContext";
+import { resolveMediaUrl } from "@/lib/media";
 
 interface Folder {
   id: string; name: string; emoji?: string; chats: { chatId: string }[];
@@ -108,7 +109,7 @@ export default function ChatFolderModal({ chats, currentUserId, onFolderChange, 
           </div>
           <div>
             <label className="text-xs text-gray-400 mb-2 block">Chats ({selected.length} selected)</label>
-            <div className="space-y-1 max-h-48 overflow-y-auto">{chats.filter(c => c.id !== "saved").map(c => <button key={c.id} onClick={() => toggleChat(c.id)} className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${selected.includes(c.id) ? "bg-green-600/20 text-green-400" : "text-gray-300 hover:bg-gray-800"}`}><span className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold bg-gray-800">{getChatIcon(c) || <img src={c.members.find(m => m.id !== currentUserId)?.avatar || ""} className="w-full h-full rounded-full object-cover" alt="" />}</span><span>{getChatName(c)}</span></button>)}</div>
+            <div className="space-y-1 max-h-48 overflow-y-auto">{chats.filter(c => c.id !== "saved").map(c => <button key={c.id} onClick={() => toggleChat(c.id)} className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${selected.includes(c.id) ? "bg-green-600/20 text-green-400" : "text-gray-300 hover:bg-gray-800"}`}><span className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold bg-gray-800">{getChatIcon(c) || <img src={resolveMediaUrl(c.members.find(m => m.id !== currentUserId)?.avatar) || ""} className="w-full h-full rounded-full object-cover" alt="" />}</span><span>{getChatName(c)}</span></button>)}</div>
           </div>
         </div>
         <div className="px-5 py-4 border-t border-gray-800 flex gap-3">

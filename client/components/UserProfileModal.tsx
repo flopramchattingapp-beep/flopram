@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import TipModal from "./TipModal";
 import { useDeviceContext } from "@/context/DeviceContext";
+import { resolveMediaUrl } from "@/lib/media";
 
 interface UserProfileModalProps {
   user: User;
@@ -179,7 +180,7 @@ export default function UserProfileModal({
         <div className="-mt-12 px-4 pb-4 overflow-y-auto flex-1">
           <div className="w-24 h-24 rounded-full bg-green-600 border-4 border-gray-900 flex items-center justify-center text-3xl font-bold text-white overflow-hidden mx-auto">
             {user.avatar ? (
-              <img src={user.avatar} alt="" className="w-full h-full object-cover" />
+              <img src={resolveMediaUrl(user.avatar)} alt="" className="w-full h-full object-cover" />
             ) : (
               displayName.charAt(0).toUpperCase()
             )}
@@ -281,9 +282,9 @@ export default function UserProfileModal({
               ) : (
                 <div className="grid grid-cols-3 gap-2">
                   {mediaItems.slice(0, 9).map((m: any) => (
-                    <a key={m.id} href={m.fileUrl} target="_blank" rel="noopener noreferrer" className="aspect-square bg-gray-800 rounded-lg border border-white/5 overflow-hidden group relative block">
+                    <a key={m.id} href={resolveMediaUrl(m.fileUrl)} target="_blank" rel="noopener noreferrer" className="aspect-square bg-gray-800 rounded-lg border border-white/5 overflow-hidden group relative block">
                       {m.type === "image" ? (
-                        <img src={m.fileUrl} alt={m.fileName || "Shared photo"} loading="lazy" className="w-full h-full object-cover" />
+                        <img src={resolveMediaUrl(m.fileUrl)} alt={m.fileName || "Shared photo"} loading="lazy" className="w-full h-full object-cover" />
                       ) : (
                         <span className="w-full h-full flex items-center justify-center bg-gray-800">
                           <Play className="w-6 h-6 text-white/60" fill="currentColor" />
@@ -301,7 +302,7 @@ export default function UserProfileModal({
             ) : (
               <div className="space-y-1.5">
                 {docItems.slice(0, 6).map((m: any) => (
-                  <a key={m.id} href={m.fileUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 px-3 py-2 bg-gray-800/50 rounded-lg hover:bg-gray-800 transition-colors">
+                  <a key={m.id} href={resolveMediaUrl(m.fileUrl)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 px-3 py-2 bg-gray-800/50 rounded-lg hover:bg-gray-800 transition-colors">
                     {m.type === "audio" ? <Play className="w-4 h-4 text-amber-400 flex-shrink-0" /> : <FileText className="w-4 h-4 text-blue-400 flex-shrink-0" />}
                     <span className="min-w-0 flex-1">
                       <span className="block text-white text-xs truncate">{m.fileName || (m.type === "audio" ? "Voice note" : "Document")}</span>

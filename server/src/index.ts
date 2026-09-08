@@ -43,13 +43,19 @@ const app = express();
 app.set("trust proxy", 1);
 const httpServer = createServer(app);
 
-const NATIVE_ORIGIN_RE = /^(tauri|https:\/\/tauri\.localhost|capacitor|ionic):\/\//;
+// Native shells: Tauri serves from tauri://localhost (custom protocol) or
+// http(s)://tauri.localhost (localhost server mode); Capacitor/CapacitorJS
+// apps use capacitor://localhost, older Ionic shells ionic://localhost.
+// NOTE: the previous regex grouped the scheme incorrectly and never matched
+// https://tauri.localhost, which made every desktop fetch fail CORS.
+const NATIVE_ORIGIN_RE = /^(tauri|capacitor|ionic|asset):\/\/|^https?:\/\/tauri\.localhost/;
 app.use(cors({
   origin: (origin, callback) => {
     const allowed = [
       process.env.CLIENT_URL || "http://localhost:3000",
       "http://127.0.0.1:3000",
       "http://localhost:3000",
+      "https://flopram.vercel.app",
     ];
     if (!origin || allowed.includes(origin) || NATIVE_ORIGIN_RE.test(origin) || /^http:\/\/192\.168\.\d+\.\d+:\d+$/.test(origin) || /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin)) {
       callback(null, true);

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { messagesApi } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/media";
 import { Chat } from "@/lib/types";
 
 interface SearchResult {
@@ -166,7 +167,7 @@ export default function GlobalSearch({ onSelectChat, chats }: GlobalSearchProps)
             >
               <div className="w-9 h-9 rounded-full bg-green-600 flex items-center justify-center text-xs font-bold text-white flex-shrink-0 overflow-hidden mt-0.5">
                 {result.chatAvatar ? (
-                  <img src={result.chatAvatar} alt="" className="w-full h-full object-cover" />
+                  <img src={resolveMediaUrl(result.chatAvatar)} alt="" className="w-full h-full object-cover" />
                 ) : (
                   result.chatName.charAt(0).toUpperCase()
                 )}

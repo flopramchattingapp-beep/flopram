@@ -1,5 +1,7 @@
 "use client";
 
+import { resolveMediaUrl } from "@/lib/media";
+
 interface UserAvatarProps {
   username?: string | null;
   avatar?: string | null;
@@ -43,7 +45,7 @@ export default function UserAvatar({
         className={`${SIZES[size]} rounded-full flex items-center justify-center font-bold text-white overflow-hidden bg-gradient-to-br from-brand-500 to-accent-violet border border-white/10 ${ring ? "ring-2 ring-emerald-500 ring-offset-2 ring-offset-ink-950" : ""}`}
       >
         {avatar ? (
-          <img src={avatar} alt="" className="w-full h-full object-cover" />
+          <img src={resolveMediaUrl(avatar)} alt="" className="w-full h-full object-cover" />
         ) : (
           (username || "?").charAt(0).toUpperCase()
         )}

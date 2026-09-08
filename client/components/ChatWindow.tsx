@@ -523,9 +523,21 @@ export default function ChatWindow({
       if (res.ok && res.message) {
         onAddMessage(res.message);
       } else {
-        onFailOptimisticMessage?.(optimisticId);
-        addToast("Message not delivered", res.error || "Failed to send message");
-        return;
+        // Socket path failed (offline shell, waking server, blocked
+        // transport): retry once over REST before marking failed.
+        try {
+          const viaRest = await messagesApi.send(
+            chat.id,
+            data.replyToId ? { text: sendText, replyToId: data.replyToId } : { text: sendText },
+          );
+          onAddMessage(viaRest);
+          if (getNotifPrefs().outgoingSound) playOutgoingPing();
+          return;
+        } catch {
+          onFailOptimisticMessage?.(optimisticId);
+          addToast("Message not delivered", res.error || "Failed to send message");
+          return;
+        }
       }
       if (getNotifPrefs().outgoingSound) playOutgoingPing();
     },
@@ -585,8 +597,9 @@ export default function ChatWindow({
       }
       const message = await messagesApi.send(chat.id, formData);
       onAddMessage(message);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to send file:", err);
+      addToast("File not sent", err?.message || "Upload failed. Check your connection and try again.");
     }
   };
   const handleSendVoice = async (blob: Blob) => {
@@ -597,8 +610,9 @@ export default function ChatWindow({
       formData.append("type", "audio");
       const message = await messagesApi.send(chat.id, formData);
       onAddMessage(message);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to send voice:", err);
+      addToast("Voice note not sent", err?.message || "Upload failed. Check your connection and try again.");
     }
   };
   const handleReact = async (messageId: string, emoji: string) => {

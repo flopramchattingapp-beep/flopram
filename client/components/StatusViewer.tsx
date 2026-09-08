@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { StatusGroup } from "@/lib/types";
 import { X, Eye, Send, Heart, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 import { statusApi } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/media";
 
 interface StatusViewerProps {
   groups: StatusGroup[];
@@ -243,12 +244,12 @@ export default function StatusViewer({
         >
           {currentStatus.mediaUrl ? (
             currentStatus.mediaType === "video" ? (
-              <video src={currentStatus.mediaUrl} className="w-full h-full object-cover" autoPlay muted playsInline />
+              <video src={resolveMediaUrl(currentStatus.mediaUrl)} className="w-full h-full object-cover" autoPlay muted playsInline />
             ) : (
-              <img src={currentStatus.mediaUrl} alt="" className="w-full h-full object-cover" />
+              <img src={resolveMediaUrl(currentStatus.mediaUrl)} alt="" className="w-full h-full object-cover" />
             )
           ) : (
-            <p className="text-white text-xl text-center px-8 font-medium">{currentStatus.text}</p>
+            <p className="text-white text-xl text-center px-8 font-medium break-words [overflow-wrap:anywhere]">{currentStatus.text}</p>
           )}
         </div>
 
@@ -268,7 +269,7 @@ export default function StatusViewer({
         <div className="absolute top-6 left-0 right-0 flex items-center px-4 gap-3">
           <div className="w-8 h-8 rounded-full bg-green-600 flex items-center justify-center text-white text-xs font-bold flex-shrink-0 overflow-hidden">
             {group.user.avatar ? (
-              <img src={group.user.avatar} alt="" className="w-full h-full rounded-full object-cover" />
+              <img src={resolveMediaUrl(group.user.avatar)} alt="" className="w-full h-full rounded-full object-cover" />
             ) : (
               group.user.username.charAt(0).toUpperCase()
             )}
@@ -374,7 +375,7 @@ export default function StatusViewer({
                   <div key={v.id} className="flex items-center gap-3 px-3 py-2 hover:bg-gray-800/50 transition-colors">
                     <div className="w-8 h-8 rounded-full bg-green-600 flex items-center justify-center text-white text-xs font-bold flex-shrink-0 overflow-hidden">
                       {v.user.avatar ? (
-                        <img src={v.user.avatar} alt="" className="w-full h-full object-cover" />
+                        <img src={resolveMediaUrl(v.user.avatar)} alt="" className="w-full h-full object-cover" />
                       ) : (
                         v.user.username.charAt(0).toUpperCase()
                       )}

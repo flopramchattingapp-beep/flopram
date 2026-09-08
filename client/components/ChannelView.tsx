@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Channel, ChannelMessage } from "@/lib/types";
 import { channelApi } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/media";
 import { useAuth } from "@/hooks/useAuth";
 
 interface ChannelViewProps {
@@ -82,7 +83,7 @@ export default function ChannelView({ channel, onBack }: ChannelViewProps) {
           </svg>
         </button>
         <div className="w-9 h-9 rounded-full bg-purple-600 flex items-center justify-center text-sm font-bold text-white flex-shrink-0 overflow-hidden">
-          {detail?.avatar ? <img src={detail.avatar} alt="" className="w-full h-full object-cover" /> : detail?.name?.charAt(0)?.toUpperCase() || "C"}
+          {detail?.avatar ? <img src={resolveMediaUrl(detail.avatar)} alt="" className="w-full h-full object-cover" /> : detail?.name?.charAt(0)?.toUpperCase() || "C"}
         </div>
         <div className="flex-1 min-w-0">
           <h2 className="text-white font-medium text-sm truncate">{detail?.name || channel.name}</h2>
@@ -114,7 +115,7 @@ export default function ChannelView({ channel, onBack }: ChannelViewProps) {
                 onMouseLeave={() => setHoveredMsgId(null)}>
                 {m.text && <span className="text-white text-sm">{m.text}</span>}
                 {m.fileUrl && (
-                  <a href={m.fileUrl} target="_blank" rel="noopener noreferrer" className="text-purple-400 text-sm underline">
+                  <a href={resolveMediaUrl(m.fileUrl)} target="_blank" rel="noopener noreferrer" className="text-purple-400 text-sm underline break-all">
                     {m.fileName || "File"}
                   </a>
                 )}

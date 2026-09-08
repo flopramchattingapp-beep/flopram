@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Channel, User } from "@/lib/types";
 import { channelApi } from "@/lib/api";
+import { resolveMediaUrl } from "@/lib/media";
 
 interface ChannelsPanelProps {
   users: User[];
@@ -96,7 +97,7 @@ export default function ChannelsPanel({ users, onSelectChannel }: ChannelsPanelP
                 <div className="px-4 pt-4 pb-2 flex items-center gap-2"><span className="w-1 h-1 rounded-full bg-emerald-500" /><span className="text-[11px] tracking-[0.14em] uppercase font-semibold text-white/30">My channel</span></div>
                 <div className="px-3">
                   <button onClick={() => onSelectChannel?.(personalChannel)} className="w-full flex items-center gap-3 p-2.5 rounded-2xl bg-gradient-to-br from-emerald-500/10 to-teal-600/10 border border-emerald-500/10 hover:border-emerald-500/20 text-left transition-colors group">
-                    <div className="w-11 h-11 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-sm font-bold text-white flex-shrink-0 overflow-hidden">{personalChannel.avatar ? <img src={personalChannel.avatar} alt="" className="w-full h-full object-cover" /> : personalChannel.name.charAt(0).toUpperCase()}</div>
+                    <div className="w-11 h-11 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-sm font-bold text-white flex-shrink-0 overflow-hidden">{personalChannel.avatar ? <img src={resolveMediaUrl(personalChannel.avatar)} alt="" className="w-full h-full object-cover" /> : personalChannel.name.charAt(0).toUpperCase()}</div>
                     <div className="flex-1 min-w-0"><p className="text-sm font-medium text-white truncate">{personalChannel.name}</p><p className="text-xs text-white/40">{personalChannel._count?.followers || 0} followers • {personalChannel._count?.messages || 0} posts</p></div>
                     <span className="px-2.5 py-1 rounded-full bg-white text-black text-[11px] font-medium">Personal</span>
                   </button>
@@ -110,7 +111,7 @@ export default function ChannelsPanel({ users, onSelectChannel }: ChannelsPanelP
                 <div className="px-3 space-y-1">
                   {myChannels.filter((c) => c.id !== personalChannel?.id).map((c) => (
                     <button key={c.id} onClick={() => onSelectChannel?.(c)} className="w-full flex items-center gap-3 p-2.5 rounded-2xl hover:bg-white/[0.04] border border-transparent hover:border-white/[0.06] text-left transition-colors group">
-                      <div className="w-11 h-11 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-sm font-bold text-white flex-shrink-0 overflow-hidden">{c.avatar ? <img src={c.avatar} alt="" className="w-full h-full object-cover" /> : c.name.charAt(0).toUpperCase()}</div>
+                      <div className="w-11 h-11 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-sm font-bold text-white flex-shrink-0 overflow-hidden">{c.avatar ? <img src={resolveMediaUrl(c.avatar)} alt="" className="w-full h-full object-cover" /> : c.name.charAt(0).toUpperCase()}</div>
                       <div className="flex-1 min-w-0"><p className="text-sm font-medium text-white truncate">{c.name}</p><p className="text-xs text-white/40">{c._count?.followers || 0} followers • {c._count?.messages || 0} posts</p></div>
                       <svg className="w-4 h-4 text-white/20 group-hover:text-white/40" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                     </button>
@@ -125,7 +126,7 @@ export default function ChannelsPanel({ users, onSelectChannel }: ChannelsPanelP
                 <div className="px-3 space-y-1 pb-3">
                   {channels.map((c) => (
                     <div key={c.id} className="flex items-center gap-3 p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.06] hover:bg-white/[0.05] transition-colors">
-                      <div className="w-11 h-11 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-sm font-bold text-white flex-shrink-0 overflow-hidden">{c.avatar ? <img src={c.avatar} alt="" className="w-full h-full object-cover" /> : c.name.charAt(0).toUpperCase()}</div>
+                      <div className="w-11 h-11 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-sm font-bold text-white flex-shrink-0 overflow-hidden">{c.avatar ? <img src={resolveMediaUrl(c.avatar)} alt="" className="w-full h-full object-cover" /> : c.name.charAt(0).toUpperCase()}</div>
                       <div className="flex-1 min-w-0"><p className="text-sm font-medium text-white truncate">{c.name}</p><p className="text-xs text-white/40">{c._count?.followers || 0} followers</p></div>
                       {c.isFollowing ? <button onClick={() => handleUnfollow(c.id)} className="px-3 py-1.5 rounded-full bg-white/[0.06] border border-white/10 text-white/70 text-xs hover:bg-white/10">Following</button> : <button onClick={() => handleFollow(c.id)} className="px-4 py-1.5 rounded-full bg-white text-black text-xs font-medium hover:bg-white/90">Follow</button>}
                     </div>

@@ -47,7 +47,9 @@ export const isBlockedBetween = async (aId: string, bId: string): Promise<boolea
 };
 
 export const setupSocket = (httpServer: HttpServer) => {
-  const NATIVE_ORIGIN_RE = /^(tauri|https:\/\/tauri\.localhost|capacitor|ionic):\/\//;
+  // Same native-origin rule as REST (see server/src/index.ts): the old regex
+  // never matched https://tauri.localhost so desktop sockets were rejected.
+  const NATIVE_ORIGIN_RE = /^(tauri|capacitor|ionic|asset):\/\/|^https?:\/\/tauri\.localhost/;
   const io = new Server(httpServer, {
     cors: {
       origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
@@ -56,6 +58,7 @@ export const setupSocket = (httpServer: HttpServer) => {
           process.env.CLIENT_URL || "http://localhost:3000",
           "http://127.0.0.1:3000",
           "http://localhost:3000",
+          "https://flopram.vercel.app",
         ];
         if (allowed.includes(origin) || NATIVE_ORIGIN_RE.test(origin) || /^https?:\/\/192\.168\.\d+\.\d+:\d+$/.test(origin) || /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin)) {
           callback(null, true);
