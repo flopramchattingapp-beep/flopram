@@ -64,19 +64,32 @@ jobs:
       - name: Stamp APK version from package.json
         working-directory: client
         run: node -e 'const fs=require("fs");const v=require("./package.json").version;const p=v.split(".").map(Number);const f="android/app/build.gradle";let s=fs.readFileSync(f,"utf8");s=s.replace(/versionCode \d+/, "versionCode " + (p[0]*10000+p[1]*100+p[2]));s=s.replace(/versionName "[^"]+"/, "versionName \"" + v + "\"");fs.writeFileSync(f,s);console.log("stamped "+v)'
-      - run: cd client/android && ./gradlew assembleDebug
-      - run: mv client/android/app/build/outputs/apk/debug/app-debug.apk client/android/app/build/outputs/apk/debug/Flopram-android-debug.apk
+      # Permanent release signature: every APK is signed with the same
+      # flopram-release key (GitHub Secrets) so updates install over the
+      # previous version. Ephemeral debug keys caused INSTALL_FAILED
+      # "package conflicts" on every update.
+      - name: Decode release keystore
+        run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > client/android/app/flopram-release.jks
+      - name: Wire release signing
+        working-directory: client
+        run: node -e 'const fs=require("fs");const f="android/app/build.gradle";let s=fs.readFileSync(f,"utf8");if(!s.includes("flopram-release.jks")){s+="\nandroid {\n    signingConfigs {\n        release {\n            storeFile file(\"flopram-release.jks\")\n            storePassword System.getenv(\"ANDROID_KEYSTORE_PASSWORD\")\n            keyAlias System.getenv(\"ANDROID_KEY_ALIAS\")\n            keyPassword System.getenv(\"ANDROID_KEY_PASSWORD\")\n        }\n    }\n    buildTypes {\n        release {\n            signingConfig signingConfigs.release\n        }\n    }\n}\n";fs.writeFileSync(f,s);console.log("signing patched");}else{console.log("signing already present");}'
+      - run: cd client/android && ./gradlew assembleRelease
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - run: mv client/android/app/build/outputs/apk/release/app-release.apk client/android/app/build/outputs/apk/release/Flopram-android-debug.apk
       - uses: softprops/action-gh-release@v1
         if: startsWith(github.ref, 'refs/tags/')
         with:
-          files: client/android/app/build/outputs/apk/debug/Flopram-android-debug.apk
+          files: client/android/app/build/outputs/apk/release/Flopram-android-debug.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: flopram-apk
-          path: client/android/app/build/outputs/apk/debug/Flopram-android-debug.apk
+          path: client/android/app/build/outputs/apk/release/Flopram-android-debug.apk
           retention-days: 14
           if-no-files-found: warn
 
