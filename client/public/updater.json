@@ -1,23 +1,23 @@
 {
-  "version": "3.4.2",
-  "notes": "Flopram v3.4.2 - native API fix + mobile viewport + signed updater",
-  "pub_date": "2026-09-07T15:51:55.736Z",
+  "version": "3.4.4",
+  "notes": "Flopram v3.4.4 - native API fix + mobile viewport + signed updater",
+  "pub_date": "2026-09-08T20:37:07.017Z",
   "platforms": {
     "linux-x86_64": {
       "signature": "",
-      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.2_amd64.AppImage.tar.gz"
+      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.4_amd64.AppImage.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "",
-      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.2_x64_en-US.msi.zip"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTR01WSHR6c1dIYklzeVRUV2xZTC9UK0E2RU13RGlwZk4yWEpjSnNweUVkRHNHTEl6WE5tUVRRcFM3Qkh5dmFTS3lpODdLYkx0KzRmRSsvenozUFVVQTFadmJRcnUwcWdvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzg4ODk5ODAyCWZpbGU6RmxvcHJhbV8zLjQuNF94NjQtc2V0dXAubnNpcy56aXAKNUUrczd4Vm9RbU9Dd3BVV2dGWURjUG1OZWFsU3dBT0htSjJETnUvc1lZUDZGOEd0QVBTZEpHMnZOTVBDeVBOQVAyZ0lXdUMwbUhYYmF6SEhHVWxpQkE9PQo=",
+      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.4_x64_en-US.msi.zip"
     },
     "darwin-x86_64": {
       "signature": "",
-      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.2_x64.dmg.tar.gz"
+      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.4_x64.dmg.tar.gz"
     },
     "darwin-aarch64": {
       "signature": "",
-      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.2_aarch64.dmg.tar.gz"
+      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.4_aarch64.dmg.tar.gz"
     }
   }
 }
