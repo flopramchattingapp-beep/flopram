@@ -1,0 +1,102 @@
+"use client";
+
+import { useEffect, useCallback, useRef } from "react";
+import { Capacitor } from "@capacitor/core";
+
+export const NATIVE_OPEN_CHAT_EVENT = "flopram:open-chat";
+
+/**
+ * Real-time alerts on native shells (Capacitor) via local notifications.
+ * Fires for incoming messages/calls while the app is hidden or in the
+ * background with the WebView alive. Web keeps Web Push; Tauri keeps its
+ * updater + web notification path. True killed-app push needs FCM
+ * (Firebase project) and is intentionally out of scope here.
+ */
+export function useNativeNotify() {
+  const readyRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        if (!Capacitor.isNativePlatform()) return;
+        const { LocalNotifications } = await import("@capacitor/local-notifications");
+        const perm = await LocalNotifications.checkPermissions();
+        if (perm.display === "prompt") {
+          await LocalNotifications.requestPermissions();
+        }
+        await LocalNotifications.createChannel({
+          id: "flopram-messages",
+          name: "Messages",
+          description: "New message and call alerts",
+          importance: 5,
+          visibility: 1,
+          vibration: true,
+        }).catch(() => {});
+        if (!cancelled) readyRef.current = true;
+        await LocalNotifications.addListener(
+          "localNotificationActionPerformed",
+          (action: any) => {
+            const chatId = action?.notification?.extra?.chatId;
+            if (chatId) {
+              window.dispatchEvent(
+                new CustomEvent(NATIVE_OPEN_CHAT_EVENT, { detail: { chatId } })
+              );
+            }
+          }
+        ).catch(() => {});
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const notifyMessage = useCallback(
+    async (title: string, body: string, chatId?: string) => {
+      try {
+        if (!readyRef.current || !Capacitor.isNativePlatform()) return;
+        if (typeof document !== "undefined" && document.visibilityState === "visible") return;
+        const { LocalNotifications } = await import("@capacitor/local-notifications");
+        await LocalNotifications.schedule({
+          notifications: [
+            {
+              id: Date.now() % 2147483647,
+              title,
+              body,
+              channelId: "flopram-messages",
+              smallIcon: "ic_stat_icon",
+              extra: chatId ? { chatId } : undefined,
+              autoCancel: true,
+            },
+          ],
+        });
+      } catch {}
+    },
+    []
+  );
+
+  const notifyCall = useCallback(async (title: string, body: string, chatId?: string) => {
+    try {
+      if (!readyRef.current || !Capacitor.isNativePlatform()) return;
+      const { LocalNotifications } = await import("@capacitor/local-notifications");
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: Date.now() % 2147483647,
+            title,
+            body,
+            channelId: "flopram-messages",
+            smallIcon: "ic_stat_icon",
+            sound: undefined,
+            extra: chatId ? { chatId } : undefined,
+            autoCancel: true,
+            ongoing: false,
+          },
+        ],
+      });
+    } catch {}
+  }, []);
+
+  return { notifyMessage, notifyCall };
+}

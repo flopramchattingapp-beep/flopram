@@ -8,6 +8,7 @@ import { useSocket } from "@/hooks/useSocket";
 import { useChat } from "@/hooks/useChat";
 import { useDeviceContext } from "@/context/DeviceContext";
 import { useHardwareBack } from "@/hooks/useHardwareBack";
+import { useNativeNotify, NATIVE_OPEN_CHAT_EVENT } from "@/hooks/useNativeNotify";
 import MobileShell from "@/components/mobile/MobileShell";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useToast } from "@/components/ToastProvider";
@@ -126,6 +127,22 @@ const [showGhost, setShowGhost] = useState(false);
   const [folders, setFolders] = useState<any[]>([]);
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
   const { showNotification, requestPermission, permission, subscribeToPush } = useNotifications(user?.id);
+  const { notifyMessage, notifyCall } = useNativeNotify();
+
+  // Tapping a native system notification deep-links into the chat.
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const chatId = (e as CustomEvent<{ chatId: string }>).detail?.chatId;
+      if (!chatId) return;
+      const chat = chatsRef.current.find((c) => c.id === chatId);
+      if (chat) {
+        selectChat(chat as any);
+        setActiveNav("chats");
+      }
+    };
+    window.addEventListener(NATIVE_OPEN_CHAT_EVENT, onOpen as EventListener);
+    return () => window.removeEventListener(NATIVE_OPEN_CHAT_EVENT, onOpen as EventListener);
+  }, [selectChat]);
   const { addToast } = useToast();
   const [showOnboardingWizard, setShowOnboardingWizard] = useState(false);
   const [activeGuide, setActiveGuide] = useState<string | null>(null);
@@ -223,6 +240,9 @@ const [showGhost, setShowGhost] = useState(false);
           : message.type === "image" ? "Photo" : message.type === "video" ? "Video" : message.type === "audio" ? "Voice note" : "Message";
         const body = prefs.previews ? (chatObj?.isGroup ? `${senderName}: ${previewText}` : previewText) : "New message";
         bumpTaskbarBadge();
+        // Native shells: system-level alert when the app isn't visible.
+        // No-op on web and when the chat is on screen.
+        notifyMessage(chatName, body, message.chatId);
         if (prefs.banner === "always" || (prefs.banner === "app-open" && document.visibilityState !== "visible")) {
           showNotification(chatName, body, message.chatId, message.sender?.avatar || undefined);
         }
@@ -263,6 +283,11 @@ const [showGhost, setShowGhost] = useState(false);
     },
     onIncomingCall: (data) => {
       if (!getNotifPrefs().calls) return;
+      notifyCall(
+        `Incoming ${data.type === "video" ? "video" : "voice"} call`,
+        `${data.callerName || "Someone"} is calling you`,
+        data.chatId
+      );
       setCallState({
         type: data.type,
         incoming: true,
@@ -293,6 +318,11 @@ const [showGhost, setShowGhost] = useState(false);
       if (!getNotifPrefs().calls) return;
       if (groupCallRef.current && groupCallRef.current.chatId === data.chatId) return;
       const chat = chatsRef.current.find((c) => c.id === data.chatId);
+      notifyCall(
+        `Incoming group ${data.type === "video" ? "video" : "voice"} call`,
+        `${data.username ? `${data.username} started · ` : ""}${chat?.name || "Group call"}`,
+        data.chatId
+      );
       setGroupInvite({
         chatId: data.chatId,
         chatName: chat?.name || "Group call",

@@ -160,6 +160,8 @@ jobs:
         working-directory: client
       - run: npx cap add android
         working-directory: client
+      - run: npm run android:icons
+        working-directory: client
       - run: npx cap sync android
         working-directory: client
       - name: Stamp APK version from package.json

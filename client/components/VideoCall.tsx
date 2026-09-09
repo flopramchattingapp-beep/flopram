@@ -197,11 +197,18 @@ export default function VideoCall({
       if (calleeId) {
         callUser({ chatId, calleeId, type, signalData: offer });
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error starting call", err);
+      const denied = err?.name === "NotAllowedError" || err?.name === "NotFoundError";
+      addToast(
+        denied ? "Microphone/camera blocked" : "Could not start call",
+        denied
+          ? "Allow microphone (and camera for video) in the system prompt, then try again."
+          : "Check your connection and try again."
+      );
       setCallStatus("ended");
     }
-  }, [type, calleeId, chatId, callUser, createPeerConnection]);
+  }, [type, calleeId, chatId, callUser, createPeerConnection, addToast]);
 
   const handleRemoteAnswer = useCallback(async (answer: RTCSessionDescriptionInit) => {
     if (peerConnection.current) {
@@ -228,11 +235,18 @@ export default function VideoCall({
         if (callerId) acceptCall({ chatId, callerId, signalData: answer });
       }
       setCallStatus("connected");
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error answering call", err);
+      const denied = err?.name === "NotAllowedError" || err?.name === "NotFoundError";
+      addToast(
+        denied ? "Microphone/camera blocked" : "Could not answer call",
+        denied
+          ? "Allow microphone (and camera for video) in the system prompt, then try again."
+          : "Check your connection and try again."
+      );
       setCallStatus("ended");
     }
-  }, [type, initialSignal, callerId, chatId, acceptCall, createPeerConnection]);
+  }, [type, initialSignal, callerId, chatId, acceptCall, createPeerConnection, addToast]);
 
   const declineCall = useCallback(() => {
     endCall({ chatId, calleeId: callerId, duration: 0 });
@@ -362,7 +376,7 @@ export default function VideoCall({
   // ——— Minimized ———
   if (isMinimized) {
     return (
-      <div className="fixed bottom-4 right-4 z-[100] w-[300px] bg-[#1a1a1e] rounded-[20px] shadow-2xl border border-white/10 overflow-hidden">
+      <div className="fixed bottom-4 right-4 z-[100] w-[min(300px,calc(100vw-2rem))] bg-[#1a1a1e] rounded-[20px] shadow-2xl border border-white/10 overflow-hidden">
         <div className="relative bg-black">
           {type === "video" && hasRemoteVideo ? (
             <video ref={remoteVideoRef} autoPlay playsInline className="w-full h-44 object-cover" />

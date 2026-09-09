@@ -11,9 +11,9 @@ import { useDeviceContext } from "@/context/DeviceContext";
 type ReleaseAsset = { name: string; browser_download_url: string; size: number };
 type Release = { tag_name: string; assets: ReleaseAsset[]; html_url: string; published_at: string; draft?: boolean };
 
-const VERSION = "v3.4.7";
+const VERSION = "v3.4.8";
 const RELEASE_DATE = "Sep 9, 2026";
-const NEXT_VERSION = "v3.4.7";
+const NEXT_VERSION = "v3.4.8";
 const NEXT_STATUS = "Stable";
 
 
@@ -48,11 +48,29 @@ export default function DownloadPage() {
   // for future releases (silently falls back to hardcoded on 404/rate-limit).
   const HARDCODED: Release[] = [
     {
+      tag_name: "mobile-v3.4.8",
+      html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.4.8",
+      published_at: "2026-09-09T12:00:00Z",
+      assets: [
+        { name: "Flopram-3.4.8-android.apk", browser_download_url: "https://flopram.vercel.app/downloads/Flopram-3.4.8-android.apk", size: 0 },
+      ],
+    },
+    {
       tag_name: "mobile-v3.4.7",
       html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.4.7",
       published_at: "2026-09-09T12:00:00Z",
       assets: [
         { name: "Flopram-3.4.7-android.apk", browser_download_url: "https://flopram.vercel.app/downloads/Flopram-3.4.7-android.apk", size: 0 },
+      ],
+    },
+    {
+      tag_name: "desktop-v3.4.8",
+      html_url: "https://github.com/mark-erick/flopram/releases/tag/desktop-v3.4.8",
+      published_at: "2026-09-09T12:00:00Z",
+      assets: [
+        { name: "Flopram_3.4.8_x64_en-US.msi", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.4.8_x64_en-US.msi", size: 0 },
+        { name: "Flopram_3.4.8_x64-setup.exe", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.4.8_x64-setup.exe", size: 0 },
+        { name: "Flopram_3.4.8_aarch64.dmg", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.4.8_aarch64.dmg", size: 0 },
       ],
     },
     {
@@ -63,14 +81,6 @@ export default function DownloadPage() {
         { name: "Flopram_3.4.6_x64_en-US.msi", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.4.6_x64_en-US.msi", size: 0 },
         { name: "Flopram_3.4.6_x64-setup.exe", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.4.6_x64-setup.exe", size: 0 },
         { name: "Flopram_3.4.6_aarch64.dmg", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.4.6_aarch64.dmg", size: 0 },
-      ],
-    },
-    {
-      tag_name: "mobile-v3.4.6",
-      html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.4.6",
-      published_at: "2026-09-09T00:00:00Z",
-      assets: [
-        { name: "Flopram-android-debug.apk", browser_download_url: "https://flopram.vercel.app/downloads/Flopram-android-debug.apk", size: 0 },
       ],
     },
     {
