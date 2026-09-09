@@ -268,8 +268,10 @@ export default function MessageInput({
     const vp = window.visualViewport;
     if (vp) {
       const handleResize = () => {
-        const height = window.innerHeight - vp.height;
-        setKeyboardHeight(height > 0 ? height : 0);
+        // Clamped for the same reason as ChatWindow: never shove layout
+        // on viewports that disagree while no keyboard is open.
+        const raw = window.innerHeight - vp.height;
+        setKeyboardHeight(Math.min(Math.max(raw, 0), Math.floor(window.innerHeight * 0.5)));
       };
       vp.addEventListener("resize", handleResize);
       handleResize();

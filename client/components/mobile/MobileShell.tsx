@@ -147,10 +147,14 @@ export default function MobileShell(props: MobileShellProps) {
 
   // ---- Full-screen conversation (slide-in, no tab bar, no back button:
   // back is the left-edge swipe / Android system back) ----
+  // The inner absolute wrapper gives children a DEFINITE height: percent
+  // heights inside indefinite flex columns resolve to auto on some
+  // WebViews, growing the chat unbounded and pushing the composer below
+  // the fold where body overflow:hidden makes it unreachable.
   if (inConversation) {
     return (
       <div
-        className="flex-1 min-h-0 flex flex-col overflow-hidden animate-slide-in-right"
+        className="flex-1 min-h-0 min-w-0 relative flex flex-col overflow-hidden animate-slide-in-right"
         style={edgeDx > 0 ? { transform: `translateX(${edgeDx}px)` } : undefined}
         onTouchStart={(e) => {
           // Edge-only, and never from a message bubble, so swipe-to-reply
@@ -187,7 +191,9 @@ export default function MobileShell(props: MobileShellProps) {
           setEdgeDx(0);
         }}
       >
-        {activeChannel ? channelNode : showAIChat ? aiNode : conversation}
+        <div className="absolute inset-0 flex flex-col min-h-0 min-w-0">
+          {activeChannel ? channelNode : showAIChat ? aiNode : conversation}
+        </div>
         {detailsNode && (
           <div className="fixed inset-0 z-40 bg-gray-950 animate-slide-in-right overflow-y-auto">
             {detailsNode}

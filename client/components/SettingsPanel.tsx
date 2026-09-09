@@ -43,6 +43,94 @@ import { User } from "@/lib/types";
 import SubscriptionPanel from "./SubscriptionPanel";
 import QRScanner from "./QRScanner";
 import { version as APP_VERSION } from "../../package.json";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+
+function shellKind(): string {
+  if (typeof window === "undefined") return "unknown";
+  const w = window as any;
+  if (w.Capacitor?.isNativePlatform?.()) return "Android/iOS app";
+  if (w.__TAURI__) return "Desktop app";
+  return "Web browser";
+}
+
+function apiHealthUrl(): string {
+  if (typeof window !== "undefined" && (window as any).Capacitor?.isNativePlatform?.()) {
+    return "https://flopram.onrender.com/api/health";
+  }
+  return "/api/health";
+}
+
+/** Self-test card: tells the user (and support) exactly what is reachable. */
+function ConnectionDiagnostics() {
+  const online = useOnlineStatus();
+  const [apiMs, setApiMs] = useState<number | null>(null);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  const runCheck = async () => {
+    setChecking(true);
+    setApiError(null);
+    setApiMs(null);
+    const t0 = Date.now();
+    try {
+      const r = await fetch(apiHealthUrl(), { cache: "no-store" });
+      if (!r.ok) throw new Error(`Server answered ${r.status}`);
+      await r.json();
+      setApiMs(Date.now() - t0);
+    } catch (err: any) {
+      const msg = String(err?.message || "");
+      setApiError(
+        /failed to fetch|networkerror|resolve host|no address|timeout/i.test(msg) || !online
+          ? "Unreachable — no usable connection to Flopram servers"
+          : msg || "Check failed"
+      );
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  useEffect(() => {
+    runCheck();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const Dot = ({ ok }: { ok: boolean | null }) => (
+    <span className={`w-2 h-2 rounded-full flex-shrink-0 ${ok == null ? "bg-gray-500" : ok ? "bg-emerald-500" : "bg-red-500"}`} />
+  );
+
+  return (
+    <div className="px-4 py-3 border-b border-gray-800/50">
+      <p className="text-white text-sm">Connection status</p>
+      <p className="text-gray-500 text-xs mt-0.5 mb-2">
+        If messaging fails, this shows whether it&apos;s your connection or the servers.
+      </p>
+      <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] p-3 space-y-2 text-xs font-mono">
+        <div className="flex items-center gap-2 text-white/80">
+          <Dot ok={true} /> <span>App v{APP_VERSION} · {shellKind()}</span>
+        </div>
+        <div className="flex items-center gap-2 text-white/80">
+          <Dot ok={online} /> <span>Device network: {online ? "online" : "OFFLINE"}</span>
+        </div>
+        <div className="flex items-center gap-2 text-white/80">
+          <Dot ok={apiError ? false : apiMs != null ? true : null} />
+          <span>
+            Flopram servers:{" "}
+            {apiMs != null ? `reachable (${apiMs} ms)` : apiError || "checking…"}
+          </span>
+        </div>
+      </div>
+      <div className="flex justify-end mt-2">
+        <button
+          onClick={runCheck}
+          disabled={checking}
+          className="px-4 py-1.5 rounded-full bg-white/[0.06] border border-white/10 text-white/70 text-xs hover:text-white disabled:opacity-50"
+        >
+          {checking ? "Testing…" : "Test again"}
+        </button>
+      </div>
+    </div>
+  );
+}
 import BusinessSetup from "./BusinessSetup";
 import SettingsHeader from "./settings/SettingsHeader";
 import Labs from "./Labs";
@@ -1050,6 +1138,8 @@ export default function SettingsPanel() {
               </button>
             </div>
           </div>
+
+          <ConnectionDiagnostics />
         </div>
       </div>
     );

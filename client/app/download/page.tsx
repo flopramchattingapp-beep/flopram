@@ -11,10 +11,8 @@ import { useDeviceContext } from "@/context/DeviceContext";
 type ReleaseAsset = { name: string; browser_download_url: string; size: number };
 type Release = { tag_name: string; assets: ReleaseAsset[]; html_url: string; published_at: string; draft?: boolean };
 
-const VERSION = "v3.4.10";
+const VERSION = "v3.4.11";
 const RELEASE_DATE = "Sep 9, 2026";
-const NEXT_VERSION = "v3.4.10";
-const NEXT_STATUS = "Stable";
 
 
 const PLATFORMS = [
@@ -47,6 +45,14 @@ export default function DownloadPage() {
   // hardcoded known releases with direct download URLs; still try live fetch
   // for future releases (silently falls back to hardcoded on 404/rate-limit).
   const HARDCODED: Release[] = [
+    {
+      tag_name: "mobile-v3.4.11",
+      html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.4.11",
+      published_at: "2026-09-09T12:00:00Z",
+      assets: [
+        { name: "Flopram-3.4.11-android.apk", browser_download_url: "https://flopram.vercel.app/downloads/Flopram-3.4.11-android.apk", size: 0 },
+      ],
+    },
     {
       tag_name: "mobile-v3.4.10",
       html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.4.10",
@@ -271,11 +277,6 @@ export default function DownloadPage() {
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mt-3">Download Flopram</h1>
           <p className="text-white/50 text-sm mt-2">Every platform, one version. Direct downloads, no store needed. Web is instant.</p>
-          {NEXT_VERSION !== VERSION && (
-          <p className="text-amber-300/80 text-xs mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20">
-            {NEXT_VERSION} {NEXT_STATUS} — download {VERSION} now, it will auto-update to {NEXT_VERSION} when ready.
-          </p>
-          )}
           {loading ? (
             <div className="mt-3 flex justify-center">
               <Skeleton className="h-3 w-40 rounded-full" />

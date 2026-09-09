@@ -5,7 +5,6 @@ import { ThemeProvider } from "@/components/ThemeContext";
 import { ToastProvider } from "@/components/ToastProvider";
 import { DeviceProvider } from "@/context/DeviceContext";
 import AppLockGate from "@/components/AppLockGate";
-import UpdateBanner from "@/components/UpdateBanner";
 import OfflineBanner from "@/components/OfflineBanner";
 
 export const metadata: Metadata = {
@@ -41,7 +40,6 @@ export default function RootLayout({
             <Providers>
               <ToastProvider>
                 <AppLockGate>
-                  <UpdateBanner />
                   <OfflineBanner />
                   <div id="app-root" className="fixed inset-0 w-full h-full overflow-hidden">{children}</div>
                 </AppLockGate>

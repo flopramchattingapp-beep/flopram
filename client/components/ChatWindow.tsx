@@ -434,13 +434,16 @@ export default function ChatWindow({
     };
   }, [chat.id]);
 
-  // Visual Viewport API for keyboard handling on mobile
+  // Visual Viewport API for keyboard handling on mobile.
+  // Clamped: on some WebViews innerHeight/vp.height disagree while no
+  // keyboard is open, and an unclamped value would shove the composer.
   useEffect(() => {
     const vp = window.visualViewport;
     if (!vp) return;
     const handleResize = () => {
-      const height = window.innerHeight - vp.height;
-      setKeyboardHeight(height > 0 ? height : 0);
+      const raw = window.innerHeight - vp.height;
+      const capped = Math.min(Math.max(raw, 0), Math.floor(window.innerHeight * 0.5));
+      setKeyboardHeight(capped);
     };
     vp.addEventListener("resize", handleResize);
     handleResize(); // Initial measurement

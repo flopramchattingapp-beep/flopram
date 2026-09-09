@@ -1,6 +1,21 @@
 import { dedupedFetch, setCache, invalidate } from "./cache";
 
 const RENDER_API = "https://flopram.onrender.com";
+
+/** Turn low-level fetch failures into actionable sign-in/register messages. */
+export function friendlyAuthError(err: any, fallback = "Something went wrong. Try again."): string {
+  const msg = String(err?.message || "");
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return "You're offline. Check your connection and try again.";
+  }
+  if (
+    err instanceof TypeError ||
+    /failed to fetch|networkerror|network request failed|unable to resolve host|no address associated|timeout|timed out|abort/i.test(msg)
+  ) {
+    return "Can't reach Flopram servers. Check your connection and tap again.";
+  }
+  return msg || fallback;
+}
 function isNativeRuntime(): boolean {
   if (typeof window === "undefined") return false;
   const w = window as any;

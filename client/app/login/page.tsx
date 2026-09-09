@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
+import { friendlyAuthError } from "@/lib/api";
 import Logo from "@/components/Logo";
 import LinkDevicePanel from "@/components/LinkDevicePanel";
 
@@ -45,7 +46,7 @@ export default function LoginPage() {
         router.replace("/chat");
       }
     } catch (err: any) {
-      setError(err.message);
+      setError(friendlyAuthError(err));
     } finally {
       setLoading(false);
     }
@@ -60,7 +61,7 @@ export default function LoginPage() {
       await completeTwoFactor(pendingTwoFactor.userId, pin);
       router.replace("/chat");
     } catch (err: any) {
-      setError(err.message);
+      setError(friendlyAuthError(err));
     } finally {
       setLoading(false);
     }

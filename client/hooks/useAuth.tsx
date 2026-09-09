@@ -46,7 +46,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {
         setUser(null);
       }
-      authApi.me().then((u) => setUser(withResolvedAvatar(u))).catch(() => logout());
+      // Only an explicit 401 (bad/expired token) signs out. Transient
+      // network failures keep the saved session so a passing offline
+      // moment never dumps the user to the sign-in screen.
+      authApi.me().then((u) => setUser(withResolvedAvatar(u))).catch((e: any) => {
+        if (e?.message === "Unauthorized") logout();
+      });
     }
     setLoading(false);
   }, []);

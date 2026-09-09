@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
+import { friendlyAuthError } from "@/lib/api";
 import { useDeviceContext } from "@/context/DeviceContext";
 import Logo from "@/components/Logo";
 import OnboardingWizard from "@/components/onboarding/OnboardingWizard";
@@ -34,7 +35,7 @@ export default function RegisterPage() {
         router.replace("/chat");
       }
     } catch (err: any) {
-      setError(err.message);
+      setError(friendlyAuthError(err));
     } finally {
       setLoading(false);
     }
