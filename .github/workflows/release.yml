@@ -175,10 +175,33 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-      - run: mv client/android/app/build/outputs/apk/release/app-release.apk client/android/app/build/outputs/apk/release/Flopram-android-debug.apk
+      - name: Rename APK with version
+        working-directory: client
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          mv android/app/build/outputs/apk/release/app-release.apk "android/app/build/outputs/apk/release/Flopram-${VER}-android.apk"
+          ls -la android/app/build/outputs/apk/release/
+      - name: Verify APK contains current build
+        working-directory: client
+        run: |
+          export APP_VER=$(node -p "require('./package.json').version")
+          export APK_PATH=$(ls android/app/build/outputs/apk/release/Flopram-*-android.apk | head -n 1)
+          python3 - <<'PYEOF'
+          import os, sys, zipfile
+          apk = os.environ["APK_PATH"]; ver = os.environ["APP_VER"]
+          z = zipfile.ZipFile(apk)
+          js_names = [n for n in z.namelist() if n.endswith(".js") and "public" in n]
+          if not js_names:
+              print("FAIL: no web JS bundles inside APK"); sys.exit(1)
+          blob = b"".join(z.read(n) for n in js_names)
+          missing = [m for m in [ver.encode(), b"Contact / group info", b"Attachments, emoji and more"] if m not in blob]
+          if missing:
+              print(f"FAIL: {apk} missing markers: {missing}"); sys.exit(1)
+          print(f"OK: {apk} bundles v{ver} + phone UX ({len(js_names)} JS files)")
+          PYEOF
       - uses: softprops/action-gh-release@v1
         with:
-          files: client/android/app/build/outputs/apk/release/Flopram-android-debug.apk
+          files: client/android/app/build/outputs/apk/release/Flopram-*-android.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

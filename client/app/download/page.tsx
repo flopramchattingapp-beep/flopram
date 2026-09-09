@@ -11,10 +11,11 @@ import { useDeviceContext } from "@/context/DeviceContext";
 type ReleaseAsset = { name: string; browser_download_url: string; size: number };
 type Release = { tag_name: string; assets: ReleaseAsset[]; html_url: string; published_at: string; draft?: boolean };
 
-const VERSION = "v3.4.5";
+const VERSION = "v3.4.7";
 const RELEASE_DATE = "Sep 9, 2026";
-const NEXT_VERSION = "v3.4.6";
-const NEXT_STATUS = "In build - permanently signed APK, updates cleanly";
+const NEXT_VERSION = "v3.4.7";
+const NEXT_STATUS = "Stable";
+
 
 const PLATFORMS = [
   { id: "ios", label: "iOS", Icon: Smartphone, file: "ipa", sub: "iPhone • iPad • 14+", color: "from-zinc-700 to-zinc-800", req: "iOS 14+ • 45 MB", cta: "Download for iOS" },
@@ -46,6 +47,14 @@ export default function DownloadPage() {
   // hardcoded known releases with direct download URLs; still try live fetch
   // for future releases (silently falls back to hardcoded on 404/rate-limit).
   const HARDCODED: Release[] = [
+    {
+      tag_name: "mobile-v3.4.7",
+      html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.4.7",
+      published_at: "2026-09-09T12:00:00Z",
+      assets: [
+        { name: "Flopram-3.4.7-android.apk", browser_download_url: "https://flopram.vercel.app/downloads/Flopram-3.4.7-android.apk", size: 0 },
+      ],
+    },
     {
       tag_name: "desktop-v3.4.6",
       html_url: "https://github.com/mark-erick/flopram/releases/tag/desktop-v3.4.6",
@@ -226,9 +235,11 @@ export default function DownloadPage() {
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mt-3">Download Flopram</h1>
           <p className="text-white/50 text-sm mt-2">Every platform, one version. Direct downloads, no store needed. Web is instant.</p>
+          {NEXT_VERSION !== VERSION && (
           <p className="text-amber-300/80 text-xs mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20">
             {NEXT_VERSION} {NEXT_STATUS} — download {VERSION} now, it will auto-update to {NEXT_VERSION} when ready.
           </p>
+          )}
           {loading ? (
             <div className="mt-3 flex justify-center">
               <Skeleton className="h-3 w-40 rounded-full" />

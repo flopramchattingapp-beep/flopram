@@ -42,6 +42,7 @@ import { useTheme } from "./ThemeContext";
 import { User } from "@/lib/types";
 import SubscriptionPanel from "./SubscriptionPanel";
 import QRScanner from "./QRScanner";
+import { version as APP_VERSION } from "../../package.json";
 import BusinessSetup from "./BusinessSetup";
 import SettingsHeader from "./settings/SettingsHeader";
 import Labs from "./Labs";
@@ -2348,6 +2349,9 @@ export default function SettingsPanel() {
             >
               {t("Log out")}
             </button>
+            <p className="text-center text-white/25 text-[11px] font-mono mt-3">
+              Flopram v{APP_VERSION}
+            </p>
           </div>
         </div>
       </div>
