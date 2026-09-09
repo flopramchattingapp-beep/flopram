@@ -9,8 +9,14 @@ const config: CapacitorConfig = {
   // show the landing page before /chat. So we ship fully offline.
   server: undefined,
   plugins: {
+    // Deliberately OFF: when enabled, Capacitor patches window.fetch/XHR
+    // to run through the native OkHttp stack, whose DNS/TLS/proxy behavior
+    // differs from the WebView and produced "Unable to resolve host"
+    // failures on real devices. With it off, the app uses Chromium
+    // networking — identical to the mobile browser, where everything works.
+    // Auth uses headers + localStorage (no cookies), so nothing needs it.
     CapacitorHttp: {
-      enabled: true,
+      enabled: false,
     },
     LocalNotifications: {
       smallIcon: 'ic_stat_icon',
@@ -54,7 +60,7 @@ const config: CapacitorConfig = {
     captureInput: true,
     webContentsDebuggingEnabled: false,
     backgroundColor: '#050508',
-      overrideUserAgent: 'Flopram/3.4.9',
+      overrideUserAgent: 'Flopram/3.4.10',
     permissions: [
       'INTERNET',
       'CAMERA',

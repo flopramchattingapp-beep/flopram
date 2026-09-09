@@ -50,7 +50,7 @@ export default function UpdateBanner() {
 
   const isWeb = typeof window !== "undefined" && !((window as any).Capacitor?.isNativePlatform?.());
   return (
-    <div className="flex items-center gap-3 px-4 py-2.5 bg-gradient-to-r from-violet-600 to-indigo-600 text-white text-sm">
+    <div className="fixed top-0 inset-x-0 z-[70] flex items-center gap-3 px-4 py-2.5 bg-gradient-to-r from-violet-600 to-indigo-600 text-white text-sm safe-area-top">
       <RefreshCw className="w-4 h-4 animate-spin flex-shrink-0" />
       <span className="flex-1 min-w-0">
         Update available: <span className="font-semibold">v{latest}</span> — {isWeb ? "refresh to get it" : "download the new APK"}

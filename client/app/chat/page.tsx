@@ -335,6 +335,17 @@ const [showGhost, setShowGhost] = useState(false);
     },
   });
 
+  // Reconnect: refresh lists when the device regains connectivity.
+  useEffect(() => {
+    const onOnline = () => {
+      loadChats();
+      loadUsers();
+      loadBroadcastLists();
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [loadChats, loadUsers, loadBroadcastLists]);
+
   useEffect(() => {
     loadChats();
     loadUsers();

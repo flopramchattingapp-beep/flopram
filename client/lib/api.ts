@@ -36,7 +36,17 @@ async function fetchApi(path: string, options: RequestInit = {}) {
     // Fallback for native where API_BASE was "" at module init but runtime is native
     const finalUrl =
       !API_BASE && isNativeRuntime() ? `${RENDER_API}/api${path}` : url;
-    const res = await fetch(finalUrl, { ...options, headers });
+    let res: Response;
+    try {
+      res = await fetch(finalUrl, { ...options, headers });
+    } catch (err) {
+      // Network-level failure (offline, waking radio, transient DNS):
+      // retry idempotent GETs once after a short pause. Mutations are
+      // never retried automatically (would risk duplicates).
+      if (!isGet) throw err;
+      await new Promise((r) => setTimeout(r, 1200));
+      res = await fetch(finalUrl, { ...options, headers });
+    }
 
     if (res.status === 401) {
       localStorage.removeItem("token");
