@@ -456,7 +456,7 @@ export const setupSocket = (httpServer: HttpServer) => {
         if (await isBlockedBetween(userId, data.calleeId)) {
           return socket.emit("call-error", { error: "You can no longer call this contact." });
         }
-        const callerUser = await prisma.user.findUnique({ where: { id: userId }, select: { username: true } });
+        const callerUser = await prisma.user.findUnique({ where: { id: userId }, select: { username: true, avatar: true } });
         const call = await prisma.call.create({
           data: {
             callerId: userId,
@@ -474,6 +474,7 @@ export const setupSocket = (httpServer: HttpServer) => {
             io.to(sid).emit("incoming-call", {
               callerId: userId,
               callerName: callerUser?.username || "Unknown",
+              callerAvatar: callerUser?.avatar || null,
               chatId: data.chatId,
               type: data.type,
               signalData: data.signalData,
@@ -580,7 +581,7 @@ export const setupSocket = (httpServer: HttpServer) => {
           where: { chatId: data.chatId, userId },
         });
         if (!membership) return socket.emit("call-error", { error: "You are not a member of this chat." });
-        const me = await prisma.user.findUnique({ where: { id: userId }, select: { username: true } });
+        const me = await prisma.user.findUnique({ where: { id: userId }, select: { username: true, avatar: true } });
 
         const alreadyInRoom = await io.in(groupCallRoom(data.chatId)).fetchSockets();
         const isFreshCall = !alreadyInRoom.some((s) => (s as any).userId && (s as any).userId !== userId);
@@ -591,25 +592,39 @@ export const setupSocket = (httpServer: HttpServer) => {
             type: data.type,
             startedBy: userId,
             username: me?.username || "Someone",
+            avatar: me?.avatar || null,
           });
         }
         socket.to(groupCallRoom(data.chatId)).emit("group-call-peer-joined", {
           chatId: data.chatId,
           userId,
           username: me?.username || "Someone",
+          avatar: me?.avatar || null,
           type: data.type,
         });
 
         const others = await io.in(groupCallRoom(data.chatId)).fetchSockets();
         const seen = new Set<string>();
-        const peers: { userId: string }[] = [];
+        const peerIds: string[] = [];
         for (const s of others) {
           const uid = (s as any).userId as string | undefined;
           if (uid && uid !== userId && !seen.has(uid)) {
             seen.add(uid);
-            peers.push({ userId: uid });
+            peerIds.push(uid);
           }
         }
+        const profiles = peerIds.length
+          ? await prisma.user.findMany({
+              where: { id: { in: peerIds } },
+              select: { id: true, username: true, avatar: true },
+            })
+          : [];
+        const byId = new Map(profiles.map((p) => [p.id, p]));
+        const peers = peerIds.map((uid) => ({
+          userId: uid,
+          username: byId.get(uid)?.username || "Someone",
+          avatar: byId.get(uid)?.avatar || null,
+        }));
         socket.emit("group-call-peers", { chatId: data.chatId, peers });
       } catch (err) {
         console.error("Failed to join group call:", err);

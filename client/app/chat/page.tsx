@@ -106,8 +106,10 @@ const [showGhost, setShowGhost] = useState(false);
     incoming: boolean;
     chatId: string;
     calleeId?: string;
+    calleeAvatar?: string | null;
     callerId?: string;
     callerName?: string;
+    callerAvatar?: string | null;
     signalData?: any;
   } | null>(null);
   const [callRefreshKey, setCallRefreshKey] = useState(0);
@@ -294,6 +296,7 @@ const [showGhost, setShowGhost] = useState(false);
         chatId: data.chatId,
         callerId: data.callerId,
         callerName: data.callerName,
+        callerAvatar: data.callerAvatar || null,
         signalData: data.signalData,
       });
     },
@@ -427,8 +430,14 @@ const [showGhost, setShowGhost] = useState(false);
       incoming: false,
       chatId: activeChat.id,
       calleeId: other?.id,
+      calleeAvatar: other?.avatar || null,
     });
   }, [activeChat, user]);
+
+  // Callee answered: stop the incoming ringtone but keep the call UI open.
+  const handleCallAnswered = useCallback(() => {
+    setCallState((prev) => (prev ? { ...prev, incoming: false } : prev));
+  }, []);
 
   const handleNavChange = useCallback((tab: NavTab) => {
     setActiveNav(tab);
@@ -659,11 +668,14 @@ const [showGhost, setShowGhost] = useState(false);
         <VideoCall
           chatId={callState.chatId}
           calleeId={callState.calleeId}
+          calleeAvatar={callState.calleeAvatar}
           type={callState.type}
           incoming={callState.incoming}
           callerId={callState.callerId}
           callerName={callState.callerName}
+          callerAvatar={callState.callerAvatar}
           signalData={callState.signalData}
+          onAnswered={handleCallAnswered}
           onClose={() => { setCallState(null); setCallRefreshKey((k) => k + 1); }}
         />
       )}
@@ -673,7 +685,7 @@ const [showGhost, setShowGhost] = useState(false);
           chatId={groupCall.chatId}
           chatName={groupCall.chatName}
           type={groupCall.type}
-          members={(chats.find((c) => c.id === groupCall.chatId)?.members || []).map((m) => ({ id: m.id, username: m.username }))}
+          members={(chats.find((c) => c.id === groupCall.chatId)?.members || []).map((m) => ({ id: m.id, username: m.username, avatar: (m as any).avatar || null }))}
           onClose={() => { setGroupCall(null); setCallRefreshKey((k) => k + 1); }}
         />
       )}

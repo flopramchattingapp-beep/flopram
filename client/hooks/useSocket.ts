@@ -31,8 +31,8 @@ interface UseSocketOptions {
   onMessageError?: (data: { error: string; chatId?: string }) => void;
   onCallUnavailable?: (data: { calleeId: string; chatId: string; callId?: string }) => void;
   onCallError?: (data: { error: string }) => void;
-  onGroupCallPeers?: (data: { chatId: string; peers: { userId: string }[] }) => void;
-  onGroupCallPeerJoined?: (data: { chatId: string; userId: string; username?: string; type?: "voice" | "video" }) => void;
+  onGroupCallPeers?: (data: { chatId: string; peers: { userId: string; username?: string; avatar?: string | null }[] }) => void;
+  onGroupCallPeerJoined?: (data: { chatId: string; userId: string; username?: string; avatar?: string | null; type?: "voice" | "video" }) => void;
   onGroupCallPeerLeft?: (data: { chatId: string; userId: string }) => void;
   onGroupOffer?: (data: { chatId: string; fromUserId: string; signalData: any; type?: "voice" | "video" }) => void;
   onGroupAnswer?: (data: { chatId: string; fromUserId: string; signalData: any }) => void;

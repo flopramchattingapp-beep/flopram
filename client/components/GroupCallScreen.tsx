@@ -5,48 +5,81 @@ import { Mic, MicOff, Video, VideoOff, PhoneOff, Users } from "lucide-react";
 import { useSocket } from "@/hooks/useSocket";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ToastProvider";
+import { resolveMediaUrl } from "@/lib/media";
+import { MIC_CONSTRAINTS, FRONT_CAMERA_CONSTRAINTS, playRemoteLoud, stopRemoteLoud } from "@/lib/callAudio";
 
 interface GroupCallScreenProps {
   chatId: string;
   chatName: string;
   type: "voice" | "video";
-  members?: { id: string; username: string }[];
+  members?: { id: string; username: string; avatar?: string | null }[];
   onClose: () => void;
 }
 
 interface RemotePeer {
   userId: string;
+  username?: string;
+  avatar?: string | null;
   stream: MediaStream | null;
   hasVideo: boolean;
 }
 
 function PeerTile({
   label,
+  avatarUrl,
   stream,
   muted,
   videoOff,
   isLocal,
 }: {
   label: string;
+  avatarUrl?: string | null;
   stream: MediaStream | null;
   muted: boolean;
   videoOff: boolean;
   isLocal?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
   useEffect(() => {
-    if (videoRef.current) videoRef.current.srcObject = stream;
-  }, [stream]);
+    if (!stream) return;
+    // Remote audio: boosted gain path when available, element fallback
+    // otherwise. Without this, voice-call peers were completely silent.
+    let loud = false;
+    if (!isLocal) loud = playRemoteLoud(stream, stream.id);
+    if (videoRef.current) {
+      videoRef.current.srcObject = stream;
+      if (!isLocal) videoRef.current.muted = loud;
+    }
+    if (audioRef.current) {
+      if (!isLocal && loud) {
+        try { audioRef.current.pause(); } catch {}
+        audioRef.current.srcObject = null;
+      } else if (!isLocal) {
+        audioRef.current.srcObject = stream;
+      }
+    }
+  }, [stream, isLocal]);
   const showVideo = stream && !videoOff && stream.getVideoTracks().some((t) => t.enabled);
+  const avatar = resolveMediaUrl(avatarUrl);
   return (
     <div className="relative rounded-2xl overflow-hidden bg-white/[0.04] border border-white/10 aspect-video flex items-center justify-center">
       {showVideo ? (
         <video ref={videoRef} autoPlay playsInline muted={isLocal} className="absolute inset-0 w-full h-full object-cover" />
       ) : (
-        <div className="w-14 h-14 rounded-full bg-gradient-to-br from-brand-500 to-accent-violet flex items-center justify-center text-xl font-bold text-white">
-          {label.charAt(0).toUpperCase()}
-        </div>
+        <>
+          <video ref={videoRef} autoPlay playsInline muted className="hidden" />
+          <div className="w-14 h-14 rounded-full bg-gradient-to-br from-brand-500 to-accent-violet flex items-center justify-center text-xl font-bold text-white overflow-hidden">
+            {avatar ? (
+              <img src={avatar} alt="" className="w-full h-full object-cover" />
+            ) : (
+              label.charAt(0).toUpperCase()
+            )}
+          </div>
+        </>
       )}
+      {/* Fallback audio sink for non-local peers when the gain path is unavailable. */}
+      {!isLocal && !showVideo && <audio ref={audioRef} autoPlay playsInline className="hidden" />}
       <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full bg-black/60 text-white text-[11px] truncate max-w-[70%]">
         {label}{isLocal ? " (you)" : ""}
       </span>
@@ -94,12 +127,32 @@ export default function GroupCallScreen({ chatId, chatName, type, members = [], 
     onGroupCallPeers: async (data) => {
       if (data.chatId !== chatId) return;
       for (const p of data.peers || []) {
+        setRemotes((prev) => ({
+          ...prev,
+          [p.userId]: {
+            userId: p.userId,
+            username: p.username || prev[p.userId]?.username,
+            avatar: p.avatar ?? prev[p.userId]?.avatar,
+            stream: prev[p.userId]?.stream || null,
+            hasVideo: prev[p.userId]?.hasVideo || false,
+          },
+        }));
         await callPeer(p.userId);
       }
       setJoined(true);
     },
     onGroupCallPeerJoined: async (data) => {
       if (data.chatId !== chatId || !data.userId || data.userId === user?.id) return;
+      setRemotes((prev) => ({
+        ...prev,
+        [data.userId]: {
+          userId: data.userId,
+          username: (data as any).username || prev[data.userId]?.username,
+          avatar: (data as any).avatar ?? prev[data.userId]?.avatar,
+          stream: prev[data.userId]?.stream || null,
+          hasVideo: prev[data.userId]?.hasVideo || false,
+        },
+      }));
       await callPeer(data.userId);
     },
     onGroupCallPeerLeft: (data) => {
@@ -175,6 +228,8 @@ export default function GroupCallScreen({ chatId, chatName, type, members = [], 
         ...prev,
         [peerId]: {
           userId: peerId,
+          username: prev[peerId]?.username,
+          avatar: prev[peerId]?.avatar,
           stream,
           hasVideo: stream.getVideoTracks().some((t) => t.enabled),
         },
@@ -218,20 +273,27 @@ export default function GroupCallScreen({ chatId, chatName, type, members = [], 
     (async () => {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-          video: type === "video",
+          audio: MIC_CONSTRAINTS,
+          video: type === "video" ? FRONT_CAMERA_CONSTRAINTS : false,
         });
         localStream.current = stream;
         if (type === "voice") {
           stream.getVideoTracks().forEach((t) => { t.enabled = false; });
         }
         joinGroupCall(chatId, type);
-      } catch {
-        addToast("Microphone unavailable", "Allow microphone access to join the call.");
+      } catch (err: any) {
+        const denied = err?.name === "NotAllowedError" || err?.name === "NotFoundError";
+        addToast(
+          denied ? "Microphone/camera blocked" : "Could not join call",
+          denied
+            ? "Allow microphone (and camera for video) in the system prompt, then try again."
+            : "Check your connection and try again."
+        );
         onClose();
       }
     })();
     return () => {
+      stopRemoteLoud();
       Object.keys(pcs.current).forEach(dropPeer);
       localStream.current?.getTracks().forEach((t) => t.stop());
       localStream.current = null;
@@ -260,6 +322,7 @@ export default function GroupCallScreen({ chatId, chatName, type, members = [], 
 
   const handleLeave = () => {
     leaveGroupCall(chatId);
+    stopRemoteLoud();
     Object.keys(pcs.current).forEach(dropPeer);
     localStream.current?.getTracks().forEach((t) => t.stop());
     localStream.current = null;
@@ -294,7 +357,14 @@ export default function GroupCallScreen({ chatId, chatName, type, members = [], 
         <div className={`grid gap-3 ${remoteList.length + 1 > 4 ? "grid-cols-2 md:grid-cols-3" : remoteList.length > 0 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1 max-w-md mx-auto"}`}>
           <PeerTile label={user?.username || "You"} stream={localStream.current} muted={muted} videoOff={type === "voice" || videoOff} isLocal />
           {remoteList.map((p) => (
-            <PeerTile key={p.userId} label={nameOf(p.userId)} stream={p.stream} muted={false} videoOff={!p.hasVideo} />
+            <PeerTile
+              key={p.userId}
+              label={p.username || nameOf(p.userId)}
+              avatarUrl={p.avatar}
+              stream={p.stream}
+              muted={false}
+              videoOff={!p.hasVideo}
+            />
           ))}
         </div>
       </div>

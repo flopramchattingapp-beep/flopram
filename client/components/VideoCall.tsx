@@ -4,6 +4,8 @@ import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { useSocket } from "@/hooks/useSocket";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ToastProvider";
+import { resolveMediaUrl } from "@/lib/media";
+import { MIC_CONSTRAINTS, FRONT_CAMERA_CONSTRAINTS, playRemoteLoud, stopRemoteLoud } from "@/lib/callAudio";
 
 interface VideoCallProps {
   chatId: string;
@@ -12,8 +14,12 @@ interface VideoCallProps {
   incoming: boolean;
   callerId?: string;
   callerName?: string;
+  callerAvatar?: string | null;
+  calleeAvatar?: string | null;
   signalData?: any;
   onClose: () => void;
+  /** Fired when the callee answers — parent stops the ringtone. */
+  onAnswered?: () => void;
 }
 
 type CallStatus = "ringing" | "connecting" | "connected" | "ended";
@@ -25,9 +31,14 @@ export default function VideoCall({
   incoming,
   callerId,
   callerName,
+  callerAvatar,
+  calleeAvatar,
   signalData: initialSignal,
   onClose,
+  onAnswered,
 }: VideoCallProps) {
+  // Avatar of the other side (caller for incoming, callee for outgoing).
+  const peerAvatar = resolveMediaUrl(incoming ? callerAvatar : calleeAvatar);
   const { user } = useAuth();
   const { addToast } = useToast();
   const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -106,6 +117,7 @@ export default function VideoCall({
   );
 
   const cleanup = useCallback(() => {
+    stopRemoteLoud();
     localStream.current?.getTracks().forEach((t) => t.stop());
     screenStream.current?.getTracks().forEach((t) => t.stop());
     screenStream.current = null;
@@ -150,8 +162,21 @@ export default function VideoCall({
         if (!s) return;
         const hasVideo = s.getVideoTracks().length > 0 && s.getVideoTracks().some((t) => t.enabled);
         setHasRemoteVideo(hasVideo);
-        if (remoteVideoRef.current) remoteVideoRef.current.srcObject = s;
-        if (remoteAudioRef.current) remoteAudioRef.current.srcObject = s;
+        // Boosted gain path owns playback when available (much louder on
+        // phone earpieces); the elements stay as fallback and for video.
+        const loud = playRemoteLoud(s, s.id);
+        if (remoteVideoRef.current) {
+          remoteVideoRef.current.srcObject = s;
+          remoteVideoRef.current.muted = loud;
+        }
+        if (remoteAudioRef.current) {
+          if (loud) {
+            try { remoteAudioRef.current.pause(); } catch {}
+            remoteAudioRef.current.srcObject = null;
+          } else {
+            remoteAudioRef.current.srcObject = s;
+          }
+        }
       };
 
       pc.onconnectionstatechange = () => {
@@ -184,8 +209,8 @@ export default function VideoCall({
     try {
       setCallStatus("connecting");
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: type === "video",
+        audio: MIC_CONSTRAINTS,
+        video: type === "video" ? FRONT_CAMERA_CONSTRAINTS : false,
       });
       localStream.current = stream;
       if (localVideoRef.current) localVideoRef.current.srcObject = stream;
@@ -221,20 +246,26 @@ export default function VideoCall({
     try {
       setCallStatus("connecting");
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: type === "video",
+        audio: MIC_CONSTRAINTS,
+        video: type === "video" ? FRONT_CAMERA_CONSTRAINTS : false,
       });
       localStream.current = stream;
       if (localVideoRef.current) localVideoRef.current.srcObject = stream;
 
       const pc = await createPeerConnection(stream);
-      if (initialSignal) {
-        await pc.setRemoteDescription(new RTCSessionDescription(initialSignal));
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        if (callerId) acceptCall({ chatId, callerId, signalData: answer });
+      if (!initialSignal) {
+        addToast("Call failed", "Connection offer missing. Ask them to call again.");
+        setCallStatus("ended");
+        cleanup();
+        return;
       }
+      await pc.setRemoteDescription(new RTCSessionDescription(initialSignal));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      if (callerId) acceptCall({ chatId, callerId, signalData: answer });
       setCallStatus("connected");
+      // Tell the parent so the incoming ringtone stops now.
+      onAnswered?.();
     } catch (err: any) {
       console.error("Error answering call", err);
       const denied = err?.name === "NotAllowedError" || err?.name === "NotFoundError";
@@ -246,7 +277,7 @@ export default function VideoCall({
       );
       setCallStatus("ended");
     }
-  }, [type, initialSignal, callerId, chatId, acceptCall, createPeerConnection, addToast]);
+  }, [type, initialSignal, callerId, chatId, acceptCall, createPeerConnection, addToast, cleanup, onAnswered]);
 
   const declineCall = useCallback(() => {
     endCall({ chatId, calleeId: callerId, duration: 0 });
@@ -382,8 +413,12 @@ export default function VideoCall({
             <video ref={remoteVideoRef} autoPlay playsInline className="w-full h-44 object-cover" />
           ) : (
             <div className="h-32 flex flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#1e1e24] to-black">
-              <div className="w-14 h-14 rounded-full bg-white/10 border border-white/10 flex items-center justify-center text-white font-bold">
-                {displayName.charAt(0).toUpperCase()}
+              <div className="w-14 h-14 rounded-full bg-white/10 border border-white/10 flex items-center justify-center text-white font-bold overflow-hidden">
+                {peerAvatar ? (
+                  <img src={peerAvatar} alt="" className="w-full h-full object-cover" />
+                ) : (
+                  displayName.charAt(0).toUpperCase()
+                )}
               </div>
               <p className="text-white text-sm font-medium">{displayName}</p>
               <p className="text-white/50 text-xs">{statusText}</p>
@@ -430,8 +465,12 @@ export default function VideoCall({
           <div className="relative mb-6">
             <div className="absolute inset-0 rounded-full bg-white/5 animate-ping [animation-duration:2s]" style={{ transform: "scale(1.25)" }} />
             <div className="absolute inset-0 rounded-full border border-white/10 animate-pulse" style={{ transform: "scale(1.18)" }} />
-            <div className="relative w-28 h-28 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-3xl font-bold text-white shadow-2xl ring-1 ring-white/20">
-              {displayName.charAt(0).toUpperCase()}
+            <div className="relative w-28 h-28 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-3xl font-bold text-white shadow-2xl ring-1 ring-white/20 overflow-hidden">
+              {peerAvatar ? (
+                <img src={peerAvatar} alt="" className="w-full h-full object-cover" />
+              ) : (
+                displayName.charAt(0).toUpperCase()
+              )}
             </div>
             <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-green-500 border-[3px] border-[#0a0a0f] flex items-center justify-center">
               {type === "video" ? (
@@ -534,8 +573,12 @@ export default function VideoCall({
                     <div className="absolute inset-0 rounded-full border border-white/5 animate-ping [animation-duration:1.8s] [animation-delay:0.4s]" style={{ transform: "scale(1.55)" }} />
                   </>
                 )}
-                <div className="relative w-32 h-32 rounded-full bg-gradient-to-br from-violet-500 via-indigo-500 to-indigo-700 flex items-center justify-center text-4xl font-bold text-white shadow-2xl ring-1 ring-white/15">
-                  {displayName.charAt(0).toUpperCase()}
+                <div className="relative w-32 h-32 rounded-full bg-gradient-to-br from-violet-500 via-indigo-500 to-indigo-700 flex items-center justify-center text-4xl font-bold text-white shadow-2xl ring-1 ring-white/15 overflow-hidden">
+                  {peerAvatar ? (
+                    <img src={peerAvatar} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    displayName.charAt(0).toUpperCase()
+                  )}
                 </div>
                 <div className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-white/10 backdrop-blur border border-white/15 flex items-center justify-center">
                   <svg className="w-4 h-4 text-white/80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
