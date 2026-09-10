@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
-import { friendlyAuthError } from "@/lib/api";
+import { friendlyAuthError, friendlyAuthErrorAsync } from "@/lib/api";
 import Logo from "@/components/Logo";
 import LinkDevicePanel from "@/components/LinkDevicePanel";
 
@@ -34,20 +34,27 @@ export default function LoginPage() {
     }
   }, []);
 
+  const [retryNote, setRetryNote] = useState("");
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setRetryNote("");
     setLoading(true);
     try {
-      const result = await login(email, password);
+      const result = await login(email, password, () => {
+        setRetryNote("Still trying — the server may be waking up…");
+      });
       if (result && result.requiresTwoFactor) {
         setPendingTwoFactor({ userId: result.userId, email: result.email });
       } else {
         router.replace("/chat");
       }
     } catch (err: any) {
-      setError(friendlyAuthError(err));
+      setError("Checking connection…");
+      setError(await friendlyAuthErrorAsync(err));
     } finally {
+      setRetryNote("");
       setLoading(false);
     }
   };
@@ -61,7 +68,8 @@ export default function LoginPage() {
       await completeTwoFactor(pendingTwoFactor.userId, pin);
       router.replace("/chat");
     } catch (err: any) {
-      setError(friendlyAuthError(err));
+      setError("Checking connection…");
+      setError(await friendlyAuthErrorAsync(err));
     } finally {
       setLoading(false);
     }
@@ -180,6 +188,7 @@ export default function LoginPage() {
             />
           </div>
           {error && <p className="text-red-400 text-sm">{error}</p>}
+          {retryNote && !error && <p className="text-amber-300/90 text-sm">{retryNote}</p>}
           <button
             type="submit"
             disabled={loading}

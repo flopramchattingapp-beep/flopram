@@ -2,6 +2,88 @@ import { dedupedFetch, setCache, invalidate } from "./cache";
 
 const RENDER_API = "https://flopram.onrender.com";
 
+/** Timed fetch that throws a TimeoutError instead of hanging forever. */
+async function fetchWithTimeout(url: string, ms: number, init?: RequestInit): Promise<Response> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(new Error("TimeoutError")), ms);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+export interface ConnectionDiagnosis {
+  /** Raw internet works (Google 204 reachable). */
+  internet: boolean;
+  /** flopram.onrender.com reachable at TCP/TLS level (CORS-opaque check). */
+  serverReachable: boolean;
+  /** Full API path works with CORS (parsed health JSON). */
+  apiOk: boolean;
+  apiMs: number | null;
+}
+
+/**
+ * Differential diagnosis for "can't reach the server" failures.
+ * Runs three parallel timed probes so the error message can say whether
+ * it's the device connection, the route to Render, or a waking server —
+ * instead of a generic "check your internet".
+ */
+export async function diagnoseConnection(): Promise<ConnectionDiagnosis> {
+  const out: ConnectionDiagnosis = { internet: false, serverReachable: false, apiOk: false, apiMs: null };
+  const apiBase = (typeof window !== "undefined" &&
+    (window as any).Capacitor?.isNativePlatform?.())
+    ? RENDER_API
+    : "";
+  const jobs: Promise<void>[] = [
+    (async () => {
+      try {
+        await fetchWithTimeout("https://www.google.com/generate_204", 6000, { mode: "no-cors" });
+        out.internet = true;
+      } catch {}
+    })(),
+    (async () => {
+      try {
+        // no-cors: resolves opaque on ANY http response, rejects only on
+        // DNS/TCP/TLS failure — exactly what we want to isolate.
+        await fetchWithTimeout(`${RENDER_API}/api/health`, 7000, { mode: "no-cors" });
+        out.serverReachable = true;
+      } catch {}
+    })(),
+    (async () => {
+      try {
+        const t0 = Date.now();
+        const r = await fetchWithTimeout(`${apiBase}/api/health`, 8000);
+        const j = await r.json().catch(() => null);
+        if (r.ok && j?.status === "ok") {
+          out.apiOk = true;
+          out.apiMs = Date.now() - t0;
+        }
+      } catch {}
+    })(),
+  ];
+  await Promise.all(jobs);
+  return out;
+}
+
+/** Precise sign-in/register failure message after running the diagnosis. */
+export async function friendlyAuthErrorAsync(err: any): Promise<string> {
+  const basic = friendlyAuthError(err);
+  // Server-sent errors (wrong password etc.) need no diagnosis.
+  if (err instanceof TypeError === false && !/failed to fetch|networkerror|network request failed|unable to resolve host|no address associated|timeout|timed out|abort|load failed/i.test(String(err?.message || ""))) {
+    return basic;
+  }
+  try {
+    const d = await diagnoseConnection();
+    if (!d.internet) return "No internet connection. Turn off airplane mode / check Wi-Fi or mobile data, then try again.";
+    if (!d.serverReachable) {
+      return "Internet works, but flopram.onrender.com can't be reached from this device. Check Private DNS, VPN, or ad-blocker apps (or try another network) — the servers are online.";
+    }
+    if (!d.apiOk) return "The server is waking up (free hosting sleeps when idle). Wait about 30 seconds and tap again.";
+  } catch {}
+  return basic;
+}
+
 /** Turn low-level fetch failures into actionable sign-in/register messages. */
 export function friendlyAuthError(err: any, fallback = "Something went wrong. Try again."): string {
   const msg = String(err?.message || "");

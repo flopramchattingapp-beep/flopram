@@ -21,7 +21,7 @@ interface AuthContextType {
   user: User | null;
   token: string | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void | { requiresTwoFactor: boolean; userId: string; email: string }>;
+  login: (email: string, password: string, onRetry?: (attempt: number) => void) => Promise<void | { requiresTwoFactor: boolean; userId: string; email: string }>;
   register: (username: string, email: string, password: string, phone?: string) => Promise<void>;
   logout: () => void;
   updateUser: (user: User) => void;
@@ -56,17 +56,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setLoading(false);
   }, []);
 
-  const login = async (email: string, password: string) => {
-    const data = await authApi.login({ email, password });
-    if (data.requiresTwoFactor) {
-      return { requiresTwoFactor: true, userId: data.userId, email: data.email };
+  const login = async (email: string, password: string, onRetry?: (attempt: number) => void) => {
+    // Retry network-level failures (sleeping free server, waking radio):
+    // login creates no strict server state, so retrying is safe. Never
+    // retry on server-answered errors (wrong password etc.).
+    let lastErr: any = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const data = await authApi.login({ email, password });
+        if (data.requiresTwoFactor) {
+          return { requiresTwoFactor: true, userId: data.userId, email: data.email };
+        }
+        const normalized = withResolvedAvatar(data.user);
+        setUser(normalized);
+        setToken(data.token);
+        localStorage.setItem("token", data.token);
+        localStorage.setItem("user", JSON.stringify(data.user));
+        return undefined;
+      } catch (err: any) {
+        lastErr = err;
+        const networkish =
+          err instanceof TypeError ||
+          /failed to fetch|networkerror|network request failed|unable to resolve host|no address associated|timeout|timed out|abort|load failed/i.test(String(err?.message || ""));
+        if (!networkish || attempt === 3) throw err;
+        onRetry?.(attempt);
+        await new Promise((r) => setTimeout(r, 3500));
+      }
     }
-    const normalized = withResolvedAvatar(data.user);
-    setUser(normalized);
-    setToken(data.token);
-    localStorage.setItem("token", data.token);
-    localStorage.setItem("user", JSON.stringify(data.user));
-    return undefined;
+    throw lastErr;
   };
 
   const completeTwoFactor = async (userId: string, pin: string) => {
