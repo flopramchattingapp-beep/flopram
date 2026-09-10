@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
-import { friendlyAuthErrorAsync } from "@/lib/api";
+import { quietAuthError } from "@/lib/api";
 import { useDeviceContext } from "@/context/DeviceContext";
 import Logo from "@/components/Logo";
 import OnboardingWizard from "@/components/onboarding/OnboardingWizard";
@@ -36,15 +36,8 @@ export default function RegisterPage() {
       }
     } catch (err: any) {
       // Never auto-retry registration: the first attempt may have created
-      // the account server-side while the response was lost. If so, the
-      // user just signs in — say so explicitly.
-      setError("Checking connection…");
-      const msg = await friendlyAuthErrorAsync(err);
-      setError(
-        /waking up|unreachable|offline/i.test(msg)
-          ? `${msg} If you just tried signing up, your account may already exist — try Sign in.`
-          : msg
-      );
+      // the account server-side while the response was lost.
+      setError(quietAuthError(err, "create account"));
     } finally {
       setLoading(false);
     }

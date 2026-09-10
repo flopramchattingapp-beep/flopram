@@ -5,10 +5,20 @@
  * On flopram.vercel.app those resolve same-origin through the /uploads
  * rewrite, but inside Tauri (tauri://localhost / https://tauri.localhost)
  * and Capacitor (capacitor://localhost) shells a bare "/uploads/..." points
- * at the app bundle itself and every picture/avatar 404s. Prefixing the
- * Render host fixes all shells, and is equally valid on web.
+ * at the app bundle itself and every picture/avatar 404s.
+ *
+ * Host choice: Capacitor phones go through the Vercel proxy (proven
+ * reachable from devices where direct Render connections fail); every
+ * other shell uses Render directly (Vercel rewrites /uploads/* there too).
  */
 const RENDER_HOST = "https://flopram.onrender.com";
+const VERCEL_HOST = "https://flopram.vercel.app";
+
+function isCapacitorRuntime(): boolean {
+  if (typeof window === "undefined") return false;
+  const w = window as any;
+  return !!w.Capacitor?.isNativePlatform?.();
+}
 
 export function resolveMediaUrl(url: string | null | undefined): string {
   if (!url) return "";
@@ -20,6 +30,7 @@ export function resolveMediaUrl(url: string | null | undefined): string {
   ) {
     return url;
   }
-  if (url.startsWith("/")) return `${RENDER_HOST}${url}`;
-  return `${RENDER_HOST}/${url}`;
+  const host = isCapacitorRuntime() ? VERCEL_HOST : RENDER_HOST;
+  if (url.startsWith("/")) return `${host}${url}`;
+  return `${host}/${url}`;
 }
