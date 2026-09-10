@@ -325,6 +325,13 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add client/public/updater.json client/public/downloads 2>&1 || true
+          # Retention: keep only the newest 2 of each desktop artifact family
+          # so downloads/ can't regrow (3.4.2-era 100MB files taught us).
+          cd client/public/downloads
+          for pat in 'Flopram_*_x64_en-US.msi' 'Flopram_*_x64-setup.exe' 'Flopram_*_aarch64.dmg' 'Flopram_*_x64.dmg' 'Flopram_*_x64_en-US.msi.zip*' 'Flopram_*_x64-setup.nsis.zip*' 'Flopram_*.dmg.tar.gz*' 'Flopram_*.AppImage*' 'Flopram_*.deb'; do
+            ls $pat 2>/dev/null | sort -V | head -n -2 | xargs -r git rm -q
+          done
+          cd -
           if git diff --cached --quiet; then
             echo "No updater changes to commit"
             exit 0

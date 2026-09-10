@@ -150,6 +150,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add client/public/downloads/Flopram-*-android.apk
+          # Retention: keep only the newest 2 APKs so downloads/ can't regrow.
+          cd client/public/downloads
+          ls Flopram-*-android.apk 2>/dev/null | sort -V | head -n -2 | xargs -r git rm -q
+          cd -
           if git diff --cached --quiet; then
             echo "APK unchanged, nothing to commit"
             exit 0
