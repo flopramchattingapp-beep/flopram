@@ -45,6 +45,61 @@ import QRScanner from "./QRScanner";
 import { version as APP_VERSION } from "../../package.json";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 
+/** Business-only custom brand color (free keeps the curated swatches). */
+function BrandColorPicker({
+  accentColor, setAccentColor, showMsg,
+}: {
+  accentColor: string;
+  setAccentColor: (c: string) => void;
+  showMsg: (m: string) => void;
+}) {
+  const [tier, setTier] = useState("free");
+  const [hex, setHex] = useState(accentColor);
+  useEffect(() => {
+    import("@/lib/api").then(({ launchApi }) =>
+      launchApi.getSubscription().then((s: any) => setTier(s?.effectiveTier || s?.tier || "free")).catch(() => {})
+    );
+  }, []);
+  if (tier !== "business") {
+    return (
+      <p className="text-[11px] text-white/30 mb-3">
+        Custom brand color is a Business feature — presets above are free for everyone.
+      </p>
+    );
+  }
+  const apply = () => {
+    const v = hex.trim();
+    if (!/^#[0-9a-fA-F]{6}$/.test(v)) {
+      showMsg("Enter a 6-digit hex color like #1d4ed8");
+      return;
+    }
+    setAccentColor(v);
+    showMsg("Brand color updated");
+  };
+  return (
+    <div className="flex items-center gap-2 mb-3">
+      <input
+        type="color"
+        value={/^#[0-9a-fA-F]{6}$/.test(hex) ? hex : "#059669"}
+        onChange={(e) => setHex(e.target.value)}
+        className="w-10 h-10 rounded-full bg-transparent cursor-pointer flex-shrink-0"
+        aria-label="Custom brand color"
+      />
+      <input
+        value={hex}
+        onChange={(e) => setHex(e.target.value)}
+        placeholder="#1d4ed8"
+        maxLength={7}
+        spellCheck={false}
+        className="flex-1 min-w-0 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm font-mono focus:outline-none focus:border-green-500"
+      />
+      <button onClick={apply} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-500">
+        Apply
+      </button>
+    </div>
+  );
+}
+
 function shellKind(): string {
   if (typeof window === "undefined") return "unknown";
   const w = window as any;
@@ -1730,6 +1785,7 @@ export default function SettingsPanel() {
             <p className="text-gray-400 text-xs mb-3">
               Choose a color for your chat backgrounds and accents
             </p>
+            <BrandColorPicker accentColor={accentColor} setAccentColor={setAccentColor} showMsg={showMsg} />
             <div className="grid grid-cols-5 gap-3">
               {[
                 { name: "Green", color: "#059669" },

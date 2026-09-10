@@ -10,6 +10,7 @@ import ReactionQueries from "./ReactionQueries";
 import { featuresApi } from "@/lib/api";
 import { launchApi } from "@/lib/api";
 import SpoilerMessage from "./SpoilerMessage";
+import VerifiedBadge from "./VerifiedBadge";
 import ViewOnceMessage from "./ViewOnceMessage";
 import MediaMessage from "./MediaMessage";
 import DisappearingMessage from "./DisappearingMessage";
@@ -349,9 +350,10 @@ export default function MessageBubble({
             {!isOwn && showSender && (
               <button
                 onClick={(e) => { e.stopPropagation(); onSenderTap?.(message.sender); }}
-                className="text-xs text-green-400 font-medium mb-1 hover:underline text-left block"
+                className="text-xs text-green-400 font-medium mb-1 hover:underline text-left flex items-center gap-1"
               >
                 {message.sender.username}
+                {(message.sender as any)?.isVerified && <VerifiedBadge size={12} />}
               </button>
             )}
             <ArchiveFog

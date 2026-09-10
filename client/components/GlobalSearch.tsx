@@ -31,6 +31,7 @@ export default function GlobalSearch({ onSelectChat, chats }: GlobalSearchProps)
   const [filterDateTo, setFilterDateTo] = useState("");
   const [filterType, setFilterType] = useState("");
   const [filterSender, setFilterSender] = useState("");
+  const [filterBlocked, setFilterBlocked] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -52,8 +53,24 @@ export default function GlobalSearch({ onSelectChat, chats }: GlobalSearchProps)
         const member = chats.flatMap((c: any) => c.members || []).find((m: any) => m.user?.username?.toLowerCase() === filterSender.toLowerCase());
         if (member) filters.senderId = member.user.id;
       }
-      const data = await messagesApi.search(query.trim(), filters);
-      setResults(data);
+      try {
+        const data = await messagesApi.search(query.trim(), filters);
+        setResults(data);
+        setFilterBlocked(false);
+      } catch (err: any) {
+        if (err?.upgrade) {
+          // Free tier: fall back to plain text search, flag the upsell once.
+          setFilterBlocked(true);
+          try {
+            const data = await messagesApi.search(query.trim(), {});
+            setResults(data);
+          } catch {
+            setResults([]);
+          }
+        } else {
+          setResults([]);
+        }
+      }
     } catch {}
     setLoading(false);
   }, [query, filterDateFrom, filterDateTo, filterType, filterSender, chats]);
@@ -152,6 +169,11 @@ export default function GlobalSearch({ onSelectChat, chats }: GlobalSearchProps)
             </select>
             <input type="text" value={filterSender} onChange={(e) => setFilterSender(e.target.value)}
               className="bg-gray-800 text-white text-xs rounded px-2 py-1 border border-gray-700 w-28" placeholder="Sender username" />
+            {filterBlocked && (
+              <p className="w-full text-[11px] text-yellow-400/90">
+                Date/type/sender filters need Premium — showing plain text results. See Settings → Subscription.
+              </p>
+            )}
           </div>
         )}
 

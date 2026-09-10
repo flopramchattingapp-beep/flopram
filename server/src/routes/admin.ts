@@ -337,6 +337,22 @@ router.get("/activity", authenticate, requireAdmin, async (req: AuthRequest, res
   }
 });
 
+// Support inbox: paid tiers first (priority support), then newest.
+router.get("/feedback", authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
+  try {
+    const items = await prisma.feedback.findMany({
+      include: { user: { select: { id: true, username: true, email: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+    });
+    const rank = (t: string) => (t === "business" ? 0 : t === "premium" ? 1 : 2);
+    items.sort((a, b) => rank(a.tier) - rank(b.tier));
+    return res.json(items);
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
 router.get("/messages/:chatId", authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const messages = await prisma.message.findMany({

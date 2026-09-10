@@ -1,5 +1,6 @@
 import { Router, Response } from "express";
 import { authenticate, AuthRequest } from "../middleware/auth";
+import { requireTier } from "../middleware/subscription";
 import { PrismaClient } from "@prisma/client";
 
 const router = Router();
@@ -45,7 +46,7 @@ router.post("/analyze", authenticate, async (req: AuthRequest, res: Response) =>
   }
 });
 
-router.post("/translate", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/translate", authenticate, requireTier("premium"), async (req: AuthRequest, res: Response) => {
   try {
     const { message, targetLanguage } = req.body;
     if (!message?.trim() || !targetLanguage) return res.status(400).json({ error: "message and targetLanguage required" });

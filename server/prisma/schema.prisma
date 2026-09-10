@@ -88,6 +88,7 @@ model User {
   stickerPacks          StickerPack[]
   subscription          Subscription?
   businessProfile       BusinessProfile?
+  apiTokens             BusinessApiToken[]
   joinRequests          JoinRequest[]
   feedback              Feedback[]
   referralCode          String?   @unique
@@ -697,8 +698,22 @@ model Feedback {
   id        String   @id @default(uuid())
   userId    String
   message   String
+  tier      String   @default("free")
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model BusinessApiToken {
+  id        String    @id @default(uuid())
+  userId    String
+  name      String    @default("API token")
+  tokenHash String    @unique
+  prefix    String
+  lastUsedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // E2E Encryption Models

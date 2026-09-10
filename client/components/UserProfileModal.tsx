@@ -11,6 +11,7 @@ import {
 import TipModal from "./TipModal";
 import { useDeviceContext } from "@/context/DeviceContext";
 import { resolveMediaUrl } from "@/lib/media";
+import VerifiedBadge from "./VerifiedBadge";
 
 interface UserProfileModalProps {
   user: User;
@@ -205,7 +206,10 @@ export default function UserProfileModal({
           </div>
 
           <div className="text-center mt-3">
-            <h2 className="text-white font-bold text-lg">{displayName}</h2>
+            <h2 className="text-white font-bold text-lg inline-flex items-center gap-1.5 justify-center">
+              {displayName}
+              {(user as any)?.isVerified && <VerifiedBadge size={17} />}
+            </h2>
             {myNicknameForUser && (
               <p className="text-gray-500 text-xs">@{user.username}</p>
             )}

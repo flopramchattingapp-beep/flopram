@@ -97,7 +97,18 @@ async function fetchApi(path: string, options: RequestInit = {}) {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: "Request failed" }));
-      throw new Error(err.error || "Request failed");
+      const e: any = new Error(err.error || "Request failed");
+      // Preserve paywall metadata so UI can offer an upgrade path.
+      if (err.upgrade) {
+        e.upgrade = true;
+        e.requiredTier = err.requiredTier;
+        e.currentTier = err.currentTier;
+      }
+      if (res.status === 413 && err.upgrade) {
+        e.upgrade = true;
+        e.requiredTier = err.requiredTier;
+      }
+      throw e;
     }
 
     return res.json();
@@ -544,6 +555,11 @@ export const launchApi = {
   createStickerPack: (name: string, stickers: any[]) => fetchApi("/launch/sticker-packs", { method: "POST", body: JSON.stringify({ name, stickers }) }),
   getSubscription: () => fetchApi("/launch/subscription"),
   setSubscription: (tier: string) => fetchApi("/launch/subscription", { method: "POST", body: JSON.stringify({ tier }) }),
+  getStorage: () => fetchApi("/launch/storage"),
+  getAnalytics: () => fetchApi("/launch/analytics"),
+  getApiTokens: () => fetchApi("/launch/api-tokens"),
+  createApiToken: (name: string) => fetchApi("/launch/api-tokens", { method: "POST", body: JSON.stringify({ name }) }),
+  deleteApiToken: (id: string) => fetchApi(`/launch/api-tokens/${id}`, { method: "DELETE" }),
   getBusinessProfile: () => fetchApi("/launch/business-profile"),
   setBusinessProfile: (data: any) => fetchApi("/launch/business-profile", { method: "PUT", body: JSON.stringify(data) }),
   translate: (text: string, targetLang?: string) => fetchApi("/launch/translate", { method: "POST", body: JSON.stringify({ text, targetLang }) }),

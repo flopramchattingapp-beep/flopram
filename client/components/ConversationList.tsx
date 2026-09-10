@@ -6,6 +6,7 @@ import { Chat, User, StatusGroup } from "@/lib/types";
 import { resolveMediaUrl } from "@/lib/media";
 import { useAuth } from "@/hooks/useAuth";
 import ChatActionSheet, { ChatListAction } from "./mobile/ChatActionSheet";
+import VerifiedBadge from "./VerifiedBadge";
 import UserProfileModal from "./UserProfileModal";
 import StatusViewer from "./StatusViewer";
 import GhostModeButton from "./GhostModeButton";
@@ -157,6 +158,11 @@ export default function ConversationList({
       return resolveMediaUrl(other?.avatar);
     }
     return "";
+  };
+  const isChatVerified = (chat: Chat) => {
+    if (chat.isGroup) return false;
+    const other = chat.members.find((m) => m.id !== user?.id);
+    return !!(other as any)?.isVerified;
   };
   const getMyMember = (chat: Chat) => chat.members.find((m) => m.id === user?.id);
   const isMuted = (chat: Chat) => getMyMember(chat)?.isMuted || false;
@@ -343,6 +349,7 @@ export default function ConversationList({
                             <div className="flex items-center gap-1.5">
                               {hasPinned && <Pin className={`w-3 h-3 flex-shrink-0 ${isActive ? "text-black/40" : "text-white/30"}`} />}
                               <span className={`text-sm font-medium truncate ${isActive ? "text-black" : hasUnread ? "text-white" : "text-white/90"}`}>{getChatName(chat)}</span>
+                              {isChatVerified(chat) && <VerifiedBadge size={13} />}
                               {muted && <VolumeX className={`w-3 h-3 flex-shrink-0 ${isActive ? "text-black/30" : "text-white/20"}`} />}
                               {chat.lastMessage && <span className={`text-[11px] ml-auto flex-shrink-0 ${isActive ? "text-black/40" : hasUnread ? "text-emerald-400" : "text-white/30"}`}>{formatTime(chat.lastMessage.createdAt)}</span>}
                             </div>

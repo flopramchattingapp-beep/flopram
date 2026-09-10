@@ -1,8 +1,10 @@
 import { Router, Response } from "express";
 import { PrismaClient } from "@prisma/client";
+import fs from "fs";
 import { authenticate } from "../middleware/auth";
 import { AuthRequest } from "../types/express";
 import { upload } from "../middleware/upload";
+import { assertStorageQuota, getEffectiveTier, tierAtLeast } from "../middleware/subscription";
 import { z } from "zod";
 
 const router = Router();
@@ -18,6 +20,20 @@ router.get("/search", authenticate, async (req: AuthRequest, res: Response) => {
 
     if ((!q || q.trim().length < 2) && !dateFrom && !dateTo && !type && !senderId) {
       return res.json([]);
+    }
+
+    // Advanced filters (date / type / sender) are Premium+. Plain text
+    // search stays free for everyone.
+    if (dateFrom || dateTo || type || senderId) {
+      const tier = await getEffectiveTier(req.userId!);
+      if (!tierAtLeast(tier, "premium")) {
+        return res.status(403).json({
+          error: "Advanced search filters require Flopram Premium",
+          upgrade: true,
+          requiredTier: "premium",
+          currentTier: tier,
+        });
+      }
     }
 
     const term = q?.trim();
@@ -36,10 +52,10 @@ router.get("/search", authenticate, async (req: AuthRequest, res: Response) => {
     const chatMessages = await prisma.message.findMany({
       where: { AND: filters },
       include: {
-        sender: { select: { id: true, username: true, avatar: true } },
+        sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
         chat: {
           select: { id: true, name: true, isGroup: true, avatar: true,
-            members: { select: { user: { select: { id: true, username: true, avatar: true } } } },
+            members: { select: { user: { select: { id: true, username: true, avatar: true, isVerified: true } } } },
           },
         },
       },
@@ -87,7 +103,7 @@ router.get("/:chatId", authenticate, async (req: AuthRequest, res: Response) => 
     const messages = await prisma.message.findMany({
       where: { AND: filters },
       include: {
-        sender: { select: { id: true, username: true, avatar: true } },
+        sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
         replyTo: {
           select: { id: true, text: true, sender: { select: { id: true, username: true } } },
         },
@@ -108,7 +124,7 @@ router.get("/starred/:userId", authenticate, async (req: AuthRequest, res: Respo
       include: {
         message: {
           include: {
-            sender: { select: { id: true, username: true, avatar: true } },
+            sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
           },
         },
       },
@@ -131,7 +147,7 @@ router.get("/media/:chatId", authenticate, async (req: AuthRequest, res: Respons
         deletedForEveryone: false,
       },
       include: {
-        sender: { select: { id: true, username: true, avatar: true } },
+        sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
       },
       orderBy: { createdAt: "desc" },
       take: 200,
@@ -151,7 +167,7 @@ router.get("/export/:chatId", authenticate, async (req: AuthRequest, res: Respon
         deletedForEveryone: false,
       },
       include: {
-        sender: { select: { id: true, username: true, avatar: true } },
+        sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
       },
       orderBy: { createdAt: "asc" },
     });
@@ -182,6 +198,17 @@ router.post(
         where: { chatId, userId: req.userId },
       });
       if (!member) return res.status(403).json({ error: "Not a member" });
+
+      // Free-tier 1 GB quota (Premium/Business unlimited). The file is
+      // already on disk (multer) — remove it if the quota rejects.
+      if (req.file) {
+        try {
+          await assertStorageQuota(req.userId!, req.file.size);
+        } catch (q: any) {
+          fs.unlink(req.file.path, () => {});
+          return res.status(q?.status || 413).json(q?.body || { error: "Storage full" });
+        }
+      }
 
       const sender = await prisma.user.findUnique({ where: { id: req.userId! }, select: { blockedUsers: true } });
       const otherMembers = await prisma.chatMember.findMany({
@@ -260,7 +287,7 @@ router.post(
       const message = await prisma.message.create({
         data: messageData,
       include: {
-        sender: { select: { id: true, username: true, avatar: true } },
+        sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
         replyTo: {
           select: { id: true, text: true, sender: { select: { id: true, username: true } } },
         },
@@ -297,7 +324,7 @@ router.put("/:id/react", authenticate, async (req: AuthRequest, res: Response) =
       where: { id: req.params.id },
       data: { reactions: JSON.stringify(reactions) },
       include: {
-        sender: { select: { id: true, username: true, avatar: true } },
+        sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
         replyTo: {
           select: { id: true, text: true, sender: { select: { id: true, username: true } } },
         },
@@ -331,7 +358,7 @@ router.put("/:id/edit", authenticate, async (req: AuthRequest, res: Response) =>
       where: { id: req.params.id },
       data: { text: text.trim(), editHistory: JSON.stringify(oldHistory), editCount: { increment: 1 } },
       include: {
-        sender: { select: { id: true, username: true, avatar: true } },
+        sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
         replyTo: {
           select: { id: true, text: true, sender: { select: { id: true, username: true } } },
         },
@@ -375,7 +402,7 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
         where: { id: req.params.id },
         data: { deletedForEveryone: true, text: "This message was deleted", fileUrl: null, fileName: null, type: "text" },
         include: {
-          sender: { select: { id: true, username: true, avatar: true } },
+          sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
         },
       });
       return res.json(updated);
@@ -384,7 +411,7 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
         where: { id: req.params.id },
         data: { deletedForEveryone: true, text: "This message was deleted", fileUrl: null, fileName: null, type: "text" },
         include: {
-          sender: { select: { id: true, username: true, avatar: true } },
+          sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
         },
       });
       return res.json(updated);
@@ -421,7 +448,7 @@ router.post("/forward/:id", authenticate, async (req: AuthRequest, res: Response
           forwardedFromId: original.senderId,
         },
         include: {
-          sender: { select: { id: true, username: true, avatar: true } },
+          sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
         },
       });
       forwarded.push(msg);
@@ -468,7 +495,7 @@ router.put("/pin/:chatId/:messageId", authenticate, async (req: AuthRequest, res
       data: { pinnedMessageId: isUnpin ? null : req.params.messageId },
       include: {
         pinnedMessage: {
-          include: { sender: { select: { id: true, username: true, avatar: true } } },
+          include: { sender: { select: { id: true, username: true, avatar: true, isVerified: true } } },
         },
       },
     });

@@ -21,7 +21,7 @@ const chatInclude = {
   },
   pinnedMessage: {
     include: {
-      sender: { select: { id: true, username: true, avatar: true } },
+      sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
     },
   },
 };
@@ -34,7 +34,7 @@ const fullChatInclude = {
   },
   pinnedMessage: {
     include: {
-      sender: { select: { id: true, username: true, avatar: true } },
+      sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
     },
   },
 };

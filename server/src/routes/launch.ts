@@ -1,6 +1,8 @@
 import { Router, Request, Response } from "express";
 import { PrismaClient } from "@prisma/client";
+import crypto from "crypto";
 import { authenticate, AuthRequest } from "../middleware/auth";
+import { requireTier, getEffectiveTier, tierAtLeast, getStorageUsed, FREE_STORAGE_BYTES } from "../middleware/subscription";
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -210,11 +212,18 @@ router.get("/sticker-packs", authenticate, async (_req: AuthRequest, res: Respon
 
 router.post("/sticker-packs", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { name, stickers } = req.body;
+    const { name, stickers, premium } = req.body;
     if (!name || !stickers?.length) return res.status(400).json({ error: "name and stickers required" });
+    // Only Premium/Business creators may publish premium (locked) packs.
+    // Everyone else's packs are free for all.
+    let wantPremium = premium === true;
+    if (wantPremium) {
+      const tier = await getEffectiveTier(req.userId!);
+      if (!tierAtLeast(tier, "premium")) wantPremium = false;
+    }
     const pack = await prisma.stickerPack.create({
       data: {
-        name, creatorId: req.userId!,
+        name, creatorId: req.userId!, premium: wantPremium,
         stickers: { create: stickers.map((s: any, i: number) => ({ imageUrl: s.imageUrl, emoji: s.emoji, order: i })) },
       },
       include: { stickers: { orderBy: { order: "asc" } } },
@@ -230,7 +239,14 @@ router.post("/sticker-packs", authenticate, async (req: AuthRequest, res: Respon
 router.get("/subscription", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const sub = await prisma.subscription.findUnique({ where: { userId: req.userId! } });
-    return res.json(sub || { tier: "free", userId: req.userId! });
+    const tier = await getEffectiveTier(req.userId!);
+    const used = await getStorageUsed(req.userId!);
+    return res.json({
+      ...(sub || { tier: "free", userId: req.userId! }),
+      effectiveTier: tier,
+      storageUsed: used,
+      storageLimit: tier === "free" ? FREE_STORAGE_BYTES : null,
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -241,7 +257,10 @@ router.post("/subscription", authenticate, async (req: AuthRequest, res: Respons
     const { tier } = req.body;
     const validTiers = ["free", "premium", "business"];
     if (!validTiers.includes(tier)) return res.status(400).json({ error: "Invalid tier" });
-    const tierPrices: Record<string, number> = { premium: 499, business: 1499 };
+    // NOTE: manual/test billing — no payment provider is connected, so
+    // choosing a paid tier records it directly (stripeId documents that).
+    // Connect Stripe/Mobile-Money checkout here before charging real users:
+    // verify the payment first, then run the upsert below.
     const endDate = tier === "free" ? null : new Date(Date.now() + 30 * 86400000);
     const sub = await prisma.subscription.upsert({
       where: { userId: req.userId! },
@@ -250,8 +269,103 @@ router.post("/subscription", authenticate, async (req: AuthRequest, res: Respons
     });
     if (tier === "business") {
       await prisma.user.update({ where: { id: req.userId! }, data: { isVerified: true } });
+    } else if (tier === "free") {
+      await prisma.user.update({ where: { id: req.userId! }, data: { isVerified: false } });
     }
-    return res.json(sub);
+    const effectiveTier = await getEffectiveTier(req.userId!);
+    return res.json({ ...sub, tier: sub.tier, effectiveTier });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ─── Storage usage ───
+
+router.get("/storage", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const tier = await getEffectiveTier(req.userId!);
+    const used = await getStorageUsed(req.userId!);
+    return res.json({
+      used,
+      limit: tier === "free" ? FREE_STORAGE_BYTES : null,
+      tier,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ─── Business analytics (Business tier) ───
+
+router.get("/analytics", authenticate, requireTier("business"), async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.userId!;
+    const since = new Date(Date.now() - 30 * 86400000);
+    const [sent, received, perDay, topChats] = await Promise.all([
+      prisma.message.count({ where: { senderId: userId, createdAt: { gte: since } } }),
+      prisma.message.count({
+        where: { senderId: { not: userId }, chat: { members: { some: { userId } } }, createdAt: { gte: since } },
+      }),
+      prisma.$queryRaw<{ day: string; sent: number }[]>`
+        SELECT to_char("createdAt", 'YYYY-MM-DD') AS day, COUNT(*)::int AS sent
+        FROM "Message" WHERE "senderId" = ${userId} AND "createdAt" >= ${since}
+        GROUP BY day ORDER BY day ASC`,
+      prisma.chat.findMany({
+        where: { members: { some: { userId } } },
+        select: {
+          id: true, name: true, isGroup: true,
+          _count: { select: { messages: true } },
+        },
+        orderBy: { messages: { _count: "desc" } },
+        take: 5,
+      }),
+    ]);
+    return res.json({ periodDays: 30, sent, received, perDay, topChats });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ─── Business API tokens (Business tier) ───
+// Tokens authenticate as the owner via the X-API-Key header (see
+// middleware/auth). List shows prefixes only; the secret is shown once.
+
+router.get("/api-tokens", authenticate, requireTier("business"), async (req: AuthRequest, res: Response) => {
+  try {
+    const tokens = await prisma.businessApiToken.findMany({
+      where: { userId: req.userId! },
+      select: { id: true, name: true, prefix: true, lastUsedAt: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+    });
+    return res.json(tokens);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post("/api-tokens", authenticate, requireTier("business"), async (req: AuthRequest, res: Response) => {
+  try {
+    const { name } = req.body as { name?: string };
+    const secret = `flopram_${crypto.randomBytes(32).toString("hex")}`;
+    const tokenHash = crypto.createHash("sha256").update(secret).digest("hex");
+    const rec = await prisma.businessApiToken.create({
+      data: {
+        userId: req.userId!,
+        name: String(name || "API token").slice(0, 60),
+        tokenHash,
+        prefix: secret.slice(0, 12),
+      },
+    });
+    return res.status(201).json({ ...rec, token: secret });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete("/api-tokens/:id", authenticate, requireTier("business"), async (req: AuthRequest, res: Response) => {
+  try {
+    await prisma.businessApiToken.deleteMany({ where: { id: req.params.id, userId: req.userId! } });
+    return res.json({ ok: true });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -284,7 +398,7 @@ router.put("/business-profile", authenticate, async (req: AuthRequest, res: Resp
 
 // ─── Message Translation ───
 
-router.post("/translate", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/translate", authenticate, requireTier("premium"), async (req: AuthRequest, res: Response) => {
   try {
     const { text, targetLang } = req.body;
     if (!text) return res.status(400).json({ error: "text required" });
@@ -322,7 +436,9 @@ router.post("/feedback", authenticate, async (req: AuthRequest, res: Response) =
   try {
     const { message } = req.body;
     if (!message?.trim()) return res.status(400).json({ error: "Message required" });
-    await prisma.feedback.create({ data: { userId: req.userId!, message: message.trim() } });
+    // Paid tiers get priority support: the tier travels with the ticket.
+    const tier = await getEffectiveTier(req.userId!);
+    await prisma.feedback.create({ data: { userId: req.userId!, message: message.trim(), tier } });
     return res.json({ ok: true });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });

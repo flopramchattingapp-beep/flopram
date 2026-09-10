@@ -15,7 +15,7 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
         expiresAt: { gt: now },
       },
       include: {
-        user: { select: { id: true, username: true, avatar: true } },
+        user: { select: { id: true, username: true, avatar: true, isVerified: true } },
         _count: { select: { views: true, likes: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -99,7 +99,7 @@ router.post(
       const status = await prisma.status.create({
         data,
         include: {
-          user: { select: { id: true, username: true, avatar: true } },
+          user: { select: { id: true, username: true, avatar: true, isVerified: true } },
           _count: { select: { views: true } },
         },
       });
@@ -140,7 +140,7 @@ router.get("/:id/views", authenticate, async (req: AuthRequest, res: Response) =
     const views = await prisma.statusView.findMany({
       where: { statusId: req.params.id },
       include: {
-        user: { select: { id: true, username: true, avatar: true } },
+        user: { select: { id: true, username: true, avatar: true, isVerified: true } },
       },
       orderBy: { createdAt: "asc" },
     });

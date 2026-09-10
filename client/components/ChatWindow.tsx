@@ -239,7 +239,13 @@ export default function ChatWindow({
     try {
       const result = await launchApi.translate(msg.text, "English");
       if (result?.translated) setTranslations((prev) => ({ ...prev, [messageId]: result.translated }));
-    } catch {}
+    } catch (err: any) {
+      if (err?.upgrade) {
+        addToast("Premium feature", "Message translation needs Flopram Premium — see Settings → Subscription.");
+      } else {
+        addToast("Translation failed", err?.message || "Could not translate right now.");
+      }
+    }
   };
   const handleClearTranslation = (messageId: string) => {
     setTranslations((prev) => {

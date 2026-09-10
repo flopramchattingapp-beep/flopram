@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
+import crypto from "crypto";
 import { PrismaClient } from "@prisma/client";
 import { AuthRequest } from "../types/express";
 
@@ -24,6 +25,32 @@ export const authenticate = async (
   res: Response,
   next: NextFunction
 ) => {
+  // Business API tokens (Settings → Business → API access) authenticate
+  // as the owner via X-API-Key. JWT Bearer flow below is unchanged.
+  const apiKey = req.headers["x-api-key"];
+  if (typeof apiKey === "string" && apiKey.startsWith("flopram_")) {
+    try {
+      const tokenHash = crypto.createHash("sha256").update(apiKey).digest("hex");
+      const rec = await prisma.businessApiToken.findUnique({
+        where: { tokenHash },
+        include: { user: { select: { id: true, email: true, username: true, isAdmin: true, isBanned: true } } },
+      });
+      if (!rec) return res.status(401).json({ error: "Invalid API key" });
+      if (rec.user.isBanned) return res.status(403).json({ error: "Account restricted" });
+      req.userId = rec.user.id;
+      req.user = { id: rec.user.id, email: rec.user.email, username: rec.user.username || undefined };
+      req.isAdmin = !!rec.user.isAdmin;
+      (req as any).apiTokenId = rec.id;
+      await prisma.businessApiToken.update({
+        where: { id: rec.id },
+        data: { lastUsedAt: new Date() },
+      }).catch(() => {});
+      return next();
+    } catch {
+      return res.status(401).json({ error: "Invalid API key" });
+    }
+  }
+
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith("Bearer ")) {
     return res.status(401).json({ error: "No token provided" });
