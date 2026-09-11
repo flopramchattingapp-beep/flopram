@@ -72,20 +72,38 @@ async function fetchApi(path: string, options: RequestInit = {}) {
           ? VERCEL_API
           : RENDER_API
         : API_BASE;
-    const url =
-      isForm && isCapacitorRuntime()
-        ? `${RENDER_API}/api${path}`
-        : `${baseUrl}/api${path}`;
+    const primaryHost =
+      isForm && isCapacitorRuntime() ? RENDER_API : baseUrl;
+    // Capacitor fallback host: if the primary host is unreachable from the
+    // device (DNS/filtering varies per network), retry once on the other
+    // host. Safe for GETs and login (credential check, no strict state).
+    // Never auto-retried: other mutations (duplicates) and uploads.
+    const fallbackHost =
+      isCapacitorRuntime() && !isForm && (isGet || path === "/auth/login")
+        ? primaryHost === VERCEL_API
+          ? RENDER_API
+          : VERCEL_API
+        : null;
+    const buildUrl = (host: string) => `${host}/api${path}`;
     let res: Response;
     try {
-      res = await fetch(url, { ...options, headers });
+      res = await fetch(buildUrl(primaryHost), { ...options, headers });
     } catch (err) {
-      // Network-level failure (offline, waking radio, transient DNS):
-      // retry idempotent GETs once after a short pause. Mutations are
-      // never retried automatically (would risk duplicates).
-      if (!isGet) throw err;
-      await new Promise((r) => setTimeout(r, 1200));
-      res = await fetch(url, { ...options, headers });
+      if (fallbackHost) {
+        try {
+          await new Promise((r) => setTimeout(r, 800));
+          res = await fetch(buildUrl(fallbackHost), { ...options, headers });
+        } catch {
+          throw err;
+        }
+      } else if (isGet) {
+        // Network-level failure (offline, waking radio, transient DNS):
+        // retry idempotent GETs once after a short pause.
+        await new Promise((r) => setTimeout(r, 1200));
+        res = await fetch(buildUrl(primaryHost), { ...options, headers });
+      } else {
+        throw err;
+      }
     }
 
     if (res.status === 401) {

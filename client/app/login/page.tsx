@@ -5,8 +5,19 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { quietAuthError } from "@/lib/api";
+import { version as APP_VERSION } from "../../package.json";
 import Logo from "@/components/Logo";
 import LinkDevicePanel from "@/components/LinkDevicePanel";
+
+function webviewInfo(): string {
+  try {
+    const ua = typeof navigator !== "undefined" ? navigator.userAgent : "unknown";
+    const m = ua.match(/Chrome\/(\d+)/);
+    return m ? `WebView Chrome ${m[1]}` : ua.slice(0, 60);
+  } catch {
+    return "unknown";
+  }
+}
 
 export default function LoginPage() {
   const [mode, setMode] = useState<"signin" | "link">("signin");
@@ -16,6 +27,8 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [pendingTwoFactor, setPendingTwoFactor] = useState<{ userId: string; email: string } | null>(null);
+  const [diag, setDiag] = useState<string | null>(null);
+  const [showDiag, setShowDiag] = useState(false);
   const { login, completeTwoFactor } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -48,6 +61,23 @@ export default function LoginPage() {
       }
     } catch (err: any) {
       setError(quietAuthError(err, "sign in"));
+      // Self-reporting diagnostics: if it still fails, the user can paste
+      // this to support instead of guessing (app version, engine, error).
+      try {
+        const w = window as any;
+        const shell = w.Capacitor?.isNativePlatform?.() ? "android-app" : w.__TAURI__ ? "desktop-app" : "web";
+        setDiag(
+          [
+            `app v${APP_VERSION} (${shell})`,
+            webviewInfo(),
+            `online: ${typeof navigator !== "undefined" ? navigator.onLine : "?"}`,
+            `error: ${String(err?.message || err).slice(0, 160)}`,
+            new Date().toISOString(),
+          ].join("\n")
+        );
+      } catch {
+        setDiag(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -181,6 +211,29 @@ export default function LoginPage() {
             />
           </div>
           {error && <p className="text-red-400 text-sm">{error}</p>}
+          {error && diag && (
+            <div className="text-xs">
+              <button
+                type="button"
+                onClick={() => setShowDiag((v) => !v)}
+                className="text-gray-500 hover:text-gray-300 underline"
+              >
+                {showDiag ? "Hide details" : "Details"}
+              </button>
+              {showDiag && (
+                <div className="mt-2 rounded-lg bg-gray-900 border border-gray-800 p-3">
+                  <pre className="text-[11px] text-gray-400 whitespace-pre-wrap break-all font-mono">{diag}</pre>
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard?.writeText(diag).catch(() => {})}
+                    className="mt-2 text-[11px] text-green-500 hover:text-green-400 font-medium"
+                  >
+                    Copy details
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           <button
             type="submit"
             disabled={loading}
