@@ -62,11 +62,15 @@ export function useDevice(): DeviceInfo {
 
       const appPlatform: AppPlatform = isTauri ? "tauri" : isCapacitor ? (os === "ios" ? "ios" : "android") : "web";
 
+      // Capacitor apps must always be treated as mobile: their UA can be
+      // overridden/appended (Flopram/x.y.z), so UA-based detection alone
+      // would misclassify the phone as desktop and hide the MobileShell.
+      const effectiveIsMobile = isCapacitor || type === "mobile" || type === "tablet";
       setDevice({
         os,
-        type,
+        type: isCapacitor && type === "desktop" ? "mobile" : type,
         platform: appPlatform,
-        isMobile: type === "mobile" || type === "tablet",
+        isMobile: effectiveIsMobile,
         isApple: os === "ios" || os === "macos",
         isNative: isTauri || isCapacitor,
         isTauri,

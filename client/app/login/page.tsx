@@ -218,27 +218,34 @@ export default function LoginPage() {
             />
           </div>
           {error && <p className="text-red-400 text-sm">{error}</p>}
-          {error && diag && (
-            <div className="text-xs">
-              <button
-                type="button"
-                onClick={() => setShowDiag((v) => !v)}
-                className="text-gray-500 hover:text-gray-300 underline"
-              >
-                {showDiag ? "Hide details" : "Details"}
-              </button>
-              {showDiag && (
-                <div className="mt-2 rounded-lg bg-gray-900 border border-gray-800 p-3">
-                  <pre className="text-[11px] text-gray-400 whitespace-pre-wrap break-all font-mono">{diag}</pre>
-                  <button
-                    type="button"
-                    onClick={() => navigator.clipboard?.writeText(diag).catch(() => {})}
-                    className="mt-2 text-[11px] text-green-500 hover:text-green-400 font-medium"
-                  >
-                    Copy details
-                  </button>
-                </div>
-              )}
+          {error && diag && !showDiag && (
+            <button
+              type="button"
+              onClick={() => setShowDiag(true)}
+              className="text-gray-500 hover:text-gray-300 underline text-xs"
+            >
+              Details
+            </button>
+          )}
+          {showDiag && diag && (
+            <div className="mt-2 rounded-lg bg-gray-900 border border-gray-800 p-3">
+              <pre className="text-[11px] text-gray-400 whitespace-pre-wrap break-all font-mono">{diag}</pre>
+              <div className="flex gap-3 mt-2">
+                <button
+                  type="button"
+                  onClick={() => navigator.clipboard?.writeText(diag).catch(() => {})}
+                  className="text-[11px] text-green-500 hover:text-green-400 font-medium"
+                >
+                  Copy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDiag(false)}
+                  className="text-[11px] text-gray-500 hover:text-gray-400"
+                >
+                  Hide
+                </button>
+              </div>
             </div>
           )}
           <button
