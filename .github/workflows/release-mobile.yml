@@ -62,6 +62,9 @@ jobs:
       # Brand the launcher with the Flopram logo (cap add resets defaults).
       - run: npm run android:icons
         working-directory: client
+      # Declare camera/mic/speaker/vibrate permissions (same reason).
+      - run: npm run android:manifest
+        working-directory: client
       - run: npx cap sync android
         working-directory: client
       - name: Stamp APK version from package.json

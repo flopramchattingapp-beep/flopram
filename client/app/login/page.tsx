@@ -4,13 +4,19 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
-import { quietAuthError } from "@/lib/api";
+import { quietAuthError, getLastWorkingHost } from "@/lib/api";
 import { version as APP_VERSION } from "../../package.json";
 import Logo from "@/components/Logo";
 import LinkDevicePanel from "@/components/LinkDevicePanel";
 
 function webviewInfo(): string {
   try {
+    // Client Hints survive UA overriding (our UA is just "Flopram/x.y.z").
+    const brands = (navigator as any)?.userAgentData?.brands;
+    if (Array.isArray(brands) && brands.length) {
+      const c = brands.find((b: any) => /chromium/i.test(b.brand)) || brands[0];
+      return `engine ${c.brand} ${c.version}`;
+    }
     const ua = typeof navigator !== "undefined" ? navigator.userAgent : "unknown";
     const m = ua.match(/Chrome\/(\d+)/);
     return m ? `WebView Chrome ${m[1]}` : ua.slice(0, 60);
@@ -71,6 +77,7 @@ export default function LoginPage() {
             `app v${APP_VERSION} (${shell})`,
             webviewInfo(),
             `online: ${typeof navigator !== "undefined" ? navigator.onLine : "?"}`,
+            `route: ${getLastWorkingHost() || "none reached"}`,
             `error: ${String(err?.message || err).slice(0, 160)}`,
             new Date().toISOString(),
           ].join("\n")

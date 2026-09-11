@@ -32,6 +32,76 @@ export function quietAuthError(err: any, verb: "sign in" | "create account" = "s
   return msg || `Couldn't ${verb}. Try again.`;
 }
 
+/** Last host that answered, for diagnostics ("which route works"). */
+let lastWorkingHost: string | null = null;
+export function getLastWorkingHost(): string | null {
+  return lastWorkingHost;
+}
+function noteWorkingHost(url: string) {
+  try {
+    lastWorkingHost = new URL(url).host;
+  } catch {}
+}
+
+interface FetchLike {
+  ok: boolean;
+  status: number;
+  json: () => Promise<any>;
+}
+
+async function webFetch(url: string, init: RequestInit, timeoutMs: number): Promise<FetchLike> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(new Error("TimeoutError")), timeoutMs);
+  try {
+    const res = await fetch(url, { ...init, signal: ctrl.signal });
+    noteWorkingHost(url);
+    return res as FetchLike;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/**
+ * Native-stack fetch via the Capacitor HTTP bridge (OkHttp). Last resort
+ * when the WebView's own stack fails (e.g. an outdated System WebView with
+ * an old TLS stack while the system browser is fine). JSON only — binary
+ * uploads stay on the WebView path, which handles them reliably.
+ */
+async function bridgeFetch(url: string, init: RequestInit): Promise<FetchLike> {
+  const { CapacitorHttp } = await import("@capacitor/core");
+  const headers = { ...(init.headers as Record<string, string>) };
+  let data: any = init.body;
+  if (typeof data === "string" && (headers["Content-Type"] || "").includes("application/json")) {
+    try {
+      data = JSON.parse(data);
+    } catch {}
+  }
+  const r = await CapacitorHttp.request({
+    url,
+    method: (init.method || "GET").toUpperCase(),
+    headers,
+    data,
+    connectTimeout: 10000,
+    readTimeout: 15000,
+  });
+  noteWorkingHost(url);
+  const payload =
+    typeof r.data === "string"
+      ? (() => {
+          try {
+            return JSON.parse(r.data);
+          } catch {
+            return {};
+          }
+        })()
+      : r.data ?? {};
+  return {
+    ok: r.status >= 200 && r.status < 300,
+    status: r.status,
+    json: async () => payload,
+  };
+}
+
 const API_BASE = (() => {
   // Capacitor phones reach Vercel reliably (APK downloads prove it) while
   // direct Render connections fail on some devices/networks — so the phone
@@ -74,7 +144,7 @@ async function fetchApi(path: string, options: RequestInit = {}) {
         : API_BASE;
     const primaryHost =
       isForm && isCapacitorRuntime() ? RENDER_API : baseUrl;
-    // Capacitor fallback host: if the primary host is unreachable from the
+    // Capacitor fallback hosts: if the primary host is unreachable from the
     // device (DNS/filtering varies per network), retry once on the other
     // host. Safe for GETs and login (credential check, no strict state).
     // Never auto-retried: other mutations (duplicates) and uploads.
@@ -85,22 +155,42 @@ async function fetchApi(path: string, options: RequestInit = {}) {
           : VERCEL_API
         : null;
     const buildUrl = (host: string) => `${host}/api${path}`;
-    let res: Response;
+    const isNetworkError = (e: any) =>
+      e instanceof TypeError ||
+      /failed to fetch|networkerror|network request failed|unable to resolve host|no address associated|timeout|timed out|abort|load failed/i.test(
+        String(e?.message || e?.name || "")
+      );
+    let res: FetchLike;
     try {
-      res = await fetch(buildUrl(primaryHost), { ...options, headers });
+      res = isCapacitorRuntime() && !isForm
+        ? await webFetch(buildUrl(primaryHost), { ...options, headers }, 15000)
+        : await fetch(buildUrl(primaryHost), { ...options, headers });
     } catch (err) {
+      if (!isNetworkError(err)) throw err;
       if (fallbackHost) {
+        // Same WebView stack, other host.
+        await new Promise((r) => setTimeout(r, 800));
         try {
-          await new Promise((r) => setTimeout(r, 800));
-          res = await fetch(buildUrl(fallbackHost), { ...options, headers });
-        } catch {
-          throw err;
+          res = isCapacitorRuntime() && !isForm
+            ? await webFetch(buildUrl(fallbackHost), { ...options, headers }, 15000)
+            : await fetch(buildUrl(fallbackHost), { ...options, headers });
+        } catch (err2) {
+          if (!isNetworkError(err2)) throw err2;
+          // Last resort on phones: the native HTTP stack (independent
+          // TLS/DNS from the WebView — covers outdated System WebViews).
+          if (isCapacitorRuntime() && !isForm) {
+            try {
+              res = await bridgeFetch(buildUrl(primaryHost), { ...options, headers });
+            } catch {
+              throw err;
+            }
+          } else throw err;
         }
       } else if (isGet) {
         // Network-level failure (offline, waking radio, transient DNS):
         // retry idempotent GETs once after a short pause.
         await new Promise((r) => setTimeout(r, 1200));
-        res = await fetch(buildUrl(primaryHost), { ...options, headers });
+        res = (await fetch(buildUrl(primaryHost), { ...options, headers })) as FetchLike;
       } else {
         throw err;
       }

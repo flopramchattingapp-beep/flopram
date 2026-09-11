@@ -1,12 +1,13 @@
 {
   "name": "flopram-client",
-  "version": "3.4.15",
+  "version": "3.4.16",
   "private": true,
   "scripts": {
     "dev": "next dev -H 0.0.0.0",
     "build": "next build",
     "build:tauri": "next build && node -e \"require('fs').rmSync('out/downloads',{recursive:true,force:true})\"",
     "android:icons": "node scripts/android-icons.js",
+    "android:manifest": "node scripts/android-manifest.js",
     "tauri:build": "tauri build",
     "start": "next start",
     "test": "vitest run",
