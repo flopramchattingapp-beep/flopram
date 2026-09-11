@@ -1,23 +1,23 @@
 {
-  "version": "3.4.9",
-  "notes": "Flopram v3.4.9 - native API fix + mobile viewport + signed updater",
-  "pub_date": "2026-09-09T09:30:26.139Z",
+  "version": "3.4.14",
+  "notes": "Flopram v3.4.14 - native API fix + mobile viewport + signed updater",
+  "pub_date": "2026-09-10T12:49:16.139Z",
   "platforms": {
     "linux-x86_64": {
       "signature": "",
-      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.9_amd64.AppImage.tar.gz"
+      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.14_amd64.AppImage.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTR01WSHR6c1dIYkNsRHZaUnJ1dERTc29HdnpxYnMvZEtwQ01odUdJdndqcWQzdE1tVnRUMnc4UUEyK2k3aVRMMllwZUhqanhndWl0NFhHc29FeXcrZ1M3ZVl1RlNIK0FNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzg4OTQ2MTkxCWZpbGU6RmxvcHJhbV8zLjQuOV94NjQtc2V0dXAubnNpcy56aXAKOGY3ZWR5Tk1OdUJCVFJTTGZXRWF2dHNBdENWZkllby9nUHJlbVF0S09GN3BEMFhVOWNqTmRscDFJV3FPdzZXVkVLdFdsZ3g0M0Yyai8zcFBLUnYyQ0E9PQo=",
-      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.9_x64_en-US.msi.zip"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTR01WSHR6c1dIYkNjLzZNNnVxcVNWVXVYMDZXZi9RcG50R3FZRDhCUjk3Wm8rbXo4dEFBbUZKUG0wZzI1UG8wYktyV3B5VFBIWVE1Wlg1RDlqT2R6VHVMelFDZjdLRndrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzg5MDQ0NTIwCWZpbGU6RmxvcHJhbV8zLjQuMTRfeDY0LXNldHVwLm5zaXMuemlwCk5kTGtvSFd3VUxrMTFiUDhpK05JbE41alpBNjZGbk9yYWdvV0ppNkVQUXRoYTV1bTRWcy83OHFYWXRpZkE5bitIVG00QWp5NUh6OVNQQVgvbmJuUURBPT0K",
+      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.14_x64_en-US.msi.zip"
     },
     "darwin-x86_64": {
       "signature": "",
-      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.9_x64.dmg.tar.gz"
+      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.14_x64.dmg.tar.gz"
     },
     "darwin-aarch64": {
       "signature": "",
-      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.9_aarch64.dmg.tar.gz"
+      "url": "https://flopram.vercel.app/downloads/Flopram_3.4.14_aarch64.dmg.tar.gz"
     }
   }
 }
