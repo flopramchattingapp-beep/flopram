@@ -49,6 +49,12 @@ const httpServer = createServer(app);
 // NOTE: the previous regex grouped the scheme incorrectly and never matched
 // https://tauri.localhost, which made every desktop fetch fail CORS.
 const NATIVE_ORIGIN_RE = /^(tauri|capacitor|ionic|asset):\/\/|^https?:\/\/tauri\.localhost/;
+// LAN tunnels (dev phones, Cloudflare quick tunnels) are dev-only: in
+// production every client is the Vercel app or a native shell.
+const isProd = process.env.NODE_ENV === "production";
+const DEV_ORIGIN_RE = isProd
+  ? /$^/
+  : /^(http:\/\/192\.168\.\d+\.\d+:\d+|https:\/\/[a-z0-9-]+\.trycloudflare\.com)$/;
 app.use(cors({
   origin: (origin, callback) => {
     const allowed = [
@@ -57,7 +63,7 @@ app.use(cors({
       "http://localhost:3000",
       "https://flopram.vercel.app",
     ];
-    if (!origin || allowed.includes(origin) || NATIVE_ORIGIN_RE.test(origin) || /^http:\/\/192\.168\.\d+\.\d+:\d+$/.test(origin) || /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin)) {
+    if (!origin || allowed.includes(origin) || NATIVE_ORIGIN_RE.test(origin) || DEV_ORIGIN_RE.test(origin || "")) {
       callback(null, true);
     } else {
       callback(null, false);
@@ -70,6 +76,11 @@ app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(self)");
+  // HSTS only in production: on http://localhost it would brick local dev
+  // in browsers that cache the header.
+  if (isProd) {
+    res.setHeader("Strict-Transport-Security", "max-age=63072000; includeSubDomains");
+  }
   next();
 });
 app.use(express.json({ limit: "10mb" }));

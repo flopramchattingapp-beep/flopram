@@ -5,6 +5,8 @@ import { z } from "zod";
 import crypto from "crypto";
 import { generateToken, authenticate, AuthRequest } from "../middleware/auth";
 import { upload } from "../middleware/upload";
+import { authLimiter } from "../middleware/rateLimit";
+import { throttlePin, clearPinAttempts } from "../middleware/bruteForce";
 import { emitToUser } from "../sockets";
 
 const router = Router();
@@ -57,7 +59,7 @@ const loginSchema = z.object({
   password: z.string(),
 });
 
-router.post("/register", async (req: AuthRequest, res: Response) => {
+router.post("/register", authLimiter, async (req: AuthRequest, res: Response) => {
   try {
     const { username, email, password, phone } = registerSchema.parse(req.body);
 
@@ -100,7 +102,7 @@ router.post("/register", async (req: AuthRequest, res: Response) => {
   }
 });
 
-router.post("/login", async (req: AuthRequest, res: Response) => {
+router.post("/login", authLimiter, async (req: AuthRequest, res: Response) => {
   try {
     const { email, password } = loginSchema.parse(req.body);
     console.log("Login attempt for:", email);
@@ -259,7 +261,7 @@ router.put("/security/notifications", authenticate, async (req: AuthRequest, res
   }
 });
 
-router.post("/security/two-factor/verify", async (req: AuthRequest, res: Response) => {
+router.post("/security/two-factor/verify", authLimiter, throttlePin((req) => `2fa:${String(req.body?.userId || "unknown")}`), async (req: AuthRequest, res: Response) => {
   try {
     const { userId, pin } = req.body;
     if (!userId || !pin) {
@@ -273,6 +275,7 @@ router.post("/security/two-factor/verify", async (req: AuthRequest, res: Respons
 
     const valid = await bcrypt.compare(pin, user.pin);
     if (!valid) return res.status(401).json({ error: "Invalid PIN" });
+    clearPinAttempts(`2fa:${userId}`);
 
     const device = req.headers["x-device-type"] === "mobile" ? "mobile" : "web";
     await notifySecurityAlert(user.id, "New sign-in detected on " + device, device);
@@ -405,7 +408,7 @@ router.put("/app-lock", authenticate, async (req: AuthRequest, res: Response) =>
   }
 });
 
-router.post("/app-lock/verify", async (req: AuthRequest, res: Response) => {
+router.post("/app-lock/verify", authLimiter, throttlePin((req) => `applock:${String(req.body?.email || "unknown").toLowerCase()}`), async (req: AuthRequest, res: Response) => {
   try {
     const { email, pin } = req.body;
     if (!email || !pin) return res.status(400).json({ error: "Email and PIN required" });
@@ -417,6 +420,7 @@ router.post("/app-lock/verify", async (req: AuthRequest, res: Response) => {
 
     const valid = await bcrypt.compare(pin, user.appLockPin);
     if (!valid) return res.status(401).json({ error: "Invalid PIN" });
+    clearPinAttempts(`applock:${String(email).toLowerCase()}`);
 
     return res.json({ ok: true });
   } catch {
@@ -493,6 +497,8 @@ router.post("/contacts", authenticate, async (req: AuthRequest, res: Response) =
   try {
     const { phones } = req.body as { phones: string[] };
     if (!phones || !Array.isArray(phones)) return res.status(400).json({ error: "Phones array required" });
+    // Bound contact-discovery enumeration: full address-book dumps rejected.
+    if (phones.length > 1000) return res.status(400).json({ error: "At most 1000 numbers per request" });
     const cleaned = phones.map((p: string) => p.replace(/[^0-9+]/g, ""));
     const users = await prisma.user.findMany({
       where: { phone: { in: cleaned }, isAdmin: false, isBanned: false },

@@ -17,7 +17,7 @@
       "notification": { "all": true },
       "fs": { "all": false, "readFile": true, "writeFile": true, "readDir": true, "createDir": true, "removeFile": true },
       "dialog": { "all": true, "open": true, "save": true },
-      "http": { "all": true, "request": true, "scope": ["https://flopram.onrender.com/*", "https://api.github.com/*"] }
+      "http": { "all": true, "request": true, "scope": ["https://flopram.onrender.com/*", "https://flopram.vercel.app/*"] }
     },
     "bundle": {
       "active": true,
@@ -34,7 +34,7 @@
       "targets": "all",
       "windows": { "certificateThumbprint": null, "digestAlgorithm": "sha256", "signingIdentity": null, "nsis": { "installerIcon": "icons/icon.ico" } }
     },
-    "security": { "csp": "default-src 'self' tauri: https://tauri.localhost capacitor: ionic: asset: http://asset.localhost; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: asset: http://asset.localhost; font-src 'self' data: asset: http://asset.localhost; connect-src 'self' tauri: https://tauri.localhost capacitor: ionic: asset: http://asset.localhost https://flopram.vercel.app https://flopram.onrender.com wss://flopram.onrender.com https://api.github.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" },
+    "security": { "csp": "default-src 'self' tauri: https://tauri.localhost capacitor: ionic: asset: http://asset.localhost; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: asset: http://asset.localhost; font-src 'self' data: asset: http://asset.localhost; connect-src 'self' tauri: https://tauri.localhost capacitor: ionic: asset: http://asset.localhost https://flopram.vercel.app https://flopram.onrender.com wss://flopram.onrender.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" },
     "updater": { "active": true, "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZDODdDNUNFRUQ1MTMxODYKUldTR01WSHR6c1dIYkRmQnArUWRtbVFxc2k0SldxN3dia3ZxZ3hmRHo0N1p6MENjZGtKS2d4dFgK", "endpoints": ["https://flopram.vercel.app/updater.json"] },
     "windows": [{ "fullscreen": false, "height": 800, "resizable": true, "title": "Flopram", "width": 1200, "minWidth": 800, "minHeight": 600 }]
   }

@@ -5,6 +5,7 @@ import { authenticate } from "../middleware/auth";
 import { AuthRequest } from "../types/express";
 import { upload } from "../middleware/upload";
 import { assertStorageQuota, getEffectiveTier, tierAtLeast } from "../middleware/subscription";
+import { messageLimiter } from "../middleware/rateLimit";
 import { z } from "zod";
 
 const router = Router();
@@ -188,6 +189,7 @@ router.get("/export/:chatId", authenticate, async (req: AuthRequest, res: Respon
 router.post(
   "/:chatId",
   authenticate,
+  messageLimiter,
   upload.single("file"),
   async (req: AuthRequest, res: Response) => {
     try {

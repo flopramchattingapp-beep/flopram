@@ -1,6 +1,7 @@
 import { Router, Response } from "express";
 import { authenticate, AuthRequest } from "../middleware/auth";
 import { requireTier } from "../middleware/subscription";
+import { aiLimiter } from "../middleware/rateLimit";
 import { PrismaClient } from "@prisma/client";
 
 const router = Router();
@@ -28,7 +29,7 @@ async function gemini(system: string, user: string, temperature = 0.4, jsonMode 
   return data.candidates?.[0]?.content?.parts?.map((p: any) => p.text).join("\n") || "";
 }
 
-router.post("/analyze", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/analyze", authenticate, aiLimiter, async (req: AuthRequest, res: Response) => {
   try {
     const { message, context } = req.body;
     if (!message?.trim()) return res.status(400).json({ error: "message required" });
@@ -46,7 +47,7 @@ router.post("/analyze", authenticate, async (req: AuthRequest, res: Response) =>
   }
 });
 
-router.post("/translate", authenticate, requireTier("premium"), async (req: AuthRequest, res: Response) => {
+router.post("/translate", authenticate, aiLimiter, requireTier("premium"), async (req: AuthRequest, res: Response) => {
   try {
     const { message, targetLanguage } = req.body;
     if (!message?.trim() || !targetLanguage) return res.status(400).json({ error: "message and targetLanguage required" });
@@ -61,7 +62,7 @@ router.post("/translate", authenticate, requireTier("premium"), async (req: Auth
   }
 });
 
-router.post("/suggest", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/suggest", authenticate, aiLimiter, async (req: AuthRequest, res: Response) => {
   try {
     const { messages } = req.body;
     if (!Array.isArray(messages) || messages.length === 0) return res.status(400).json({ error: "messages required" });

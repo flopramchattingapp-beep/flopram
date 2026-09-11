@@ -17,8 +17,20 @@ interface JwtPayload {
 export const DEFAULT_JWT_SECRET = "development-fallback-secret";
 
 const getJwtSecret = (): string => {
-  return process.env.JWT_SECRET || DEFAULT_JWT_SECRET;
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      // Fail closed: a hardcoded fallback secret in production would let
+      // anyone forge valid session tokens.
+      throw new Error("JWT_SECRET is not configured");
+    }
+    return DEFAULT_JWT_SECRET;
+  }
+  return secret;
 };
+
+// Single pinned algorithm: no downgrade/ confusion attacks via crafted headers.
+const JWT_ALGORITHMS: jwt.Algorithm[] = ["HS256"];
 
 export const authenticate = async (
   req: AuthRequest,
@@ -58,7 +70,7 @@ export const authenticate = async (
 
   const token = authHeader.split(" ")[1];
   try {
-    const decoded = jwt.verify(token, getJwtSecret()) as JwtPayload;
+    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: JWT_ALGORITHMS }) as JwtPayload;
     req.userId = decoded.userId;
     // Companion (linked-device) tokens are bound to a DeviceSession row.
     // If the session was revoked/deleted, the token dies with it.

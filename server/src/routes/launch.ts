@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import crypto from "crypto";
 import { authenticate, AuthRequest } from "../middleware/auth";
 import { requireTier, getEffectiveTier, tierAtLeast, getStorageUsed, FREE_STORAGE_BYTES } from "../middleware/subscription";
+import { aiLimiter } from "../middleware/rateLimit";
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -398,7 +399,7 @@ router.put("/business-profile", authenticate, async (req: AuthRequest, res: Resp
 
 // ─── Message Translation ───
 
-router.post("/translate", authenticate, requireTier("premium"), async (req: AuthRequest, res: Response) => {
+router.post("/translate", authenticate, aiLimiter, requireTier("premium"), async (req: AuthRequest, res: Response) => {
   try {
     const { text, targetLang } = req.body;
     if (!text) return res.status(400).json({ error: "text required" });

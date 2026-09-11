@@ -1,6 +1,9 @@
 import { Router, Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
+import { authLimiter } from "../middleware/rateLimit";
+import { throttlePin, clearPinAttempts } from "../middleware/bruteForce";
 import { authenticate, AuthRequest } from "../middleware/auth";
 
 const router = Router();
@@ -48,7 +51,7 @@ function requireAdmin(req: AuthRequest, res: Response, next: Function) {
     });
 }
 
-router.post("/verify", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/verify", authenticate, authLimiter, throttlePin(() => "admin-verify", 10), async (req: AuthRequest, res: Response) => {
   try {
     const secret = req.headers["x-admin-secret"] as string;
     const adminEmail = process.env.ADMIN_EMAIL;
@@ -56,7 +59,11 @@ router.post("/verify", authenticate, async (req: AuthRequest, res: Response) => 
     if (!adminSecret || !adminEmail) {
       return res.status(403).json({ error: "Admin not configured" });
     }
-    if (secret !== adminSecret) {
+    // Constant-time compare: plain === leaks prefix info to timing attacks.
+    const a = Buffer.from(secret || "");
+    const b = Buffer.from(adminSecret);
+    const match = a.length === b.length && crypto.timingSafeEqual(a, b);
+    if (!match) {
       await prisma.activityLog.create({
         data: { adminId: req.userId!, action: "ADMIN_VERIFY_FAILED", details: `Failed admin verify attempt` },
       }).catch(() => {});
@@ -76,6 +83,7 @@ router.post("/verify", authenticate, async (req: AuthRequest, res: Response) => 
         data: { adminId: user.id, action: "ADMIN_PROMOTED_SECURE", details: `Secure promotion for ${user.email}` },
       });
     }
+    clearPinAttempts("admin-verify");
     return res.json({ ok: true, isAdmin: true, username: user.username });
   } catch {
     return res.status(500).json({ error: "Server error" });

@@ -13,6 +13,29 @@ interface UserSocket {
 
 const onlineUsers = new Map<string, Set<string>>();
 
+// Per-user socket send flood guard (REST sends already have messageLimiter).
+// Sliding window: >40 messages/60s per user → excess dropped with an error.
+const sendWindows = new Map<string, number[]>();
+function sendAllowed(userId: string): boolean {
+  const now = Date.now();
+  const arr = (sendWindows.get(userId) || []).filter((t) => now - t < 60_000);
+  if (arr.length >= 40) {
+    sendWindows.set(userId, arr);
+    return false;
+  }
+  arr.push(now);
+  sendWindows.set(userId, arr);
+  return true;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of sendWindows) {
+    const f = v.filter((t) => now - t < 60_000);
+    if (f.length) sendWindows.set(k, f);
+    else sendWindows.delete(k);
+  }
+}, 60_000).unref?.();
+
 let ioInstance: Server | null = null;
 
 export const getIO = () => ioInstance;
@@ -49,7 +72,11 @@ export const isBlockedBetween = async (aId: string, bId: string): Promise<boolea
 export const setupSocket = (httpServer: HttpServer) => {
   // Same native-origin rule as REST (see server/src/index.ts): the old regex
   // never matched https://tauri.localhost so desktop sockets were rejected.
+  // LAN/tunnel origins are dev-only, mirroring the REST policy.
   const NATIVE_ORIGIN_RE = /^(tauri|capacitor|ionic|asset):\/\/|^https?:\/\/tauri\.localhost/;
+  const DEV_ORIGIN_RE = process.env.NODE_ENV === "production"
+    ? /$^/
+    : /^(https?:\/\/192\.168\.\d+\.\d+:\d+|https:\/\/[a-z0-9-]+\.trycloudflare\.com)$/;
   const io = new Server(httpServer, {
     cors: {
       origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
@@ -60,7 +87,7 @@ export const setupSocket = (httpServer: HttpServer) => {
           "http://localhost:3000",
           "https://flopram.vercel.app",
         ];
-        if (allowed.includes(origin) || NATIVE_ORIGIN_RE.test(origin) || /^https?:\/\/192\.168\.\d+\.\d+:\d+$/.test(origin) || /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin)) {
+        if (allowed.includes(origin) || NATIVE_ORIGIN_RE.test(origin) || DEV_ORIGIN_RE.test(origin)) {
           callback(null, true);
         } else {
           callback(new Error("Not allowed by CORS"));
@@ -71,15 +98,26 @@ export const setupSocket = (httpServer: HttpServer) => {
     },
   });
 
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const token = socket.handshake.auth.token || socket.handshake.query.token;
     if (!token) return next(new Error("Authentication required"));
 
     try {
-      const decoded = jwt.verify(
-        token as string,
-        process.env.JWT_SECRET!
-      ) as { userId: string };
+      const secret = process.env.JWT_SECRET;
+      if (!secret) return next(new Error("Server misconfigured"));
+      const decoded = jwt.verify(token as string, secret, {
+        algorithms: ["HS256"],
+      }) as { userId: string; jti?: string };
+      // Companion tokens are session-bound like REST: a revoked linked
+      // device must not keep a live socket for up to 30 days.
+      if (decoded.jti) {
+        const session = await prisma.deviceSession
+          .findUnique({ where: { id: decoded.jti }, select: { id: true, userId: true } })
+          .catch(() => null);
+        if (!session || session.userId !== decoded.userId) {
+          return next(new Error("Linked device session revoked"));
+        }
+      }
       (socket as any).userId = decoded.userId;
       next();
     } catch {
@@ -132,6 +170,9 @@ export const setupSocket = (httpServer: HttpServer) => {
         socket.emit("message-error", { error, chatId: data.chatId });
         try { ack?.({ ok: false, error }); } catch {}
       };
+      if (!sendAllowed(userId)) {
+        return fail("You're sending too fast. Slow down a little.");
+      }
       try {
         const chatRecord = await prisma.chat.findUnique({
           where: { id: data.chatId },

@@ -1,5 +1,7 @@
 import { Router, Response } from "express";
 import { PrismaClient } from "@prisma/client";
+import { authLimiter } from "../middleware/rateLimit";
+import { throttlePin, clearPinAttempts } from "../middleware/bruteForce";
 import crypto from "crypto";
 import { authenticate, generateCompanionToken } from "../middleware/auth";
 import { AuthRequest } from "../types/express";
@@ -38,7 +40,7 @@ function publicDevice(session: { id: string; device: string; browser: string | n
 }
 
 // Companion (logged out) asks for a pairing ticket shown as QR + code.
-router.post("/pair/request", async (req: AuthRequest, res: Response) => {
+router.post("/pair/request", authLimiter, async (req: AuthRequest, res: Response) => {
   try {
     const { deviceName, platform } = req.body as { deviceName?: string; platform?: string };
     await prisma.pairingTicket.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(() => {});
@@ -74,7 +76,7 @@ router.post("/pair/request", async (req: AuthRequest, res: Response) => {
 });
 
 // Companion polls for approval. Requires the code, not just the ticket id.
-router.get("/pair/status", async (req: AuthRequest, res: Response) => {
+router.get("/pair/status", authLimiter, async (req: AuthRequest, res: Response) => {
   try {
     const ticketId = String(req.query.ticket || "");
     const code = normalizeCode(req.query.code);
@@ -118,7 +120,7 @@ router.get("/pair/status", async (req: AuthRequest, res: Response) => {
 });
 
 // Primary (logged in) approves a ticket by code. Issues the companion credential.
-router.post("/pair/approve", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/pair/approve", authenticate, authLimiter, throttlePin((req) => `pair:${normalizeCode((req.body as any)?.code) || "blank"}`), async (req: AuthRequest, res: Response) => {
   try {
     const code = normalizeCode((req.body as any)?.code);
     if (code.length !== 8) return res.status(400).json({ error: "Enter the 8-character code" });
@@ -146,6 +148,7 @@ router.post("/pair/approve", authenticate, async (req: AuthRequest, res: Respons
       where: { id: ticket.id },
       data: { status: "approved", approvedById: req.userId!, deviceId: session.id },
     });
+    clearPinAttempts(`pair:${code}`);
 
     return res.json({ device: publicDevice(session) });
   } catch {
@@ -154,7 +157,7 @@ router.post("/pair/approve", authenticate, async (req: AuthRequest, res: Respons
 });
 
 // Primary rejects a ticket by code.
-router.post("/pair/deny", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/pair/deny", authenticate, authLimiter, async (req: AuthRequest, res: Response) => {
   try {
     const code = normalizeCode((req.body as any)?.code);
     if (code.length !== 8) return res.status(400).json({ error: "Enter the 8-character code" });
