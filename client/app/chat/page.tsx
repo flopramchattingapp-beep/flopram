@@ -9,7 +9,7 @@ import { useChat } from "@/hooks/useChat";
 import { useDeviceContext } from "@/context/DeviceContext";
 import { useHardwareBack } from "@/hooks/useHardwareBack";
 import { useNativeNotify, NATIVE_OPEN_CHAT_EVENT } from "@/hooks/useNativeNotify";
-import MobileShell from "@/components/mobile/MobileShell";
+import FlopramShell from "@/components/mobile/FlopramShell";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useToast } from "@/components/ToastProvider";
 import OnboardingWizard from "@/components/onboarding/OnboardingWizard";
@@ -773,7 +773,7 @@ const [showGhost, setShowGhost] = useState(false);
   if (isMobile) {
     return (
       <div className="h-full flex flex-col bg-gray-950">
-      <MobileShell
+      <FlopramShell
         user={user}
         chats={displayChats}
         users={users}

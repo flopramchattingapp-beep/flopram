@@ -14,14 +14,29 @@ interface FloatingDockProps {
   items: DockItem[];
   activeId: string;
   onSelect: (id: string) => void;
+  /** Active glow language. Blue is the Flopram shell default. */
+  tone?: "blue" | "emerald";
 }
 
 /**
  * Floating glass navigation dock for phone shells: centered pill with
- * icon + micro-label tabs, emerald active glow, unread badges, safe-area
- * aware. One dock for the whole app.
+ * icon + micro-label tabs, subtle active glow, unread badges, safe-area
+ * aware. One dock for the whole app. Floats above the background —
+ * never a flat full-width bar.
  */
-export default function FloatingDock({ items, activeId, onSelect }: FloatingDockProps) {
+const TONES = {
+  blue: {
+    text: "text-sky-300",
+    pill: "bg-sky-500/10 border-sky-400/25 shadow-glow-soft",
+  },
+  emerald: {
+    text: "text-emerald-400",
+    pill: "bg-emerald-500/10 border-emerald-500/20",
+  },
+} as const;
+
+export default function FloatingDock({ items, activeId, onSelect, tone = "blue" }: FloatingDockProps) {
+  const t = TONES[tone];
   return (
     <nav
       aria-label="Primary"
@@ -37,11 +52,11 @@ export default function FloatingDock({ items, activeId, onSelect }: FloatingDock
               aria-label={label}
               aria-current={active ? "page" : undefined}
               className={`relative flex flex-col items-center gap-0.5 px-3.5 py-1.5 rounded-full min-w-[56px] min-h-[52px] active:scale-95 transition-all flopram-focus ${
-                active ? "text-emerald-400" : "text-white/40 hover:text-white/70"
+                active ? t.text : "text-white/40 hover:text-white/70"
               }`}
             >
               {active && (
-                <span className="absolute inset-0 rounded-full bg-emerald-500/10 border border-emerald-500/20" aria-hidden />
+                <span className={`absolute inset-0 rounded-full border ${t.pill}`} aria-hidden />
               )}
               <span className="relative">
                 <Icon className="w-6 h-6" strokeWidth={active ? 2.4 : 1.8} />

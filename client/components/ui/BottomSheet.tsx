@@ -54,7 +54,11 @@ export default function BottomSheet({ title, onClose, children, dismissible = tr
             )}
           </div>
         )}
-        <div className="overflow-y-auto overscroll-contain px-3 pb-8 pt-1">{children}</div>
+        <div
+          className="overflow-y-auto overscroll-contain px-3 pt-1 pb-[max(2rem,env(safe-area-inset-bottom))]"
+        >
+          {children}
+        </div>
       </div>
     </div>
   );

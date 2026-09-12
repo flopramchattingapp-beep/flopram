@@ -10,6 +10,12 @@ interface FlopramBackgroundProps {
   noise?: boolean;
   /** Edge darkening that focuses the center. */
   vignette?: boolean;
+  /**
+   * Fill mode for app shells: the canvas becomes a flex column that fills
+   * its parent, and content gets definite height (flex children resolve
+   * reliably on strict mobile WebViews, unlike percent heights).
+   */
+  fill?: boolean;
   className?: string;
 }
 
@@ -22,6 +28,7 @@ export default function FlopramBackground({
   variant = "default",
   noise = true,
   vignette = true,
+  fill = false,
   className = "",
 }: FlopramBackgroundProps) {
   const layers = [
@@ -31,6 +38,14 @@ export default function FlopramBackground({
   ]
     .filter(Boolean)
     .join(" ");
+
+  if (fill) {
+    return (
+      <div className={`relative w-full overflow-hidden flex-1 min-h-0 min-w-0 flex flex-col ${layers} ${className}`}>
+        <div className="relative z-10 flex-1 min-h-0 min-w-0 flex flex-col">{children}</div>
+      </div>
+    );
+  }
 
   return (
     <div className={`relative min-h-full w-full overflow-hidden ${layers} ${className}`}>

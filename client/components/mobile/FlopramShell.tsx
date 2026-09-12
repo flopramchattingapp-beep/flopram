@@ -1,0 +1,489 @@
+"use client";
+
+import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
+import {
+  MessageCircle,
+  Users,
+  Phone,
+  Sparkles,
+  User as UserIcon,
+  LayoutGrid,
+  Megaphone,
+  CircleDot,
+  FolderOpen,
+  Ghost,
+  Wallet,
+  Settings,
+  Plus,
+  ChevronLeft,
+} from "lucide-react";
+import type { Chat, User, Channel, StatusGroup } from "@/lib/types";
+import ConversationList from "@/components/ConversationList";
+import type { ChatListAction } from "@/components/mobile/ChatActionSheet";
+import FlopramBackground from "@/components/ui/FlopramBackground";
+import FloatingDock from "@/components/ui/FloatingDock";
+import BottomSheet from "@/components/ui/BottomSheet";
+import PageTransition from "@/components/ui/PageTransition";
+import Logo from "@/components/Logo";
+import FilesView from "@/components/mobile/FilesView";
+import PaymentsView from "@/components/mobile/PaymentsView";
+import YouPanel from "@/components/mobile/YouPanel";
+
+const StatusPanel = lazy(() => import("@/components/StatusPanel"));
+const CallsPanel = lazy(() => import("@/components/CallsPanel"));
+const CommunitiesPanel = lazy(() => import("@/components/CommunitiesPanel"));
+const ChannelsPanel = lazy(() => import("@/components/ChannelsPanel"));
+const ChannelView = lazy(() => import("@/components/ChannelView"));
+const SettingsPanel = lazy(() => import("@/components/SettingsPanel"));
+const AIPanel = lazy(() => import("@/components/AIPanel"));
+const AIChatWindow = lazy(() => import("@/components/AIChatWindow"));
+const SavedMessagesPanel = lazy(() => import("@/components/SavedMessagesPanel"));
+
+export type PrimaryTab = "chats" | "communities" | "calls" | "ai" | "you";
+export type SecondaryView = "channels" | "status" | "files" | "payments" | "settings";
+
+interface FlopramShellProps {
+  user: User | null;
+  chats: Chat[];
+  users: User[];
+  activeChat: Chat | null;
+  activeChannel: Channel | null;
+  showAIChat: boolean;
+  aiInitialMessage?: string;
+  showSaved: boolean;
+  typingUsers: Record<string, { userId: string; username: string }>;
+  statusGroups: StatusGroup[];
+  broadcastLists: any[];
+  folders: { id: string; name: string; emoji?: string }[];
+  activeFolder: string | null;
+  callRefreshKey: number;
+  onSelectChat: (chat: any) => void;
+  onSelectUser: (u: User) => void;
+  onNewChat: () => void;
+  onNewBroadcast: () => void;
+  onOpenSaved: () => void;
+  onOpenFolders: () => void;
+  onSelectFolder: (id: string | null) => void;
+  onChatAction?: (action: ChatListAction, chat: Chat) => void;
+  /** Leave the current conversation view (edge-swipe / system back target). */
+  onBack?: () => void;
+  /** Per-tab contextual actions rendered in the header. Defaults cover Chats. */
+  headerActions?: Partial<Record<PrimaryTab, ReactNode>>;
+  onReplyToStatus: (
+    statusUserId: string,
+    statusUsername?: string,
+    _statusId?: string,
+    text?: string,
+    preview?: string
+  ) => void;
+  onStatusesViewed: () => void;
+  onOpenGhost: (roomId: string, code: string) => void;
+  onAIChatStart: (msg?: string) => void;
+  onAIBack: () => void;
+  onSelectChannel: (ch: Channel | null) => void;
+  onSavedBack: () => void;
+  conversation: ReactNode;
+  channelNode: ReactNode | null;
+  aiNode: ReactNode | null;
+  detailsNode: ReactNode | null;
+}
+
+const TITLES: Record<PrimaryTab | SecondaryView, string> = {
+  chats: "Chats",
+  communities: "Communities",
+  calls: "Calls",
+  ai: "Assistant",
+  you: "You",
+  channels: "Channels",
+  status: "Updates",
+  files: "Files",
+  payments: "Payments",
+  settings: "Settings",
+};
+
+const SECONDARY: { id: SecondaryView; label: string; Icon: typeof Megaphone; hint: string }[] = [
+  { id: "channels", label: "Channels", Icon: Megaphone, hint: "Broadcasts you follow" },
+  { id: "status", label: "Updates", Icon: CircleDot, hint: "Moments from people" },
+  { id: "files", label: "Files", Icon: FolderOpen, hint: "Everything shared" },
+  { id: "payments", label: "Payments", Icon: Wallet, hint: "Balance & activity" },
+  { id: "settings", label: "Settings", Icon: Settings, hint: "Privacy & devices" },
+];
+
+function YouDockAvatar({
+  avatar,
+  username,
+  className,
+}: {
+  avatar?: string | null;
+  username?: string | null;
+  className?: string;
+}) {
+  if (avatar) {
+    return <img src={avatar} alt="" className={`rounded-full object-cover ${className || "w-6 h-6"}`} />;
+  }
+  return <UserIcon className={className || "w-6 h-6"} />;
+}
+
+function PanelFallback() {
+  return (
+    <div className="flex-1 min-h-0 flex items-center justify-center">
+      <div className="w-8 h-8 rounded-full border-2 border-white/10 border-t-sky-400 animate-spin" />
+    </div>
+  );
+}
+
+function HeaderActionButton({
+  onClick,
+  label,
+  children,
+}: {
+  onClick: () => void;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="w-11 h-11 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 active:scale-95 transition-all flex-shrink-0"
+    >
+      {children}
+    </button>
+  );
+}
+
+/**
+ * The Flopram phone shell: atmospheric background, branded header with
+ * contextual actions, five primary destinations on a floating glass dock,
+ * secondary destinations behind an overflow grid. Every phone page inherits
+ * this chrome — tab content is the only thing that changes.
+ */
+export default function FlopramShell(props: FlopramShellProps) {
+  const {
+    user,
+    chats,
+    users,
+    activeChat,
+    activeChannel,
+    showAIChat,
+    showSaved,
+    typingUsers,
+    statusGroups,
+    broadcastLists,
+    folders,
+    activeFolder,
+    callRefreshKey,
+    conversation,
+    channelNode,
+    aiNode,
+    detailsNode,
+    headerActions,
+  } = props;
+
+  const [tab, setTab] = useState<PrimaryTab>("chats");
+  const [secondary, setSecondary] = useState<SecondaryView | null>(null);
+  const [gridOpen, setGridOpen] = useState(false);
+  // Edge-swipe-to-back: drag offset while the finger is down.
+  const [edgeDx, setEdgeDx] = useState(0);
+  const edgeStart = useRef<{ x: number; y: number } | null>(null);
+
+  const inConversation = !!(activeChat || activeChannel || showAIChat);
+  const totalUnread = chats.reduce((n, c) => n + (c.unreadCount || 0), 0);
+  const hasUnviewedStatus = statusGroups.some((g) => !g.allViewed);
+
+  const goTab = (t: PrimaryTab) => {
+    setTab(t);
+    setSecondary(null);
+    setGridOpen(false);
+  };
+
+  const openSecondary = (v: SecondaryView) => {
+    setSecondary(v);
+    setGridOpen(false);
+  };
+
+  const openSavedFromAnywhere = () => {
+    setTab("chats");
+    setSecondary(null);
+    props.onOpenSaved();
+  };
+
+  // ---- Full-screen conversation (slide-in, no chrome: back is the
+  // left-edge swipe / Android system back) ----
+  // The inner absolute wrapper gives children a DEFINITE height: percent
+  // heights inside indefinite flex columns resolve to auto on some
+  // WebViews, growing the chat unbounded and pushing the composer below
+  // the fold where body overflow:hidden makes it unreachable.
+  if (inConversation) {
+    return (
+      <FlopramBackground variant="subtle" noise={false} vignette={false} fill>
+        <div
+          className="flex-1 min-h-0 min-w-0 relative flex flex-col overflow-hidden animate-slide-in-right"
+          style={edgeDx > 0 ? { transform: `translateX(${edgeDx}px)` } : undefined}
+          onTouchStart={(e) => {
+            // Edge-only, and never from a message bubble, so swipe-to-reply
+            // (also rightward) can never trigger a back navigation.
+            const target = e.target as HTMLElement | null;
+            if (target?.closest?.("[data-message-id]")) {
+              edgeStart.current = null;
+              return;
+            }
+            const t = e.touches[0];
+            edgeStart.current = t.clientX < 28 ? { x: t.clientX, y: t.clientY } : null;
+            if (edgeStart.current) setEdgeDx(0);
+          }}
+          onTouchMove={(e) => {
+            const s = edgeStart.current;
+            if (!s) return;
+            const t = e.touches[0];
+            const dx = t.clientX - s.x;
+            const dy = t.clientY - s.y;
+            if (dx < 0 || Math.abs(dy) > Math.abs(dx) * 0.7) {
+              edgeStart.current = null;
+              setEdgeDx(0);
+              return;
+            }
+            setEdgeDx(Math.min(dx, 120));
+          }}
+          onTouchEnd={() => {
+            if (edgeDx > 90) props.onBack?.();
+            edgeStart.current = null;
+            setEdgeDx(0);
+          }}
+          onTouchCancel={() => {
+            edgeStart.current = null;
+            setEdgeDx(0);
+          }}
+        >
+          <div className="absolute inset-0 flex flex-col min-h-0 min-w-0">
+            {activeChannel ? channelNode : showAIChat ? aiNode : conversation}
+          </div>
+          {detailsNode && (
+            <div className="fixed inset-0 z-40 bg-gray-950 animate-slide-in-right overflow-y-auto">
+              {detailsNode}
+            </div>
+          )}
+        </div>
+      </FlopramBackground>
+    );
+  }
+
+  const activeTitle = secondary ? TITLES[secondary] : TITLES[tab];
+  const transitionKey = secondary ? `s:${secondary}` : `t:${tab}`;
+
+  const defaultActions: Partial<Record<PrimaryTab, ReactNode>> = {
+    chats: (
+      <HeaderActionButton onClick={props.onNewChat} label="New chat">
+        <Plus className="w-5 h-5" />
+      </HeaderActionButton>
+    ),
+  };
+  const actions = headerActions?.[tab] ?? defaultActions[tab] ?? null;
+
+  const YouAvatarIcon = ({ className }: { className?: string }) => (
+    <YouDockAvatar avatar={user?.avatar} username={user?.username} className={className} />
+  );
+
+  return (
+    <FlopramBackground fill>
+      <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
+        {/* Branded header */}
+        <div className="safe-area-top flex-shrink-0">
+          <div className="flex items-center gap-3 px-5 pt-4 pb-3">
+            {secondary ? (
+              <HeaderActionButton onClick={() => setSecondary(null)} label="Back">
+                <ChevronLeft className="w-5 h-5" />
+              </HeaderActionButton>
+            ) : (
+              <Logo variant="icon" size="sm" />
+            )}
+            <div className="flex-1 min-w-0">
+              {!secondary && (
+                <p className="text-micro text-white/35 font-medium tracking-[0.18em] uppercase leading-none mb-1">
+                  Flopram
+                </p>
+              )}
+              <h1 className="text-[24px] font-bold tracking-tight text-white leading-none truncate">
+                {activeTitle}
+              </h1>
+            </div>
+            {tab === "chats" && !secondary && totalUnread > 0 && (
+              <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-emerald-500 text-[#050508] text-[11px] font-bold flex items-center justify-center">
+                {totalUnread > 99 ? "99+" : totalUnread}
+              </span>
+            )}
+            {actions}
+            <HeaderActionButton onClick={() => setGridOpen(true)} label="More destinations">
+              <span className="relative">
+                <LayoutGrid className="w-5 h-5" />
+                {hasUnviewedStatus && (
+                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-ink-950" />
+                )}
+              </span>
+            </HeaderActionButton>
+            <button
+              onClick={() => goTab("you")}
+              aria-label="Your profile"
+              className={`w-11 h-11 rounded-full overflow-hidden border flex items-center justify-center text-sm font-bold text-white active:scale-95 transition-all flex-shrink-0 ${
+                tab === "you" && !secondary
+                  ? "border-sky-400/50 shadow-glow-soft"
+                  : "bg-white/[0.06] border-white/10"
+              }`}
+            >
+              {user?.avatar ? (
+                <img src={user.avatar} alt="" className="w-full h-full object-cover" />
+              ) : (
+                user?.username?.charAt(0).toUpperCase() || "?"
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Content */}
+        <div className="flex-1 min-h-0 min-w-0 overflow-hidden relative">
+          <PageTransition transitionKey={`${transitionKey}:${showSaved}`} className="h-full min-h-0 flex flex-col">
+            {secondary === null && tab === "chats" && (
+              showSaved ? (
+                <div className="h-full min-h-0 animate-slide-in-right">
+                  <Suspense fallback={<PanelFallback />}>
+                    <SavedMessagesPanel onBack={props.onSavedBack} onOpenChat={() => {}} />
+                  </Suspense>
+                </div>
+              ) : (
+                <ConversationList
+                  chats={chats}
+                  users={users}
+                  activeChat={activeChat}
+                  onChatAction={props.onChatAction}
+                  onSelectChat={props.onSelectChat}
+                  onSelectUser={props.onSelectUser}
+                  onNewChat={props.onNewChat}
+                  onOpenGhost={props.onOpenGhost}
+                  onNewBroadcast={props.onNewBroadcast}
+                  onOpenSaved={props.onOpenSaved}
+                  onOpenFolders={props.onOpenFolders}
+                  folders={folders}
+                  activeFolder={activeFolder}
+                  onSelectFolder={props.onSelectFolder}
+                  typingUsers={typingUsers}
+                  statusGroups={statusGroups}
+                  broadcastLists={broadcastLists}
+                  onReplyToStatus={props.onReplyToStatus}
+                  onStatusesViewed={props.onStatusesViewed}
+                />
+              )
+            )}
+            {secondary === null && tab === "communities" && (
+              <Suspense fallback={<PanelFallback />}>
+                <CommunitiesPanel users={users} onSelectChat={props.onSelectChat} />
+              </Suspense>
+            )}
+            {secondary === null && tab === "calls" && (
+              <Suspense fallback={<PanelFallback />}>
+                <CallsPanel refreshKey={callRefreshKey} />
+              </Suspense>
+            )}
+            {secondary === null && tab === "ai" && !showAIChat && (
+              <Suspense fallback={<PanelFallback />}>
+                <AIPanel onChatStart={props.onAIChatStart} />
+              </Suspense>
+            )}
+            {secondary === null && tab === "you" && (
+              <YouPanel
+                user={user}
+                onOpenSaved={openSavedFromAnywhere}
+                onOpenFolders={props.onOpenFolders}
+                onOpenGhost={() => props.onOpenGhost("", "")}
+                onOpenSettings={() => openSecondary("settings")}
+              />
+            )}
+            {secondary === "channels" && !activeChannel && (
+              <Suspense fallback={<PanelFallback />}>
+                <ChannelsPanel users={users} onSelectChannel={props.onSelectChannel} />
+              </Suspense>
+            )}
+            {secondary === "status" && (
+              <Suspense fallback={<PanelFallback />}>
+                <StatusPanel chats={chats} onReplyToStatus={props.onReplyToStatus} />
+              </Suspense>
+            )}
+            {secondary === "files" && (
+              <FilesView chats={chats} onSelectChat={props.onSelectChat} />
+            )}
+            {secondary === "payments" && (
+              <PaymentsView currentUserId={user?.id} />
+            )}
+            {secondary === "settings" && (
+              <Suspense fallback={<PanelFallback />}>
+                <SettingsPanel />
+              </Suspense>
+            )}
+          </PageTransition>
+        </div>
+
+        {/* Floating dock */}
+        {!secondary && (
+          <FloatingDock
+            tone="blue"
+            activeId={tab}
+            onSelect={(id) => goTab(id as PrimaryTab)}
+            items={[
+              {
+                id: "chats",
+                label: "Chats",
+                Icon: MessageCircle,
+                badge: totalUnread > 0 ? (totalUnread > 99 ? "99+" : `${totalUnread}`) : null,
+              },
+              { id: "communities", label: "Communities", Icon: Users },
+              { id: "calls", label: "Calls", Icon: Phone },
+              { id: "ai", label: "AI", Icon: Sparkles },
+              { id: "you", label: "You", Icon: YouAvatarIcon },
+            ]}
+          />
+        )}
+
+        {/* Secondary destinations */}
+        {gridOpen && (
+          <BottomSheet title="Explore" onClose={() => setGridOpen(false)}>
+            <div className="grid grid-cols-3 gap-2.5 pb-2">
+              {SECONDARY.map(({ id, label, Icon, hint }) => (
+                <button
+                  key={id}
+                  onClick={() => openSecondary(id)}
+                  className="flex flex-col items-center gap-2 py-4 px-2 rounded-2xl bg-white/[0.04] border border-white/[0.06] active:scale-95 transition-transform text-center"
+                >
+                  <span className="relative w-12 h-12 rounded-2xl bg-gradient-to-br from-brand-500/25 to-accent-violet/25 border border-white/10 flex items-center justify-center">
+                    <Icon className="w-5 h-5 text-white" />
+                    {id === "status" && hasUnviewedStatus && (
+                      <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-emerald-400 border-2 border-ink-900" />
+                    )}
+                  </span>
+                  <span>
+                    <span className="block text-[13px] font-medium text-white">{label}</span>
+                    <span className="block text-[10px] text-white/35 mt-0.5 leading-tight">{hint}</span>
+                  </span>
+                </button>
+              ))}
+              <button
+                onClick={() => {
+                  setGridOpen(false);
+                  props.onOpenGhost("", "");
+                }}
+                className="flex flex-col items-center gap-2 py-4 px-2 rounded-2xl bg-white/[0.04] border border-white/[0.06] active:scale-95 transition-transform text-center"
+              >
+                <span className="w-12 h-12 rounded-2xl bg-gradient-to-br from-zinc-500/25 to-zinc-700/25 border border-white/10 flex items-center justify-center">
+                  <Ghost className="w-5 h-5 text-white" />
+                </span>
+                <span>
+                  <span className="block text-[13px] font-medium text-white">Ghost</span>
+                  <span className="block text-[10px] text-white/35 mt-0.5 leading-tight">Vanishing chats</span>
+                </span>
+              </button>
+            </div>
+          </BottomSheet>
+        )}
+      </div>
+    </FlopramBackground>
+  );
+}
