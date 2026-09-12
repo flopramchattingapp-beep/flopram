@@ -1,7 +1,21 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { Megaphone, Plus, Search, Bookmark, ChevronRight, MessageCircle, Pin, VolumeX, Clock, User as UserIcon, Archive, Folder } from "lucide-react";
+import {
+  Megaphone,
+  Plus,
+  ChevronRight,
+  MessageCircle,
+  Pin,
+  VolumeX,
+  Clock,
+  Users,
+  Lock,
+  Archive,
+  Search,
+  User as UserIcon,
+} from "lucide-react";
+// NOTE: Ghost entry point renders via GhostModeButton (own chrome).
 import { Chat, User, StatusGroup } from "@/lib/types";
 import { resolveMediaUrl } from "@/lib/media";
 import { useAuth } from "@/hooks/useAuth";
@@ -11,6 +25,12 @@ import UserProfileModal from "./UserProfileModal";
 import StatusViewer from "./StatusViewer";
 import GhostModeButton from "./GhostModeButton";
 import Tooltip from "./ui/Tooltip";
+import Logo from "./Logo";
+import SearchField from "./ui/SearchField";
+import FilterChip from "./ui/FilterChip";
+import FlopramAvatar from "./ui/FlopramAvatar";
+import FlopramButton from "./ui/FlopramButton";
+import { Skeleton } from "./ui/Skeleton";
 
 interface ConversationListProps {
   chats: Chat[];
@@ -39,6 +59,68 @@ interface ConversationListProps {
   onStatusesViewed?: () => void;
   /** Phone long-press on a conversation → action sheet. Absent = no long-press. */
   onChatAction?: (action: ChatListAction, chat: Chat) => void;
+  /** True while the first load is in flight — renders skeleton cards. */
+  loading?: boolean;
+}
+
+type View = "all" | "unread" | "groups" | "archived" | "contacts";
+
+function EmptyState({
+  icon,
+  title,
+  sub,
+  actionLabel,
+  onAction,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  sub: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center px-8 py-14 text-center animate-fade-in">
+      <span className="w-20 h-20 rounded-full glass flex items-center justify-center mb-4 shadow-card">
+        {icon}
+      </span>
+      <p className="text-h4 text-white">{title}</p>
+      <p className="text-body-sm text-white/40 mt-1.5 max-w-[240px]">{sub}</p>
+      {actionLabel && onAction && (
+        <FlopramButton variant="accent" size="sm" className="mt-5" onClick={onAction}>
+          {actionLabel}
+        </FlopramButton>
+      )}
+    </div>
+  );
+}
+
+function CardSkeletons({ count = 5 }: { count?: number }) {
+  return (
+    <div className="px-4 space-y-2.5 py-2" aria-hidden>
+      {Array.from({ length: count }).map((_, i) => (
+        <div
+          key={i}
+          className="rounded-3xl bg-white/[0.03] border border-white/[0.05] p-3.5 flex items-center gap-3"
+        >
+          <Skeleton className="w-12 h-12 rounded-full shrink-0" shimmer />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-3 rounded-full" style={{ width: `${55 + ((i * 37) % 30)}%` }} shimmer />
+            <Skeleton className="h-2.5 rounded-full opacity-60" style={{ width: `${40 + ((i * 53) % 35)}%` }} shimmer />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function dayBucketLabel(createdAt?: string): "New" | "Today" | "Yesterday" | "Earlier" {
+  if (!createdAt) return "New";
+  const d = new Date(createdAt);
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = start(new Date()) - start(d);
+  if (diff <= 0) return "Today";
+  if (diff <= 86400000) return "Yesterday";
+  return "Earlier";
 }
 
 export default function ConversationList({
@@ -61,11 +143,11 @@ export default function ConversationList({
   onReplyToStatus,
   onStatusesViewed,
   onChatAction,
+  loading = false,
 }: ConversationListProps) {
   const { user } = useAuth();
   const [search, setSearch] = useState("");
-  const [tab, setTab] = useState<"chats" | "users">("chats");
-  const [chatFilter, setChatFilter] = useState<"all" | "unread" | "groups" | "archived">("all");
+  const [view, setView] = useState<View>("all");
   const [profileUser, setProfileUser] = useState<User | null>(null);
   const [statusQueue, setStatusQueue] = useState<{ groups: StatusGroup[]; start: number } | null>(null);
   const [sheetChat, setSheetChat] = useState<Chat | null>(null);
@@ -119,17 +201,22 @@ export default function ConversationList({
     return true;
   };
 
-  const filteredChats = chats.filter((c) =>
-    c.name?.toLowerCase().includes(search.toLowerCase()) ||
-    c.members.some((m) => m.username.toLowerCase().includes(search.toLowerCase()))
+  const q = search.trim().toLowerCase();
+  const isSearching = q.length > 0;
+
+  const filteredChats = chats.filter(
+    (c) =>
+      !q ||
+      c.name?.toLowerCase().includes(q) ||
+      c.members.some((m) => m.username.toLowerCase().includes(q))
   );
 
   const matchingChats = filteredChats.filter((chat) => {
     const isArchived = (chat as any).myArchived === true;
-    if (chatFilter === "archived") return isArchived;
+    if (view === "archived") return isArchived;
     if (isArchived) return false;
-    if (chatFilter === "unread") return (chat.unreadCount || 0) > 0;
-    if (chatFilter === "groups") return chat.isGroup;
+    if (view === "unread") return (chat.unreadCount || 0) > 0;
+    if (view === "groups") return chat.isGroup;
     return true;
   });
 
@@ -142,9 +229,20 @@ export default function ConversationList({
     return bTime - aTime;
   });
 
-  const filteredUsers = users.filter((u) => u.username.toLowerCase().includes(search.toLowerCase()));
-  const unreadCount = chats.filter((chat) => (chat.unreadCount || 0) > 0).length;
-  const groupCount = chats.filter((chat) => chat.isGroup).length;
+  // Date sections give the list hierarchy so rows never read identically.
+  const grouped = !isSearching
+    ? (["New", "Today", "Yesterday", "Earlier"] as const)
+        .map((bucket) => ({
+          bucket,
+          items: sortedChats.filter((c) => dayBucketLabel(c.lastMessage?.createdAt) === bucket),
+        }))
+        .filter((g) => g.items.length > 0)
+    : [{ bucket: "Results" as const, items: sortedChats }];
+
+  const filteredUsers = users.filter((u) => !q || u.username.toLowerCase().includes(q));
+  const unreadChats = chats.filter((chat) => (chat.unreadCount || 0) > 0 && !(chat as any).myArchived);
+  const groupChats = chats.filter((chat) => chat.isGroup && !(chat as any).myArchived);
+  const archivedChats = chats.filter((c) => (c as any).myArchived === true);
 
   const getChatName = (chat: Chat) => {
     if (chat.name) return chat.name;
@@ -197,209 +295,410 @@ export default function ConversationList({
     return d.toLocaleDateString();
   };
 
-  return (
-    <>
-      <div className="w-full h-full min-h-0 bg-[#050508] border-r border-white/[0.06] flex flex-col">
-        <div className="px-4 pt-4 pb-3 border-b border-white/[0.06] bg-[#050508]/80 backdrop-blur-xl">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-[18px] font-semibold tracking-tight text-white">Chats</h2>
-              <p className="text-xs text-white/40 mt-0.5">{tab === "chats" ? `${sortedChats.length} conversations` : `${filteredUsers.length} contacts`}</p>
-            </div>
+  const chips: { id: View; label: string; count: number | null }[] = [
+    { id: "all", label: "All", count: null },
+    { id: "unread", label: "Unread", count: unreadChats.length || null },
+    { id: "groups", label: "Groups", count: groupChats.length || null },
+    { id: "archived", label: "Archived", count: archivedChats.length || null },
+    { id: "contacts", label: "Contacts", count: null },
+  ];
+
+  const renderChatCard = (chat: Chat) => {
+    const typing = typingUsers[chat.id];
+    const muted = isMuted(chat);
+    const hasUnread = (chat.unreadCount || 0) > 0;
+    const hasPinned = !!chat.pinnedMessageId;
+    const hasDisappearing = !!chat.disappearingMessagesDuration && chat.disappearingMessagesDuration > 0;
+    const isActive = activeChat?.id === chat.id;
+    const otherUser = !chat.isGroup ? chat.members.find((m) => m.id !== user?.id) : null;
+    const hasRing = !!((otherUser && unviewedUserIds.has(otherUser.id)) || groupHasUnviewed(chat));
+    const handleAvatarTap = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (otherUser) {
+        if (openStatusFor(otherUser.id)) return;
+      } else if (chat.isGroup) {
+        const firstUnviewed = chat.members.find((m) => m.id !== user?.id && unviewedUserIds.has(m.id));
+        if (firstUnviewed && openStatusFor(firstUnviewed.id)) return;
+      }
+      onSelectChat(chat);
+    };
+    return (
+      <div
+        key={chat.id}
+        role="button"
+        tabIndex={0}
+        onClick={onRowClick(chat)}
+        onTouchStart={onRowTouchStart(chat)}
+        onTouchMove={onRowTouchMove}
+        onTouchEnd={clearLongPress}
+        onTouchCancel={clearLongPress}
+        onKeyDown={(e) => { if (e.key === "Enter") onSelectChat(chat); }}
+        className="px-4 py-[5px] cursor-pointer select-none"
+      >
+        <div
+          className={`relative flex items-center gap-3.5 p-3.5 rounded-3xl border transition-all active:scale-[0.99] ${
+            isActive
+              ? "bg-sky-500/[0.08] border-sky-400/25 shadow-glow-soft"
+              : hasUnread
+                ? "bg-white/[0.05] border-white/[0.08] hover:border-white/[0.12] active:bg-sky-500/[0.10] active:border-sky-400/30 shadow-card"
+                : "bg-white/[0.03] border-white/[0.05] hover:bg-white/[0.05] hover:border-white/[0.09] active:bg-sky-500/[0.10] active:border-sky-400/30"
+          }`}
+        >
+          {hasUnread && (
+            <span aria-hidden className="absolute left-0 top-4 bottom-4 w-[3px] rounded-full bg-sky-400 shadow-glow-cyan" />
+          )}
+          <button
+            onClick={handleAvatarTap}
+            aria-label={hasRing ? `View ${getChatName(chat)} status updates` : `Open chat with ${getChatName(chat)}`}
+            className="flex-shrink-0 cursor-pointer rounded-full flopram-focus"
+          >
+            <FlopramAvatar
+              username={getChatName(chat)}
+              src={getChatAvatar(chat) || undefined}
+              size="md"
+              ring={hasRing}
+              online={otherUser ? !!otherUser.online : null}
+              showStatus={!!otherUser}
+            />
+          </button>
+          <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5">
-              {onOpenGhost && (
-                <Tooltip content="Ghost Mode — anonymous room" side="bottom">
-                  <div>
-                    <GhostModeButton onOpen={onOpenGhost} />
-                  </div>
-                </Tooltip>
+              {hasPinned && <Pin className="w-3 h-3 flex-shrink-0 text-sky-300/60" />}
+              <span className={`text-[15px] truncate ${hasUnread ? "font-semibold text-white" : "font-medium text-white/85"}`}>
+                {getChatName(chat)}
+              </span>
+              {isChatVerified(chat) && <VerifiedBadge size={13} />}
+              {muted && <VolumeX className="w-3 h-3 flex-shrink-0 text-white/25" />}
+              {chat.lastMessage && (
+                <span className={`text-[11px] ml-auto flex-shrink-0 tabular-nums ${hasUnread ? "text-sky-300" : "text-white/30"}`}>
+                  {formatTime(chat.lastMessage.createdAt)}
+                </span>
               )}
-              {onNewBroadcast && (
-                <Tooltip content="New broadcast" side="bottom">
-                  <button onClick={onNewBroadcast} aria-label="New broadcast" className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 active:scale-[0.96] transition-all hover:scale-[1.03]">
-                    <Megaphone className="w-4 h-4" />
-                  </button>
-                </Tooltip>
-              )}
-              <Tooltip content="New chat" side="bottom">
-                <button onClick={onNewChat} aria-label="New chat" className="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center hover:bg-white/90 active:scale-[0.96] transition-all shadow-sm hover:scale-[1.03]">
-                  <Plus className="w-4 h-4" />
-                </button>
-              </Tooltip>
             </div>
-          </div>
-
-          <div className="relative mt-3">
-            <Search className="w-4 h-4 text-white/30 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input type="text" placeholder="Search or start new chat" value={search} onChange={(e) => setSearch(e.target.value)} className="w-full bg-white/[0.06] border border-white/[0.08] text-white text-sm pl-10 pr-4 py-2.5 rounded-2xl placeholder:text-white/30 shadow-inner shadow-black/10 focus:outline-none focus:bg-white/[0.08] focus:border-white/15 transition-colors" />
-          </div>
-
-          <div className="mt-3 flex gap-1.5 overflow-x-auto scrollbar-none">
-            {([
-              { id: "all", label: "All", count: chats.filter((c) => !(c as any).myArchived).length },
-              { id: "unread", label: "Unread", count: unreadCount },
-              { id: "groups", label: "Groups", count: groupCount },
-              { id: "archived", label: "Archived", count: chats.filter((c) => (c as any).myArchived).length },
-            ] as const).map((filter) => (
-              <button key={filter.id} onClick={() => { setTab("chats"); setChatFilter(filter.id); }} className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-medium whitespace-nowrap transition-all active:scale-[0.98] ${tab === "chats" && chatFilter === filter.id ? "bg-white text-black border-white shadow-sm" : "bg-white/[0.04] border-white/[0.06] text-white/55 hover:bg-white/[0.08] hover:text-white"}`}>
-                {filter.id === "archived" && <Archive className="w-3.5 h-3.5" />}
-                {filter.label}
-                {filter.id !== "all" && filter.count > 0 && <span className={`min-w-4 h-4 px-1 rounded-full flex items-center justify-center text-[9px] ${tab === "chats" && chatFilter === filter.id ? "bg-black/10" : "bg-white/10 text-white/60"}`}>{filter.count}</span>}
-              </button>
-            ))}
-            <button onClick={() => setTab("users")} className={`px-3.5 py-1.5 rounded-full border text-xs font-medium whitespace-nowrap transition-all active:scale-[0.98] ${tab === "users" ? "bg-white text-black border-white shadow-sm" : "bg-white/[0.04] border-white/[0.06] text-white/55 hover:bg-white/[0.08] hover:text-white"}`}>Contacts</button>
+            {chat.isGroup && (
+              <p className="text-micro text-white/30 mt-0.5 flex items-center gap-1">
+                <Users className="w-3 h-3" />
+                {chat.members.length} members
+                {hasDisappearing && (
+                  <>
+                    <span aria-hidden>·</span>
+                    <Clock className="w-3 h-3" />
+                    <span>Disappearing</span>
+                  </>
+                )}
+              </p>
+            )}
+            <div className="flex items-center gap-2 mt-1">
+              <p className={`text-[13px] truncate flex-1 ${hasUnread ? "text-white/75" : "text-white/40"}`}>
+                {typing ? (
+                  <span className="inline-flex items-center gap-1 text-sky-300 font-medium">
+                    <span>{typing.username} typing</span>
+                    <span className="inline-flex items-end gap-0.5 h-3">
+                      <i className="w-1 h-1 rounded-full bg-current animate-bounce" />
+                      <i className="w-1 h-1 rounded-full bg-current animate-bounce [animation-delay:150ms]" />
+                      <i className="w-1 h-1 rounded-full bg-current animate-bounce [animation-delay:300ms]" />
+                    </span>
+                  </span>
+                ) : (
+                  formatLastMessage(chat)
+                )}
+              </p>
+              {hasUnread ? (
+                <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-gradient-to-br from-sky-400 to-brand-500 text-[#020409] text-[11px] font-bold flex items-center justify-center flex-shrink-0 shadow-glow-cyan">
+                  {chat.unreadCount! > 99 ? "99+" : chat.unreadCount}
+                </span>
+              ) : (
+                hasDisappearing && !chat.isGroup && (
+                  <Clock className="w-3.5 h-3.5 text-white/20 flex-shrink-0" />
+                )
+              )}
+            </div>
           </div>
         </div>
+      </div>
+    );
+  };
 
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          {tab === "chats" ? (
-            <>
-              {onOpenSaved && (
-                <button onClick={onOpenSaved} className="w-full px-3 py-1.5 text-left group">
-                  <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-gradient-to-br from-emerald-500/10 to-teal-600/10 border border-emerald-500/10 group-hover:border-emerald-500/20 group-hover:bg-emerald-500/[0.12] transition-colors">
-                    <div className="w-11 h-11 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center flex-shrink-0 shadow-sm">
-                      <Bookmark className="w-5 h-5 text-white" />
-                    </div>
-                    <div className="flex-1 min-w-0"><p className="text-sm font-medium text-white">Saved Messages</p><p className="text-xs text-white/40">Your private notes</p></div>
-                    <ChevronRight className="w-4 h-4 text-white/20 group-hover:text-white/40" />
-                  </div>
-                </button>
-              )}
+  const emptyForView = () => {
+    if (isSearching) {
+      return (
+        <EmptyState
+          icon={<Search className="w-7 h-7 text-white/25" />}
+          title={`No results for “${search.trim()}”`}
+          sub="Try another name, word or channel."
+          actionLabel="Clear search"
+          onAction={() => setSearch("")}
+        />
+      );
+    }
+    switch (view) {
+      case "unread":
+        return (
+          <EmptyState
+            icon={<MessageCircle className="w-7 h-7 text-sky-300/70" />}
+            title="All caught up"
+            sub="Every conversation is read. Enjoy the quiet."
+            actionLabel="Show all"
+            onAction={() => setView("all")}
+          />
+        );
+      case "groups":
+        return (
+          <EmptyState
+            icon={<Users className="w-7 h-7 text-white/25" />}
+            title="No groups yet"
+            sub="Gather your people into one buzzing room."
+            actionLabel="New chat"
+            onAction={onNewChat}
+          />
+        );
+      case "archived":
+        return (
+          <EmptyState
+            icon={<Archive className="w-7 h-7 text-white/25" />}
+            title="No archived chats"
+            sub="Tuck quiet conversations away with a long press."
+          />
+        );
+      case "contacts":
+        return (
+          <EmptyState
+            icon={<UserIcon className="w-7 h-7 text-white/25" />}
+            title="No contacts found"
+            sub="Invite people to start something new."
+          />
+        );
+      default:
+        return (
+          <EmptyState
+            icon={<MessageCircle className="w-7 h-7 text-white/25" />}
+            title="No conversations yet"
+            sub="Start something worth saying."
+            actionLabel="New chat"
+            onAction={onNewChat}
+          />
+        );
+    }
+  };
 
-              {folders.length > 0 && (
-                <div className="flex gap-1.5 px-3 py-2 overflow-x-auto scrollbar-none">
-                  <button onClick={() => onSelectFolder?.(null)} className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition-colors ${!activeFolder ? "bg-white text-black border-white" : "bg-white/[0.06] text-white/60 border-white/10 hover:bg-white/10 hover:text-white"}`}>All</button>
-                  {folders.map((f) => (
-                    <button key={f.id} onClick={() => onSelectFolder?.(f.id)} className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition-colors flex items-center gap-1.5 ${activeFolder === f.id ? "bg-white text-black border-white" : "bg-white/[0.06] text-white/60 border-white/10 hover:bg-white/10"}`}><Folder className="w-3.5 h-3.5" /> {f.name}</button>
-                  ))}
-                  {onOpenFolders && (
-                    <Tooltip content="Create folder" side="top">
-                      <button onClick={onOpenFolders} aria-label="Create folder" className="w-7 h-7 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/40 hover:text-white hover:scale-[1.05] active:scale-[0.95] transition-all flex-shrink-0">
-                        <Plus className="w-4 h-4" />
-                      </button>
-                    </Tooltip>
-                  )}
-                </div>
+  return (
+    <div className="relative w-full h-full min-h-0 flex flex-col">
+      {/* Command-center header */}
+      <div className="flex-shrink-0 px-5 pt-5 pb-3">
+        <div className="flex items-center gap-3">
+          <Logo variant="icon" size="md" />
+          <div className="flex-1 min-w-0">
+            <p className="text-micro text-white/35 font-medium tracking-[0.18em] uppercase leading-none">
+              Flopram
+            </p>
+            <h2 className="text-display text-white mt-1">Chats</h2>
+          </div>
+          {onOpenGhost && <GhostModeButton onOpen={onOpenGhost} />}
+          {onNewBroadcast && (
+            <Tooltip content="New broadcast" side="bottom">
+              <button
+                onClick={onNewBroadcast}
+                aria-label="New broadcast"
+                className="w-11 h-11 rounded-full bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 active:scale-95 transition-all flopram-focus flex-shrink-0"
+              >
+                <Megaphone className="w-5 h-5" />
+              </button>
+            </Tooltip>
+          )}
+        </div>
+        <p className="text-body-sm text-white/40 mt-2">Your conversations</p>
+        <div className="mt-3">
+          <SearchField
+            value={search}
+            onChange={setSearch}
+            placeholder="Search conversations, people, channels..."
+            aria-label="Search conversations, people, channels"
+          />
+        </div>
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Conversation filters">
+          {chips.map((f) => (
+            <FilterChip
+              key={f.id}
+              role="tab"
+              aria-selected={view === f.id}
+              selected={view === f.id}
+              dot={f.id === "unread" && unreadChats.length > 0}
+              onClick={() => setView(f.id)}
+            >
+              {f.label}
+              {f.count != null && (
+                <span className={`min-w-4 h-4 px-1 rounded-full text-[9px] font-bold flex items-center justify-center ${view === f.id ? "bg-black/10" : "bg-white/10 text-white/60"}`}>
+                  {f.count}
+                </span>
               )}
+            </FilterChip>
+          ))}
+        </div>
+        {folders.length > 0 && view !== "contacts" && (
+          <div className="mt-2.5 flex gap-2 overflow-x-auto pb-1">
+            <FilterChip selected={!activeFolder} onClick={() => onSelectFolder?.(null)}>
+              All folders
+            </FilterChip>
+            {folders.map((f) => (
+              <FilterChip key={f.id} selected={activeFolder === f.id} onClick={() => onSelectFolder?.(f.id)}>
+                {f.emoji ? `${f.emoji} ` : ""}{f.name}
+              </FilterChip>
+            ))}
+            {onOpenFolders && (
+              <button
+                onClick={onOpenFolders}
+                aria-label="Manage folders"
+                className="px-3 h-[34px] rounded-full bg-white/[0.04] border border-dashed border-white/15 text-white/40 hover:text-white text-xs font-medium whitespace-nowrap active:scale-[0.98] transition-all flex-shrink-0"
+              >
+                + Folder
+              </button>
+            )}
+          </div>
+        )}
+      </div>
 
-              {sortedChats.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
-                  <div className="w-16 h-16 rounded-full bg-white/[0.04] border border-white/[0.06] flex items-center justify-center mb-3">
-                    <MessageCircle className="w-7 h-7 text-white/20" />
-                  </div>
-                  <p className="text-white text-sm font-medium">{search ? "No matches" : "No chats yet"}</p>
-                  <p className="text-white/40 text-xs mt-1">{search ? "Try another search" : "Start a new conversation"}</p>
-                </div>
-              ) : (
-                <>
-                  {broadcastLists.map((bl: any) => (
-                    <div key={bl.id} className="px-3 py-1.5">
-                      <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-amber-500/[0.06] border border-amber-500/10">
-                        <div className="w-11 h-11 rounded-full bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white flex-shrink-0">
-                          <Megaphone className="w-5 h-5" />
-                        </div>
-                        <div className="flex-1 min-w-0"><p className="text-sm font-medium text-white truncate">{bl.name}</p><p className="text-xs text-white/40">{bl.members?.length || 0} recipients • Broadcast</p></div>
-                      </div>
-                    </div>
-                  ))}
-                  {sortedChats.map((chat) => {
-                    const typing = typingUsers[chat.id];
-                    const muted = isMuted(chat);
-                    const hasUnread = (chat.unreadCount || 0) > 0;
-                    const hasPinned = !!chat.pinnedMessageId;
-                    const hasDisappearing = !!chat.disappearingMessagesDuration && chat.disappearingMessagesDuration > 0;
-                    const isActive = activeChat?.id === chat.id;
-                    const otherUser = !chat.isGroup ? chat.members.find((m) => m.id !== user?.id) : null;
-                    const hasRing = !!((otherUser && unviewedUserIds.has(otherUser.id)) || groupHasUnviewed(chat));
-                    const handleAvatarTap = (e: React.MouseEvent) => {
-                      e.stopPropagation();
-                      if (otherUser) {
-                        if (openStatusFor(otherUser.id)) return;
-                      } else if (chat.isGroup) {
-                        const firstUnviewed = chat.members.find((m) => m.id !== user?.id && unviewedUserIds.has(m.id));
-                        if (firstUnviewed && openStatusFor(firstUnviewed.id)) return;
-                      }
-                      onSelectChat(chat);
-                    };
-                    return (
-                      <div
-                        key={chat.id}
-                        role="button"
-                        tabIndex={0}
-                        onClick={onRowClick(chat)}
-                        onTouchStart={onRowTouchStart(chat)}
-                        onTouchMove={onRowTouchMove}
-                        onTouchEnd={clearLongPress}
-                        onTouchCancel={clearLongPress}
-                        onKeyDown={(e) => { if (e.key === "Enter") onSelectChat(chat); }}
-                        className="w-full px-3 py-1 text-left group active:scale-[0.99] transition-transform cursor-pointer select-none"
-                      >
-                        <div className={`flex items-center gap-3 p-2.5 rounded-2xl border transition-all ${isActive ? "bg-white text-black border-white shadow-sm" : "bg-transparent border-transparent hover:bg-white/[0.04] hover:border-white/[0.06]"}`}>
-                          <div className="relative flex-shrink-0">
-                            <button
-                              onClick={handleAvatarTap}
-                              aria-label={hasRing ? `View ${getChatName(chat)} status updates` : `Open chat with ${getChatName(chat)}`}
-                              className={`w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold overflow-hidden ${isActive ? "bg-black/10 text-black" : "bg-white/[0.06] border border-white/[0.08] text-white"} ${hasRing ? "ring-2 ring-emerald-500 ring-offset-2 ring-offset-[#050508]" : ""} cursor-pointer`}
-                            >
-                              {getChatAvatar(chat) ? <img src={getChatAvatar(chat)} alt="" className="w-full h-full object-cover" /> : getChatName(chat).charAt(0).toUpperCase()}
-                            </button>
-                            {otherUser?.online && !isActive && <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#050508] pointer-events-none" />}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              {hasPinned && <Pin className={`w-3 h-3 flex-shrink-0 ${isActive ? "text-black/40" : "text-white/30"}`} />}
-                              <span className={`text-sm font-medium truncate ${isActive ? "text-black" : hasUnread ? "text-white" : "text-white/90"}`}>{getChatName(chat)}</span>
-                              {isChatVerified(chat) && <VerifiedBadge size={13} />}
-                              {muted && <VolumeX className={`w-3 h-3 flex-shrink-0 ${isActive ? "text-black/30" : "text-white/20"}`} />}
-                              {chat.lastMessage && <span className={`text-[11px] ml-auto flex-shrink-0 ${isActive ? "text-black/40" : hasUnread ? "text-emerald-400" : "text-white/30"}`}>{formatTime(chat.lastMessage.createdAt)}</span>}
-                            </div>
-                            <div className="flex items-center gap-1.5 mt-0.5">
-                              <p className={`text-xs truncate flex-1 ${isActive ? "text-black/60" : hasUnread ? "text-white/70" : "text-white/40"}`}>
-                                {typing ? <span className="inline-flex items-center gap-1 text-emerald-400 font-medium"><span>{typing.username} typing</span><span className="inline-flex items-end gap-0.5 h-3"><i className="w-1 h-1 rounded-full bg-current animate-bounce" /><i className="w-1 h-1 rounded-full bg-current animate-bounce [animation-delay:150ms]" /><i className="w-1 h-1 rounded-full bg-current animate-bounce [animation-delay:300ms]" /></span></span> : formatLastMessage(chat)}
-                              </p>
-                              <div className="flex items-center gap-1 ml-2 flex-shrink-0">
-                                {hasDisappearing && <Clock className={`w-3 h-3 ${isActive ? "text-black/30" : "text-white/20"}`} />}
-                                {hasUnread && <span className={`min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center text-[11px] font-bold shadow-sm ${isActive ? "bg-black text-white" : "bg-emerald-500 text-[#050508]"}`}>{chat.unreadCount! > 99 ? "99+" : chat.unreadCount}</span>}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </>
-              )}
-            </>
+      {/* Scrollable command deck */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-24">
+        {loading ? (
+          <CardSkeletons count={6} />
+        ) : view === "contacts" ? (
+          filteredUsers.length === 0 ? (
+            emptyForView()
           ) : (
-            <div className="p-2 space-y-1">
-              {filteredUsers.length === 0 ? (
-                <p className="text-white/30 text-xs text-center py-8">No contacts found</p>
-              ) : filteredUsers.map((u) => (
-                <div key={u.id} className="flex items-center gap-2 group">
-                  <div className="flex-1 flex items-center gap-3 p-2.5 rounded-2xl hover:bg-white/[0.04] border border-transparent hover:border-white/[0.06] text-left transition-colors">
-                    <div className="relative">
-                      <button
-                        onClick={() => { if (!openStatusFor(u.id)) onSelectUser(u); }}
-                        aria-label={unviewedUserIds.has(u.id) ? `View ${u.username}'s status` : `Chat with ${u.username}`}
-                        className={`w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold text-white overflow-hidden border cursor-pointer ${unviewedUserIds.has(u.id) ? "border-emerald-500 ring-2 ring-emerald-500/20" : "border-white/10 bg-white/[0.06]"}`}
-                      >
-                        {u.avatar ? <img src={resolveMediaUrl(u.avatar)} alt="" className="w-full h-full object-cover" /> : u.username.charAt(0).toUpperCase()}
-                      </button>
-                      <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#050508] pointer-events-none ${u.online ? "bg-emerald-500" : "bg-white/20"}`} />
-                    </div>
-                    <button onClick={() => onSelectUser(u)} className="flex-1 min-w-0 text-left"><p className="text-sm font-medium text-white">@{u.username}</p><p className={`text-xs ${u.online ? "text-emerald-400" : "text-white/40"}`}>{u.online ? "Online" : formatLastSeen(u.lastSeen)}</p></button>
-                  </div>
+            <div className="px-4 pt-1 space-y-2">
+              <p className="px-1 text-micro text-white/30 font-medium tracking-[0.14em] uppercase">
+                People · {filteredUsers.length}
+              </p>
+              {filteredUsers.map((u) => (
+                <div
+                  key={u.id}
+                  className="flex items-center gap-3 p-3 rounded-3xl bg-white/[0.03] border border-white/[0.05] hover:bg-white/[0.05] transition-colors"
+                >
+                  <button
+                    onClick={() => { if (!openStatusFor(u.id)) onSelectUser(u); }}
+                    aria-label={unviewedUserIds.has(u.id) ? `View ${u.username}'s status` : `Chat with ${u.username}`}
+                    className="flex-shrink-0 cursor-pointer rounded-full flopram-focus"
+                  >
+                    <FlopramAvatar
+                      username={u.username}
+                      src={resolveMediaUrl(u.avatar) || undefined}
+                      size="md"
+                      ring={unviewedUserIds.has(u.id)}
+                      online={u.online}
+                    />
+                  </button>
+                  <button onClick={() => onSelectUser(u)} className="flex-1 min-w-0 text-left">
+                    <p className="text-[15px] font-medium text-white flex items-center gap-1.5">
+                      @{u.username}
+                      {(u as any)?.isVerified && <VerifiedBadge size={13} />}
+                    </p>
+                    <p className={`text-xs ${u.online ? "text-sky-300" : "text-white/40"}`}>
+                      {u.online ? "Online" : formatLastSeen(u.lastSeen) || "Away"}
+                    </p>
+                  </button>
                   <Tooltip content="View profile" side="left">
-                    <button onClick={(e) => { e.stopPropagation(); setProfileUser(u); }} aria-label="View profile" className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/40 hover:text-white hover:bg-white/10 hover:scale-[1.05] active:scale-[0.95] transition-all mr-1">
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setProfileUser(u); }}
+                      aria-label="View profile"
+                      className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/40 hover:text-white hover:bg-white/10 active:scale-95 transition-all flex-shrink-0"
+                    >
                       <UserIcon className="w-4 h-4" />
                     </button>
                   </Tooltip>
                 </div>
               ))}
             </div>
-          )}
-        </div>
+          )
+        ) : (
+          <>
+            {view === "all" && !isSearching && onOpenSaved && (
+              <div className="px-4 pt-1 pb-1">
+                <button onClick={onOpenSaved} className="w-full text-left group active:scale-[0.99] transition-transform">
+                  <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-brand-600/30 via-indigo-600/20 to-accent-violet/25 p-4 flex items-center gap-3.5 shadow-pop">
+                    <div className="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-accent-violet/25 blur-3xl pointer-events-none" />
+                    <span className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-300 to-amber-600 flex items-center justify-center flex-shrink-0 shadow-glow-soft">
+                      <Lock className="w-5 h-5 text-[#020409]" />
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-[15px] font-semibold text-white">Private Vault</span>
+                      <span className="block text-xs text-white/50 mt-0.5">Saved messages · visible only to you</span>
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-white/30 group-hover:text-white/60 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                  </div>
+                </button>
+              </div>
+            )}
+
+            {view === "all" && !isSearching && broadcastLists.map((bl: any) => (
+              <div key={bl.id} className="px-4 pt-1">
+                <div className="flex items-center gap-3 p-3 rounded-3xl bg-amber-500/[0.06] border border-amber-500/10">
+                  <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white flex-shrink-0">
+                    <Megaphone className="w-5 h-5" />
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-white truncate">{bl.name}</p>
+                    <p className="text-xs text-white/40">{bl.members?.length || 0} recipients · Broadcast</p>
+                  </div>
+                </div>
+              </div>
+            ))}
+
+            {sortedChats.length === 0 ? (
+              emptyForView()
+            ) : (
+              grouped.map((g) => (
+                <div key={g.bucket} className="pt-3 first:pt-1">
+                  {!isSearching && (
+                    <p className="px-5 mb-1.5 text-micro text-white/30 font-medium tracking-[0.14em] uppercase">
+                      {g.bucket} · {g.items.length}
+                    </p>
+                  )}
+                  {isSearching && (
+                    <p className="px-5 mb-1.5 text-micro text-white/30 font-medium tracking-[0.14em] uppercase">
+                      Conversations · {g.items.length}
+                    </p>
+                  )}
+                  {g.items.map(renderChatCard)}
+                </div>
+              ))
+            )}
+
+            {isSearching && filteredUsers.length > 0 && (
+              <div className="pt-4">
+                <p className="px-5 mb-1.5 text-micro text-white/30 font-medium tracking-[0.14em] uppercase">
+                  People · {filteredUsers.length}
+                </p>
+                {filteredUsers.slice(0, 5).map((u) => (
+                  <div key={u.id} className="px-4 py-[3px]">
+                    <button
+                      onClick={() => onSelectUser(u)}
+                      className="w-full flex items-center gap-3 p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.05] hover:bg-white/[0.05] active:scale-[0.99] transition-all text-left"
+                    >
+                      <FlopramAvatar username={u.username} src={resolveMediaUrl(u.avatar) || undefined} size="sm" showStatus={false} />
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-sm font-medium text-white truncate">@{u.username}</span>
+                        <span className={`block text-[11px] ${u.online ? "text-sky-300" : "text-white/35"}`}>
+                          {u.online ? "Online" : "Start a conversation"}
+                        </span>
+                      </span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
       </div>
+
+      {/* Floating compose — unmistakably Flopram */}
+      <button
+        onClick={onNewChat}
+        aria-label="New conversation"
+        className="absolute bottom-5 right-5 z-20 w-14 h-14 rounded-full bg-gradient-to-br from-brand-400 via-brand-600 to-accent-violet text-white flex items-center justify-center shadow-glow-violet hover:brightness-110 active:scale-95 transition-all flopram-focus"
+      >
+        <Plus className="w-7 h-7" strokeWidth={2.4} />
+      </button>
+
       {statusQueue && (
         <StatusViewer
           groups={statusQueue.groups}
@@ -451,6 +750,6 @@ export default function ConversationList({
           />
         );
       })()}
-    </>
+    </div>
   );
 }

@@ -14,7 +14,6 @@ import {
   Ghost,
   Wallet,
   Settings,
-  Plus,
   ChevronLeft,
 } from "lucide-react";
 import type { Chat, User, Channel, StatusGroup } from "@/lib/types";
@@ -272,13 +271,10 @@ export default function FlopramShell(props: FlopramShellProps) {
   const activeTitle = secondary ? TITLES[secondary] : TITLES[tab];
   const transitionKey = secondary ? `s:${secondary}` : `t:${tab}`;
 
-  const defaultActions: Partial<Record<PrimaryTab, ReactNode>> = {
-    chats: (
-      <HeaderActionButton onClick={props.onNewChat} label="New chat">
-        <Plus className="w-5 h-5" />
-      </HeaderActionButton>
-    ),
-  };
+  // The chats page owns its rich identity header + floating compose action,
+  // so the shell stays slim there (logo rail only, no duplicate titles).
+  const chatsOwnsHeader = tab === "chats" && !secondary;
+  const defaultActions: Partial<Record<PrimaryTab, ReactNode>> = {};
   const actions = headerActions?.[tab] ?? defaultActions[tab] ?? null;
 
   const YouAvatarIcon = ({ className }: { className?: string }) => (
@@ -298,16 +294,20 @@ export default function FlopramShell(props: FlopramShellProps) {
             ) : (
               <Logo variant="icon" size="sm" />
             )}
-            <div className="flex-1 min-w-0">
-              {!secondary && (
-                <p className="text-micro text-white/35 font-medium tracking-[0.18em] uppercase leading-none mb-1">
-                  Flopram
-                </p>
-              )}
-              <h1 className="text-[24px] font-bold tracking-tight text-white leading-none truncate">
-                {activeTitle}
-              </h1>
-            </div>
+            {chatsOwnsHeader ? (
+              <div className="flex-1 min-w-0" />
+            ) : (
+              <div className="flex-1 min-w-0">
+                {!secondary && (
+                  <p className="text-micro text-white/35 font-medium tracking-[0.18em] uppercase leading-none mb-1">
+                    Flopram
+                  </p>
+                )}
+                <h1 className="text-[24px] font-bold tracking-tight text-white leading-none truncate">
+                  {activeTitle}
+                </h1>
+              </div>
+            )}
             {tab === "chats" && !secondary && totalUnread > 0 && (
               <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-emerald-500 text-[#050508] text-[11px] font-bold flex items-center justify-center">
                 {totalUnread > 99 ? "99+" : totalUnread}
