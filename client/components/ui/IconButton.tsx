@@ -2,7 +2,7 @@
 
 import { ButtonHTMLAttributes, ReactNode } from "react";
 
-type Variant = "ghost" | "solid" | "outline" | "danger-ghost";
+type Variant = "ghost" | "solid" | "outline" | "danger-ghost" | "accent" | "violet";
 type Size = "xs" | "sm" | "md" | "lg";
 
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -28,6 +28,10 @@ const VARIANTS: Record<Variant, string> = {
     "bg-transparent border border-white/10 text-white/60 hover:text-white hover:bg-white/[0.06]",
   "danger-ghost":
     "bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/15",
+  accent:
+    "bg-emerald-500/15 border border-emerald-500/25 text-emerald-300 hover:bg-emerald-500/25 shadow-glow-emerald-soft",
+  violet:
+    "bg-violet-500/15 border border-violet-500/25 text-violet-300 hover:bg-violet-500/25 shadow-glow-violet-soft",
 };
 
 /**

@@ -264,3 +264,112 @@ input, button, textarea {
     position: relative;
   }
 }
+
+/* ===== FLOPRAM VISUAL ENGINE =====
+   Global foundation: atmospheric background, glass surfaces, focus,
+   shimmer, selection. Component classes live here so screens compose
+   primitives instead of hardcoding styles. */
+
+::selection {
+  background: rgba(47, 123, 255, 0.35);
+  color: #fff;
+}
+
+/* --- Atmospheric deep navy/black background (never flat black) --- */
+.flopram-bg {
+  background:
+    radial-gradient(120% 90% at 85% -10%, rgba(139, 92, 246, 0.14), transparent 55%),
+    radial-gradient(100% 80% at 10% 110%, rgba(47, 123, 255, 0.12), transparent 55%),
+    radial-gradient(70% 60% at 50% 50%, rgba(52, 211, 153, 0.05), transparent 60%),
+    linear-gradient(180deg, #070b16 0%, #04060d 55%, #020409 100%);
+}
+
+.flopram-bg-subtle {
+  background:
+    radial-gradient(90% 70% at 85% -10%, rgba(139, 92, 246, 0.08), transparent 55%),
+    linear-gradient(180deg, #070b16 0%, #04060d 60%, #020409 100%);
+}
+
+.flopram-noise {
+  position: relative;
+}
+.flopram-noise::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.flopram-vignette {
+  position: relative;
+}
+.flopram-vignette::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 120% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.45) 100%);
+}
+
+/* --- Glass surfaces --- */
+.glass {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+}
+
+.glass-strong {
+  background: rgba(13, 18, 36, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08), 0 20px 60px -12px rgba(0, 0, 0, 0.7);
+}
+
+.glass-subtle {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* --- Skeleton shimmer (brighter sweep than plain pulse) --- */
+.skeleton-shimmer {
+  background: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0.05) 40%,
+    rgba(255, 255, 255, 0.13) 50%,
+    rgba(255, 255, 255, 0.05) 60%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.8s linear infinite;
+}
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* --- Accessible focus ring (keyboard users) --- */
+.flopram-focus:focus-visible {
+  outline: 2px solid #5b93ff;
+  outline-offset: 2px;
+}
+
+/* --- Motion safety: kill decorative animation for reduced motion --- */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-rise,
+  .animate-sheet-up,
+  .animate-pop-in,
+  .animate-float,
+  .animate-slideIn,
+  .animate-slide-in-right,
+  .skeleton-shimmer {
+    animation: none !important;
+  }
+}

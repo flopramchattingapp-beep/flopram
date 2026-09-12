@@ -1,7 +1,22 @@
 "use client";
 
-export function Skeleton({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
-  return <div className={`animate-pulse bg-white/[0.06] ${className}`} style={style} aria-hidden />;
+export function Skeleton({
+  className = "",
+  style,
+  shimmer = false,
+}: {
+  className?: string;
+  style?: React.CSSProperties;
+  /** Brighter sweeping highlight instead of plain pulse. */
+  shimmer?: boolean;
+}) {
+  return (
+    <div
+      className={`${shimmer ? "skeleton-shimmer rounded-xl" : "animate-pulse bg-white/[0.06]"} ${className}`}
+      style={style}
+      aria-hidden
+    />
+  );
 }
 
 export function SkeletonText({ className = "" }: { className?: string }) {

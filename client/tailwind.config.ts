@@ -16,10 +16,25 @@ const config: Config = {
           700: "#1a4fb4",
         },
         ink: {
+          975: "#020409",
           950: "#05070d",
+          925: "#070c18",
           900: "#0a0f1c",
+          875: "#0b1224",
           850: "#0e1526",
           800: "#131c33",
+          750: "#17203a",
+          700: "#1e2a4a",
+          600: "#2a3a5f",
+        },
+        // Atmospheric base + aurora tints for the deep navy/black background.
+        abyss: {
+          DEFAULT: "#04060d",
+          soft: "#070b16",
+          card: "#0b1120",
+          violet: "#151031",
+          indigo: "#101736",
+          emerald: "#07231c",
         },
         accent: {
           violet: "#8b5cf6",
@@ -27,11 +42,90 @@ const config: Config = {
           green: "#34d399",
           gold: "#fbbf24",
         },
+        // Semantic states (dark-first; light theme remaps in globals.css).
+        success: {
+          DEFAULT: "#34d399",
+          dim: "rgba(52, 211, 153, 0.14)",
+        },
+        warning: {
+          DEFAULT: "#fbbf24",
+          dim: "rgba(251, 191, 36, 0.12)",
+        },
+        danger: {
+          DEFAULT: "#f87171",
+          strong: "#ef4444",
+          dim: "rgba(248, 113, 113, 0.12)",
+        },
+        // Text hierarchy on dark surfaces.
+        mist: {
+          DEFAULT: "#f4f6fb",
+          secondary: "rgba(244, 246, 251, 0.62)",
+          tertiary: "rgba(244, 246, 251, 0.38)",
+          faint: "rgba(244, 246, 251, 0.24)",
+        },
+      },
+      fontSize: {
+        display: ["2rem", { lineHeight: "1.15", letterSpacing: "-0.02em", fontWeight: "700" }],
+        h1: ["1.5rem", { lineHeight: "1.2", letterSpacing: "-0.01em", fontWeight: "700" }],
+        h2: ["1.25rem", { lineHeight: "1.25", letterSpacing: "-0.01em", fontWeight: "700" }],
+        h3: ["1.0625rem", { lineHeight: "1.35", fontWeight: "600" }],
+        h4: ["0.9375rem", { lineHeight: "1.4", fontWeight: "600" }],
+        body: ["0.875rem", { lineHeight: "1.5", fontWeight: "400" }],
+        "body-sm": ["0.8125rem", { lineHeight: "1.45", fontWeight: "400" }],
+        caption: ["0.75rem", { lineHeight: "1.4", fontWeight: "500" }],
+        micro: ["0.6875rem", { lineHeight: "1.35", fontWeight: "500" }],
+        mono: ["0.6875rem", { lineHeight: "1.4", fontWeight: "500" }],
+      },
+      borderRadius: {
+        "4xl": "2rem",
       },
       boxShadow: {
         "glow-blue": "0 0 24px -6px rgba(47, 123, 255, 0.55)",
         "glow-soft": "0 8px 32px -12px rgba(47, 123, 255, 0.35)",
         glass: "inset 0 1px 0 0 rgba(255, 255, 255, 0.06)",
+        card: "0 8px 30px -12px rgba(0, 0, 0, 0.6)",
+        pop: "0 20px 60px -12px rgba(0, 0, 0, 0.7)",
+        dock: "0 12px 40px -8px rgba(0, 0, 0, 0.65), inset 0 1px 0 0 rgba(255, 255, 255, 0.07)",
+        "glow-emerald": "0 0 24px -6px rgba(52, 211, 153, 0.55)",
+        "glow-emerald-soft": "0 8px 32px -12px rgba(52, 211, 153, 0.35)",
+        "glow-violet": "0 0 28px -6px rgba(139, 92, 246, 0.6)",
+        "glow-violet-soft": "0 10px 36px -12px rgba(139, 92, 246, 0.4)",
+        "glow-cyan": "0 0 24px -6px rgba(34, 211, 238, 0.5)",
+        "glow-danger": "0 0 24px -8px rgba(239, 68, 68, 0.55)",
+      },
+      keyframes: {
+        "fade-in": {
+          from: { opacity: "0" },
+          to: { opacity: "1" },
+        },
+        rise: {
+          from: { opacity: "0", transform: "translateY(12px)" },
+          to: { opacity: "1", transform: "translateY(0)" },
+        },
+        "sheet-up": {
+          from: { opacity: "0", transform: "translateY(32px)" },
+          to: { opacity: "1", transform: "translateY(0)" },
+        },
+        "pop-in": {
+          from: { opacity: "0", transform: "scale(0.96)" },
+          to: { opacity: "1", transform: "scale(1)" },
+        },
+        shimmer: {
+          from: { backgroundPosition: "200% 0" },
+          to: { backgroundPosition: "-200% 0" },
+        },
+        float: {
+          "0%, 100%": { transform: "translateY(0)" },
+          "50%": { transform: "translateY(-8px)" },
+        },
+      },
+      animation: {
+        "fade-in": "fade-in 0.25s ease-out both",
+        rise: "rise 0.3s cubic-bezier(0.22, 0.68, 0, 1) both",
+        "sheet-up": "sheet-up 0.32s cubic-bezier(0.22, 0.68, 0, 1) both",
+        "pop-in": "pop-in 0.18s ease-out both",
+        shimmer: "shimmer 1.8s linear infinite",
+        float: "float 7s ease-in-out infinite",
       },
     },
   },
