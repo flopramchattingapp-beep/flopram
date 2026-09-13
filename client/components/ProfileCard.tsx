@@ -66,14 +66,75 @@ export default function ProfileCard({ user }: { user: User | null }) {
     updateUser(full);
   };
 
+  /** Shrink to a square JPEG on-device: small upload, universal format. */
+  const processAvatarFile = (file: File): Promise<File> => {
+    return new Promise((resolve, reject) => {
+      const objUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const side = Math.min(img.width, img.height);
+          const target = Math.min(512, side);
+          const canvas = document.createElement("canvas");
+          canvas.width = target;
+          canvas.height = target;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) throw new Error("canvas unavailable");
+          ctx.drawImage(
+            img,
+            (img.width - side) / 2, (img.height - side) / 2, side, side,
+            0, 0, target, target
+          );
+          canvas.toBlob(
+            (blob) => {
+              URL.revokeObjectURL(objUrl);
+              if (!blob) {
+                reject(new Error("unreadable"));
+                return;
+              }
+              resolve(new File([blob], "avatar.jpg", { type: "image/jpeg" }));
+            },
+            "image/jpeg",
+            0.85
+          );
+        } catch {
+          URL.revokeObjectURL(objUrl);
+          reject(new Error("unreadable"));
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        reject(new Error("unreadable"));
+      };
+      img.src = objUrl;
+    });
+  };
+
   const handleAvatar = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true);
     setErr("");
     try {
+      // Prefer a small square JPEG; fall back to the raw file when the
+      // browser can't decode it but the server accepts the type.
+      let photo: File | null = null;
+      try {
+        photo = await processAvatarFile(file);
+      } catch {
+        photo = null;
+      }
+      if (!photo) {
+        const allowed = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif"];
+        if (allowed.includes(file.type)) {
+          photo = file;
+        } else {
+          setErr("Couldn't read that photo. Try a JPG or PNG image.");
+          return;
+        }
+      }
       const fd = new FormData();
-      fd.append("avatar", file);
+      fd.append("avatar", photo);
       const updated = await authApi.uploadAvatar(fd);
       applyUser(updated);
     } catch (e: any) {

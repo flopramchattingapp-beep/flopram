@@ -1,10 +1,20 @@
 import multer from "multer";
+import fs from "fs";
 import path from "path";
 import { v4 as uuidv4 } from "uuid";
 
+// Single source of truth for the upload directory (multer writes here and
+// index.ts serves /uploads from here). Created at boot: fresh deploys have
+// no uploads/ folder (empty dirs aren't tracked by git) and without this
+// every file write fails with ENOENT → 500 on all uploads.
+export const uploadDir = path.join(__dirname, "../../uploads");
+try {
+  fs.mkdirSync(uploadDir, { recursive: true });
+} catch {}
+
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
-    cb(null, path.join(__dirname, "../../uploads"));
+    cb(null, uploadDir);
   },
   filename: (_req, file, cb) => {
     const ext = path.extname(file.originalname);
@@ -22,6 +32,8 @@ const fileFilter = (
     "image/png",
     "image/gif",
     "image/webp",
+    "image/heic",
+    "image/heif",
     "video/mp4",
     "video/webm",
     "video/quicktime",

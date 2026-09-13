@@ -1,8 +1,8 @@
 import express from "express";
 import { createServer } from "http";
 import cors from "cors";
-import path from "path";
 import dotenv from "dotenv";
+import { uploadDir } from "./middleware/upload";
 import { PrismaClient } from "@prisma/client";
 import { setupSocket } from "./sockets";
 import authRoutes from "./routes/auth";
@@ -84,7 +84,7 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.json({ limit: "10mb" }));
-app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
+app.use("/uploads", express.static(uploadDir));
 
 app.use("/api", apiLimiter);
 
