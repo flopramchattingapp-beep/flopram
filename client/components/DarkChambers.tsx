@@ -16,7 +16,6 @@ import {
   Trash2,
   Copy,
   Check,
-  X,
 } from "lucide-react";
 import { ghostApi } from "@/lib/api";
 import {
@@ -27,6 +26,16 @@ import {
   wipeEphemeralKey,
   deriveDarkKey,
 } from "@/lib/crypto";
+
+/**
+ * DARK CHAMBERS — Flopram's ultra-private conversation area.
+ *
+ * Every chamber, regardless of template, sends exclusively over the
+ * dark-web path: onion-routed transport with end-to-end encrypted
+ * payloads. The server only ever stores ciphertext — it cannot read
+ * chamber messages. Templates differ by lifetime and character:
+ * Personal (24h trusted circle), Secure (1h maximum), Temporary (15m).
+ */
 
 type ChamberKind = "personal" | "secure" | "temporary";
 
@@ -64,6 +73,12 @@ function saveVault(v: StoredChamber[]) {
   } catch {}
 }
 
+const KIND_EXPIRY: Record<ChamberKind, number> = {
+  personal: 1440,
+  secure: 60,
+  temporary: 15,
+};
+
 const TEMPLATES: {
   kind: ChamberKind;
   title: string;
@@ -77,8 +92,8 @@ const TEMPLATES: {
   {
     kind: "personal",
     title: "Personal Room",
-    body: "Your own quiet room. Alias-only, lasts a full day.",
-    level: "Standard",
+    body: "Your own quiet circle. Sealed for a full day.",
+    level: "Trusted",
     expiry: "24 hours",
     Icon: KeyRound,
     tint: "from-[#2f7bff]/25 to-[#22d3ee]/10",
@@ -87,7 +102,7 @@ const TEMPLATES: {
   {
     kind: "secure",
     title: "Secure Room",
-    body: "End-to-end encrypted. Even Flopram can't read it.",
+    body: "Maximum protection. Sealed for one hour.",
     level: "Maximum",
     expiry: "1 hour",
     Icon: ShieldCheck,
@@ -161,17 +176,9 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
       const enriched = await Promise.all(
         stored.map(async (c): Promise<ChamberMeta> => {
           try {
-            if (c.kind === "secure") {
-              const d: any = await ghostApi.darkMessages(c.roomId);
-              const last = d.messages?.[d.messages.length - 1];
-              return { ...c, participantCount: d.room?.participantCount ?? null, expiresAt: d.room?.expiresAt ?? null, lastActive: last?.createdAt ?? null };
-            }
-            const d: any = await ghostApi.messages(c.roomId);
+            const d: any = await ghostApi.darkMessages(c.roomId);
             const last = d.messages?.[d.messages.length - 1];
-            if (d.myAlias) {
-              saveVault(loadVault().map((x) => (x.roomId === c.roomId ? { ...x, alias: d.myAlias } : x)));
-            }
-            return { ...c, alias: d.myAlias || c.alias, participantCount: d.room?.participantCount ?? null, expiresAt: d.room?.expiresAt ?? null, lastActive: last?.createdAt ?? null };
+            return { ...c, participantCount: d.room?.participantCount ?? null, expiresAt: d.room?.expiresAt ?? null, lastActive: last?.createdAt ?? null };
           } catch {
             return { ...c, participantCount: null, expiresAt: null, lastActive: null, gone: true };
           }
@@ -193,7 +200,8 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
     );
   };
 
-  const secureKey = async (roomId: string, code: string): Promise<string> => {
+  /** Room key for the dark-web path — derived identically on create and join. */
+  const chamberKey = async (roomId: string, code: string): Promise<string> => {
     let k = getEphemeralKey(roomId);
     if (!k) {
       k = await deriveDarkKey(code, roomId);
@@ -204,27 +212,16 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
 
   const loadThread = async (c: ChamberMeta) => {
     try {
-      if (c.kind === "secure") {
-        const k = await secureKey(c.roomId, c.code);
-        const d: any = await ghostApi.darkMessages(c.roomId);
-        const dec = await Promise.all(
-          (d.messages || []).map(async (m: any) => ({
-            ...m,
-            text: await decryptEphemeral(m.ciphertext || m.text || "", k).catch(() => null),
-          }))
-        );
-        setMessages(dec.filter((m) => m.text !== null));
-        setMyAlias(c.alias || null);
-      } else {
-        const d: any = await ghostApi.messages(c.roomId);
-        setMessages(d.messages || []);
-        if (d.myAlias) {
-          setMyAlias(d.myAlias);
-          persist((v) => v.map((x) => (x.roomId === c.roomId ? { ...x, alias: d.myAlias } : x)));
-        } else {
-          setMyAlias(c.alias || null);
-        }
-      }
+      const k = await chamberKey(c.roomId, c.code);
+      const d: any = await ghostApi.darkMessages(c.roomId);
+      const dec = await Promise.all(
+        (d.messages || []).map(async (m: any) => ({
+          ...m,
+          text: await decryptEphemeral(m.ciphertext || m.text || "", k).catch(() => null),
+        }))
+      );
+      setMessages(dec.filter((m) => m.text !== null));
+      setMyAlias(c.alias || null);
       return true;
     } catch (e: any) {
       setErr(e?.message || "This chamber is unreachable.");
@@ -254,25 +251,23 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setErr("");
     try {
-      if (kind === "secure") {
-        const d: any = await ghostApi.darkCreate(roomName.trim() || undefined, 60);
-        const k = await deriveDarkKey(d.ghostCode, d.roomId);
-        setEphemeralKey(d.roomId, k);
-        const stored: StoredChamber = { roomId: d.roomId, code: d.ghostCode, kind, name: (roomName.trim() || "Secure Room").slice(0, 50), alias: d.alias, ephemeralId: d.ephemeralId };
-        persist((v) => [stored, ...v]);
-        setRoomName("");
-        setCreating(null);
-        openChamber({ ...stored, participantCount: 1, expiresAt: d.expiresAt, lastActive: null });
-      } else {
-        const minutes = kind === "personal" ? 1440 : 15;
-        const fallback = kind === "personal" ? "Personal Room" : "Temporary Room";
-        const d: any = await ghostApi.create(roomName.trim() || undefined, minutes);
-        const stored: StoredChamber = { roomId: d.roomId, code: d.ghostToken || d.ghostCode, kind, name: (roomName.trim() || fallback).slice(0, 50), alias: d.myAlias };
-        persist((v) => [stored, ...v]);
-        setRoomName("");
-        setCreating(null);
-        openChamber({ ...stored, participantCount: 1, expiresAt: d.expiresAt, lastActive: null });
-      }
+      const fallback = kind === "personal" ? "Personal Room" : kind === "secure" ? "Secure Room" : "Temporary Room";
+      // Every chamber is born on the dark-web path: onion-routed, E2EE.
+      const d: any = await ghostApi.darkCreate(roomName.trim() || undefined, KIND_EXPIRY[kind]);
+      const k = await deriveDarkKey(d.ghostCode, d.roomId);
+      setEphemeralKey(d.roomId, k);
+      const stored: StoredChamber = {
+        roomId: d.roomId,
+        code: d.ghostCode,
+        kind,
+        name: (roomName.trim() || fallback).slice(0, 50),
+        alias: d.alias,
+        ephemeralId: d.ephemeralId,
+      };
+      persist((v) => [stored, ...v]);
+      setRoomName("");
+      setCreating(null);
+      openChamber({ ...stored, participantCount: 1, expiresAt: d.expiresAt, lastActive: null });
     } catch (e: any) {
       setErr(e?.message || "Could not open a chamber right now.");
     } finally {
@@ -290,26 +285,22 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
     try {
       const id = joinId.trim();
       const code = joinCode.trim();
-      let name = "Chamber";
-      let alias: string | undefined;
-      let ephemeralId: string | undefined;
-      if (joinKind === "secure") {
-        const d: any = await ghostApi.darkJoin(id, code);
-        const k = await deriveDarkKey(code, id);
-        setEphemeralKey(id, k);
-        alias = d.alias;
-        ephemeralId = d.ephemeralId;
-        name = "Secure Room";
-      } else {
-        const d: any = await ghostApi.join(id, code);
-        alias = d.myAlias;
-        name = joinKind === "personal" ? "Personal Room" : "Temporary Room";
-      }
-      const stored: StoredChamber = { roomId: id, code, kind: joinKind, name, alias, ephemeralId };
+      // Every join enters through the dark-web path and derives the room key.
+      const d: any = await ghostApi.darkJoin(id, code);
+      const k = await deriveDarkKey(code, id);
+      setEphemeralKey(id, k);
+      const stored: StoredChamber = {
+        roomId: id,
+        code,
+        kind: joinKind,
+        name: joinKind === "personal" ? "Personal Room" : joinKind === "secure" ? "Secure Room" : "Temporary Room",
+        alias: d.alias,
+        ephemeralId: d.ephemeralId,
+      };
       persist((v) => (v.some((x) => x.roomId === id) ? v.map((x) => (x.roomId === id ? stored : x)) : [stored, ...v]));
       setJoinId("");
       setJoinCode("");
-      openChamber({ ...stored, participantCount: null, expiresAt: null, lastActive: null });
+      openChamber({ ...stored, participantCount: d.participantCount ?? null, expiresAt: d.expiresAt ?? null, lastActive: null });
     } catch (e: any) {
       setErr(e?.message || "Could not enter. Check the ID and key.");
     } finally {
@@ -323,16 +314,17 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
     setText("");
     setSending(true);
     try {
-      if (active.kind === "secure") {
-        const k = await secureKey(active.roomId, active.code);
-        const ct = await encryptEphemeral(body, k);
-        const stored = loadVault().find((x) => x.roomId === active.roomId);
-        await ghostApi.darkSend(active.roomId, { ciphertext: ct, alias: myAlias || stored?.alias || "Sealed", ephemeralId: stored?.ephemeralId || "sealed" });
-        setMessages((prev) => [...prev, { id: `local-${Date.now()}`, text: body, alias: myAlias || stored?.alias || "Sealed", mine: true, createdAt: new Date().toISOString() }]);
-      } else {
-        const m: any = await ghostApi.send(active.roomId, body);
-        setMessages((prev) => [...prev, { ...m, mine: true }]);
-      }
+      // Sealed on-device, routed through the dark-web path — the server
+      // only ever stores ciphertext and cannot read chamber messages.
+      const k = await chamberKey(active.roomId, active.code);
+      const ct = await encryptEphemeral(body, k);
+      const stored = loadVault().find((x) => x.roomId === active.roomId);
+      await ghostApi.darkSend(active.roomId, {
+        ciphertext: ct,
+        alias: myAlias || stored?.alias || "Sealed",
+        ephemeralId: stored?.ephemeralId || "sealed",
+      });
+      setMessages((prev) => [...prev, { id: `local-${Date.now()}`, text: body, alias: myAlias || stored?.alias || "Sealed", mine: true, createdAt: new Date().toISOString() }]);
     } catch {
       setText(body);
       setErr("Message not sealed. Try again.");
@@ -343,13 +335,10 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
 
   const handleDestroy = async () => {
     if (!active) return;
-    const label = active.kind === "secure" ? "Destroy this secure chamber? Messages are erased everywhere." : "Remove this chamber from your vault? (The room itself fades with time.)";
-    if (!confirm(label)) return;
+    if (!confirm("Destroy this chamber? Messages are erased everywhere — this cannot be undone.")) return;
     try {
-      if (active.kind === "secure") {
-        await ghostApi.darkPurge(active.roomId).catch(() => {});
-        wipeEphemeralKey(active.roomId);
-      }
+      await ghostApi.darkPurge(active.roomId).catch(() => {});
+      wipeEphemeralKey(active.roomId);
     } finally {
       persist((v) => v.filter((x) => x.roomId !== active.roomId));
       setActive(null);
@@ -379,7 +368,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
           <button onClick={() => { setActive(null); setMessages([]); setErr(""); }} aria-label="Back to vault" className="w-9 h-9 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-center text-white/60 hover:text-white active:scale-95 transition-all flex-shrink-0">
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <span className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#1c1440] to-[#0d0a24] border border-violet-400/25 flex items-center justify-center flex-shrink-0">
+          <span className="w-10 h-10 rounded-2xl bg-gradient-to-b from-[#1c1440] to-[#0d0a24] border border-violet-400/25 flex items-center justify-center flex-shrink-0">
             <tpl.Icon className="w-5 h-5 text-violet-200" strokeWidth={1.7} />
           </span>
           <div className="min-w-0 flex-1">
@@ -400,7 +389,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
         <div className="relative px-4 py-2 flex items-center gap-2 border-b border-white/[0.04]">
           <Fingerprint className="w-3.5 h-3.5 text-violet-200/50 flex-shrink-0" />
           <p className="text-white/35 text-[11px] truncate">
-            {active.kind === "secure" ? "End-to-end encrypted" : "Alias only"} · {myAlias || "sealed identity"}
+            Onion-routed · end-to-end encrypted · {myAlias || "sealed identity"}
             {active.expiresAt ? ` · ends ${endsIn(active.expiresAt, now)}` : ""}
           </p>
         </div>
@@ -433,7 +422,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
               maxLength={2000}
               className="flex-1 min-w-0 bg-transparent text-sm text-violet-50 placeholder:text-white/25 focus:outline-none"
             />
-            <button type="submit" disabled={!text.trim() || sending} aria-label="Send" className="w-10 h-10 rounded-full bg-gradient-to-br from-violet-500 to-indigo-700 text-white flex items-center justify-center hover:brightness-110 active:scale-95 transition-all disabled:opacity-40 flex-shrink-0">
+            <button type="submit" disabled={!text.trim() || sending} aria-label="Send sealed message" className="w-10 h-10 rounded-full bg-gradient-to-br from-violet-500 to-indigo-700 text-white flex items-center justify-center hover:brightness-110 active:scale-95 transition-all disabled:opacity-40 flex-shrink-0">
               <Send className="w-[18px] h-[18px]" />
             </button>
           </form>
@@ -472,7 +461,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
             <p className="text-white/45 text-sm mt-1.5">Ultra-private conversations</p>
           </div>
 
-          {/* room templates */}
+          {/* room templates — every chamber is born on the dark-web path */}
           <div className="space-y-2.5 mt-7">
             {TEMPLATES.map(({ kind, title, body, level, expiry, Icon, tint, ring }, i) => (
               <div key={kind} className={`rounded-3xl border ${ring} bg-gradient-to-br ${tint} backdrop-blur-2xl p-4 animate-ghost-enter shadow-[0_16px_48px_-20px_rgba(76,36,160,0.55),inset_0_1px_0_rgba(255,255,255,0.07)]`} style={{ animationDelay: `${i * 80}ms` }}>
@@ -487,7 +476,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
                 </div>
                 <div className="flex items-center gap-2 mt-3">
                   <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/30 border border-white/10 text-violet-100/80 text-[10px] font-semibold tracking-wide">
-                    <Lock className="w-2.5 h-2.5" /> {level}
+                    <Lock className="w-2.5 h-2.5" /> {level} · E2EE
                   </span>
                   <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/30 border border-white/10 text-white/45 text-[10px]">
                     <Timer className="w-2.5 h-2.5" /> {expiry}
@@ -515,6 +504,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
                     >
                       {busy ? "Sealing…" : `Open ${title}`}
                     </button>
+                    <p className="text-white/30 text-[11px] mt-2 text-center">Onion-routed · end-to-end encrypted from the first message.</p>
                   </div>
                 )}
               </div>
@@ -544,7 +534,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="text-white text-sm font-semibold truncate">{c.name}</p>
-                        <p className="text-violet-200/60 text-[10px] font-semibold tracking-[0.14em] mt-0.5">{tpl.level.toUpperCase()}</p>
+                        <p className="text-violet-200/60 text-[10px] font-semibold tracking-[0.14em] mt-0.5">{tpl.level.toUpperCase()} · E2EE</p>
                       </div>
                       {c.gone && <span className="text-[10px] text-white/30 flex-shrink-0">faded</span>}
                     </div>
@@ -575,7 +565,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
               ))}
             </div>
             <input value={joinId} onChange={(e) => setJoinId(e.target.value)} placeholder="Chamber ID" className="mt-2.5 w-full px-4 py-2.5 rounded-2xl bg-black/30 border border-white/10 text-sm text-white placeholder:text-white/25 focus:outline-none focus:border-violet-400/50" />
-            <input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder={joinKind === "secure" ? "Encryption key" : "Share code"} className="mt-2 w-full px-4 py-2.5 rounded-2xl bg-black/30 border border-white/10 text-sm text-white placeholder:text-white/25 focus:outline-none focus:border-violet-400/50" />
+            <input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="Encryption key" className="mt-2 w-full px-4 py-2.5 rounded-2xl bg-black/30 border border-white/10 text-sm text-white placeholder:text-white/25 focus:outline-none focus:border-violet-400/50" />
             <button onClick={handleJoin} disabled={busy} className="mt-2.5 w-full py-3 rounded-full bg-white/[0.08] border border-white/15 text-white text-sm font-semibold hover:bg-white/[0.14] disabled:opacity-50 transition-all">
               {busy ? "Entering…" : "Enter chamber"}
             </button>
@@ -583,7 +573,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
 
           {err && <p className="text-red-300/90 text-xs mt-4 text-center">{err}</p>}
           <p className="text-center text-white/20 text-[11px] mt-6 leading-relaxed max-w-[280px] mx-auto">
-            Chambers show almost nothing — no names, no photos, no trails. Secure rooms are encrypted end to end.
+            Every message is sealed on your device, onion-routed, and encrypted end to end. The vault shows almost nothing — no names, no photos, no trails.
           </p>
         </div>
       </div>
