@@ -1,209 +1,593 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { ArrowLeft, Ghost, EyeOff, Network } from "lucide-react";
+import {
+  ArrowLeft,
+  Ghost,
+  Lock,
+  Timer,
+  EyeOff,
+  UserX,
+  Copy,
+  Check,
+  LogOut,
+  Users,
+  Send,
+  ShieldCheck,
+  Vault,
+  ChevronRight,
+} from "lucide-react";
 import { ghostApi } from "@/lib/api";
-import { generateEphemeralKey, encryptEphemeral, decryptEphemeral, setEphemeralKey, getEphemeralKey, wipeEphemeralKey, deriveDarkKey } from "@/lib/crypto";
+import DarkChambers from "./DarkChambers";
 
-export default function GhostChat({ initialRoomId, initialCode, onClose }: { initialRoomId?: string; initialCode?: string; onClose: () => void }) {
+type Phase = "landing" | "entering" | "setup" | "active";
+
+const FEATURES = [
+  {
+    Icon: UserX,
+    title: "Temporary Alias",
+    body: "You appear under a random alias — never your name or photo.",
+  },
+  {
+    Icon: Lock,
+    title: "Private Rooms",
+    body: "Invite-only rooms protected by a short share code.",
+  },
+  {
+    Icon: Timer,
+    title: "Ephemeral Messages",
+    body: "Rooms and messages fade away automatically with time.",
+  },
+  {
+    Icon: EyeOff,
+    title: "Reduced Identity Exposure",
+    body: "No profile, no status, no read trails. Just the moment.",
+  },
+];
+
+const DURATIONS = [
+  { label: "30 min", minutes: 30 },
+  { label: "1 hour", minutes: 60 },
+  { label: "24 hours", minutes: 1440 },
+];
+
+function formatEndsIn(expiresAt: string | null, now: number) {
+  if (!expiresAt) return "";
+  const ms = new Date(expiresAt).getTime() - now;
+  if (ms <= 0) return "ending…";
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return "under a minute left";
+  if (m < 60) return `${m}m left`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${m % 60}m left`;
+  return `${Math.floor(h / 24)}d ${h % 24}h left`;
+}
+
+function GhostOrb({ size = "lg" }: { size?: "lg" | "sm" }) {
+  const dims = size === "lg" ? "w-24 h-24" : "w-10 h-10";
+  const icon = size === "lg" ? "w-11 h-11" : "w-5 h-5";
+  return (
+    <span className={`relative ${dims} flex-shrink-0`} aria-hidden>
+      {/* soft atmospheric halo — calm, never neon */}
+      <span className="absolute inset-0 -m-4 rounded-full bg-[radial-gradient(circle,rgba(139,92,246,0.28),transparent_70%)]" />
+      <span className={`relative ${dims} rounded-full bg-gradient-to-b from-[#1c1440] to-[#0d0a24] border border-violet-400/25 flex items-center justify-center shadow-[0_16px_48px_-16px_rgba(124,78,255,0.45),inset_0_1px_0_rgba(255,255,255,0.08)]`}>
+        <Ghost className={`${icon} text-violet-200`} strokeWidth={1.6} />
+      </span>
+    </span>
+  );
+}
+
+export default function GhostChat({ initialRoomId, initialCode, initialView, onClose }: { initialRoomId?: string; initialCode?: string; initialView?: "ghost" | "chambers"; onClose: () => void }) {
+  const [showChambers, setShowChambers] = useState(initialView === "chambers" && !(initialRoomId && initialCode));
+  const [phase, setPhase] = useState<Phase>(initialRoomId && initialCode ? "entering" : "landing");
+  const [enterTarget, setEnterTarget] = useState<"setup" | "active">(
+    initialRoomId && initialCode ? "active" : "setup"
+  );
+  const [setupTab, setSetupTab] = useState<"create" | "join">("create");
+
   const [roomId, setRoomId] = useState<string | null>(initialRoomId || null);
   const [code, setCode] = useState(initialCode || "");
   const [joinId, setJoinId] = useState("");
   const [roomName, setRoomName] = useState("");
-  const [state, setState] = useState<any>(null);
+  const [duration, setDuration] = useState(60);
+  const [room, setRoom] = useState<{ id: string; name: string; expiresAt: string; participantCount?: number; revealed?: boolean } | null>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [identities, setIdentities] = useState<any[] | null>(null);
+  const [myAlias, setMyAlias] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState(false);
   const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [err, setErr] = useState("");
-  const [darkMode, setDarkMode] = useState(false);
-  const [onion, setOnion] = useState<string | null>(null);
-  const [ephemeralId, setEphemeralId] = useState<string | null>(null);
-  const [darkAlias, setDarkAlias] = useState<string | null>(null);
-  const [hops, setHops] = useState<any[]>([]);
+  const [now, setNow] = useState(() => Date.now());
   const endRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (initialRoomId && initialCode) {
-      ghostApi.join(initialRoomId, initialCode).catch(() => {});
-    }
-    return () => {
-      if (roomId) wipeEphemeralKey(roomId);
-    };
-  }, []);
-
-  const load = async () => {
-    if (!roomId) return;
-    try {
-      if (darkMode) {
-        const d: any = await ghostApi.darkMessages(roomId);
-        setState(d.room);
-        setOnion(d.room.onion || null);
-        let k: string | null = getEphemeralKey(roomId);
-        if (!k && code) {
-          try { k = await deriveDarkKey(code, roomId); setEphemeralKey(roomId, k); } catch {}
-        }
-        if (k) {
-          const dec = await Promise.all(d.messages.map(async (m: any) => {
-            const ct = m.ciphertext || m.text;
-            const plain = await decryptEphemeral(ct, k!).catch(() => "[decrypt failed - wrong key]");
-            return { ...m, text: plain, alias: m.alias };
-          }));
-          setMessages(dec);
-        } else {
-          // fallback: show ciphertext with hint
-          const fallback = d.messages.map((m: any) => ({ ...m, text: `Encrypted (key missing): ${String(m.ciphertext || m.text || "").slice(0, 30)}…` }));
-          setMessages(fallback);
-        }
-        return;
-      }
-      const d: any = await ghostApi.messages(roomId);
-      setState(d.room);
-      setMessages(d.messages);
-      if (d.identities) setIdentities(d.identities);
-    } catch (e: any) { setErr(e.message || "Room unavailable"); }
+  const enterGhost = (target: "setup" | "active") => {
+    setErr("");
+    setEnterTarget(target);
+    setPhase("entering");
   };
 
+  // Deliberate, premium-feeling transition into the private environment.
   useEffect(() => {
-    load();
-    if (roomId) { const iv = setInterval(load, 3000); return () => clearInterval(iv); }
-  }, [roomId, darkMode]);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages.length]);
+    if (phase !== "entering") return;
+    const t = setTimeout(() => setPhase(enterTarget), 950);
+    return () => clearTimeout(t);
+  }, [phase, enterTarget]);
 
-  const handleDarkPurge = async () => {
+  useEffect(() => {
+    const iv = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(iv);
+  }, []);
+
+  const loadMessages = async (id: string) => {
+    try {
+      const d: any = await ghostApi.messages(id);
+      setRoom(d.room);
+      setMessages(d.messages || []);
+      if (d.myAlias) setMyAlias(d.myAlias);
+      if (d.room?.revealed) {
+        setRevealed(true);
+        if (d.identities) setIdentities(d.identities);
+      }
+      return true;
+    } catch (e: any) {
+      setErr(e.message || "This room is unavailable.");
+      return false;
+    }
+  };
+
+  const joinRoom = async (id: string, ghostCode: string) => {
+    setBusy(true);
+    setErr("");
+    try {
+      const d: any = await ghostApi.join(id.trim(), ghostCode.trim());
+      if (d.myAlias) setMyAlias(d.myAlias);
+      setRoomId(id.trim());
+      setCode(ghostCode.trim());
+      const ok = await loadMessages(id.trim());
+      if (ok) setPhase("active");
+      return ok;
+    } catch (e: any) {
+      setErr(e.message || "Could not join this room. Check the details and try again.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Deep-link entry: join the shared room, then land in the active environment.
+  useEffect(() => {
+    if (initialRoomId && initialCode) {
+      joinRoom(initialRoomId, initialCode);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (phase !== "active" || !roomId) return;
+    loadMessages(roomId);
+    const iv = setInterval(() => loadMessages(roomId), 3000);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, roomId]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length, phase]);
+
+  const handleCreate = async () => {
+    setBusy(true);
+    setErr("");
+    try {
+      const d: any = await ghostApi.create(roomName.trim() || undefined, duration);
+      const id = d.roomId as string;
+      const token = (d.ghostToken || d.ghostCode || "") as string;
+      if (d.myAlias) setMyAlias(d.myAlias);
+      setRoomId(id);
+      setCode(token);
+      const ok = await loadMessages(id);
+      if (ok) setPhase("active");
+    } catch (e: any) {
+      setErr(e.message || "Could not create a room right now.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSend = async () => {
+    if (!roomId || !text.trim() || sending) return;
+    const body = text.trim();
+    setText("");
+    setSending(true);
+    try {
+      const m: any = await ghostApi.send(roomId, body);
+      setMessages((prev) => [...prev, { ...m, mine: true, alias: m.alias || myAlias }]);
+    } catch {
+      setText(body);
+      setErr("Message not sent. Try again.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleReveal = async () => {
     if (!roomId) return;
-    if (!confirm("Purge dark chamber? All messages erased without trace.")) return;
-    try { await ghostApi.darkPurge(roomId); wipeEphemeralKey(roomId); onClose(); } catch (e: any) { setErr(e.message); }
+    if (!confirm("Reveal everyone's identity in this room? This cannot be undone.")) return;
+    try {
+      const d: any = await ghostApi.reveal(roomId);
+      setRevealed(true);
+      if (d.identities) setIdentities(d.identities);
+      loadMessages(roomId);
+    } catch (e: any) {
+      setErr(e.message || "Could not reveal identities.");
+    }
+  };
+
+  const handleCopyInvite = async () => {
+    if (!roomId) return;
+    try {
+      await navigator.clipboard.writeText(`Room: ${roomId}\nCode: ${code}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setErr("Copy not available — note the room ID and code above.");
+    }
   };
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 h-full bg-[#07070c] overflow-hidden">
-      <div className={`flex items-center gap-3 px-4 py-3 border-b backdrop-blur-xl ${darkMode ? "border-emerald-500/20 bg-black/90" : "border-white/[0.06] bg-[#050508]/90"}`}>
-        <button onClick={onClose} aria-label="Close ghost chat" className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/60 hover:text-white"><ArrowLeft className="w-4 h-4" /></button>
-        <span className={`w-8 h-8 rounded-full flex items-center justify-center border ${darkMode ? "bg-emerald-500/10 border-emerald-500/20" : "bg-violet-500/10 border-violet-500/20"}`}>
-          {darkMode ? <EyeOff className="w-4 h-4 text-emerald-300" /> : <Ghost className="w-4 h-4 text-violet-300" />}
-        </span>
-        <div className="min-w-0">
-          <h2 className={`font-medium text-sm leading-none ${darkMode ? "text-emerald-300 font-mono tracking-wider" : "text-white"}`}>{state?.name || (darkMode ? "Dark Chamber" : "Ghost Mode")}</h2>
-          {roomId && <p className="text-white/30 text-[11px] mt-0.5 font-mono truncate">{roomId.slice(0, 8)} · {darkMode && onion ? `onion ${onion.slice(0,16)}…` : `code ${code}`}</p>}
-        </div>
-        {darkMode && roomId && <span className="ml-auto px-2 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/20 text-emerald-300 text-[10px] font-mono">ONION 3-HOPS</span>}
-        {roomId && !darkMode && !state?.revealed && (
-          <button onClick={async () => { try { const d: any = await ghostApi.reveal(roomId); setIdentities(d.identities); load(); } catch {} }} className="ml-auto px-3 py-1 rounded-full bg-red-500/15 border border-red-500/20 text-red-400 text-xs hover:bg-red-500/25">Reveal</button>
-        )}
-        {roomId && darkMode && <button onClick={handleDarkPurge} className="ml-2 px-3 py-1 rounded-full bg-red-500/20 border border-red-500/30 text-red-300 text-xs">Purge</button>}
-      </div>
-
-      {!roomId ? (
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          <div className="flex items-center gap-2 p-2 rounded-xl bg-black border border-white/10">
-            <span className={`text-xs font-mono ${darkMode ? "text-emerald-300" : "text-white/40"}`}>DarkWeb Mode</span>
-            <button onClick={() => setDarkMode(!darkMode)} className={`ml-auto w-10 h-5 rounded-full p-0.5 transition ${darkMode ? "bg-emerald-600" : "bg-white/20"}`}>
-              <span className={`block w-4 h-4 rounded-full bg-white transition ${darkMode ? "translate-x-5" : ""}`} />
-            </button>
-          </div>
-          {darkMode && (
-            <div className="p-4 rounded-2xl bg-emerald-500/[0.07] border border-emerald-500/20">
-              <p className="text-emerald-300 text-sm font-mono font-bold flex items-center gap-2"><EyeOff className="w-4 h-4" /> DarkWeb Chamber</p>
-              <p className="text-emerald-300/40 text-xs mt-1 font-mono">Onion-routed, E2EE, no logs, ephemeral aliases. Like Tor inside Flopram. Share onion link, messages auto-destruct.</p>
-              <p className="text-emerald-300/30 text-[11px] mt-2 font-mono">3 hops: Guard → Middle → Exit · No IP · No metadata</p>
-            </div>
-          )}
-          <div className={`p-4 rounded-2xl border ${darkMode ? "bg-emerald-500/[0.03] border-emerald-500/20" : "bg-violet-500/[0.07] border-violet-500/20"}`}>
-            <p className={`text-sm font-medium ${darkMode ? "text-emerald-200 font-mono" : "text-white"}`}>{darkMode ? "Create Dark Chamber" : "Anonymous room"}</p>
-            <p className={`text-xs mt-1 ${darkMode ? "text-emerald-300/40 font-mono" : "text-white/40"}`}>{darkMode ? "Ephemeral onion address, self-destructs after expiry. No traces." : "Random aliases until someone reveals. Self-destructs after expiry."}</p>
-            <input value={roomName} onChange={(e) => setRoomName(e.target.value)} placeholder="Room name (optional)" className="mt-3 w-full px-3 py-2.5 rounded-xl bg-white/[0.06] border border-white/10 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-violet-500/50" />
-            <button onClick={async () => {
-              try {
-                if (darkMode) {
-                  const d: any = await ghostApi.darkCreate(roomName.trim() || undefined, 60);
-                  const k = await deriveDarkKey(d.ghostCode, d.darkOnion || d.roomId);
-                  setEphemeralKey(d.roomId, k);
-                  setRoomId(d.roomId); setCode(d.ghostCode); setOnion(d.darkOnion); setEphemeralId(d.ephemeralId); setDarkAlias(d.alias); setHops(Array.isArray(d.hops) ? d.hops : []);
-                } else {
-                  const d: any = await ghostApi.create(roomName.trim() || undefined, 60);
-                  setRoomId(d.roomId); setCode(d.ghostCode);
-                }
-              } catch (e: any) { setErr(e.message || "Create failed"); }
-            }} className={`mt-3 w-full py-2.5 rounded-xl text-white text-sm font-medium ${darkMode ? "bg-emerald-700 hover:bg-emerald-600 font-mono" : "bg-violet-600 hover:bg-violet-500"}`}>{darkMode ? "Create Dark Chamber (1h)" : "Create room (1 hour)"}</button>
-            {darkMode && onion && <p className="text-emerald-300/50 text-[11px] mt-2 font-mono break-all">onion: flopram://{onion}/{roomId}#{code}</p>}
-          </div>
-          <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/[0.06]">
-            <p className="text-white text-sm font-medium">Have an invite?</p>
-            <div className="flex gap-2 mt-3">
-              <input value={joinId} onChange={(e) => setJoinId(e.target.value)} placeholder="Room ID" className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-white/[0.06] border border-white/10 text-sm text-white placeholder:text-white/30 focus:outline-none" />
-              <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code" className="w-28 px-3 py-2.5 rounded-xl bg-white/[0.06] border border-white/10 text-sm text-white placeholder:text-white/30 focus:outline-none" />
-              <button onClick={async () => {
-                if (!joinId.trim() || !code.trim()) return;
-                try {
-                  if (darkMode) {
-                    const d: any = await ghostApi.darkJoin(joinId.trim(), code.trim());
-                    const k = await deriveDarkKey(code.trim(), joinId.trim());
-                    setEphemeralKey(joinId.trim(), k);
-                    setEphemeralId(d.ephemeralId); setDarkAlias(d.alias); setHops(Array.isArray(d.hops) ? d.hops : []);
-                    setRoomId(joinId.trim());
-                  } else {
-                    await ghostApi.join(joinId.trim(), code.trim());
-                    setRoomId(joinId.trim());
-                  }
-                } catch (e: any) { setErr(e.message || "Join failed"); }
-              }} className={`px-4 rounded-xl text-white text-sm font-medium ${darkMode ? "bg-emerald-700 hover:bg-emerald-600" : "bg-emerald-600 hover:bg-emerald-500"}`}>Join</button>
-            </div>
-            {darkMode && <p className="text-emerald-300/30 text-[11px] mt-2 font-mono">Dark mode: your alias is ephemeral, onion-routed, not linked to your profile.</p>}
-          </div>
-          {err && <p className="text-red-400 text-xs">{err}</p>}
+    <div className="flex flex-col flex-1 min-h-0 h-full flopram-ghost-bg flopram-noise relative overflow-hidden">
+      {showChambers ? (
+        <div className="relative flex-1 min-h-0 flex flex-col">
+          <DarkChambers onClose={() => {
+            if (initialView === "chambers") onClose();
+            else setShowChambers(false);
+          }} />
         </div>
       ) : (
-        <>
-          {darkMode && (
-            <div className="px-4 py-2 bg-emerald-950/30 border-b border-emerald-500/20 flex items-center gap-2 overflow-x-auto">
-              <span className="text-emerald-300 text-[11px] font-mono whitespace-nowrap flex items-center gap-1.5"><Network className="w-3.5 h-3.5" /> {Array.isArray(hops) && hops.length > 0 ? hops.map((h) => h.relay || h).join(" → ") : "Guard → Middle → Exit"} · E2EE · No logs</span>
-              <span className="ml-auto text-emerald-400/50 text-[11px] font-mono whitespace-nowrap">{darkAlias || "Dark Alias"}</span>
+      <>
+      {/* soft purple atmosphere */}
+      <div className="absolute inset-0 pointer-events-none" aria-hidden>
+        <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[420px] h-[280px] rounded-full bg-[radial-gradient(ellipse,rgba(139,92,246,0.14),transparent_70%)]" />
+        <div className="absolute bottom-0 right-0 w-[300px] h-[220px] rounded-full bg-[radial-gradient(ellipse,rgba(124,78,255,0.08),transparent_70%)]" />
+      </div>
+
+      {/* ---------- LANDING: the Ghost Mode environment ---------- */}
+      {phase === "landing" && (
+        <div className="relative flex-1 min-h-0 overflow-y-auto animate-ghost-enter">
+          <div className="px-5 pt-4 pb-8 max-w-md mx-auto">
+            <div className="flex items-center">
+              <button
+                onClick={onClose}
+                aria-label="Back"
+                className="w-9 h-9 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 active:scale-95 transition-all"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <span className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-violet-500/10 border border-violet-400/20 text-violet-200/90 text-[11px] font-medium tracking-wide">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Private space
+              </span>
             </div>
-          )}
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2">
-            {messages.length === 0 && <p className="text-center text-white/25 text-xs mt-10 font-mono">{darkMode ? "Dark chamber empty — onion messages vanish on purge" : "No messages yet — say something anonymous"}</p>}
-            {messages.map((m) => {
-              const ident = identities?.find((i) => i.alias === m.alias);
-              return (
-                <div key={m.id} className={`flex ${m.mine ? "justify-end" : "justify-start"}`}>
-                  <div className={`max-w-[80%] px-3 py-2 rounded-2xl text-sm ${m.mine ? (darkMode ? "bg-emerald-700 text-white border border-emerald-500/20" : "bg-violet-600 text-white") : "bg-white/[0.06] text-white/90 border border-white/[0.06]"}`}>
-                    <p className="text-[11px] opacity-50 mb-0.5 font-mono">{darkMode ? `${m.alias} · onion` : (ident ? `@${ident.username}` : m.alias)}{m.mine ? " (you)" : ""}</p>
-                    {m.text}
-                  </div>
+
+            <div className="flex flex-col items-center text-center mt-8 animate-float">
+              <GhostOrb />
+            </div>
+            <h1 className="text-center text-white font-bold tracking-[0.32em] text-lg mt-6">
+              GHOST MODE
+            </h1>
+            <p className="text-center text-white/45 text-sm mt-2">
+              Your identity. Your choice.
+            </p>
+
+            <div className="grid grid-cols-2 gap-2.5 mt-7">
+              {FEATURES.map(({ Icon, title, body }, i) => (
+                <div
+                  key={title}
+                  className="glass-ghost rounded-3xl p-4 text-left animate-ghost-enter"
+                  style={{ animationDelay: `${i * 80}ms` }}
+                >
+                  <span className="w-9 h-9 rounded-2xl bg-violet-500/15 border border-violet-400/20 flex items-center justify-center">
+                    <Icon className="w-[18px] h-[18px] text-violet-200" strokeWidth={1.8} />
+                  </span>
+                  <p className="text-white text-[13px] font-semibold mt-2.5 leading-tight">{title}</p>
+                  <p className="text-white/40 text-[11px] leading-relaxed mt-1">{body}</p>
                 </div>
-              );
-            })}
+              ))}
+            </div>
+
+            <button
+              onClick={() => enterGhost("setup")}
+              className="mt-7 w-full py-4 rounded-full bg-gradient-to-r from-violet-500 to-purple-600 text-white text-[15px] font-semibold tracking-wide hover:brightness-110 active:scale-[0.99] transition-all shadow-glow-violet-soft"
+            >
+              ENTER GHOST MODE
+            </button>
+            <button
+              onClick={() => {
+                setSetupTab("join");
+                enterGhost("setup");
+              }}
+              className="mt-3 w-full py-2.5 text-violet-200/70 text-[13px] font-medium hover:text-violet-100 transition-colors"
+            >
+              Have an invite? Join a room
+            </button>
+
+            <button
+              onClick={() => setShowChambers(true)}
+              className="mt-4 w-full p-4 rounded-3xl border border-violet-400/20 bg-gradient-to-br from-violet-500/[0.1] to-indigo-600/[0.05] hover:border-violet-400/35 transition-all text-left flex items-center gap-3.5 active:scale-[0.99]"
+            >
+              <span className="w-11 h-11 rounded-2xl bg-gradient-to-b from-[#1c1440] to-[#0a0718] border border-violet-400/25 flex items-center justify-center flex-shrink-0">
+                <Vault className="w-5 h-5 text-violet-200" strokeWidth={1.6} />
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-white text-sm font-semibold tracking-[0.14em]">DARK CHAMBERS</span>
+                <span className="block text-white/40 text-[11px] mt-0.5">Ultra-private conversations</span>
+              </span>
+              <ChevronRight className="w-4 h-4 text-violet-200/50 flex-shrink-0" />
+            </button>
+
+            <p className="text-center text-white/25 text-[11px] mt-6 leading-relaxed max-w-[280px] mx-auto">
+              A calm, separate space in Flopram. Nothing here touches your profile or your chats.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- ENTERING: deliberate premium transition ---------- */}
+      {phase === "entering" && (
+        <div className="relative flex-1 flex flex-col items-center justify-center animate-veil px-6 text-center">
+          <div className="animate-ghost-enter flex flex-col items-center">
+            <GhostOrb />
+            <p className="text-white/80 text-sm font-medium tracking-[0.22em] mt-6">
+              ENTERING GHOST MODE
+            </p>
+            <div className="flex gap-1.5 mt-4" aria-hidden>
+              <span className="w-1.5 h-1.5 rounded-full bg-violet-300/90 animate-bounce" />
+              <span className="w-1.5 h-1.5 rounded-full bg-violet-300/90 animate-bounce [animation-delay:150ms]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-violet-300/90 animate-bounce [animation-delay:300ms]" />
+            </div>
+            <p className="text-white/30 text-xs mt-4">Preparing your private space…</p>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- SETUP: create or join ---------- */}
+      {phase === "setup" && (
+        <div className="relative flex-1 min-h-0 overflow-y-auto animate-ghost-enter">
+          <div className="px-5 pt-4 pb-8 max-w-md mx-auto">
+            <div className="flex items-center">
+              <button
+                onClick={() => setPhase("landing")}
+                aria-label="Back to Ghost Mode intro"
+                className="w-9 h-9 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 active:scale-95 transition-all"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <p className="ml-3 text-white/60 text-[11px] font-medium tracking-[0.24em]">GHOST MODE</p>
+              <button
+                onClick={onClose}
+                className="ml-auto text-white/40 hover:text-white text-xs px-2 py-1"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="flex gap-1 mt-6 p-1 rounded-full bg-white/[0.04] border border-white/[0.07]">
+              {(["create", "join"] as const).map((t) => (
+                <button
+                  key={t}
+                  onClick={() => { setSetupTab(t); setErr(""); }}
+                  className={`flex-1 py-2.5 rounded-full text-[13px] font-medium capitalize transition-all ${
+                    setupTab === t ? "bg-violet-500/25 border border-violet-400/25 text-white" : "text-white/40 hover:text-white/70 border border-transparent"
+                  }`}
+                >
+                  {t === "create" ? "New room" : "Join"}
+                </button>
+              ))}
+            </div>
+
+            {setupTab === "create" ? (
+              <div className="glass-ghost rounded-3xl p-5 mt-4">
+                <p className="text-white text-[15px] font-semibold">Create a private room</p>
+                <p className="text-white/40 text-xs mt-1 leading-relaxed">
+                  Everyone joins under a temporary alias. The room fades away when time runs out.
+                </p>
+                <input
+                  value={roomName}
+                  onChange={(e) => setRoomName(e.target.value)}
+                  placeholder="Room name (optional)"
+                  maxLength={50}
+                  className="mt-4 w-full px-4 py-3 rounded-2xl bg-white/[0.04] border border-white/10 text-sm text-white placeholder:text-white/25 focus:outline-none focus:border-violet-400/50"
+                />
+                <p className="text-white/35 text-[11px] font-medium tracking-wide mt-4 mb-2">ROOM LASTS</p>
+                <div className="flex gap-2">
+                  {DURATIONS.map((d) => (
+                    <button
+                      key={d.minutes}
+                      onClick={() => setDuration(d.minutes)}
+                      className={`flex-1 py-2.5 rounded-2xl text-xs font-medium border transition-all active:scale-95 ${
+                        duration === d.minutes
+                          ? "bg-violet-500/25 border-violet-400/40 text-white"
+                          : "bg-white/[0.03] border-white/[0.07] text-white/45 hover:text-white/75"
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  onClick={handleCreate}
+                  disabled={busy}
+                  className="mt-5 w-full py-3.5 rounded-full bg-gradient-to-r from-violet-500 to-purple-600 text-white text-sm font-semibold hover:brightness-110 active:scale-[0.99] transition-all disabled:opacity-50 shadow-glow-violet-soft"
+                >
+                  {busy ? "Creating…" : "Create private room"}
+                </button>
+              </div>
+            ) : (
+              <div className="glass-ghost rounded-3xl p-5 mt-4">
+                <p className="text-white text-[15px] font-semibold">Join with an invite</p>
+                <p className="text-white/40 text-xs mt-1 leading-relaxed">
+                  Ask the host for the room ID and share code.
+                </p>
+                <input
+                  value={joinId}
+                  onChange={(e) => setJoinId(e.target.value)}
+                  placeholder="Room ID"
+                  className="mt-4 w-full px-4 py-3 rounded-2xl bg-white/[0.04] border border-white/10 text-sm text-white placeholder:text-white/25 focus:outline-none focus:border-violet-400/50"
+                />
+                <input
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="Share code"
+                  className="mt-2 w-full px-4 py-3 rounded-2xl bg-white/[0.04] border border-white/10 text-sm text-white placeholder:text-white/25 focus:outline-none focus:border-violet-400/50"
+                />
+                <button
+                  onClick={() => joinId.trim() && code.trim() && joinRoom(joinId, code)}
+                  disabled={busy || !joinId.trim() || !code.trim()}
+                  className="mt-4 w-full py-3.5 rounded-full bg-gradient-to-r from-violet-500 to-purple-600 text-white text-sm font-semibold hover:brightness-110 active:scale-[0.99] transition-all disabled:opacity-40 shadow-glow-violet-soft"
+                >
+                  {busy ? "Joining…" : "Join room"}
+                </button>
+              </div>
+            )}
+
+            {err && <p className="text-red-300/90 text-xs mt-4 text-center">{err}</p>}
+          </div>
+        </div>
+      )}
+
+      {/* ---------- ACTIVE: the private environment (a genuine mode, not a recolor) ---------- */}
+      {phase === "active" && (
+        <div className="relative flex-1 min-h-0 flex flex-col animate-ghost-enter">
+          {/* header */}
+          <div className="flex items-center gap-3 px-4 pt-4 pb-3 border-b border-violet-300/[0.08]">
+            <button
+              onClick={onClose}
+              aria-label="Leave Ghost Mode"
+              title="Leave Ghost Mode"
+              className="w-9 h-9 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 active:scale-95 transition-all flex-shrink-0"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+            <GhostOrb size="sm" />
+            <div className="min-w-0 flex-1">
+              <h2 className="text-white font-semibold text-[15px] leading-tight truncate">
+                {room?.name || "Private Room"}
+              </h2>
+              {/* Ghost Mode status — always visible while active */}
+              <span className="inline-flex items-center gap-1.5 mt-1 px-2.5 py-0.5 rounded-full bg-violet-500/15 border border-violet-400/25 text-violet-100 text-[10px] font-semibold tracking-[0.14em]">
+                <span className="w-1.5 h-1.5 rounded-full bg-violet-300 animate-pulse" aria-hidden />
+                GHOST MODE · ACTIVE
+              </span>
+            </div>
+            <div className="text-right flex-shrink-0">
+              <p className="text-violet-100/70 text-[11px] tabular-nums">
+                {formatEndsIn(room?.expiresAt || null, now)}
+              </p>
+              {typeof room?.participantCount === "number" && (
+                <p className="text-white/30 text-[11px] flex items-center justify-end gap-1 mt-0.5">
+                  <Users className="w-3 h-3" /> {room.participantCount}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* identity strip — minimal identity by design */}
+          <div className="px-4 py-2 flex items-center gap-2 border-b border-white/[0.04]">
+            <EyeOff className="w-3.5 h-3.5 text-violet-200/50 flex-shrink-0" />
+            <p className="text-white/40 text-[11px] truncate">
+              You appear as <span className="text-violet-100 font-medium">{myAlias || "…"}</span>
+              {revealed ? (
+                <span className="text-amber-200/80"> · identities revealed</span>
+              ) : (
+                <span> · no names, no photos</span>
+              )}
+            </p>
+            {!revealed && (
+              <button
+                onClick={handleReveal}
+                className="ml-auto text-[11px] text-white/35 hover:text-violet-100 flex-shrink-0 px-1"
+              >
+                Reveal
+              </button>
+            )}
+          </div>
+
+          {/* messages */}
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4">
+            {roomId && (
+              <button
+                onClick={handleCopyInvite}
+                className="w-full mb-4 px-4 py-3 rounded-2xl bg-violet-500/[0.07] border border-dashed border-violet-300/20 text-violet-100/70 text-xs hover:bg-violet-500/[0.12] transition-colors flex items-center justify-center gap-2"
+              >
+                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copied ? "Invite copied" : "Share this room — tap to copy the invite"}
+              </button>
+            )}
+            {messages.length === 0 ? (
+              <div className="h-full min-h-[200px] flex flex-col items-center justify-center text-center">
+                <Ghost className="w-8 h-8 text-violet-200/25" strokeWidth={1.5} />
+                <p className="text-white/45 text-sm mt-3">Nothing here yet</p>
+                <p className="text-white/25 text-xs mt-1 max-w-[240px] leading-relaxed">
+                  Say hello as {myAlias || "your alias"} — it fades when the room ends.
+                </p>
+              </div>
+            ) : (
+              messages.map((m) => {
+                const ident = identities?.find((i) => i.alias === m.alias);
+                const label = revealed && ident ? `${m.alias} · ${ident.username}` : m.alias || "Alias";
+                return (
+                  <div key={m.id} className={`flex ${m.mine ? "justify-end" : "justify-start"} mb-2 animate-arrival-fade`}>
+                    <div
+                      className={`max-w-[80%] px-3.5 py-2.5 rounded-[18px] ${
+                        m.mine
+                          ? "bg-violet-500/[0.22] border border-violet-300/25 text-violet-50"
+                          : "bg-white/[0.045] border border-white/[0.08] text-white/90 backdrop-blur-md"
+                      }`}
+                    >
+                      <p className={`text-[10px] font-medium tracking-wide mb-0.5 ${m.mine ? "text-violet-100/70 text-right" : "text-violet-200/60"}`}>
+                        {label}{m.mine ? " · you" : ""}
+                      </p>
+                      <p className="text-[14px] leading-[1.55] whitespace-pre-wrap break-words">{m.text}</p>
+                    </div>
+                  </div>
+                );
+              })
+            )}
             <div ref={endRef} />
           </div>
-          <div className="flex-shrink-0 flex gap-2 px-4 py-3 border-t border-white/[0.06] bg-[#050508]/90 backdrop-blur-xl">
-            <input value={text} onChange={(e) => setText(e.target.value)}
-              onKeyDown={async (e) => {
-                if (e.key === "Enter" && text.trim()) {
-                  if (darkMode) {
-                    const k = getEphemeralKey(roomId!);
-                    if (!k) return;
-                    const ct = await encryptEphemeral(text.trim(), k);
-                    ghostApi.darkSend(roomId!, { ciphertext: ct, alias: darkAlias || "Dark", ephemeralId: ephemeralId || "anon" }).then((m: any) => { setMessages((prev) => [...prev, { id: m.id, text: text.trim(), alias: darkAlias, mine: true }]); setText(""); });
-                  } else {
-                    ghostApi.send(roomId!, text.trim()).then((m: any) => { setMessages((prev) => [...prev, m]); setText(""); });
-                  }
-                }
-              }}
-              placeholder={darkMode ? "Dark message… (onion, E2EE)" : "Type anonymously…"} className={`flex-1 px-4 py-2.5 rounded-full border text-sm placeholder:text-white/30 focus:outline-none ${darkMode ? "bg-black border-emerald-500/20 text-emerald-100 placeholder:text-emerald-300/30 focus:border-emerald-500/40 font-mono" : "bg-white/[0.06] border-white/10 text-white focus:border-violet-500/40"}`} />
-            <button onClick={async () => {
-              if (!text.trim()) return;
-              if (darkMode) {
-                const k = getEphemeralKey(roomId!);
-                if (!k) return;
-                const ct = await encryptEphemeral(text.trim(), k);
-                ghostApi.darkSend(roomId!, { ciphertext: ct, alias: darkAlias || "Dark", ephemeralId: ephemeralId || "anon" }).then((m: any) => { setMessages((prev) => [...prev, { id: m.id, text: text.trim(), alias: darkAlias, mine: true }]); setText(""); });
-              } else {
-                ghostApi.send(roomId!, text.trim()).then((m: any) => { setMessages((prev) => [...prev, m]); setText(""); });
-              }
-            }} className={`px-5 rounded-full text-white text-sm font-medium ${darkMode ? "bg-emerald-700 hover:bg-emerald-600" : "bg-violet-600 hover:bg-violet-500"}`}>Send</button>
+
+          {/* ghost composer */}
+          <div className="px-4 pb-4 pt-1">
+            <form
+              onSubmit={(e) => { e.preventDefault(); handleSend(); }}
+              className="rounded-full border border-violet-300/15 bg-[#0e0b26]/85 backdrop-blur-2xl shadow-[0_16px_40px_-20px_rgba(76,36,160,0.6),inset_0_1px_0_rgba(255,255,255,0.06)] p-1.5 pl-5 flex items-center gap-2"
+            >
+              <input
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={`Message as ${myAlias || "alias"}…`}
+                maxLength={2000}
+                className="flex-1 min-w-0 bg-transparent text-[14px] text-violet-50 placeholder:text-white/25 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!text.trim() || sending}
+                aria-label="Send"
+                className="w-10 h-10 rounded-full bg-gradient-to-br from-violet-500 to-purple-700 text-white flex items-center justify-center hover:brightness-110 active:scale-95 transition-all disabled:opacity-40 flex-shrink-0"
+              >
+                <Send className="w-[18px] h-[18px]" />
+              </button>
+            </form>
+            <p className="text-center text-white/20 text-[10px] mt-2 tracking-wide">
+              Messages disappear when the room ends
+            </p>
           </div>
-          {err && <p className="text-red-400 text-xs px-4 pb-2">{err}</p>}
-        </>
+          {err && <p className="text-red-300/90 text-xs px-5 pb-3 text-center">{err}</p>}
+        </div>
+      )}
+      </>
       )}
     </div>
   );

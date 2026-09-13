@@ -1,6 +1,6 @@
 "use client";
 
-import { Languages, X } from "lucide-react";
+import { Sparkles, X } from "lucide-react";
 
 interface TranslationViewProps {
   text: string;
@@ -8,15 +8,15 @@ interface TranslationViewProps {
 }
 
 /**
- * Inline translation card rendered under the original message text.
- * Replaces the old alert()-based translation popup.
+ * Compact inline translation card, clearly identified as Flopram AI.
+ * Kept small so AI chrome never overwhelms the conversation.
  */
 export default function TranslationView({ text, onClose }: TranslationViewProps) {
   return (
-    <div className="mt-1.5 rounded-lg border border-violet-500/20 bg-violet-500/[0.07] px-2.5 py-1.5">
+    <div className="mt-1.5 rounded-xl border border-cyan-300/[0.16] bg-cyan-400/[0.06] px-2.5 py-1.5">
       <div className="flex items-center gap-1.5 mb-0.5">
-        <Languages className="w-3 h-3 text-violet-400" />
-        <span className="text-[10px] font-medium uppercase tracking-wide text-violet-400">Translation</span>
+        <Sparkles className="w-3 h-3 text-cyan-300" />
+        <span className="text-[9px] font-bold tracking-[0.14em] text-cyan-200">FLOPRAM AI · TRANSLATION</span>
         <button
           onClick={(e) => { e.stopPropagation(); onClose(); }}
           aria-label="Hide translation"

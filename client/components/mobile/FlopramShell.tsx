@@ -77,8 +77,10 @@ interface FlopramShellProps {
   ) => void;
   onStatusesViewed: () => void;
   onOpenGhost: (roomId: string, code: string) => void;
-  onAIChatStart: (msg?: string) => void;
+  onOpenChambers?: () => void;
+  onAIChatStart: (msg?: string, contextLabel?: string) => void;
   onAIBack: () => void;
+  onStartCall?: (targetUserId: string, type: "voice" | "video") => void;
   onSelectChannel: (ch: Channel | null) => void;
   onSavedBack: () => void;
   conversation: ReactNode;
@@ -309,7 +311,7 @@ export default function FlopramShell(props: FlopramShellProps) {
               </div>
             )}
             {tab === "chats" && !secondary && totalUnread > 0 && (
-              <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-emerald-500 text-[#050508] text-[11px] font-bold flex items-center justify-center">
+              <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-gradient-to-br from-sky-400 to-brand-500 text-[#020409] text-[11px] font-bold flex items-center justify-center">
                 {totalUnread > 99 ? "99+" : totalUnread}
               </span>
             )}
@@ -360,6 +362,7 @@ export default function FlopramShell(props: FlopramShellProps) {
                   onSelectUser={props.onSelectUser}
                   onNewChat={props.onNewChat}
                   onOpenGhost={props.onOpenGhost}
+                  onOpenChambers={props.onOpenChambers}
                   onNewBroadcast={props.onNewBroadcast}
                   onOpenSaved={props.onOpenSaved}
                   onOpenFolders={props.onOpenFolders}
@@ -381,12 +384,17 @@ export default function FlopramShell(props: FlopramShellProps) {
             )}
             {secondary === null && tab === "calls" && (
               <Suspense fallback={<PanelFallback />}>
-                <CallsPanel refreshKey={callRefreshKey} />
+                <CallsPanel refreshKey={callRefreshKey} onStartCall={props.onStartCall} />
               </Suspense>
             )}
             {secondary === null && tab === "ai" && !showAIChat && (
               <Suspense fallback={<PanelFallback />}>
-                <AIPanel onChatStart={props.onAIChatStart} />
+                <AIPanel
+                  onChatStart={props.onAIChatStart}
+                  chats={chats}
+                  currentUserId={user?.id}
+                  onOpenChat={(c) => props.onSelectChat(c)}
+                />
               </Suspense>
             )}
             {secondary === null && tab === "you" && (
@@ -395,6 +403,7 @@ export default function FlopramShell(props: FlopramShellProps) {
                 onOpenSaved={openSavedFromAnywhere}
                 onOpenFolders={props.onOpenFolders}
                 onOpenGhost={() => props.onOpenGhost("", "")}
+                onOpenChambers={props.onOpenChambers}
                 onOpenSettings={() => openSecondary("settings")}
               />
             )}

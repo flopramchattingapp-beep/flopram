@@ -95,8 +95,10 @@ function ChatPageInner() {
   const [activeNav, setActiveNav] = useState<NavTab>("chats");
   const [showNewChat, setShowNewChat] = useState(false);
 const [ghostRoom, setGhostRoom] = useState<{ roomId: string; code: string } | null>(null);
+const [ghostInitialView, setGhostInitialView] = useState<"ghost" | "chambers">("ghost");
 const [showGhost, setShowGhost] = useState(false);
   const [aiInitialMessage, setAiInitialMessage] = useState<string | undefined>(undefined);
+  const [aiContextLabel, setAiContextLabel] = useState<string | undefined>(undefined);
   const [showAIChat, setShowAIChat] = useState(false);
   const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [viewProfile, setViewProfile] = useState<User | null>(null);
@@ -450,15 +452,41 @@ const [showGhost, setShowGhost] = useState(false);
     setCallState((prev) => (prev ? { ...prev, incoming: false } : prev));
   }, []);
 
+  // Dashboard-initiated call: find (or create) the 1:1 chat, then ring.
+  const handleStartCall = useCallback(async (targetUserId: string, type: "voice" | "video") => {
+    try {
+      let target = chatsRef.current.find((c: any) => !c.isGroup && (c.members || []).some((m: any) => m.id === targetUserId)) as any;
+      if (!target) {
+        target = await createChat(targetUserId);
+      }
+      const other = (target.members || []).find((m: any) => m.id !== user?.id) || { id: targetUserId, avatar: null };
+      setCallState({
+        type,
+        incoming: false,
+        chatId: target.id,
+        calleeId: other.id,
+        calleeAvatar: other.avatar || null,
+      });
+    } catch (err: any) {
+      addToast("Could not start call", err?.message || "Try again from the chat.");
+    }
+  }, [createChat, user, addToast]);
+
   const handleNavChange = useCallback((tab: NavTab) => {
     setActiveNav(tab);
     if (tab !== "ai") setShowAIChat(false);
     if (tab !== "channels") setActiveChannel(null);
   }, []);
 
-  const handleAIChatStart = useCallback((msg?: string) => {
+  const handleAIChatStart = useCallback((msg?: string, contextLabel?: string) => {
     setAiInitialMessage(msg);
+    setAiContextLabel(contextLabel);
     setShowAIChat(true);
+  }, []);
+
+  const handleAIBack = useCallback(() => {
+    setShowAIChat(false);
+    setAiContextLabel(undefined);
   }, []);
 
   const handleUpdateGroup = useCallback(async (data: { name?: string; description?: string; onlyAdminsSend?: boolean; onlyAdminsEdit?: boolean }) => {
@@ -583,7 +611,8 @@ const [showGhost, setShowGhost] = useState(false);
       <Suspense fallback={<PanelLoader />}>
         <AIChatWindow
           initialMessage={aiInitialMessage}
-          onBack={() => setShowAIChat(false)}
+          contextLabel={aiContextLabel}
+          onBack={handleAIBack}
         />
       </Suspense>
     </div>
@@ -628,6 +657,7 @@ const [showGhost, setShowGhost] = useState(false);
         <GhostChat
           initialRoomId={ghostRoom?.roomId}
           initialCode={ghostRoom?.code}
+          initialView={ghostRoom ? "ghost" : ghostInitialView}
           onClose={() => setShowGhost(false)}
         />
       )}
@@ -799,9 +829,11 @@ const [showGhost, setShowGhost] = useState(false);
         onSelectFolder={(id) => setActiveFolder(id)}
         onReplyToStatus={handleStatusReply}
         onStatusesViewed={loadStatusGroups}
-        onOpenGhost={(roomId, code) => { setGhostRoom({ roomId, code }); setShowGhost(true); }}
+        onOpenGhost={(roomId, code) => { setGhostRoom(roomId ? { roomId, code } : null); setGhostInitialView("ghost"); setShowGhost(true); }}
+        onOpenChambers={() => { setGhostRoom(null); setGhostInitialView("chambers"); setShowGhost(true); }}
         onAIChatStart={handleAIChatStart}
-        onAIBack={() => setShowAIChat(false)}
+        onAIBack={handleAIBack}
+        onStartCall={handleStartCall}
         onSelectChannel={(ch) => setActiveChannel(ch)}
         onSavedBack={() => setShowSaved(false)}
         conversation={conversationNode}
@@ -853,7 +885,8 @@ const [showGhost, setShowGhost] = useState(false);
               onSelectChat={handleSelectChat}
               onSelectUser={handleSelectUser}
               onNewChat={() => setShowNewChat(true)}
-          onOpenGhost={(roomId, code) => { setGhostRoom({ roomId, code }); setShowGhost(true); }}
+              onOpenGhost={(roomId, code) => { setGhostRoom(roomId ? { roomId, code } : null); setGhostInitialView("ghost"); setShowGhost(true); }}
+              onOpenChambers={() => { setGhostRoom(null); setGhostInitialView("chambers"); setShowGhost(true); }}
               onNewBroadcast={() => setShowNewBroadcast(true)}
               onOpenSaved={() => setShowSaved(true)}
               onOpenFolders={() => setShowFolderModal(true)}
@@ -870,10 +903,10 @@ const [showGhost, setShowGhost] = useState(false);
         )}
         <Suspense fallback={<PanelLoader />}>
           {activeNav === "status" && <div className="flex-1 min-h-0"><StatusPanel chats={chats} onReplyToStatus={handleStatusReply} /></div>}
-          {activeNav === "calls" && <div className="flex-1 min-h-0"><CallsPanel refreshKey={callRefreshKey} /></div>}
+          {activeNav === "calls" && <div className="flex-1 min-h-0"><CallsPanel refreshKey={callRefreshKey} onStartCall={handleStartCall} /></div>}
           {activeNav === "communities" && <div className="flex-1 min-h-0"><CommunitiesPanel users={users} onSelectChat={handleSelectChat} /></div>}
           {activeNav === "channels" && !activeChannel && <div className="flex-1 min-h-0"><ChannelsPanel users={users} onSelectChannel={(ch) => setActiveChannel(ch)} /></div>}
-          {activeNav === "ai" && <div className="flex-1 min-h-0"><AIPanel onChatStart={handleAIChatStart} /></div>}
+          {activeNav === "ai" && <div className="flex-1 min-h-0"><AIPanel onChatStart={handleAIChatStart} chats={chats} currentUserId={user?.id} onOpenChat={handleSelectChat} /></div>}
           {activeNav === "settings" && <div className="flex-1 min-h-0"><SettingsPanel /></div>}
         </Suspense>
       </div>
@@ -891,7 +924,8 @@ const [showGhost, setShowGhost] = useState(false);
             <Suspense fallback={<PanelLoader />}>
               <AIChatWindow
                 initialMessage={aiInitialMessage}
-                onBack={() => setShowAIChat(false)}
+                contextLabel={aiContextLabel}
+                onBack={handleAIBack}
               />
             </Suspense>
           </div>

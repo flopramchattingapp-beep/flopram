@@ -10,7 +10,7 @@ interface FilterChipProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 /**
  * Pill filter used in every filter row (chats, media, search).
- * Selected = white pill; idle = ghost pill; optional emerald dot.
+ * Selected = white pill; idle = ghost pill; optional sky dot.
  */
 export default function FilterChip({ selected = false, dot = false, className = "", children, ...rest }: FilterChipProps) {
   return (
@@ -24,7 +24,7 @@ export default function FilterChip({ selected = false, dot = false, className = 
       } ${className}`}
       {...rest}
     >
-      {dot && <span className={`w-1.5 h-1.5 rounded-full ${selected ? "bg-emerald-600" : "bg-emerald-400"}`} aria-hidden />}
+      {dot && <span className={`w-1.5 h-1.5 rounded-full ${selected ? "bg-[#2f7bff]" : "bg-sky-400"}`} aria-hidden />}
       {children}
     </button>
   );

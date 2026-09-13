@@ -37,7 +37,12 @@ import {
   ChevronLeft,
   Monitor,
   ScanLine,
+  Bell,
+  Database,
+  Phone,
+  Sparkles,
 } from "lucide-react";
+import ProfileCard from "./ProfileCard";
 import { useTheme } from "./ThemeContext";
 import { User } from "@/lib/types";
 import SubscriptionPanel from "./SubscriptionPanel";
@@ -196,6 +201,10 @@ type SettingsView =
   | "security"
   | "devices"
   | "privacy"
+  | "notifications"
+  | "storage"
+  | "calls"
+  | "ai"
   | "applock"
   | "advanced"
   | "blocked"
@@ -313,6 +322,9 @@ export default function SettingsPanel() {
   const [loadingStarred, setLoadingStarred] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [labsView, setLabsView] = useState(false);
+  const [settingsSearch, setSettingsSearch] = useState("");
+  const [storageInfo, setStorageInfo] = useState<{ used: number; limit: number | null; tier: string } | null>(null);
+  const [tierName, setTierName] = useState<string | null>(null);
   const [statusDraft, setStatusDraft] = useState<string>(
     (user as any)?.customStatus || "",
   );
@@ -687,6 +699,9 @@ export default function SettingsPanel() {
         .then((users: any[]) => setAllUsers(users))
         .catch(() => {});
     }
+    if (view === "starred") {
+      loadStarredMessages();
+    }
   }, [view]);
 
   useEffect(() => {
@@ -701,6 +716,18 @@ export default function SettingsPanel() {
         .getInviteCode()
         .then((d: any) => setInviteCode(d.referralCode))
         .catch(() => setInviteCode("error"));
+    }
+    if (view === "storage" && !storageInfo) {
+      launchApi
+        .getStorage()
+        .then((d: any) => setStorageInfo(d))
+        .catch(() => {});
+    }
+    if ((view === "ai" || view === "storage") && tierName === null) {
+      launchApi
+        .getSubscription()
+        .then((s: any) => setTierName(s?.effectiveTier || s?.tier || "free"))
+        .catch(() => setTierName("free"));
     }
   }, [view]);
 
@@ -855,6 +882,170 @@ export default function SettingsPanel() {
             </div>
           </div>
 
+          <button
+            onClick={() => setView("blocked")}
+            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
+          >
+            <div>
+              <p className="text-white text-sm text-left">Blocked contacts</p>
+              <p className="text-gray-500 text-xs mt-0.5">
+                {blockedUsers.length} blocked
+              </p>
+            </div>
+            <svg
+              className="w-4 h-4 text-gray-500"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M9 5l7 7-7 7"
+              />
+            </svg>
+          </button>
+
+          <div className="p-3 border-b border-gray-800">
+            <h3 className="text-gray-500 text-xs font-medium uppercase tracking-wide">
+              More protection
+            </h3>
+          </div>
+
+          <button
+            onClick={() => setView("applock")}
+            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
+          >
+            <div>
+              <p className="text-white text-sm text-left">App lock</p>
+              <p className="text-gray-500 text-xs mt-0.5">
+                Require a PIN to open Flopram
+              </p>
+            </div>
+            <svg
+              className="w-4 h-4 text-gray-500"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M9 5l7 7-7 7"
+              />
+            </svg>
+          </button>
+
+          <button
+            onClick={() => {
+              setView("devices");
+              handleLoadDevices();
+            }}
+            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
+          >
+            <div>
+              <p className="text-white text-sm text-left">Linked devices</p>
+              <p className="text-gray-500 text-xs mt-0.5">
+                Sessions signed in as you
+              </p>
+            </div>
+            <svg
+              className="w-4 h-4 text-gray-500"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M9 5l7 7-7 7"
+              />
+            </svg>
+          </button>
+
+          <div className="px-4 py-3 border-b border-gray-800/50">
+            <p className="text-white text-sm">Disappearing messages</p>
+            <p className="text-gray-500 text-xs mt-0.5 mb-2">
+              Default message timer. Start new chats with disappearing messages
+              set to the duration you select. This setting will not affect your
+              existing chats.
+            </p>
+            <div className="grid grid-cols-2 gap-1">
+              {DISAPPEARING_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  onClick={() => handleDisappearingChange(opt.value)}
+                  className={`px-2 py-1.5 rounded-lg text-xs transition-colors ${defaultDisappearing === opt.value ? "bg-green-600 text-white" : "bg-gray-800 text-gray-400 hover:bg-gray-700"}`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="px-4 py-3 border-b border-gray-800/50">
+            <p className="text-white text-sm">Groups</p>
+            <p className="text-gray-500 text-xs mt-0.5 mb-2">
+              Who can add me to groups. This doesn&apos;t apply to community
+              announcement groups. If you&apos;re added to a community,
+              you&apos;ll always be added to a community announcement group.
+            </p>
+            <select
+              value={groupsVis}
+              onChange={(e) => handleVisibilityChange("groups", e.target.value)}
+              className="w-full px-3 py-2 bg-gray-800 text-white rounded-lg border border-gray-700 text-sm focus:outline-none focus:border-green-500 appearance-none cursor-pointer"
+            >
+              {GROUPS_VISIBILITY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            onClick={() => setView("blocked")}
+            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
+          >
+            <div>
+              <p className="text-white text-sm text-left">Blocked contacts</p>
+              <p className="text-gray-500 text-xs mt-0.5">
+                {blockedUsers.length} blocked
+              </p>
+            </div>
+            <svg
+              className="w-4 h-4 text-gray-500"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M9 5l7 7-7 7"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (view === "notifications") {
+    return (
+      <div className="w-full h-full min-h-0 bg-[#050508] border-r border-white/[0.06] flex flex-col">
+        <SettingsHeader title="Notifications" onBack={() => setView("main")} />
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          {msg && (
+            <div className="px-4 py-2 bg-green-600/20 text-green-400 text-xs text-center">
+              {msg}
+            </div>
+          )}
+
           <div className="px-4 py-3 border-b border-gray-800/50">
             <p className="text-white text-sm">Notifications</p>
             <p className="text-gray-500 text-xs mt-0.5 mb-2">
@@ -999,71 +1190,176 @@ export default function SettingsPanel() {
               />
             </button>
           </div>
+        </div>
+      </div>
+    );
+  }
 
-          <div className="px-4 py-3 border-b border-gray-800/50">
-            <p className="text-white text-sm">Disappearing messages</p>
-            <p className="text-gray-500 text-xs mt-0.5 mb-2">
-              Default message timer. Start new chats with disappearing messages
-              set to the duration you select. This setting will not affect your
-              existing chats.
-            </p>
-            <div className="grid grid-cols-2 gap-1">
-              {DISAPPEARING_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  onClick={() => handleDisappearingChange(opt.value)}
-                  className={`px-2 py-1.5 rounded-lg text-xs transition-colors ${defaultDisappearing === opt.value ? "bg-green-600 text-white" : "bg-gray-800 text-gray-400 hover:bg-gray-700"}`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+  if (view === "storage") {
+    const used = storageInfo?.used ?? 0;
+    const limit = storageInfo?.limit ?? null;
+    const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+    const fmtMB = (b: number) => {
+      if (b < 1024) return `${b} B`;
+      if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+      if (b < 1024 * 1024 * 1024) return `${(b / 1024 / 1024).toFixed(1)} MB`;
+      return `${(b / 1024 / 1024 / 1024).toFixed(2)} GB`;
+    };
+    return (
+      <div className="w-full h-full min-h-0 bg-[#050508] border-r border-white/[0.06] flex flex-col">
+        <SettingsHeader title="Data & Storage" onBack={() => setView("main")} />
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          {msg && (
+            <div className="px-4 py-2 bg-green-600/20 text-green-400 text-xs text-center">
+              {msg}
             </div>
-          </div>
+          )}
 
-          <div className="px-4 py-3 border-b border-gray-800/50">
-            <p className="text-white text-sm">Groups</p>
-            <p className="text-gray-500 text-xs mt-0.5 mb-2">
-              Who can add me to groups. This doesn&apos;t apply to community
-              announcement groups. If you&apos;re added to a community,
-              you&apos;ll always be added to a community announcement group.
-            </p>
-            <select
-              value={groupsVis}
-              onChange={(e) => handleVisibilityChange("groups", e.target.value)}
-              className="w-full px-3 py-2 bg-gray-800 text-white rounded-lg border border-gray-700 text-sm focus:outline-none focus:border-green-500 appearance-none cursor-pointer"
-            >
-              {GROUPS_VISIBILITY_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <button
-            onClick={() => setView("blocked")}
-            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
-          >
-            <div>
-              <p className="text-white text-sm text-left">Blocked contacts</p>
-              <p className="text-gray-500 text-xs mt-0.5">
-                {blockedUsers.length} blocked
+          <div className="m-3 p-4 rounded-2xl bg-white/[0.04] border border-white/[0.06]">
+            <div className="flex items-baseline justify-between">
+              <p className="text-white text-sm font-medium">Media storage</p>
+              <p className="text-white/50 text-xs tabular-nums">
+                {fmtMB(used)}{limit ? ` of ${fmtMB(limit)}` : " used"}
               </p>
             </div>
-            <svg
-              className="w-4 h-4 text-gray-500"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
+            {limit ? (
+              <div className="mt-3 h-2 rounded-full bg-white/[0.07] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#2f7bff] to-[#22d3ee] transition-all"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            ) : (
+              <p className="text-white/40 text-xs mt-2">Unlimited on your plan.</p>
+            )}
+            {limit && (
+              <button
+                onClick={() => setView("subscription")}
+                className="mt-3 text-xs text-cyan-300 hover:text-white transition-colors"
+              >
+                Need more space? See plans →
+              </button>
+            )}
+          </div>
+
+          <div className="mx-3 mb-3 p-4 rounded-2xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-white text-sm">Link previews</p>
+              <p className="text-gray-500 text-xs mt-0.5">
+                When off, links in messages won&apos;t generate rich previews
+                or fetch remote content.
+              </p>
+            </div>
+            <button
+              onClick={handleToggleLinkPreviews}
+              className={`w-10 h-5 rounded-full relative transition-colors flex-shrink-0 ${!linkPreviewsOff ? "bg-green-600" : "bg-gray-700"}`}
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9 5l7 7-7 7"
+              <div
+                className={`absolute top-0.5 w-4 h-4 bg-white rounded-full transition-all ${!linkPreviewsOff ? "left-5" : "left-0.5"}`}
               />
-            </svg>
-          </button>
+            </button>
+          </div>
+          <p className="px-4 pb-4 text-[11px] text-white/30">
+            Photos, videos and files you send count toward your quota.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (view === "calls") {
+    const prefs = getNotifPrefs();
+    const CallToggle = ({ on, onClick }: { on: boolean; onClick: () => void }) => (
+      <button onClick={onClick} className={`w-10 h-5 rounded-full relative transition-colors flex-shrink-0 ${on ? "bg-green-600" : "bg-gray-700"}`}>
+        <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full transition-all ${on ? "left-5" : "left-0.5"}`} />
+      </button>
+    );
+    return (
+      <div className="w-full h-full min-h-0 bg-[#050508] border-r border-white/[0.06] flex flex-col">
+        <SettingsHeader title="Calls" onBack={() => setView("main")} />
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <div className="m-3 rounded-2xl bg-white/[0.03] border border-white/[0.06] divide-y divide-white/[0.05]">
+            <div className="p-4 flex items-center justify-between gap-3">
+              <div><p className="text-sm font-medium text-white">Receive calls</p><p className="text-xs text-white/45 mt-0.5">Off silently declines incoming calls</p></div>
+              <CallToggle on={prefs.calls} onClick={() => setNotifPref("calls", !prefs.calls)} />
+            </div>
+            <div className="p-4 flex items-center justify-between gap-3">
+              <div><p className="text-sm font-medium text-white">Ringtone</p><p className="text-xs text-white/45 mt-0.5">Sound when someone calls you</p></div>
+              <CallToggle on={prefs.ringtone} onClick={() => setNotifPref("ringtone", !prefs.ringtone)} />
+            </div>
+            <div className="p-4 flex items-center justify-between gap-3">
+              <div><p className="text-sm font-medium text-white">Vibration</p><p className="text-xs text-white/45 mt-0.5">Vibrate on incoming calls (mobile)</p></div>
+              <CallToggle on={prefs.vibrate} onClick={() => setNotifPref("vibrate", !prefs.vibrate)} />
+            </div>
+            <div className="p-4">
+              <button
+                onClick={() => { const stop = startRingtone({ sound: prefs.ringtone, vibrate: prefs.vibrate }); setTimeout(stop, 2600); }}
+                className="w-full py-2.5 rounded-full bg-cyan-400/[0.08] border border-cyan-300/20 text-cyan-200 text-sm font-medium hover:bg-cyan-400/[0.14] transition-colors"
+              >
+                Test ringtone
+              </button>
+            </div>
+          </div>
+          <div className="mx-3 mb-3 p-4 rounded-2xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-white text-sm">Protect IP address</p>
+              <p className="text-gray-500 text-xs mt-0.5">
+                Relay calls through Flopram servers to hide your IP from other callers.
+              </p>
+            </div>
+            <button
+              onClick={handleToggleProtectIp}
+              className={`w-10 h-5 rounded-full relative transition-colors flex-shrink-0 ${protectIp ? "bg-green-600" : "bg-gray-700"}`}
+            >
+              <div
+                className={`absolute top-0.5 w-4 h-4 bg-white rounded-full transition-all ${protectIp ? "left-5" : "left-0.5"}`}
+              />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (view === "ai") {
+    const premium = tierName && tierName !== "free";
+    const rows = [
+      { title: "Smart replies", body: "Short reply ideas under new messages.", state: "On" },
+      { title: "Tone rewrite", body: "Restyle a draft before sending.", state: "On" },
+      { title: "Summaries & drafts", body: "Catch up or answer from the AI tab.", state: "On" },
+      { title: "Message translation", body: premium ? `Included on your ${tierName} plan.` : "Needs Flopram Premium.", state: premium ? "On" : "Premium" },
+    ];
+    return (
+      <div className="w-full h-full min-h-0 bg-[#050508] border-r border-white/[0.06] flex flex-col">
+        <SettingsHeader title="Flopram AI" onBack={() => setView("main")} />
+        <div className="flex-1 min-h-0 overflow-y-auto p-3">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-[#2f7bff]/[0.12] to-[#22d3ee]/[0.06] border border-cyan-300/15 mb-2">
+            <p className="text-white text-sm font-medium">Your conversations, understood</p>
+            <p className="text-white/45 text-xs mt-1 leading-relaxed">
+              Flopram AI works inside your chats and the AI tab. It only reads what it needs for the task you ask for.
+            </p>
+          </div>
+          <div className="rounded-2xl bg-white/[0.03] border border-white/[0.06] divide-y divide-white/[0.05]">
+            {rows.map((r) => (
+              <div key={r.title} className="p-4 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-white">{r.title}</p>
+                  <p className="text-xs text-white/45 mt-0.5">{r.body}</p>
+                </div>
+                <span className={`px-2.5 py-1 rounded-full text-[11px] font-medium flex-shrink-0 ${r.state === "On" ? "bg-emerald-500/10 border border-emerald-500/20 text-emerald-300" : "bg-amber-500/10 border border-amber-500/20 text-amber-300"}`}>
+                  {r.state}
+                </span>
+              </div>
+            ))}
+          </div>
+          {!premium && (
+            <button
+              onClick={() => setView("subscription")}
+              className="mt-2 w-full py-3 rounded-full bg-gradient-to-r from-[#2f7bff] to-[#0ea5e9] text-white text-sm font-semibold hover:brightness-110 transition-all"
+            >
+              Unlock translation with Premium
+            </button>
+          )}
         </div>
       </div>
     );
@@ -1157,42 +1453,6 @@ export default function SettingsPanel() {
               Hyper-Locale.
             </p>
           </button>
-
-          <div className="px-4 py-3 border-b border-gray-800/50">
-            <p className="text-white text-sm">Protect IP address in calls</p>
-            <p className="text-gray-500 text-xs mt-0.5 mb-2">
-              Relay calls through Flopram servers to protect your IP address
-              from other callers.
-            </p>
-            <div className="flex items-center justify-end">
-              <button
-                onClick={handleToggleProtectIp}
-                className={`w-10 h-5 rounded-full relative transition-colors flex-shrink-0 ${protectIp ? "bg-green-600" : "bg-gray-700"}`}
-              >
-                <div
-                  className={`absolute top-0.5 w-4 h-4 bg-white rounded-full transition-all ${protectIp ? "left-5" : "left-0.5"}`}
-                />
-              </button>
-            </div>
-          </div>
-
-          <div className="px-4 py-3 border-b border-gray-800/50">
-            <p className="text-white text-sm">Turn off link previews</p>
-            <p className="text-gray-500 text-xs mt-0.5 mb-2">
-              When disabled, links in messages won&apos;t generate rich
-              previews.
-            </p>
-            <div className="flex items-center justify-end">
-              <button
-                onClick={handleToggleLinkPreviews}
-                className={`w-10 h-5 rounded-full relative transition-colors flex-shrink-0 ${linkPreviewsOff ? "bg-green-600" : "bg-gray-700"}`}
-              >
-                <div
-                  className={`absolute top-0.5 w-4 h-4 bg-white rounded-full transition-all ${linkPreviewsOff ? "left-5" : "left-0.5"}`}
-                />
-              </button>
-            </div>
-          </div>
 
           <ConnectionDiagnostics />
         </div>
@@ -1493,6 +1753,26 @@ export default function SettingsPanel() {
                 Delete my account
               </button>
             )}
+          </div>
+
+          <div className="p-4 border-b border-gray-800">
+            <h3 className="text-gray-400 text-xs font-medium uppercase tracking-wide mb-1">
+              More of yours
+            </h3>
+            <button
+              onClick={() => setView("business")}
+              className="w-full py-2.5 flex items-center justify-between text-left"
+            >
+              <span className="text-white text-sm">Business profile</span>
+              <ChevronRight className="w-4 h-4 text-gray-500" />
+            </button>
+            <button
+              onClick={() => setView("starred")}
+              className="w-full py-2.5 flex items-center justify-between text-left"
+            >
+              <span className="text-white text-sm">Starred messages</span>
+              <ChevronRight className="w-4 h-4 text-gray-500" />
+            </button>
           </div>
         </div>
       </div>
@@ -1856,6 +2136,19 @@ export default function SettingsPanel() {
               </button>
             </div>
           </div>
+
+          <button
+            onClick={() => setView("language")}
+            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
+          >
+            <div>
+              <p className="text-white text-sm text-left">{t("App Language")}</p>
+              <p className="text-gray-500 text-xs mt-0.5">
+                {languages.find((l) => l.code === selectedLang)?.label || "English"}
+              </p>
+            </div>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
+          </button>
         </div>
       </div>
     );
@@ -1912,6 +2205,26 @@ export default function SettingsPanel() {
               Email: support@flopram.com
             </p>
           </div>
+          <button
+            onClick={() => setView("invite")}
+            className="w-full p-4 rounded-xl bg-gray-800/50 hover:bg-gray-800 transition-colors flex items-center justify-between text-left"
+          >
+            <div>
+              <p className="text-white text-sm font-medium">Invite a friend</p>
+              <p className="text-gray-400 text-xs mt-0.5">Share your invite link</p>
+            </div>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
+          </button>
+          <button
+            onClick={() => setView("advanced")}
+            className="w-full p-4 rounded-xl bg-gray-800/50 hover:bg-gray-800 transition-colors flex items-center justify-between text-left"
+          >
+            <div>
+              <p className="text-white text-sm font-medium">Advanced & diagnostics</p>
+              <p className="text-gray-400 text-xs mt-0.5">Labs, connection self-test</p>
+            </div>
+            <ChevronRight className="w-4 h-4 text-gray-500" />
+          </button>
         </div>
       </div>
     );
@@ -2096,409 +2409,90 @@ export default function SettingsPanel() {
   }
 
   return (
-    <div className="w-full h-full min-h-0 bg-[#050508] border-r border-white/[0.06] flex flex-col">
-      <div className="px-4 py-4 border-b border-white/[0.06] bg-[#050508]/80 backdrop-blur-xl">
-        <h2 className="text-[18px] font-semibold tracking-tight text-white">
+    <div className="w-full h-full min-h-0 bg-[#04060d] border-r border-white/[0.06] flex flex-col relative overflow-hidden">
+      <div className="absolute inset-0 pointer-events-none">
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(100% 40% at 50% -5%, rgba(47,123,255,0.1), transparent 60%), linear-gradient(180deg, #070b16 0%, #04060d 60%, #020409 100%)",
+          }}
+        />
+      </div>
+      <div className="relative px-4 sm:px-5 pt-5 pb-3 flex-shrink-0">
+        <p className="text-[10px] font-bold tracking-[0.28em] text-cyan-300/80">FLOPRAM</p>
+        <h2 className="text-[22px] font-bold tracking-tight text-white leading-tight mt-1">
           Settings
         </h2>
+        <p className="text-[13px] text-white/45 mt-0.5">Make Flopram yours.</p>
+        <div className="relative mt-3">
+          <svg className="w-4 h-4 text-white/30 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+          <input
+            type="text"
+            value={settingsSearch}
+            onChange={(e) => setSettingsSearch(e.target.value)}
+            placeholder="Search settings…"
+            className="w-full pl-10 pr-4 py-2.5 rounded-full bg-white/[0.05] border border-white/[0.08] text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-cyan-300/40 focus:bg-white/[0.07]"
+          />
+        </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto">
-        <div className="flex flex-col items-center py-8 px-4 relative">
-          <button
-            type="button"
-            className="relative group cursor-pointer p-0 border-none bg-transparent outline-none"
-            onClick={() =>
-              document.querySelector<HTMLInputElement>("#avatar-input")?.click()
-            }
-          >
-            <div className="w-24 h-24 rounded-full bg-green-600 flex items-center justify-center text-3xl font-bold text-white overflow-hidden border-2 border-green-500">
-              {user?.avatar ? (
-                <img
-                  src={user.avatar}
-                  alt=""
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                user?.username?.charAt(0).toUpperCase()
-              )}
-            </div>
-            <div className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-              <Camera className="w-6 h-6 text-white" />
-            </div>
-            <input
-              id="avatar-input"
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={handleAvatarUpload}
-            />
-          </button>
-          <span className="text-white font-medium text-lg mt-2">
-            {user?.username}
-          </span>
-          <span className="text-gray-400 text-sm">{user?.email}</span>
-          {avatarUploading && (
-            <p className="text-green-400 text-xs mt-1">Uploading...</p>
-          )}
+      {msg && (
+        <div className="relative mx-4 mb-2 px-3 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs text-center flex-shrink-0">
+          {msg}
         </div>
+      )}
 
-        <div className="border-t border-gray-800">
-          <button
-            onClick={() => setView("account")}
-            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
-          >
-            <div className="flex items-center gap-3">
-              <UserIcon className="w-5 h-5 text-gray-400" />
-              <span className="text-white text-sm">{t("Account")}</span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-500" />
-          </button>
+      <div className="relative flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 pb-8">
+        <ProfileCard user={user} />
 
-          <button
-            onClick={() => {
-              setView("devices");
-              handleLoadDevices();
-            }}
-            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
-          >
-            <div className="flex items-center gap-3">
-              <svg
-                className="w-5 h-5 text-gray-400"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-                />
-              </svg>
-              <span className="text-white text-sm">Linked Devices</span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-500" />
-          </button>
-
-          <button
-            onClick={() => setView("privacy")}
-            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
-          >
-            <div className="flex items-center gap-3">
-              <svg
-                className="w-5 h-5 text-gray-400"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                />
-              </svg>
-              <span className="text-white text-sm">{t("Privacy")}</span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-500" />
-          </button>
-
-          <button
-            onClick={() => setView("applock")}
-            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
-          >
-            <div className="flex items-center gap-3">
-              <svg
-                className="w-5 h-5 text-gray-400"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
-                />
-              </svg>
-              <span className="text-white text-sm">App Lock</span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-500" />
-          </button>
-
-          <div className="px-4 py-3 border-b border-gray-800/50">
-            <label className="text-xs text-gray-500 font-medium uppercase tracking-wide">
-              Display Name
-            </label>
-            <div className="flex items-center justify-between mt-1">
-              {editingName ? (
-                <div className="flex items-center gap-2 flex-1">
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="flex-1 px-3 py-1.5 bg-gray-800 text-white rounded-lg border border-gray-700 focus:outline-none focus:border-green-500 text-sm"
-                    autoFocus
-                  />
-                  <button
-                    onClick={handleSaveName}
-                    className="text-green-500 text-sm font-medium"
-                  >
-                    Save
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <span className="text-white text-sm">{user?.username}</span>
-                  <button
-                    onClick={() => setEditingName(true)}
-                    className="text-green-500 text-sm"
-                  >
-                    Edit
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="px-4 py-3 border-b border-gray-800/50">
-            <label className="text-xs text-gray-500 font-medium uppercase tracking-wide">
-              Phone
-            </label>
-            <div className="flex items-center justify-between mt-1">
-              <span className="text-white text-sm">
-                {user?.phone || "Not set"}
-              </span>
+        <p className="text-[11px] font-bold tracking-[0.16em] text-white/30 pt-5 pb-2.5">SECTIONS</p>
+        <div className="grid grid-cols-2 gap-2.5">
+          {(
+            [
+              { id: "account", title: "Account", body: "Profile, name, phone", Icon: UserIcon, tint: "from-[#2f7bff] to-[#0ea5e9]", action: () => setView("account") },
+              { id: "privacy", title: "Privacy & Security", body: "Visibility and locks", Icon: Shield, tint: "from-[#7c3aed] to-[#4c1d95]", action: () => setView("privacy") },
+              { id: "notifications", title: "Notifications", body: "Banners and sounds", Icon: Bell, tint: "from-[#f59e0b] to-[#f97316]", action: () => setView("notifications") },
+              { id: "appearance", title: "Appearance", body: "Theme and style", Icon: Palette, tint: "from-[#ec4899] to-[#8b5cf6]", action: () => setView("appearance") },
+              { id: "storage", title: "Data & Storage", body: "Usage and space", Icon: Database, tint: "from-[#06b6d4] to-[#2f7bff]", action: () => setView("storage") },
+              { id: "calls", title: "Calls", body: "Ringtone and IP", Icon: Phone, tint: "from-[#10b981] to-[#0ea5e9]", action: () => setView("calls") },
+              { id: "ai", title: "AI", body: "Smart replies, translate", Icon: Sparkles, tint: "from-[#22d3ee] to-[#2f7bff]", action: () => setView("ai") },
+              { id: "payments", title: "Payments", body: "Balance and history", Icon: CreditCard, tint: "from-[#eab308] to-[#f97316]", action: () => { setView("payments"); loadPayments(); } },
+              { id: "help", title: "Help & Support", body: "Help and feedback", Icon: HelpCircle, tint: "from-[#64748b] to-[#334155]", action: () => setView("help") },
+            ] as const
+          )
+            .filter((s) => {
+              const q = settingsSearch.trim().toLowerCase();
+              return !q || s.title.toLowerCase().includes(q) || s.body.toLowerCase().includes(q);
+            })
+            .map(({ id, title, body, Icon, tint, action }) => (
               <button
-                onClick={() => {
-                  setEditingPhone(true);
-                  setView("account");
-                }}
-                className="text-green-500 text-xs"
+                key={id}
+                onClick={action}
+                className="text-left rounded-3xl p-3.5 border border-white/[0.07] bg-white/[0.03] hover:border-cyan-300/25 hover:bg-white/[0.05] active:scale-[0.98] transition-all animate-rise"
               >
-                Edit
+                <span className={`w-9 h-9 rounded-2xl bg-gradient-to-br ${tint} flex items-center justify-center shadow-md`}>
+                  <Icon className="w-[18px] h-[18px] text-white" />
+                </span>
+                <span className="block text-white text-[13px] font-semibold mt-2.5 leading-tight">{title}</span>
+                <span className="block text-white/40 text-[11px] leading-snug mt-0.5">{body}</span>
               </button>
-            </div>
-          </div>
+            ))}
+        </div>
+        {settingsSearch.trim() && (
+          <p className="text-center text-white/30 text-xs pt-4">No sections match “{settingsSearch.trim()}”.</p>
+        )}
 
-          <div className="px-4 py-3 border-b border-gray-800/50">
-            <label className="text-xs text-gray-500 font-medium uppercase tracking-wide">
-              Email
-            </label>
-            <p className="text-white text-sm mt-1">{user?.email}</p>
-          </div>
-
-          <div className="px-4 py-3 border-b border-gray-800/50">
-            <label className="text-xs text-gray-500 font-medium uppercase tracking-wide">
-              Theme
-            </label>
-            <div className="flex gap-2 mt-2">
-              <button
-                onClick={() => handleThemeChange("dark")}
-                className={`flex-1 py-2 rounded-lg text-xs font-medium transition-colors ${theme === "dark" ? "bg-green-600 text-white" : "bg-gray-800 text-gray-400 hover:bg-gray-700"}`}
-              >
-                Dark
-              </button>
-              <button
-                onClick={() => handleThemeChange("light")}
-                className={`flex-1 py-2 rounded-lg text-xs font-medium transition-colors ${theme === "light" ? "bg-green-600 text-white" : "bg-gray-800 text-gray-400 hover:bg-gray-700"}`}
-              >
-                Light
-              </button>
-            </div>
-          </div>
-
-          {/* Appearance */}
+        <div className="pt-5">
           <button
-            onClick={() => setView("appearance")}
-            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
+            onClick={logout}
+            className="w-full py-3 rounded-full bg-red-500/[0.08] border border-red-500/20 text-red-300 text-sm font-medium hover:bg-red-500/[0.14] transition-colors"
           >
-            <div className="flex items-center gap-3">
-              <Palette className="w-5 h-5 text-gray-400" />
-              <span className="text-white text-sm">{t("Appearance")}</span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-500" />
+            {t("Log out")}
           </button>
-
-          {/* App Language */}
-          <button
-            onClick={() => setView("language")}
-            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
-          >
-            <div className="flex items-center gap-3">
-              <Globe className="w-5 h-5 text-gray-400" />
-              <div>
-                <span className="text-white text-sm">{t("App Language")}</span>
-                <p className="text-gray-500 text-xs mt-0.5">
-                  {languages.find((l) => l.code === selectedLang)?.label ||
-                    "English"}
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-500" />
-          </button>
-
-          {/* Help & Feedback */}
-          <button
-            onClick={() => setView("help")}
-            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
-          >
-            <div className="flex items-center gap-3">
-              <HelpCircle className="w-5 h-5 text-gray-400" />
-              <span className="text-white text-sm">{t("Help & Feedback")}</span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-500" />
-          </button>
-
-          {/* Invite a Friend */}
-          <button
-            onClick={() => setView("invite")}
-            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
-          >
-            <div className="flex items-center gap-3">
-              <UserPlus className="w-5 h-5 text-gray-400" />
-              <span className="text-white text-sm">{t("Invite a Friend")}</span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-500" />
-          </button>
-
-          <button
-            onClick={() => setView("subscription")}
-            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
-          >
-            <div className="flex items-center gap-3">
-              <svg
-                className="w-5 h-5 text-yellow-400"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"
-                />
-              </svg>
-              <span className="text-white text-sm">{t("Subscription")}</span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-500" />
-          </button>
-
-          <button
-            onClick={() => setView("business")}
-            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
-          >
-            <div className="flex items-center gap-3">
-              <svg
-                className="w-5 h-5 text-blue-400"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-                />
-              </svg>
-              <span className="text-white text-sm">
-                {t("Business Profile")}
-              </span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-500" />
-          </button>
-
-          <button
-            onClick={() => {
-              setView("payments");
-              loadPayments();
-            }}
-            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
-          >
-            <div className="flex items-center gap-3">
-              <svg
-                className="w-5 h-5 text-gray-400"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-              <span className="text-white text-sm">Payments</span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-500" />
-          </button>
-
-          <button
-            onClick={() => {
-              setView("starred");
-              loadStarredMessages();
-            }}
-            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
-          >
-            <div className="flex items-center gap-3">
-              <svg
-                className="w-5 h-5 text-yellow-400"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-              </svg>
-              <span className="text-white text-sm">
-                {t("Starred Messages")}
-              </span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-500" />
-          </button>
-
-          <button
-            onClick={() => setView("advanced")}
-            className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-800/50 transition-colors border-b border-gray-800/50"
-          >
-            <div className="flex items-center gap-3">
-              <svg
-                className="w-5 h-5 text-gray-400"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
-                />
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                />
-              </svg>
-              <span className="text-white text-sm">{t("Advanced")}</span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-500" />
-          </button>
-
-          <div className="px-4 py-3">
-            <button
-              onClick={logout}
-              className="w-full py-2.5 bg-red-600/20 text-red-400 rounded-lg text-sm font-medium hover:bg-red-600/30 transition-colors"
-            >
-              {t("Log out")}
-            </button>
-            <p className="text-center text-white/25 text-[11px] font-mono mt-3">
-              Flopram v{APP_VERSION}
-            </p>
-          </div>
+          <p className="text-center text-white/25 text-[11px] font-mono mt-3">
+            Flopram v{APP_VERSION}
+          </p>
         </div>
       </div>
     </div>

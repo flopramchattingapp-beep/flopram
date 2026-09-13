@@ -478,7 +478,7 @@ export default function ChatWindow({
   }, [displayMessages, encryptionOn]);
 
   const handleSendText = useCallback(
-    async (text: string) => {
+    async (text: string, opts?: { viewOnce?: boolean }) => {
       let sendText = text;
       if (encryptionOn && text) {
         try {
@@ -489,6 +489,7 @@ export default function ChatWindow({
           return;
         }
       }
+      const viewOnce = !!opts?.viewOnce;
       const optimisticId = `optimistic-${Date.now()}-${Math.random()}`;
       const optimisticMessage: Message = {
         id: optimisticId,
@@ -509,6 +510,7 @@ export default function ChatWindow({
         readBy: "[]",
         createdAt: new Date().toISOString(),
         _sending: true,
+        ...(viewOnce ? { viewOnce: true } : {}),
         ...(replyTo
           ? {
               replyToId: replyTo.id,
@@ -521,6 +523,23 @@ export default function ChatWindow({
           : {}),
       };
       onAddOptimisticMessage(optimisticMessage);
+      // View-once text must go over REST (socket path has no viewOnce field).
+      if (viewOnce) {
+        const payload: any = { text: sendText, viewOnce: true };
+        if (replyTo) {
+          payload.replyToId = replyTo.id;
+          setReplyTo(null);
+        }
+        try {
+          const viaRest = await messagesApi.send(chat.id, payload);
+          onAddMessage(viaRest);
+          if (getNotifPrefs().outgoingSound) playOutgoingPing();
+        } catch {
+          onFailOptimisticMessage?.(optimisticId);
+          addToast("Message not delivered", "Failed to send view-once message");
+        }
+        return;
+      }
       const data: any = { chatId: chat.id, text: sendText };
       if (replyTo) {
         data.replyToId = replyTo.id;
@@ -595,11 +614,12 @@ export default function ChatWindow({
     [onUpdateMessage],
   );
 
-  const handleSendFile = async (file: File) => {
+  const handleSendFile = async (file: File, opts?: { viewOnce?: boolean }) => {
     try {
       const formData = new FormData();
       formData.append("file", file);
       formData.append("text", "");
+      if (opts?.viewOnce) formData.append("viewOnce", "true");
       if (replyTo) {
         formData.append("replyToId", replyTo.id);
         setReplyTo(null);
@@ -896,12 +916,12 @@ export default function ChatWindow({
   };
 
   return (
-    <div className="flex-1 h-full min-h-0 max-h-full flex flex-col bg-[#050508] relative overflow-hidden">
-      {/* Subtle background */}
+    <div className="flex-1 h-full min-h-0 max-h-full flex flex-col relative overflow-hidden bg-[#04060d]">
+      {/* Flopram conversation canvas: deep navy atmosphere, soft light wells, film grain */}
       <div className="absolute inset-0 pointer-events-none">
-        <div className="absolute inset-0 bg-gradient-to-b from-white/[0.02] via-transparent to-transparent" />
+        <div className="absolute inset-0" style={{ background: "radial-gradient(110% 70% at 85% -10%, rgba(47,123,255,0.10), transparent 55%), radial-gradient(90% 60% at 8% 108%, rgba(139,92,246,0.08), transparent 55%), linear-gradient(180deg, #070b16 0%, #04060d 55%, #020409 100%)" }} />
         <div
-          className="absolute inset-0 opacity-[0.03]"
+          className="absolute inset-0 opacity-[0.035]"
           style={{
             backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
           }}
@@ -939,7 +959,7 @@ export default function ChatWindow({
           <span className="text-white/40">{getOnlineStatus()}</span>
         )}
         isApple={isApple}
-        showBack={!!onBack && !isMobile}
+        showBack={!!onBack}
         onBack={onBack}
         onTitleTap={() => {
           if (chat.isGroup) onOpenGroupInfo();
@@ -975,7 +995,7 @@ export default function ChatWindow({
                 <button
                   onClick={() => onOpenCall("video")}
                   aria-label="Video call"
-                  className="w-9 h-9 md:w-8 md:h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center hover:bg-emerald-600 shadow-sm transition-all hover:scale-[1.03] active:scale-[0.96]"
+                  className="w-9 h-9 md:w-8 md:h-8 rounded-full bg-gradient-to-br from-[#3b86ff] to-[#0ea5e9] text-white flex items-center justify-center hover:brightness-110 shadow-[0_8px_20px_-8px_rgba(47,123,255,0.7)] transition-all hover:scale-[1.03] active:scale-[0.96]"
                 >
                   <Video className="w-4 h-4" />
                 </button>
@@ -1386,7 +1406,7 @@ export default function ChatWindow({
                         />
                         <button
                           onClick={() => toggleSelect(msg.id)}
-                          className={`absolute left-0 top-1/2 -translate-y-1/2 z-20 w-5 h-5 rounded-full border flex items-center justify-center ${selectedIds.has(msg.id) ? "bg-emerald-500 border-emerald-500" : "bg-white/[0.06] border-white/20"}`}
+                           className={`absolute left-0 top-1/2 -translate-y-1/2 z-20 w-5 h-5 rounded-full border flex items-center justify-center ${selectedIds.has(msg.id) ? "bg-[#2f7bff] border-[#2f7bff]" : "bg-white/[0.06] border-white/20"}`}
                           aria-label={selectedIds.has(msg.id) ? "Deselect message" : "Select message"}
                         >
                           {selectedIds.has(msg.id) && (
@@ -1419,6 +1439,8 @@ export default function ChatWindow({
                       translatedText={translations[msg.id] || null}
                       onClearTranslation={handleClearTranslation}
                       onRetry={handleRetryMessage}
+                      chatId={chat.id}
+                      currentUserId={user?.id}
                       temporalZone={chat.temporalZone}
                       onSenderTap={(sender) => {
                         const full = chat.members.find(
@@ -1624,29 +1646,38 @@ export default function ChatWindow({
       )}
 
       {smartReplies.length > 0 && !editingMessage && (
-        <div className="relative z-10 flex-shrink-0 flex gap-2 px-3 py-2 overflow-x-auto border-t border-white/[0.04] bg-[#050508]/80 backdrop-blur-xl">
-          <span className="text-[11px] text-violet-400 self-center flex-shrink-0">
-            <Sparkles className="w-4 h-4" />
-          </span>
-          {smartReplies.map((s, i) => (
-            <button
-              key={i}
-              onClick={() => handleSendText(s)}
-              className="flex-shrink-0 px-3 py-1.5 rounded-full text-xs bg-white/[0.06] border border-white/10 text-white/70 hover:bg-white/[0.12] hover:text-white transition-colors"
-            >
-              {s}
-            </button>
-          ))}
+        <div className="relative z-10 flex-shrink-0 px-3 pt-1 pb-0">
+          <div className="rounded-2xl border border-cyan-300/[0.14] bg-[#0a0f1c]/70 backdrop-blur-xl px-2.5 py-2">
+            <div className="flex items-center gap-1.5 px-1 pb-1.5">
+              <Sparkles className="w-3 h-3 text-cyan-300" />
+              <span className="text-[9px] font-bold tracking-[0.16em] text-cyan-200">FLOPRAM AI</span>
+              <span className="text-[10px] text-white/30">· tap to send</span>
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto items-center">
+              {smartReplies.map((s, i) => (
+                <button
+                  key={i}
+                  onClick={() => handleSendText(s)}
+                  className="flex-shrink-0 max-w-[220px] truncate px-3 py-1.5 rounded-full text-xs bg-white/[0.05] border border-white/10 text-white/75 hover:border-cyan-300/40 hover:text-white transition-all active:scale-95 animate-arrival-fade"
+                  style={{ animationDelay: `${i * 60}ms` }}
+                  title={s}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 
-      <div className="relative z-10 flex-shrink-0 border-t border-white/[0.06] bg-[#050508]/90 backdrop-blur-xl">
+      <div className="relative z-10 flex-shrink-0 bg-transparent">
         <MessageInput
           onSendText={editingMessage ? handleSaveEdit : handleSendText}
           onSendFile={handleSendFile}
           onSendVoice={handleSendVoice}
           onSendLocation={handleSendLocation}
           onSendContact={handleSendContact}
+          onPaymentSent={(m) => onAddMessage(m)}
           onTyping={() => emitTyping(chat.id, user?.username || "")}
           onStopTyping={() => emitStopTyping(chat.id)}
           replyTo={editingMessage ? null : replyTo}

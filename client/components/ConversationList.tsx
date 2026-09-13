@@ -14,6 +14,7 @@ import {
   Archive,
   Search,
   User as UserIcon,
+  Vault,
 } from "lucide-react";
 // NOTE: Ghost entry point renders via GhostModeButton (own chrome).
 import { Chat, User, StatusGroup } from "@/lib/types";
@@ -40,6 +41,7 @@ interface ConversationListProps {
   onSelectUser: (user: User) => void;
   onNewChat: () => void;
   onOpenGhost?: (roomId: string, code: string) => void;
+  onOpenChambers?: () => void;
   onNewBroadcast?: () => void;
   onOpenSaved?: () => void;
   onOpenFolders?: () => void;
@@ -131,6 +133,7 @@ export default function ConversationList({
   onSelectUser,
   onNewChat,
   onOpenGhost,
+  onOpenChambers,
   onNewBroadcast,
   onOpenSaved,
   onOpenFolders,
@@ -494,6 +497,17 @@ export default function ConversationList({
             <h2 className="text-display text-white mt-1">Chats</h2>
           </div>
           {onOpenGhost && <GhostModeButton onOpen={onOpenGhost} />}
+          {onOpenChambers && (
+            <Tooltip content="Dark Chambers — ultra-private conversations" side="bottom">
+              <button
+                onClick={onOpenChambers}
+                aria-label="Open Dark Chambers"
+                className="w-11 h-11 rounded-full bg-violet-500/10 border border-violet-400/25 flex items-center justify-center text-violet-200 hover:bg-violet-500/20 active:scale-95 transition-all flopram-focus flex-shrink-0"
+              >
+                <Vault className="w-5 h-5" />
+              </button>
+            </Tooltip>
+          )}
           {onNewBroadcast && (
             <Tooltip content="New broadcast" side="bottom">
               <button

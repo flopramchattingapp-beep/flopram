@@ -6,6 +6,21 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ToastProvider";
 import { resolveMediaUrl } from "@/lib/media";
 import { MIC_CONSTRAINTS, FRONT_CAMERA_CONSTRAINTS, playRemoteLoud, stopRemoteLoud } from "@/lib/callAudio";
+import {
+  Mic,
+  MicOff,
+  Video as VideoIcon,
+  VideoOff,
+  Volume2,
+  UserPlus,
+  MoreHorizontal,
+  PhoneOff,
+  Minimize2,
+  Maximize2,
+  MonitorUp,
+  Lock,
+  X,
+} from "lucide-react";
 
 interface VideoCallProps {
   chatId: string;
@@ -23,6 +38,8 @@ interface VideoCallProps {
 }
 
 type CallStatus = "ringing" | "connecting" | "connected" | "ended";
+
+const GRAIN = `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`;
 
 export default function VideoCall({
   chatId,
@@ -56,6 +73,8 @@ export default function VideoCall({
   const [isSpeakerOn, setIsSpeakerOn] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [hasRemoteVideo, setHasRemoteVideo] = useState(type === "video");
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
 
   const { callUser, acceptCall, sendIceCandidate, endCall } = useSocket({
     onCallAccepted: (data) => {
@@ -361,6 +380,7 @@ export default function VideoCall({
         console.error("Screen share failed", err);
       }
     }
+    setMoreOpen(false);
   };
 
   const formatDuration = (sec: number) => {
@@ -381,21 +401,43 @@ export default function VideoCall({
       ? formatDuration(duration)
       : "Call ended";
 
-  // ——— Ended ———
+  /* Shared bits ------------------------------------------------ */
+
+  const StatusPill = () => (
+    <div className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#060b16]/70 backdrop-blur-xl border border-white/10 shadow-lg">
+      <Lock className="w-3 h-3 text-cyan-300" />
+      <span className="text-white/80 text-xs font-medium">Encrypted</span>
+      {callStatus === "connected" && (
+        <>
+          <span className="w-1 h-1 rounded-full bg-white/25" />
+          <span className="text-cyan-200 text-xs font-semibold tabular-nums">{formatDuration(duration)}</span>
+        </>
+      )}
+      {callStatus !== "connected" && callStatus !== "ended" && (
+        <>
+          <span className="w-1 h-1 rounded-full bg-white/25" />
+          <span className="text-white/60 text-xs">{statusText}</span>
+        </>
+      )}
+    </div>
+  );
+
+  /* ——— Ended ——— */
   if (callStatus === "ended") {
     return (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-        <div className="w-full max-w-sm bg-[#1a1a1e] rounded-[28px] border border-white/10 shadow-2xl p-8 text-center">
-          <div className="w-16 h-16 mx-auto rounded-full bg-white/5 border border-white/10 flex items-center justify-center mb-4">
-            <svg className="w-7 h-7 text-white/60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 8l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M5 3a2 2 0 00-2 2v1c0 8.284 6.716 15 15 15h1a2 2 0 002-2v-3.28a1 1 0 00-.684-.948l-4.493-1.498a1 1 0 00-1.21.502l-1.13 2.257a11.042 11.042 0 01-5.516-5.517l2.257-1.128a1 1 0 00.502-1.21L9.228 3.683A1 1 0 008.279 3H5z" />
-            </svg>
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#020409]/85 backdrop-blur-md p-4">
+        <div className="absolute inset-0 pointer-events-none">
+          <div className="absolute inset-0" style={{ background: "radial-gradient(80% 50% at 50% 0%, rgba(47,123,255,0.12), transparent 65%)" }} />
+        </div>
+        <div className="relative w-full max-w-sm bg-[#0a0f1c]/95 rounded-[28px] border border-white/10 shadow-2xl p-8 text-center">
+          <div className="w-16 h-16 mx-auto rounded-full bg-gradient-to-br from-[#2f7bff]/25 to-[#22d3ee]/15 border border-cyan-300/20 flex items-center justify-center mb-4">
+            <PhoneOff className="w-7 h-7 text-cyan-200" />
           </div>
-          <p className="text-white font-semibold">Call ended</p>
-          <p className="text-white/50 text-sm mt-1">{duration > 0 ? formatDuration(duration) : "No answer"}</p>
+          <p className="text-white font-semibold text-lg">Call ended</p>
+          <p className="text-white/50 text-sm mt-1 tabular-nums">{duration > 0 ? formatDuration(duration) : "No answer"}</p>
           <button
             onClick={onClose}
-            className="mt-6 w-full py-3 bg-white text-black rounded-full font-medium hover:bg-white/90 transition-colors"
+            className="mt-6 w-full py-3 bg-white text-black rounded-full font-semibold hover:bg-white/90 active:scale-[0.98] transition-all"
           >
             Close
           </button>
@@ -404,16 +446,16 @@ export default function VideoCall({
     );
   }
 
-  // ——— Minimized ———
+  /* ——— Minimized ——— */
   if (isMinimized) {
     return (
-      <div className="fixed bottom-4 right-4 z-[100] w-[min(300px,calc(100vw-2rem))] bg-[#1a1a1e] rounded-[20px] shadow-2xl border border-white/10 overflow-hidden">
+      <div className="fixed bottom-4 right-4 z-[100] w-[min(300px,calc(100vw-2rem))] bg-[#0a0f1c]/95 rounded-[20px] shadow-2xl border border-white/10 overflow-hidden backdrop-blur-xl">
         <div className="relative bg-black">
           {type === "video" && hasRemoteVideo ? (
             <video ref={remoteVideoRef} autoPlay playsInline className="w-full h-44 object-cover" />
           ) : (
-            <div className="h-32 flex flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#1e1e24] to-black">
-              <div className="w-14 h-14 rounded-full bg-white/10 border border-white/10 flex items-center justify-center text-white font-bold overflow-hidden">
+            <div className="h-32 flex flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#0d1830] to-black">
+              <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#2f7bff] to-[#0ea5e9] flex items-center justify-center text-white font-bold overflow-hidden">
                 {peerAvatar ? (
                   <img src={peerAvatar} alt="" className="w-full h-full object-cover" />
                 ) : (
@@ -421,27 +463,22 @@ export default function VideoCall({
                 )}
               </div>
               <p className="text-white text-sm font-medium">{displayName}</p>
-              <p className="text-white/50 text-xs">{statusText}</p>
+              <p className="text-white/50 text-xs tabular-nums">{statusText}</p>
             </div>
           )}
           <button
             onClick={() => setIsMinimized(false)}
-            className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 backdrop-blur text-white flex items-center justify-center hover:bg-black/80"
+            aria-label="Expand call"
+            className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 backdrop-blur border border-white/10 text-white flex items-center justify-center hover:bg-black/80"
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 20v-4m0 4h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
-            </svg>
+            <Maximize2 className="w-3.5 h-3.5" />
           </button>
           <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex items-center gap-2">
-            <button onClick={toggleMute} className={`w-9 h-9 rounded-full flex items-center justify-center ${isMuted ? "bg-red-500 text-white" : "bg-white/15 text-white backdrop-blur"}`}>
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={isMuted ? "M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" : "M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"} />
-              </svg>
+            <button onClick={toggleMute} aria-label={isMuted ? "Unmute" : "Mute"} className={`w-9 h-9 rounded-full flex items-center justify-center backdrop-blur border transition-all active:scale-95 ${isMuted ? "bg-white text-black border-white" : "bg-white/15 text-white border-white/10"}`}>
+              {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
             </button>
-            <button onClick={handleEndCall} className="w-9 h-9 rounded-full bg-red-500 text-white flex items-center justify-center">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 8l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M5 3a2 2 0 00-2 2v1c0 8.284 6.716 15 15 15h1a2 2 0 002-2v-3.28a1 1 0 00-.684-.948l-4.493-1.498a1 1 0 00-1.21.502l-1.13 2.257a11.042 11.042 0 01-5.516-5.517l2.257-1.128a1 1 0 00.502-1.21L9.228 3.683A1 1 0 008.279 3H5z" />
-              </svg>
+            <button onClick={handleEndCall} aria-label="End call" className="w-9 h-9 rounded-full bg-gradient-to-br from-rose-500 to-red-600 text-white flex items-center justify-center shadow-lg shadow-red-500/30 active:scale-95 transition-all">
+              <PhoneOff className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -450,61 +487,53 @@ export default function VideoCall({
     );
   }
 
-  // ——— Incoming ringing (needs Accept/Decline) ———
+  /* ——— Incoming ringing (needs Accept/Decline) ——— */
   if (callStatus === "ringing" && incoming) {
     return (
-      <div className="fixed inset-0 z-[100] bg-[#050508] flex flex-col overflow-hidden">
-        <div className="absolute inset-0">
-          <div className="absolute inset-0 bg-gradient-to-b from-[#1a1a2e]/60 via-[#0a0a0f] to-black" />
-          <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")` }} />
+      <div className="fixed inset-0 z-[100] bg-[#020409] flex flex-col overflow-hidden">
+        {/* blue / cyan atmosphere */}
+        <div className="absolute inset-0 pointer-events-none">
+          <div className="absolute inset-0" style={{ background: "radial-gradient(90% 55% at 50% 0%, rgba(47,123,255,0.16), transparent 65%), radial-gradient(70% 45% at 50% 110%, rgba(34,211,238,0.1), transparent 65%), linear-gradient(180deg, #060b16 0%, #020409 70%)" }} />
+          <div className="absolute inset-0 opacity-[0.035]" style={{ backgroundImage: GRAIN }} />
         </div>
 
-        <div className="relative flex-1 flex flex-col items-center justify-center px-6 py-10 text-center">
-          <p className="text-white/40 text-[11px] tracking-[0.2em] uppercase font-medium mb-8">Incoming {type} call</p>
+        <div className="relative flex-1 min-h-0 flex flex-col items-center justify-center px-6 py-8 landscape:py-4 text-center overflow-y-auto">
+          <p className="text-cyan-200/70 text-[11px] tracking-[0.24em] uppercase font-semibold mb-6 landscape:mb-3">Incoming {type} call</p>
 
-          <div className="relative mb-6">
-            <div className="absolute inset-0 rounded-full bg-white/5 animate-ping [animation-duration:2s]" style={{ transform: "scale(1.25)" }} />
-            <div className="absolute inset-0 rounded-full border border-white/10 animate-pulse" style={{ transform: "scale(1.18)" }} />
-            <div className="relative w-28 h-28 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-3xl font-bold text-white shadow-2xl ring-1 ring-white/20 overflow-hidden">
+          <div className="relative mb-6 landscape:mb-3">
+            <div className="absolute -inset-3 rounded-full border border-cyan-300/20 animate-ping [animation-duration:2.2s]" />
+            <div className="absolute -inset-6 rounded-full border border-[#2f7bff]/15 animate-ping [animation-duration:2.2s] [animation-delay:0.5s]" />
+            <div className="relative w-28 h-28 landscape:w-20 landscape:h-20 rounded-full bg-gradient-to-br from-[#2f7bff] via-[#0ea5e9] to-[#22d3ee] flex items-center justify-center text-3xl landscape:text-2xl font-bold text-white shadow-[0_0_60px_-10px_rgba(47,123,255,0.7)] ring-1 ring-white/25 overflow-hidden">
               {peerAvatar ? (
                 <img src={peerAvatar} alt="" className="w-full h-full object-cover" />
               ) : (
                 displayName.charAt(0).toUpperCase()
               )}
             </div>
-            <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-green-500 border-[3px] border-[#0a0a0f] flex items-center justify-center">
+            <div className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-[#060b16] border border-white/15 flex items-center justify-center">
               {type === "video" ? (
-                <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                </svg>
+                <VideoIcon className="w-4 h-4 text-cyan-200" />
               ) : (
-                <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                </svg>
+                <Mic className="w-4 h-4 text-cyan-200" />
               )}
             </div>
           </div>
 
-          <h2 className="text-white text-[28px] font-semibold tracking-tight">{displayName}</h2>
-          <p className="text-white/50 text-sm mt-1">Flopram • End-to-end encrypted</p>
-
-          <div className="mt-10 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-            <span className="text-white/60 text-xs tracking-wide">{type === "video" ? "Video" : "Voice"} call</span>
-          </div>
+          <h2 className="text-white text-[28px] landscape:text-[22px] font-bold tracking-tight">{displayName}</h2>
+          <p className="text-white/45 text-sm mt-1 flex items-center gap-1.5">
+            <Lock className="w-3 h-3 text-cyan-300/70" /> Flopram · End-to-end encrypted
+          </p>
         </div>
 
-        <div className="relative px-6 pb-10 pt-6">
-          <div className="mx-auto max-w-sm flex items-center justify-between gap-6">
+        <div className="relative px-6 pb-10 landscape:pb-5 pt-4">
+          <div className="mx-auto max-w-xs flex items-center justify-between gap-6">
             <div className="flex flex-col items-center gap-2">
               <button
                 onClick={declineCall}
-                className="w-[64px] h-[64px] rounded-full bg-[#ff3b30] text-white flex items-center justify-center shadow-lg shadow-red-500/20 hover:bg-[#ff2d20] active:scale-95 transition-all"
+                className="w-16 h-16 rounded-full bg-gradient-to-br from-rose-500 to-red-600 text-white flex items-center justify-center shadow-lg shadow-red-500/30 hover:brightness-110 active:scale-95 transition-all"
                 aria-label="Decline"
               >
-                <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 8l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M5 3a2 2 0 00-2 2v1c0 8.284 6.716 15 15 15h1a2 2 0 002-2v-3.28a1 1 0 00-.684-.948l-4.493-1.498a1 1 0 00-1.21.502l-1.13 2.257a11.042 11.042 0 01-5.516-5.517l2.257-1.128a1 1 0 00.502-1.21L9.228 3.683A1 1 0 008.279 3H5z" />
-                </svg>
+                <PhoneOff className="w-7 h-7" />
               </button>
               <span className="text-white/60 text-xs">Decline</span>
             </div>
@@ -512,24 +541,13 @@ export default function VideoCall({
             <div className="flex flex-col items-center gap-2">
               <button
                 onClick={answerCall}
-                className="w-[64px] h-[64px] rounded-full bg-[#34c759] text-white flex items-center justify-center shadow-lg shadow-green-500/25 hover:bg-[#30b753] active:scale-95 transition-all"
+                className="w-16 h-16 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 text-white flex items-center justify-center shadow-lg shadow-emerald-500/30 hover:brightness-110 active:scale-95 transition-all"
                 aria-label="Accept"
               >
-                <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                </svg>
+                {type === "video" ? <VideoIcon className="w-7 h-7" /> : <Mic className="w-7 h-7" />}
               </button>
               <span className="text-white/60 text-xs">Accept</span>
             </div>
-          </div>
-
-          <div className="mt-8 flex items-center justify-center gap-2">
-            <button className="w-10 h-10 rounded-full bg-white/10 backdrop-blur border border-white/10 text-white/80 flex items-center justify-center hover:bg-white/15 transition-colors" title="Message">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-              </svg>
-            </button>
-            <span className="text-white/30 text-xs ml-1">Swipe to reply</span>
           </div>
         </div>
 
@@ -538,70 +556,113 @@ export default function VideoCall({
     );
   }
 
-  // ——— Fullscreen active / outgoing ringing ———
+  /* ——— Fullscreen active / outgoing ringing : cinematic stage ——— */
   const isVideo = type === "video";
 
+  const DockButton = ({
+    onClick,
+    label,
+    active,
+    children,
+  }: {
+    onClick: () => void;
+    label: string;
+    active?: boolean;
+    children: React.ReactNode;
+  }) => (
+    <button
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`w-12 h-12 rounded-full flex items-center justify-center transition-all active:scale-95 ${
+        active
+          ? "bg-white text-black shadow-lg"
+          : "bg-white/10 text-white hover:bg-white/18 border border-white/10"
+      }`}
+    >
+      {children}
+    </button>
+  );
+
   return (
-    <div className="fixed inset-0 z-[100] bg-black flex flex-col overflow-hidden">
-      {/* Remote */}
-      <div className="absolute inset-0 bg-[#050508]">
+    <div className="fixed inset-0 z-[100] bg-[#020409] flex flex-col overflow-hidden">
+      {/* cinematic participant area */}
+      <div className="absolute inset-0">
         {isVideo ? (
           <>
             <video ref={remoteVideoRef} autoPlay playsInline className="w-full h-full object-cover" />
+            {/* cinematic grade: vignette + legibility gradients + cool tone */}
+            <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-[#020409]/70 via-transparent to-[#020409]/80" />
+            <div className="absolute inset-0 pointer-events-none" style={{ boxShadow: "inset 0 0 140px 40px rgba(2,4,9,0.75)" }} />
+            <div className="absolute inset-0 pointer-events-none bg-[#2f7bff]/[0.05]" />
             {!hasRemoteVideo && callStatus !== "connected" && (
-              <div className="absolute inset-0 bg-gradient-to-b from-[#0f0f1a] via-[#0a0a0f] to-black flex flex-col items-center justify-center p-6">
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 bg-gradient-to-b from-[#060b16] via-[#040810] to-black">
+                <div className="absolute inset-0 pointer-events-none" style={{ background: "radial-gradient(70% 45% at 50% 30%, rgba(47,123,255,0.15), transparent 70%)" }} />
                 <div className="relative mb-6">
-                  <div className="absolute inset-0 rounded-full bg-white/5 animate-ping [animation-duration:2.2s]" style={{ transform: "scale(1.2)" }} />
-                  <div className="w-28 h-28 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-3xl font-bold text-white shadow-xl ring-1 ring-white/15">
-                    {displayName.charAt(0).toUpperCase()}
+                  <div className="absolute -inset-2 rounded-full border border-cyan-300/20 animate-ping [animation-duration:2.2s]" />
+                  <div className="relative w-28 h-28 rounded-full bg-gradient-to-br from-[#2f7bff] via-[#0ea5e9] to-[#22d3ee] flex items-center justify-center text-3xl font-bold text-white shadow-[0_0_50px_-10px_rgba(47,123,255,0.7)] ring-1 ring-white/20 overflow-hidden">
+                    {peerAvatar ? (
+                      <img src={peerAvatar} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      displayName.charAt(0).toUpperCase()
+                    )}
                   </div>
                 </div>
-                <p className="text-white text-xl font-semibold">{displayName}</p>
-                <p className="text-white/50 text-sm mt-1">{statusText}</p>
+                <p className="relative text-white text-xl font-bold">{displayName}</p>
+                <p className="relative text-white/50 text-sm mt-1">{statusText}</p>
               </div>
             )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/30 pointer-events-none" />
+            {/* lower-third name chip */}
+            <div className="absolute left-4 bottom-36 landscape:bottom-28 z-10 pointer-events-none">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/50 backdrop-blur-md border border-white/10">
+                <span className={`w-1.5 h-1.5 rounded-full ${callStatus === "connected" ? "bg-emerald-400 animate-pulse" : "bg-amber-300 animate-pulse"}`} />
+                <span className="text-white text-xs font-medium max-w-[180px] truncate">{displayName}</span>
+                {callStatus === "connected" && <span className="text-cyan-200 text-xs tabular-nums">{formatDuration(duration)}</span>}
+              </div>
+            </div>
           </>
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-b from-[#16162a] via-[#0e0e18] to-black flex flex-col items-center justify-center p-6">
-            <div className="absolute inset-0 opacity-[0.04]" style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")` }} />
+          <div className="absolute inset-0 flex flex-col items-center justify-center p-6 overflow-y-auto">
+            {/* blue / cyan atmospheric lighting */}
+            <div className="absolute inset-0 pointer-events-none" style={{ background: "radial-gradient(75% 50% at 50% 28%, rgba(47,123,255,0.18), transparent 70%), radial-gradient(60% 40% at 50% 100%, rgba(34,211,238,0.1), transparent 70%), linear-gradient(180deg, #060b16 0%, #020409 75%)" }} />
+            <div className="absolute inset-0 opacity-[0.035] pointer-events-none" style={{ backgroundImage: GRAIN }} />
             <div className="relative flex flex-col items-center">
               <div className="relative">
                 {!isMuted && callStatus === "connected" && (
                   <>
-                    <div className="absolute inset-0 rounded-full border border-white/10 animate-ping [animation-duration:1.8s]" style={{ transform: "scale(1.35)" }} />
-                    <div className="absolute inset-0 rounded-full border border-white/5 animate-ping [animation-duration:1.8s] [animation-delay:0.4s]" style={{ transform: "scale(1.55)" }} />
+                    <div className="absolute -inset-3 rounded-full border border-cyan-300/20 animate-ping [animation-duration:1.8s]" />
+                    <div className="absolute -inset-7 rounded-full border border-[#2f7bff]/15 animate-ping [animation-duration:1.8s] [animation-delay:0.4s]" />
                   </>
                 )}
-                <div className="relative w-32 h-32 rounded-full bg-gradient-to-br from-violet-500 via-indigo-500 to-indigo-700 flex items-center justify-center text-4xl font-bold text-white shadow-2xl ring-1 ring-white/15 overflow-hidden">
+                <div className="relative w-32 h-32 landscape:w-24 landscape:h-24 rounded-full bg-gradient-to-br from-[#2f7bff] via-[#0ea5e9] to-[#22d3ee] flex items-center justify-center text-4xl landscape:text-3xl font-bold text-white shadow-[0_0_60px_-12px_rgba(47,123,255,0.8)] ring-1 ring-white/20 overflow-hidden">
                   {peerAvatar ? (
                     <img src={peerAvatar} alt="" className="w-full h-full object-cover" />
                   ) : (
                     displayName.charAt(0).toUpperCase()
                   )}
                 </div>
-                <div className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-white/10 backdrop-blur border border-white/15 flex items-center justify-center">
-                  <svg className="w-4 h-4 text-white/80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                  </svg>
+                <div className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-[#060b16]/90 backdrop-blur border border-white/15 flex items-center justify-center">
+                  <Lock className="w-3.5 h-3.5 text-cyan-200" />
                 </div>
               </div>
 
-              <h2 className="text-white text-2xl font-semibold tracking-tight mt-8">{displayName}</h2>
-              <p className="text-white/50 text-sm mt-1">Flopram • End-to-end encrypted</p>
+              <h2 className="text-white text-2xl landscape:text-xl font-bold tracking-tight mt-8 landscape:mt-4">{displayName}</h2>
+              <p className="text-white/45 text-sm mt-1">Flopram · End-to-end encrypted</p>
 
-              <div className="mt-6 flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 backdrop-blur">
-                <span className={`w-2 h-2 rounded-full ${callStatus === "connected" ? "bg-green-500 animate-pulse" : "bg-amber-400 animate-pulse"}`} />
-                <span className="text-white/80 text-xs font-medium tracking-wide">{statusText}</span>
+              <div className="mt-6 landscape:mt-3 flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/[0.06] border border-white/10 backdrop-blur-xl">
+                <span className={`w-2 h-2 rounded-full ${callStatus === "connected" ? "bg-emerald-400 animate-pulse" : "bg-amber-300 animate-pulse"}`} />
+                <span className="text-white/85 text-xs font-medium tracking-wide tabular-nums">{statusText}</span>
               </div>
 
               {callStatus === "connected" && !isMuted && (
-                <div className="mt-8 flex items-center gap-1">
-                  <span className="w-1 h-6 bg-white/80 rounded-full animate-[wave_1s_ease-in-out_infinite]" style={{ animationDelay: "0ms" }} />
-                  <span className="w-1 h-8 bg-white/60 rounded-full animate-[wave_1s_ease-in-out_infinite]" style={{ animationDelay: "150ms" }} />
-                  <span className="w-1 h-5 bg-white/80 rounded-full animate-[wave_1s_ease-in-out_infinite]" style={{ animationDelay: "300ms" }} />
-                  <span className="w-1 h-7 bg-white/60 rounded-full animate-[wave_1s_ease-in-out_infinite]" style={{ animationDelay: "450ms" }} />
-                  <span className="w-1 h-4 bg-white/50 rounded-full animate-[wave_1s_ease-in-out_infinite]" style={{ animationDelay: "600ms" }} />
+                <div className="mt-8 landscape:mt-4 flex items-end gap-1 h-8" aria-hidden>
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <span
+                      key={i}
+                      className="w-1 rounded-full bg-cyan-200/80 animate-[wave_1s_ease-in-out_infinite]"
+                      style={{ height: `${16 + ((i * 7) % 16)}px`, animationDelay: `${i * 150}ms` }}
+                    />
+                  ))}
                 </div>
               )}
             </div>
@@ -609,120 +670,143 @@ export default function VideoCall({
         )}
       </div>
 
-      {/* Top bar */}
-      <div className="relative z-10 flex items-center justify-between px-4 py-3">
+      {/* top bar */}
+      <div className="relative z-10 flex items-center justify-between px-4 py-3 landscape:py-2">
         <button
           onClick={() => setIsMinimized(true)}
-          className="w-9 h-9 rounded-full bg-black/40 backdrop-blur border border-white/10 text-white/80 flex items-center justify-center hover:bg-black/60 transition-colors"
-          aria-label="Minimize"
+          className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-xl border border-white/10 text-white/80 flex items-center justify-center hover:bg-black/65 active:scale-95 transition-all"
+          aria-label="Minimize call"
         >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-          </svg>
+          <Minimize2 className="w-4 h-4" />
         </button>
 
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/40 backdrop-blur border border-white/10">
-          <svg className="w-3.5 h-3.5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-          </svg>
-          <span className="text-white/80 text-xs font-medium">Encrypted</span>
-          {callStatus === "connected" && <span className="text-white/40 text-xs">• {formatDuration(duration)}</span>}
-        </div>
+        <StatusPill />
 
-        <div className="w-9" />
+        <button
+          onClick={() => { setMoreOpen((v) => !v); setAddOpen(false); }}
+          className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-xl border border-white/10 text-white/80 flex items-center justify-center hover:bg-black/65 active:scale-95 transition-all"
+          aria-label="Call options"
+        >
+          <MoreHorizontal className="w-4 h-4" />
+        </button>
       </div>
 
-      {/* Local PiP */}
+      {/* floating participant preview (local) */}
       <div
-        className={`absolute z-10 overflow-hidden bg-[#0a0a0f] border border-white/15 shadow-2xl transition-all ${
-          isVideo ? "bottom-[120px] right-4 w-[112px] h-[148px] rounded-[18px]" : "bottom-[120px] right-4 w-[96px] h-[96px] rounded-full"
-        } ${isVideoOff ? "hidden" : "flex items-center justify-center"}`}
+        className={`absolute z-20 overflow-hidden bg-[#060b16] border border-cyan-200/25 shadow-[0_18px_44px_-12px_rgba(47,123,255,0.55)] ${
+          isVideo
+            ? "bottom-36 landscape:bottom-auto landscape:top-1/2 landscape:-translate-y-1/2 right-4 landscape:right-6 w-28 h-36 rounded-[20px]"
+            : "bottom-36 landscape:bottom-auto landscape:top-1/2 landscape:-translate-y-1/2 right-4 landscape:right-6 w-24 h-24 rounded-full"
+        }`}
       >
-        <video ref={localVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
-        {isVideoOff && (
-          <div className="absolute inset-0 bg-[#1a1a1e] flex items-center justify-center">
-            <svg className="w-6 h-6 text-white/30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-            </svg>
+        {isVideo ? (
+          <>
+            <video ref={localVideoRef} autoPlay playsInline muted className={`w-full h-full object-cover ${isVideoOff ? "invisible" : ""}`} />
+            {isVideoOff && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-gradient-to-b from-[#0d1830] to-[#04060d]">
+                <span className="w-10 h-10 rounded-full bg-white/10 border border-white/10 flex items-center justify-center text-sm font-bold text-white overflow-hidden">
+                  {user?.avatar ? (
+                    <img src={resolveMediaUrl(user.avatar)} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    (user?.username || "?").charAt(0).toUpperCase()
+                  )}
+                </span>
+                <VideoOff className="w-3.5 h-3.5 text-white/40" />
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#0d1830] to-[#04060d]">
+            <span className="w-12 h-12 rounded-full bg-gradient-to-br from-[#2f7bff] to-[#0ea5e9] flex items-center justify-center text-lg font-bold text-white overflow-hidden ring-1 ring-white/20">
+              {user?.avatar ? (
+                <img src={resolveMediaUrl(user.avatar)} alt="" className="w-full h-full object-cover" />
+              ) : (
+                (user?.username || "?").charAt(0).toUpperCase()
+              )}
+            </span>
           </div>
         )}
         {isScreenSharing && (
-          <span className="absolute top-2 left-2 text-[10px] font-medium tracking-wide px-2 py-1 rounded-full bg-green-500 text-white">Sharing</span>
+          <span className="absolute top-2 left-2 text-[10px] font-semibold tracking-wide px-2 py-1 rounded-full bg-cyan-400 text-[#020409]">Sharing</span>
         )}
+        <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2 text-[9px] font-medium tracking-wide px-2 py-0.5 rounded-full bg-black/55 text-white/80 backdrop-blur">
+          You{isMuted ? " · muted" : ""}
+        </span>
       </div>
 
-      {/* Bottom controls — glass pill */}
-      <div className="relative z-10 mt-auto px-4 pb-8 pt-4">
-        <div className="mx-auto max-w-[420px]">
-          <div className="flex items-center justify-center gap-2 p-2 rounded-full bg-[#1a1a1e]/90 backdrop-blur-xl border border-white/10 shadow-2xl">
-            <button
-              onClick={toggleMute}
-              className={`w-12 h-12 rounded-full flex items-center justify-center transition-all active:scale-95 ${isMuted ? "bg-red-500 text-white shadow-lg shadow-red-500/20" : "bg-white/10 text-white hover:bg-white/15 border border-white/10"}`}
-              aria-label={isMuted ? "Unmute" : "Mute"}
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={isMuted ? "M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" : "M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"} />
-              </svg>
+      {/* floating glass control dock */}
+      <div className="relative z-10 mt-auto px-4 pb-6 landscape:pb-3 pt-4">
+        {/* popovers */}
+        {moreOpen && (
+          <div className="mx-auto max-w-[420px] mb-2 p-1.5 rounded-3xl bg-[#0a0f1c]/95 backdrop-blur-2xl border border-white/10 shadow-2xl animate-pop-in">
+            <button onClick={() => { setIsMinimized(true); setMoreOpen(false); }} className="w-full px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] flex items-center gap-3 text-left">
+              <Minimize2 className="w-4 h-4 text-white/70" />
+              <span className="text-sm text-white">Minimize call</span>
             </button>
-
-            {!isVideo && (
-              <button
-                onClick={toggleSpeaker}
-                className={`w-12 h-12 rounded-full flex items-center justify-center transition-all active:scale-95 ${isSpeakerOn ? "bg-white text-black" : "bg-white/10 text-white hover:bg-white/15 border border-white/10"}`}
-                aria-label="Speaker"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-                </svg>
-              </button>
-            )}
-
-            <button
-              onClick={handleEndCall}
-              className="w-14 h-14 rounded-full bg-[#ff3b30] text-white flex items-center justify-center shadow-lg shadow-red-500/25 hover:bg-[#ff2d20] active:scale-95 transition-all mx-1"
-              aria-label="End call"
-            >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 8l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M5 3a2 2 0 00-2 2v1c0 8.284 6.716 15 15 15h1a2 2 0 002-2v-3.28a1 1 0 00-.684-.948l-4.493-1.498a1 1 0 00-1.21.502l-1.13 2.257a11.042 11.042 0 01-5.516-5.517l2.257-1.128a1 1 0 00.502-1.21L9.228 3.683A1 1 0 008.279 3H5z" />
-              </svg>
-            </button>
-
-            {isVideo ? (
-              <>
-                <button
-                  onClick={toggleVideo}
-                  className={`w-12 h-12 rounded-full flex items-center justify-center transition-all active:scale-95 ${isVideoOff ? "bg-red-500 text-white" : "bg-white/10 text-white hover:bg-white/15 border border-white/10"}`}
-                  aria-label={isVideoOff ? "Turn on camera" : "Turn off camera"}
-                >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={isVideoOff ? "M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z M21 3l-6 6m0 0V3m0 6h6" : "M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"} />
-                  </svg>
-                </button>
-                <button
-                  onClick={toggleScreenShare}
-                  className={`w-12 h-12 rounded-full flex items-center justify-center transition-all active:scale-95 ${isScreenSharing ? "bg-white text-black" : "bg-white/10 text-white hover:bg-white/15 border border-white/10"}`}
-                  aria-label="Share screen"
-                >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                  </svg>
-                </button>
-              </>
-            ) : (
-              <button
-                onClick={() => setIsVideoOff(false)}
-                className="w-12 h-12 rounded-full bg-white/10 text-white hover:bg-white/15 border border-white/10 flex items-center justify-center active:scale-95 transition-all"
-                aria-label="More"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
-                </svg>
+            {isVideo && (
+              <button onClick={toggleScreenShare} className="w-full px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] flex items-center gap-3 text-left">
+                <MonitorUp className="w-4 h-4 text-white/70" />
+                <span className="text-sm text-white">{isScreenSharing ? "Stop sharing" : "Share screen"}</span>
+                {isScreenSharing && <span className="ml-auto text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cyan-400/15 border border-cyan-300/25 text-cyan-200">ON</span>}
               </button>
             )}
           </div>
+        )}
+        {addOpen && (
+          <div className="mx-auto max-w-[420px] mb-2 p-4 rounded-3xl bg-[#0a0f1c]/95 backdrop-blur-2xl border border-white/10 shadow-2xl animate-pop-in">
+            <div className="flex items-start gap-3">
+              <span className="w-9 h-9 rounded-full bg-gradient-to-br from-[#2f7bff]/30 to-[#22d3ee]/20 border border-cyan-300/25 flex items-center justify-center flex-shrink-0">
+                <UserPlus className="w-4 h-4 text-cyan-100" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white">Add people</p>
+                <p className="text-xs text-white/50 leading-relaxed mt-0.5">
+                  Group calls start from a group chat — open one and tap call to bring everyone in.
+                </p>
+              </div>
+              <button onClick={() => setAddOpen(false)} aria-label="Dismiss" className="ml-auto w-7 h-7 rounded-full bg-white/[0.06] flex items-center justify-center text-white/60 hover:text-white flex-shrink-0">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="mx-auto max-w-[440px]">
+          <div className="flex items-center justify-center gap-2 landscape:gap-1.5 p-2 rounded-full bg-[#0a0f1c]/80 backdrop-blur-2xl border border-white/12 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.08)]">
+            <DockButton onClick={toggleMute} label={isMuted ? "Unmute microphone" : "Mute microphone"} active={isMuted}>
+              {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+            </DockButton>
+
+            {isVideo && (
+              <DockButton onClick={toggleVideo} label={isVideoOff ? "Turn camera on" : "Turn camera off"} active={isVideoOff}>
+                {isVideoOff ? <VideoOff className="w-5 h-5" /> : <VideoIcon className="w-5 h-5" />}
+              </DockButton>
+            )}
+
+            <DockButton onClick={toggleSpeaker} label={isSpeakerOn ? "Speaker off" : "Speaker on"} active={isSpeakerOn}>
+              <Volume2 className="w-5 h-5" />
+            </DockButton>
+
+            <DockButton onClick={() => { setAddOpen((v) => !v); setMoreOpen(false); }} label="Add people" active={addOpen}>
+              <UserPlus className="w-5 h-5" />
+            </DockButton>
+
+            <DockButton onClick={() => { setMoreOpen((v) => !v); setAddOpen(false); }} label="More options" active={moreOpen}>
+              <MoreHorizontal className="w-5 h-5" />
+            </DockButton>
+
+            {/* End Call — the only strongly red element */}
+            <button
+              onClick={handleEndCall}
+              className="w-14 h-14 rounded-full bg-gradient-to-br from-rose-500 to-red-600 text-white flex items-center justify-center shadow-lg shadow-red-500/35 hover:brightness-110 active:scale-95 transition-all mx-1"
+              aria-label="End call"
+            >
+              <PhoneOff className="w-6 h-6" />
+            </button>
+          </div>
 
           {callStatus === "ringing" && !incoming && (
-            <p className="text-center text-white/40 text-xs mt-3 tracking-wide">Ringing…</p>
+            <p className="text-center text-white/40 text-xs mt-3 tracking-wide animate-pulse">Ringing…</p>
           )}
         </div>
       </div>

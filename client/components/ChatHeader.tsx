@@ -1,7 +1,7 @@
 "use client";
 
 import { ReactNode } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Lock } from "lucide-react";
 import { resolveMediaUrl } from "@/lib/media";
 
 interface ChatHeaderProps {
@@ -23,9 +23,9 @@ interface ChatHeaderProps {
 }
 
 /**
- * Reusable conversation header: back button, avatar + title + live
- * status line, and a slot for action controls. Used by 1:1, group
- * and channel conversations for a consistent top bar.
+ * Flopram conversation header: back · avatar · name · presence ·
+ * subtle security state · voice / video / more.
+ * The "End-to-end encrypted" hint stays a quiet pill, never a banner.
  */
 export default function ChatHeader({
   title,
@@ -45,7 +45,7 @@ export default function ChatHeader({
   const avatar = (
     <div className="relative flex-shrink-0">
       <div
-        className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold text-white overflow-hidden border border-white/10 shadow-sm shadow-glow-soft ${avatarGradient} ${avatarRing ? "ring-2 ring-emerald-500 ring-offset-2 ring-offset-[#050508]" : ""}`}
+        className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold text-white overflow-hidden border border-white/15 ${avatarGradient} ${avatarRing ? "ring-2 ring-emerald-400/80 ring-offset-2 ring-offset-[#05070d]" : ""}`}
       >
         {avatarUrl ? (
           <img src={resolveMediaUrl(avatarUrl)} alt="" className="w-full h-full object-cover" />
@@ -55,72 +55,89 @@ export default function ChatHeader({
       </div>
       {online !== null && (
         <span
-          className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#050508] pointer-events-none ${online ? "bg-emerald-500" : "bg-white/20"}`}
+          className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#05070d] pointer-events-none ${online ? "bg-emerald-400" : "bg-white/25"}`}
+          aria-hidden
         />
       )}
     </div>
   );
   return (
     <div
-      className={`relative z-30 flex items-center justify-between px-3 sm:px-4 py-3 border-b border-white/[0.06] ${isApple ? "bg-[#050508]/60 backdrop-blur-2xl" : "bg-[#050508]/80 backdrop-blur-xl"}`}
+      className={`relative z-30 px-3 sm:px-4 pt-3 pb-2 border-b border-white/[0.06] ${
+        isApple ? "bg-[#05070d]/70 backdrop-blur-2xl" : "bg-[#070b16]/80 backdrop-blur-xl"
+      }`}
     >
-      <div className="flex items-center gap-3 min-w-0 flex-1">
-        {showBack && onBack && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onBack();
-            }}
-            aria-label="Back to chats"
-            className="md:hidden w-8 h-8 -ml-1 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/60"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-        )}
-        {onAvatarTap ? (
-          <div className="flex items-center gap-3 min-w-0 flex-1">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          {showBack && onBack && (
             <button
-              type="button"
-              onClick={onAvatarTap}
-              aria-label={avatarRing ? `View ${title} status updates` : `Open details for ${title}`}
-              className="cursor-pointer bg-transparent border-none p-0 outline-none flex-shrink-0"
+              onClick={(e) => {
+                e.stopPropagation();
+                onBack();
+              }}
+              aria-label="Back to chats"
+              className="w-9 h-9 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 active:scale-95 transition-all flex-shrink-0"
             >
-              {avatar}
+              <ArrowLeft className="w-4 h-4" />
             </button>
+          )}
+          {onAvatarTap ? (
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={onAvatarTap}
+                aria-label={avatarRing ? `View ${title} status updates` : `Open details for ${title}`}
+                className="cursor-pointer bg-transparent border-none p-0 outline-none flex-shrink-0 rounded-full"
+              >
+                {avatar}
+              </button>
+              <button
+                type="button"
+                className="min-w-0 flex-1 cursor-pointer group text-left bg-transparent border-none p-0 outline-none"
+                onClick={onTitleTap}
+                aria-label={`Open details for ${title}`}
+              >
+                <h2 className="text-white font-semibold text-[15px] leading-tight truncate transition-colors">
+                  {title}
+                </h2>
+                <div className="text-xs mt-0.5 truncate flex items-center gap-1.5 min-w-0">
+                  <span className="text-white/55 truncate">{status}</span>
+                  <span className="inline-flex items-center gap-1 text-[10px] text-white/35 bg-white/[0.04] border border-white/[0.07] rounded-full px-2 py-px flex-shrink-0">
+                    <Lock className="w-2.5 h-2.5 text-emerald-400/70" aria-hidden />
+                    End-to-end encrypted
+                  </span>
+                </div>
+              </button>
+            </div>
+          ) : (
             <button
               type="button"
-              className="min-w-0 flex-1 cursor-pointer group text-left bg-transparent border-none p-0 outline-none"
+              className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer group text-left bg-transparent border-none p-0 outline-none"
               onClick={onTitleTap}
               aria-label={`Open details for ${title}`}
             >
-              <h2 className="text-white font-medium text-[15px] leading-none truncate group-hover:text-white transition-colors">
-                {title}
-              </h2>
-              <div className="text-xs mt-0.5 truncate">{status}</div>
+              {avatar}
+              <div className="min-w-0 flex-1">
+                <h2 className="text-white font-semibold text-[15px] leading-tight truncate transition-colors">
+                  {title}
+                </h2>
+                <div className="text-xs mt-0.5 truncate flex items-center gap-1.5 min-w-0">
+                  <span className="text-white/55 truncate">{status}</span>
+                  <span className="inline-flex items-center gap-1 text-[10px] text-white/35 bg-white/[0.04] border border-white/[0.07] rounded-full px-2 py-px flex-shrink-0">
+                    <Lock className="w-2.5 h-2.5 text-emerald-400/70" aria-hidden />
+                    End-to-end encrypted
+                  </span>
+                </div>
+              </div>
             </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer group text-left bg-transparent border-none p-0 outline-none"
-            onClick={onTitleTap}
-            aria-label={`Open details for ${title}`}
-          >
-            {avatar}
-            <div className="min-w-0 flex-1">
-              <h2 className="text-white font-medium text-[15px] leading-none truncate group-hover:text-white transition-colors">
-                {title}
-              </h2>
-              <div className="text-xs mt-0.5 truncate">{status}</div>
-            </div>
-          </button>
-        )}
-      </div>
-      <div
-        className="flex items-center gap-1 flex-shrink-0"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {children}
+          )}
+        </div>
+        <div
+          className="flex items-center gap-1 flex-shrink-0"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );

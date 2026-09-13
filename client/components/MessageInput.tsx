@@ -1,15 +1,17 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Send, Mic, X, Pencil, Paperclip, Plus, Smile, Eye, Video, Sticker, CalendarClock, Sparkles, Square, FileText } from "lucide-react";
-import AttachmentMenu from "./AttachmentMenu";
-import { Message, User } from "@/lib/types";
+import { Send, Mic, X, Pencil, Paperclip, Smile, Eye, Sparkles, BarChart3, CircleDollarSign } from "lucide-react";
+import AttachmentMenu, { AttachmentKind } from "./AttachmentMenu";
+import { Message } from "@/lib/types";
+import { messagesApi, paymentsApi } from "@/lib/api";
 import MemberPicker from "./MemberPicker";
 import ToneShifter from "./ToneShifter";
 import StickerPicker from "./StickerPicker";
 import SchedulePicker from "./SchedulePicker";
 import AttachSheet from "./mobile/AttachSheet";
 import { useDeviceContext } from "@/context/DeviceContext";
+import { useToast } from "./ToastProvider";
 
 const EMOJI_GRID = [
   "😀","😂","😍","🥺","😎","🤔","👍","❤️",
@@ -19,13 +21,14 @@ const EMOJI_GRID = [
 ];
 
 interface MessageInputProps {
-  onSendText: (text: string) => void;
-  onSendFile: (file: File) => void;
+  onSendText: (text: string, opts?: { viewOnce?: boolean }) => void;
+  onSendFile: (file: File, opts?: { viewOnce?: boolean }) => void;
   onTyping: () => void;
   onStopTyping: () => void;
   onSendVoice?: (blob: Blob) => void;
   onSendLocation?: () => void;
   onSendContact?: () => void;
+  onPaymentSent?: (message: Message) => void;
   replyTo?: Message | null;
   onCancelReply?: () => void;
   disabled?: boolean;
@@ -40,6 +43,7 @@ interface MessageInputProps {
 export default function MessageInput({
   onSendText, onSendFile, onTyping, onStopTyping,
   onSendVoice, onSendLocation, onSendContact,
+  onPaymentSent,
   replyTo, onCancelReply, disabled, initialText, editing, onCancelEdit, currentUserId, members, chatId,
 }: MessageInputProps) {
   const [text, setText] = useState(initialText || "");
@@ -54,14 +58,17 @@ export default function MessageInput({
     if (!editing) setText("");
   }, [editing]);
   const [showEmoji, setShowEmoji] = useState(false);
+  const [emojiTab, setEmojiTab] = useState<"emoji" | "stickers">("emoji");
   const [showAttach, setShowAttach] = useState(false);
   const [showSheet, setShowSheet] = useState(false);
   const { isMobile } = useDeviceContext();
+  const { addToast } = useToast();
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [recordError, setRecordError] = useState<string | null>(null);
   const typingTimeout = useRef<NodeJS.Timeout | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [fileAccept, setFileAccept] = useState("image/*,video/*,audio/*,.pdf,.zip,.txt");
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const emojiRef = useRef<HTMLDivElement>(null);
   const attachRef = useRef<HTMLDivElement>(null);
@@ -71,15 +78,17 @@ export default function MessageInput({
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [showMentions, setShowMentions] = useState(false);
   const [showTone, setShowTone] = useState(false);
-  const [showSticker, setShowSticker] = useState(false);
   const [showSchedule, setShowSchedule] = useState(false);
+  const [showPoll, setShowPoll] = useState(false);
+  const [showPayment, setShowPayment] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState("");
+  const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
+  const [pollSaving, setPollSaving] = useState(false);
+  const [payAmount, setPayAmount] = useState("");
+  const [payNote, setPayNote] = useState("");
+  const [paySaving, setPaySaving] = useState(false);
   const [viewOnce, setViewOnce] = useState(false);
-  const [isRecordingVideo, setIsRecordingVideo] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
-  const videoRecorderRef = useRef<MediaRecorder | null>(null);
-  const videoChunksRef = useRef<Blob[]>([]);
-  const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
-  const videoStreamRef = useRef<MediaStream | null>(null);
 
   useEffect(() => {
     const composer = composerRef.current;
@@ -124,7 +133,8 @@ export default function MessageInput({
 
   const submitText = () => {
     if (!text.trim()) return;
-    onSendText(text.trim());
+    onSendText(text.trim(), viewOnce ? { viewOnce: true } : undefined);
+    if (viewOnce) setViewOnce(false);
     setText("");
     onStopTyping();
   };
@@ -154,6 +164,92 @@ export default function MessageInput({
     }
     e.target.value = "";
     setShowAttach(false);
+  };
+
+  const openPicker = (accept: string) => {
+    setFileAccept(accept);
+    // Wait a tick so the accept attribute applies before opening.
+    setTimeout(() => fileInputRef.current?.click(), 0);
+  };
+
+  const handleAttachmentPick = (kind: AttachmentKind) => {
+    setShowAttach(false);
+    setShowSheet(false);
+    switch (kind) {
+      case "photo":
+        openPicker("image/*");
+        break;
+      case "video":
+        openPicker("video/*");
+        break;
+      case "file":
+        openPicker("image/*,video/*,audio/*,.pdf,.zip,.txt,.doc,.docx,.xls,.xlsx,.ppt,.pptx");
+        break;
+      case "location":
+        onSendLocation?.();
+        break;
+      case "poll":
+        setShowPoll(true);
+        break;
+      case "payment":
+        setShowPayment(true);
+        break;
+      case "viewonce":
+        setViewOnce((v) => !v);
+        break;
+      case "schedule":
+        setShowSchedule(true);
+        break;
+    }
+  };
+
+  const handleCreatePoll = async () => {
+    if (!chatId) return;
+    const valid = pollOptions.map((o) => o.trim()).filter(Boolean);
+    if (!pollQuestion.trim() || valid.length < 2) return;
+    setPollSaving(true);
+    try {
+      await messagesApi.createPoll(chatId, pollQuestion.trim(), valid);
+      setPollQuestion("");
+      setPollOptions(["", ""]);
+      setShowPoll(false);
+      addToast("Poll created", "Members can vote from the conversation.");
+    } catch (e: any) {
+      addToast("Poll failed", e?.message || "Could not create the poll.");
+    } finally {
+      setPollSaving(false);
+    }
+  };
+
+  const handleSendPayment = async () => {
+    const amount = parseFloat(payAmount);
+    if (!amount || amount <= 0) {
+      addToast("Invalid amount", "Enter an amount greater than zero.");
+      return;
+    }
+    const recipient = (members || []).find((m) => m.id !== currentUserId);
+    if (!recipient) {
+      addToast("No recipient", "This chat has no one to pay.");
+      return;
+    }
+    setPaySaving(true);
+    try {
+      const res: any = await paymentsApi.send({
+        toUserId: recipient.id,
+        amount,
+        note: payNote.trim() || undefined,
+        chatId,
+      });
+      setPayAmount("");
+      setPayNote("");
+      setShowPayment(false);
+      if (res?.message) onPaymentSent?.(res.message);
+      else addToast("Payment sent", `$${amount.toFixed(2)} sent to ${recipient.username}.`);
+    } catch (e: any) {
+      addToast("Payment failed", e?.message || "Could not send the payment.");
+    } finally {
+      setPaySaving(false);
+    }
   };
 
   const startRecording = async () => {
@@ -214,48 +310,10 @@ export default function MessageInput({
   };
 
   const cancelRecording = () => {
-    mediaRecorderRef.current?.stop();
+    try { mediaRecorderRef.current?.stop(); } catch {}
     setIsRecording(false);
     chunksRef.current = [];
     if (recordingInterval.current) clearInterval(recordingInterval.current);
-  };
-
-  const startVideoRecording = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 480 } }, audio: true });
-      videoStreamRef.current = stream;
-      if (videoPreviewRef.current) videoPreviewRef.current.srcObject = stream;
-      const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
-        ? "video/webm;codecs=vp9,opus"
-        : "video/webm";
-      const recorder = new MediaRecorder(stream, { mimeType });
-      videoRecorderRef.current = recorder;
-      videoChunksRef.current = [];
-      recorder.ondataavailable = (e) => { if (e.data.size > 0) videoChunksRef.current.push(e.data); };
-      recorder.onstop = () => {
-        const blob = new Blob(videoChunksRef.current, { type: mimeType });
-        onSendFile(new File([blob], "video.webm", { type: mimeType }));
-        stream.getTracks().forEach((t) => t.stop());
-        videoStreamRef.current = null;
-      };
-      recorder.start();
-      setIsRecordingVideo(true);
-    } catch {
-      alert("Camera access denied or not available.");
-    }
-  };
-
-  const stopVideoRecording = () => {
-    videoRecorderRef.current?.stop();
-    setIsRecordingVideo(false);
-  };
-
-  const cancelVideoRecording = () => {
-    videoRecorderRef.current?.stop();
-    videoChunksRef.current = [];
-    setIsRecordingVideo(false);
-    videoStreamRef.current?.getTracks().forEach((t) => t.stop());
-    videoStreamRef.current = null;
   };
 
   useEffect(() => {
@@ -297,46 +355,31 @@ export default function MessageInput({
 
   if (isRecording) {
     return (
-      <div className="border-t border-white/[0.06] bg-[#050508]/90 p-3 backdrop-blur-xl flex items-center gap-3">
-        <button onClick={cancelRecording} className="px-3 py-2 rounded-full bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/15 text-xs font-medium active:scale-[0.98] transition-all">Cancel</button>
-        <div className="flex-1 flex items-center gap-3 min-w-0">
-          <div className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse flex-shrink-0" />
-          <div className="flex-1 h-7 flex items-center gap-0.5 overflow-hidden" aria-label="Recording waveform">
-            {Array.from({ length: 28 }, (_, index) => <i key={index} className="w-1 rounded-full bg-red-400/80 animate-pulse" style={{ height: `${20 + ((index * 19) % 70)}%`, animationDelay: `${(index % 7) * 90}ms` }} />)}
+      <div className="px-3 pb-3 pt-1" style={{ paddingBottom: `calc(0.75rem + ${keyboardHeight}px)` }}>
+        <div className="rounded-[28px] border border-white/10 bg-[#0d1324]/80 backdrop-blur-2xl shadow-[0_16px_40px_-16px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.07)] p-2 pl-3 flex items-center gap-2">
+          <button onClick={cancelRecording} className="px-3 py-2 rounded-full bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/15 text-xs font-medium active:scale-[0.98] transition-all flex-shrink-0">Cancel</button>
+          <div className="flex-1 flex items-center gap-2 min-w-0">
+            <div className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse flex-shrink-0" />
+            <div className="flex-1 h-7 flex items-center gap-0.5 overflow-hidden" aria-label="Recording waveform">
+              {Array.from({ length: 28 }, (_, index) => <i key={index} className="w-1 rounded-full bg-red-400/80 animate-pulse" style={{ height: `${20 + ((index * 19) % 70)}%`, animationDelay: `${(index % 7) * 90}ms` }} />)}
+            </div>
+            <span className="text-white/70 text-xs font-mono tabular-nums flex-shrink-0">{formatTime(recordingTime)}</span>
           </div>
-          <span className="text-white/70 text-xs font-mono tabular-nums">{formatTime(recordingTime)}</span>
-        </div>
-        <button onClick={stopRecording} aria-label="Send voice note" className="w-10 h-10 bg-white text-black rounded-full hover:bg-white/90 active:scale-[0.96] transition-all flex items-center justify-center">
-          <Send className="w-5 h-5" />
-        </button>
-      </div>
-    );
-  }
-
-  if (isRecordingVideo) {
-    return (
-      <div className="border-t border-white/[0.06] p-3 bg-[#050508]/90 backdrop-blur-xl">
-        <div className="flex items-center gap-3 mb-2">
-          <button onClick={cancelVideoRecording} className="px-3 py-2 rounded-full bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/15 text-xs font-medium">Cancel</button>
-          <div className="flex-1 flex items-center gap-2">
-            <div className="w-3 h-3 rounded-full bg-red-500 animate-pulse" />
-            <span className="text-white text-sm">Recording video...</span>
-          </div>
-          <button onClick={stopVideoRecording} aria-label="Stop and send video" className="w-10 h-10 bg-red-500 text-white rounded-full hover:bg-red-400 active:scale-[0.96] transition-all flex items-center justify-center">
-            <Square className="w-5 h-5" fill="currentColor" />
+          <button onClick={stopRecording} aria-label="Send voice note" className="w-10 h-10 bg-gradient-to-br from-[#3b86ff] to-[#1e4fc4] text-white rounded-full hover:brightness-110 active:scale-[0.96] transition-all flex items-center justify-center flex-shrink-0">
+            <Send className="w-5 h-5" />
           </button>
         </div>
-        <video ref={videoPreviewRef} autoPlay muted playsInline className="w-32 h-32 rounded-full object-cover mx-auto border-2 border-green-500" />
       </div>
     );
   }
 
   const isReplyOwn = replyTo?.sender?.id === currentUserId;
+  const hasText = text.trim().length > 0;
 
   return (
-    <div className="border-t border-white/[0.06] p-3 bg-[#050508]/90 backdrop-blur-xl relative" style={{ paddingBottom: `${keyboardHeight}px` }}>
+    <div className="px-3 pb-3 pt-1 relative" style={{ paddingBottom: `calc(0.75rem + ${keyboardHeight}px)` }}>
       {recordError && (
-        <div className="mb-2 px-3 py-2 bg-red-900/30 border border-red-700/50 rounded-lg flex items-center justify-between">
+        <div className="mb-2 px-3 py-2 bg-red-500/10 border border-red-500/20 rounded-2xl flex items-center justify-between backdrop-blur-xl">
           <span className="text-red-400 text-xs">{recordError}</span>
           <button onClick={() => setRecordError(null)} aria-label="Dismiss error" className="text-red-400 hover:text-red-300 ml-2">
             <X className="w-3 h-3" />
@@ -346,87 +389,135 @@ export default function MessageInput({
       {replyTo && (
         <div
           key="reply-preview"
-          className={`mb-2 px-3 py-2 bg-gray-800 rounded-lg flex items-center justify-between animate-slideIn ${isReplyOwn ? "border-l-4 border-green-500" : "border-l-4 border-blue-500"}`}
+          className="mb-2 px-3 py-2 bg-[#0d1324]/80 backdrop-blur-xl rounded-2xl border border-white/10 flex items-center justify-between animate-slideIn border-l-[3px]"
+          style={{ borderLeftColor: isReplyOwn ? "#3b86ff" : "#8b5cf6" }}
         >
           <div className="min-w-0 flex-1">
-            <p className={`text-xs font-bold ${isReplyOwn ? "text-green-400" : "text-blue-400"}`}>
+            <p className={`text-xs font-semibold ${isReplyOwn ? "text-[#8db4ff]" : "text-violet-300"}`}>
               {isReplyOwn ? "You" : (replyTo.sender?.username || "Unknown")}
             </p>
-            <p className="text-xs text-gray-400 truncate max-w-[240px]">
+            <p className="text-xs text-white/50 truncate max-w-[240px]">
               {replyTo.text || "Media"}
             </p>
           </div>
-          <button onClick={onCancelReply} aria-label="Cancel reply" className="text-gray-500 hover:text-white ml-2 p-1 rounded-full hover:bg-gray-700 transition-colors flex-shrink-0">
+          <button onClick={onCancelReply} aria-label="Cancel reply" className="text-white/40 hover:text-white ml-2 p-1 rounded-full hover:bg-white/10 transition-colors flex-shrink-0">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {editing && (
-        <div className="mb-2 px-3 py-2 bg-yellow-900/30 border border-yellow-700/50 rounded-lg flex items-center justify-between">
+        <div className="mb-2 px-3 py-2 bg-amber-500/[0.07] border border-amber-500/20 rounded-2xl flex items-center justify-between backdrop-blur-xl">
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            <Pencil className="w-4 h-4 text-yellow-400 flex-shrink-0" />
-            <span className="text-yellow-400 text-xs font-medium">Editing message</span>
+            <Pencil className="w-4 h-4 text-amber-300 flex-shrink-0" />
+            <span className="text-amber-200/90 text-xs font-medium">Editing message</span>
           </div>
-          <button onClick={onCancelEdit} aria-label="Cancel edit" className="text-gray-500 hover:text-white p-1 rounded-full hover:bg-gray-700 transition-colors flex-shrink-0">
+          <button onClick={onCancelEdit} aria-label="Cancel edit" className="text-white/40 hover:text-white p-1 rounded-full hover:bg-white/10 transition-colors flex-shrink-0">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
       {pendingAttachment && (
-        <div className="mb-2 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-2 backdrop-blur-xl animate-slideIn">
+        <div className="mb-2 flex items-center gap-3 rounded-2xl border border-white/10 bg-[#0d1324]/80 p-2 backdrop-blur-xl animate-slideIn">
           {attachmentPreviewUrl ? (
             <img src={attachmentPreviewUrl} alt="Attachment preview" className="h-14 w-14 rounded-xl object-cover border border-white/10" />
           ) : (
             <div className="h-14 w-14 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/50 flex-shrink-0">
-              <FileText className="w-6 h-6" />
+              <Paperclip className="w-6 h-6" />
             </div>
           )}
           <div className="min-w-0 flex-1">
             <p className="text-sm text-white truncate">{pendingAttachment.name}</p>
-            <p className="text-xs text-white/40">{pendingAttachment.type.startsWith("image/") ? "Photo" : pendingAttachment.type || "Document"} · {(pendingAttachment.size / 1024 / 1024).toFixed(pendingAttachment.size >= 1024 * 1024 ? 1 : 2)} MB</p>
+            <p className="text-xs text-white/40">{pendingAttachment.type.startsWith("image/") ? "Photo" : pendingAttachment.type.startsWith("video/") ? "Video" : pendingAttachment.type || "Document"} · {(pendingAttachment.size / 1024 / 1024).toFixed(pendingAttachment.size >= 1024 * 1024 ? 1 : 2)} MB{viewOnce ? " · view-once" : ""}</p>
           </div>
           <button type="button" onClick={clearPendingAttachment} aria-label="Remove attachment" className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/50 hover:text-white hover:bg-white/10 active:scale-[0.96] transition-all" title="Remove attachment">
             <X className="w-4 h-4" />
           </button>
-          <button type="button" onClick={() => { onSendFile(pendingAttachment); clearPendingAttachment(); }} aria-label="Send attachment" className="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center hover:bg-white/90 active:scale-[0.96] transition-all" title="Send attachment">
+          <button type="button" onClick={() => { onSendFile(pendingAttachment, viewOnce ? { viewOnce: true } : undefined); if (viewOnce) setViewOnce(false); clearPendingAttachment(); }} aria-label="Send attachment" className="w-8 h-8 rounded-full bg-gradient-to-br from-[#3b86ff] to-[#1e4fc4] text-white flex items-center justify-center hover:brightness-110 active:scale-[0.96] transition-all" title="Send attachment">
             <Send className="w-4 h-4" />
           </button>
         </div>
       )}
+      {viewOnce && !pendingAttachment && (
+        <button
+          type="button"
+          onClick={() => setViewOnce(false)}
+          className="mb-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-[11px] font-medium backdrop-blur-xl"
+        >
+          <Eye className="w-3.5 h-3.5" /> View-once on — next message disappears after viewing <X className="w-3 h-3" />
+        </button>
+      )}
+
+      {/* Emoji + stickers popover (tone rewrite lives here so the capsule keeps 5 controls) */}
       {showEmoji && (
         <div
           ref={emojiRef}
-          className="absolute bottom-20 left-4 bg-[#121217]/95 border border-white/10 rounded-2xl p-2 shadow-2xl backdrop-blur-xl z-50 grid grid-cols-8 gap-1 w-80 max-w-[calc(100vw-2rem)]"
+          className="absolute bottom-full left-3 mb-2 bg-[#0d1324]/95 border border-white/10 rounded-3xl p-3 shadow-2xl backdrop-blur-2xl z-50 w-80 max-w-[calc(100vw-2rem)] animate-pop-in"
         >
-          {EMOJI_GRID.map((emoji) => (
-            <button
-              key={emoji}
-              onClick={() => {
-                setText((prev) => prev + emoji);
-                setShowEmoji(false);
-              }}
-              className="text-xl hover:bg-white/[0.08] rounded-xl p-1 transition-all hover:scale-110 active:scale-95"
-            >
-              {emoji}
-            </button>
-          ))}
+          <div className="flex items-center gap-1 mb-2 p-1 rounded-full bg-white/[0.04] border border-white/[0.06]">
+            {(["emoji", "stickers"] as const).map((t) => (
+              <button
+                key={t}
+                onClick={() => setEmojiTab(t)}
+                className={`flex-1 py-1.5 rounded-full text-xs font-medium capitalize transition-colors ${emojiTab === t ? "bg-white/10 text-white" : "text-white/40 hover:text-white/70"}`}
+              >
+                {t}
+              </button>
+            ))}
+            {hasText && (
+              <button
+                onClick={() => setShowTone(true)}
+                title="Rewrite tone with AI"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-violet-300 hover:bg-white/10 transition-colors flex-shrink-0"
+              >
+                <Sparkles className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+          {emojiTab === "emoji" ? (
+            <div className="grid grid-cols-8 gap-1">
+              {EMOJI_GRID.map((emoji) => (
+                <button
+                  key={emoji}
+                  onClick={() => {
+                    setText((prev) => prev + emoji);
+                    composerRef.current?.focus();
+                  }}
+                  className="text-xl hover:bg-white/[0.08] rounded-xl p-1 transition-all hover:scale-110 active:scale-95"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <StickerPicker onSelect={(url) => {
+              (async () => {
+                try {
+                  const res = await fetch(url);
+                  const blob = await res.blob();
+                  const ext = (blob.type.split("/")[1] || "webp").split(";")[0];
+                  onSendFile(new File([blob], `sticker.${ext}`, { type: blob.type || "image/webp" }), viewOnce ? { viewOnce: true } : undefined);
+                  if (viewOnce) setViewOnce(false);
+                } catch {
+                  addToast("Sticker failed", "Could not send that sticker.");
+                } finally {
+                  setShowEmoji(false);
+                }
+              })();
+            }} onClose={() => setShowEmoji(false)} />
+          )}
         </div>
       )}
 
-      {showAttach && (
+      {showAttach && !isMobile && (
         <AttachmentMenu
           ref={attachRef}
-          onDocument={() => { fileInputRef.current?.click(); setShowAttach(false); }}
+          viewOnceActive={viewOnce}
+          onSelect={handleAttachmentPick}
+          onDocument={() => { openPicker("image/*,video/*,audio/*,.pdf,.zip,.txt"); setShowAttach(false); }}
           onLocation={onSendLocation ? () => { onSendLocation(); setShowAttach(false); } : undefined}
           onContact={onSendContact ? () => { onSendContact(); setShowAttach(false); } : undefined}
         />
-      )}
-
-      {showSticker && (
-        <div className="mb-2">
-          <StickerPicker onSelect={(url) => { onSendFile(new File([""], "sticker.webp", { type: "image/webp" })); setShowSticker(false); }} onClose={() => setShowSticker(false)} />
-        </div>
       )}
 
       {showSchedule && chatId && (
@@ -437,32 +528,115 @@ export default function MessageInput({
         />
       )}
 
-      {isMobile && viewOnce && (
-        <button
-          type="button"
-          onClick={() => setViewOnce(false)}
-          className="mb-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-medium"
-        >
-          <Eye className="w-3.5 h-3.5" /> View once on <X className="w-3 h-3" />
-        </button>
+      {/* Poll creator */}
+      {showPoll && (
+        <div className="absolute bottom-full left-3 right-3 sm:right-auto sm:w-[320px] mb-2 rounded-3xl border border-white/10 bg-[#0d1324]/95 backdrop-blur-2xl shadow-2xl p-4 z-50 animate-pop-in">
+          <div className="flex items-center gap-2 mb-3">
+            <span className="w-8 h-8 rounded-full bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center flex-shrink-0">
+              <BarChart3 className="w-4 h-4 text-white" />
+            </span>
+            <p className="text-white text-sm font-semibold">New poll</p>
+            <button onClick={() => setShowPoll(false)} aria-label="Close poll creator" className="ml-auto text-white/40 hover:text-white"><X className="w-4 h-4" /></button>
+          </div>
+          <input
+            value={pollQuestion}
+            onChange={(e) => setPollQuestion(e.target.value)}
+            placeholder="Ask a question…"
+            maxLength={140}
+            className="w-full px-3 py-2.5 bg-white/[0.05] border border-white/10 rounded-xl text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-[#2f7bff]/60 mb-2"
+          />
+          {pollOptions.map((opt, i) => (
+            <input
+              key={i}
+              value={opt}
+              onChange={(e) => {
+                const next = [...pollOptions];
+                next[i] = e.target.value;
+                setPollOptions(next);
+              }}
+              placeholder={`Option ${i + 1}`}
+              maxLength={60}
+              className="w-full px-3 py-2 bg-white/[0.05] border border-white/10 rounded-xl text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#2f7bff]/60 mb-1.5"
+            />
+          ))}
+          <div className="flex items-center gap-2 mt-2">
+            {pollOptions.length < 6 && (
+              <button onClick={() => setPollOptions((p) => [...p, ""])} className="text-[#8db4ff] text-xs font-medium hover:text-white">+ Add option</button>
+            )}
+            <span className="flex-1" />
+            <button onClick={() => setShowPoll(false)} className="px-3 py-2 text-xs text-white/50 hover:text-white">Cancel</button>
+            <button
+              onClick={handleCreatePoll}
+              disabled={pollSaving || !pollQuestion.trim() || pollOptions.filter((o) => o.trim()).length < 2}
+              className="px-4 py-2 rounded-full bg-gradient-to-br from-[#3b86ff] to-[#1e4fc4] text-white text-xs font-semibold hover:brightness-110 disabled:opacity-40"
+            >
+              {pollSaving ? "Creating…" : "Create"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Payment sender */}
+      {showPayment && (
+        <div className="absolute bottom-full left-3 right-3 sm:right-auto sm:w-[320px] mb-2 rounded-3xl border border-amber-500/20 bg-[#0d1324]/95 backdrop-blur-2xl shadow-2xl p-4 z-50 animate-pop-in">
+          <div className="flex items-center gap-2 mb-3">
+            <span className="w-8 h-8 rounded-full bg-gradient-to-br from-yellow-500 to-amber-600 flex items-center justify-center flex-shrink-0">
+              <CircleDollarSign className="w-4 h-4 text-white" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-white text-sm font-semibold leading-none">Send payment</p>
+              <p className="text-white/40 text-[11px] mt-1 truncate">
+                To {(members || []).find((m) => m.id !== currentUserId)?.username || "recipient"}
+              </p>
+            </div>
+            <button onClick={() => setShowPayment(false)} aria-label="Close payment" className="ml-auto text-white/40 hover:text-white"><X className="w-4 h-4" /></button>
+          </div>
+          <div className="flex items-center gap-2 mb-2">
+            <span className="text-white/50 text-lg font-semibold">$</span>
+            <input
+              value={payAmount}
+              onChange={(e) => setPayAmount(e.target.value.replace(/[^0-9.]/g, ""))}
+              placeholder="0.00"
+              inputMode="decimal"
+              className="flex-1 min-w-0 px-3 py-2.5 bg-white/[0.05] border border-white/10 rounded-xl text-lg font-semibold text-white placeholder:text-white/25 focus:outline-none focus:border-amber-400/60 tabular-nums"
+            />
+          </div>
+          <input
+            value={payNote}
+            onChange={(e) => setPayNote(e.target.value)}
+            placeholder="Note (optional)"
+            maxLength={120}
+            className="w-full px-3 py-2 bg-white/[0.05] border border-white/10 rounded-xl text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-amber-400/60 mb-3"
+          />
+          <div className="flex items-center gap-2">
+            <span className="flex-1" />
+            <button onClick={() => setShowPayment(false)} className="px-3 py-2 text-xs text-white/50 hover:text-white">Cancel</button>
+            <button
+              onClick={handleSendPayment}
+              disabled={paySaving || !parseFloat(payAmount)}
+              className="px-5 py-2 rounded-full bg-gradient-to-br from-amber-500 to-orange-600 text-white text-xs font-semibold hover:brightness-110 disabled:opacity-40"
+            >
+              {paySaving ? "Sending…" : "Send"}
+            </button>
+          </div>
+        </div>
       )}
 
       {isMobile && showSheet && (
         <AttachSheet
-          onDocument={() => { fileInputRef.current?.click(); setShowSheet(false); }}
+          viewOnce={viewOnce}
+          onPick={handleAttachmentPick}
+          onClose={() => setShowSheet(false)}
+          onDocument={() => { openPicker("image/*,video/*,audio/*,.pdf,.zip,.txt"); setShowSheet(false); }}
           onLocation={onSendLocation ? () => { onSendLocation(); setShowSheet(false); } : undefined}
           onContact={onSendContact ? () => { onSendContact(); setShowSheet(false); } : undefined}
-          onEmoji={() => { setShowEmoji(true); setShowSheet(false); }}
-          onStickers={() => { setShowSticker(true); setShowSheet(false); }}
           onSchedule={chatId ? () => { setShowSchedule(true); setShowSheet(false); } : undefined}
-          viewOnce={viewOnce}
-          onToggleViewOnce={() => { setViewOnce((v) => !v); setShowSheet(false); }}
-          onVideoNote={() => { startVideoRecording(); setShowSheet(false); }}
-          onClose={() => setShowSheet(false)}
+          onToggleViewOnce={() => { setViewOnce((v) => !v); }}
         />
       )}
 
-      <form onSubmit={handleSubmit} className="flex items-end gap-1.5 relative">
+      {/* Floating glass capsule: attachment · text · emoji · voice/send */}
+      <form onSubmit={handleSubmit} className="relative rounded-[28px] border border-white/10 bg-[#0d1324]/80 backdrop-blur-2xl shadow-[0_16px_40px_-16px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.07)] p-1.5 flex items-end gap-1">
         {showMentions && mentionQuery !== null && members && (
           <MemberPicker
             members={members}
@@ -471,7 +645,7 @@ export default function MessageInput({
             onClose={() => { setShowMentions(false); setMentionQuery(null); }}
           />
         )}
-        {showTone && text.trim() && (
+        {showTone && hasText && (
           <div className="absolute bottom-full left-0 mb-2 z-50">
             <ToneShifter
               text={text}
@@ -480,80 +654,21 @@ export default function MessageInput({
             />
           </div>
         )}
-        {isMobile ? (
-          <button
-            type="button"
-            onClick={() => setShowSheet(true)}
-            aria-label="Attachments, emoji and more"
-            className="w-10 h-10 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all flex-shrink-0"
-          >
-            <Plus className="w-6 h-6" />
-          </button>
-        ) : (
-          <>
-            <button
-              type="button"
-              onClick={() => setShowEmoji(!showEmoji)}
-              aria-label="Open emoji picker"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all"
-            >
-              <Smile className="w-6 h-6" />
-            </button>
-
-            {text.trim() && (
-              <button
-                type="button"
-                onClick={() => setShowTone(!showTone)}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all"
-                title="Tone Shift"
-              >
-                <Sparkles className="w-5 h-5" />
-              </button>
-            )}
-
-            <button type="button" onClick={() => setShowSticker(!showSticker)} aria-label="Stickers" className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all" title="Stickers">
-              <Sticker className="w-5 h-5" />
-            </button>
-
-            {chatId && <button type="button" onClick={() => setShowSchedule(!showSchedule)} aria-label="Schedule message" className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all" title="Schedule">
-              <CalendarClock className="w-5 h-5" />
-            </button>}
-
-            <button
-              type="button"
-              onClick={() => setShowAttach(!showAttach)}
-              aria-label="Attach file"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all"
-            >
-              <Paperclip className="w-6 h-6" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setViewOnce(!viewOnce)}
-              className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-[0.96] transition-all ${viewOnce ? "text-emerald-400 bg-emerald-500/10" : "text-white/45 hover:text-white hover:bg-white/[0.06]"}`}
-              title={viewOnce ? "View-once enabled" : "View-once disabled"}
-            >
-              <Eye className="w-5 h-5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={startVideoRecording}
-              className="w-8 h-8 rounded-full flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.06] active:scale-[0.96] transition-all"
-              title="Record video"
-            >
-              <Video className="w-5 h-5" />
-            </button>
-          </>
-        )}
+        <button
+          type="button"
+          onClick={() => (isMobile ? setShowSheet(true) : setShowAttach(!showAttach))}
+          aria-label="Attachments"
+          className={`w-10 h-10 rounded-full flex items-center justify-center transition-all active:scale-[0.96] flex-shrink-0 ${showAttach || showSheet ? "bg-white text-black" : "text-white/55 hover:text-white hover:bg-white/[0.07]"}`}
+        >
+          <Paperclip className="w-5 h-5" />
+        </button>
 
         <input
           type="file"
           ref={fileInputRef}
           onChange={handleFileChange}
           className="hidden"
-          accept="image/*,video/*,audio/*,.pdf,.zip,.txt"
+          accept={fileAccept}
         />
 
         <textarea
@@ -561,28 +676,37 @@ export default function MessageInput({
           value={text}
           onChange={handleChange}
           onKeyDown={handleComposerKeyDown}
-          placeholder={disabled ? "Only admins can post" : "Type a message..."}
+          placeholder={disabled ? "Only admins can post" : "Message…"}
           disabled={disabled}
           rows={1}
-          className="flex-1 min-h-11 max-h-32 resize-none overflow-y-auto px-4 py-2.5 bg-white/[0.06] text-white rounded-2xl border border-white/[0.08] shadow-inner shadow-black/10 placeholder:text-white/30 focus:outline-none focus:bg-white/[0.08] focus:border-white/20 text-sm leading-5 disabled:opacity-50"
+          className="flex-1 min-h-[40px] max-h-32 resize-none overflow-y-auto px-3 py-2.5 bg-transparent text-white placeholder:text-white/30 focus:outline-none text-[15px] leading-5 disabled:opacity-50"
         />
 
-        {text.trim() ? (
+        <button
+          type="button"
+          onClick={() => { setEmojiTab("emoji"); setShowEmoji(!showEmoji); }}
+          aria-label="Open emoji picker"
+          className={`w-10 h-10 rounded-full flex items-center justify-center transition-all active:scale-[0.96] flex-shrink-0 ${showEmoji ? "bg-white/[0.12] text-white" : "text-white/55 hover:text-white hover:bg-white/[0.07]"}`}
+        >
+          <Smile className="w-5 h-5" />
+        </button>
+
+        {hasText || pendingAttachment ? (
           <button
             type="submit"
-            aria-label="Send message"
-            className="w-10 h-10 bg-white text-black rounded-full hover:bg-white/90 active:scale-[0.96] transition-all flex items-center justify-center shadow-sm"
+            aria-label={editing ? "Save edit" : "Send message"}
+            className="w-10 h-10 bg-gradient-to-br from-[#3b86ff] to-[#1e4fc4] text-white rounded-full hover:brightness-110 active:scale-[0.96] transition-all flex items-center justify-center shadow-[0_8px_20px_-8px_rgba(47,123,255,0.7)] flex-shrink-0"
           >
-            <Send className="w-5 h-5" />
+            <Send className="w-[18px] h-[18px]" />
           </button>
         ) : (
           <button
             type="button"
             onClick={startRecording}
             aria-label="Record voice note"
-            className="w-10 h-10 bg-white text-black rounded-full hover:bg-white/90 active:scale-[0.96] transition-all flex items-center justify-center shadow-sm"
+            className="w-10 h-10 bg-gradient-to-br from-[#3b86ff] to-[#1e4fc4] text-white rounded-full hover:brightness-110 active:scale-[0.96] transition-all flex items-center justify-center shadow-[0_8px_20px_-8px_rgba(47,123,255,0.7)] flex-shrink-0"
           >
-            <Mic className="w-5 h-5" />
+            <Mic className="w-[18px] h-[18px]" />
           </button>
         )}
       </form>

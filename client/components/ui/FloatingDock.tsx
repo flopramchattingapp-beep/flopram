@@ -61,7 +61,7 @@ export default function FloatingDock({ items, activeId, onSelect, tone = "blue" 
               <span className="relative">
                 <Icon className="w-6 h-6" strokeWidth={active ? 2.4 : 1.8} />
                 {badge && (
-                  <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-500 text-[#050508] text-[10px] font-bold flex items-center justify-center">
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gradient-to-br from-sky-400 to-brand-500 text-[#020409] text-[10px] font-bold flex items-center justify-center">
                     {badge}
                   </span>
                 )}

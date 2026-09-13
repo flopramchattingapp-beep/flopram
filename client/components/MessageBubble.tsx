@@ -15,6 +15,8 @@ import ViewOnceMessage from "./ViewOnceMessage";
 import MediaMessage from "./MediaMessage";
 import DisappearingMessage from "./DisappearingMessage";
 import TranslationView from "./TranslationView";
+import PollMessage from "./PollMessage";
+import PaymentMessage from "./PaymentMessage";
 
 interface MessageBubbleProps {
   message: Message;
@@ -46,6 +48,21 @@ interface MessageBubbleProps {
   translatedText?: string | null;
   onClearTranslation?: (messageId: string) => void;
   onRetry?: (message: Message) => void;
+  chatId?: string;
+  currentUserId?: string;
+}
+
+function tryParsePayment(text: string | null): { amount: number; note?: string | null; currency?: string } | null {
+  if (!text) return null;
+  const t = text.trim();
+  if (!t.startsWith("{")) return null;
+  try {
+    const v = JSON.parse(t);
+    if (v && v.type === "payment" && typeof v.amount === "number") return v;
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export default function MessageBubble({
@@ -53,6 +70,7 @@ export default function MessageBubble({
   onEdit, onDelete, onForward, onStar, onReply, onPin, searchHighlight, isPinned, isStarred, decryptedText, isHighlighted,
   temporalZone, onBranch, onNudge, onSaved, onTranslate, onSelfDestruct, isSaved,
   isFirstInGroup = true, isLastInGroup = true, translatedText, onClearTranslation, onRetry,
+  chatId, currentUserId,
 }: MessageBubbleProps) {
   const { isApple, isMobile } = useDeviceContext();
   const [showReactions, setShowReactions] = useState(false);
@@ -114,14 +132,12 @@ export default function MessageBubble({
           {message.replyTo && (
             <button
               onClick={(e) => { e.stopPropagation(); }}
-              className={`w-full text-left text-xs px-3 py-1 rounded-t-lg border-l-4 ${isOwn ? "bg-green-700/30 border-green-400" : "bg-gray-600/30 border-blue-400"} text-gray-400 italic cursor-pointer`}
+              className="w-full text-left text-xs px-3 py-1.5 rounded-2xl border border-white/10 bg-white/[0.04] text-white/40 italic cursor-pointer"
             >
               {message.replyTo.sender?.username}: {message.replyTo.text?.slice(0, 50) || "Media"}
             </button>
           )}
-          <div className={`${isOwn ? "bg-green-600/30 text-gray-400" : "bg-gray-700/50 text-gray-500"} ${isApple ? "rounded-3xl" : "rounded-2xl"} px-4 py-2 italic text-sm ${
-            isOwn ? "rounded-br-md" : "rounded-bl-md"
-          }`}>
+          <div className="rounded-2xl px-4 py-2.5 italic text-sm bg-white/[0.04] border border-white/[0.07] text-white/35 backdrop-blur-md">
             This message was deleted
           </div>
         </div>
@@ -134,14 +150,14 @@ export default function MessageBubble({
     try {
       const preview = JSON.parse(message.linkPreview);
       return (
-        <div className={`rounded-lg overflow-hidden mt-2 border ${isOwn ? "bg-green-700/30 border-green-500/30" : "bg-gray-600/30 border-gray-500/30"}`}>
+        <div className={`rounded-xl overflow-hidden mt-2 border ${isOwn ? "bg-black/20 border-white/15" : "bg-white/[0.04] border-white/10"}`}>
           {preview.image && (
             <img src={preview.image} alt="" className="w-full h-28 object-cover" />
           )}
           <div className="px-3 py-2">
-            {preview.siteName && <p className="text-[10px] text-gray-400 uppercase">{preview.siteName}</p>}
-            {preview.title && <p className={`text-xs font-medium mt-0.5 ${isOwn ? "text-white" : "text-gray-200"}`}>{preview.title}</p>}
-            {preview.description && <p className="text-[11px] text-gray-400 mt-0.5 line-clamp-2">{preview.description}</p>}
+            {preview.siteName && <p className="text-[10px] text-white/40 uppercase tracking-wide">{preview.siteName}</p>}
+            {preview.title && <p className="text-xs font-medium mt-0.5 text-white/90">{preview.title}</p>}
+            {preview.description && <p className="text-[11px] text-white/50 mt-0.5 line-clamp-2">{preview.description}</p>}
           </div>
         </div>
       );
@@ -160,16 +176,47 @@ export default function MessageBubble({
     try { hostname = new URL(url).hostname; } catch { hostname = url; }
     return (
       <a href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
-        className={`block rounded-lg overflow-hidden mt-2 border transition-colors hover:opacity-90 ${isOwn ? "bg-green-700/30 border-green-500/30" : "bg-gray-600/30 border-gray-500/30"}`}>
+        className={`block rounded-xl overflow-hidden mt-2 border transition-colors hover:opacity-90 ${isOwn ? "bg-black/20 border-white/15" : "bg-white/[0.04] border-white/10"}`}>
         <div className="px-3 py-2">
-          <p className="text-[10px] text-green-400 font-medium uppercase">{hostname}</p>
-          <p className="text-xs text-gray-400 mt-0.5 truncate">{url}</p>
+          <p className="text-[10px] text-white/60 font-medium uppercase tracking-wide">{hostname}</p>
+          <p className="text-xs text-white/50 mt-0.5 truncate">{url}</p>
         </div>
       </a>
     );
   };
 
   const renderContent = () => {
+    const rawText = decryptedText || message.text || "";
+    const payment = tryParsePayment(rawText);
+
+    // Payment receipt card (server stores payments as JSON text payloads)
+    if (payment) {
+      return (
+        <PaymentMessage
+          payment={{
+            amount: payment.amount,
+            note: payment.note || null,
+            direction: isOwn ? "sent" : "received",
+            senderName: isOwn ? undefined : message.sender?.username,
+            recipientName: isOwn ? undefined : undefined,
+            createdAt: message.createdAt,
+          }}
+        />
+      );
+    }
+
+    // Poll card (inline voting; falls back to compact poll list)
+    if (message.type === "poll") {
+      if (!chatId) {
+        return <p className="text-sm text-white/80">Poll — open the chat to vote.</p>;
+      }
+      return (
+        <div className="min-w-[220px] max-w-[300px]">
+          <PollMessage chatId={chatId} currentUserId={currentUserId} compact />
+        </div>
+      );
+    }
+
     switch (message.type) {
       case "location":
       case "contact":
@@ -183,7 +230,7 @@ export default function MessageBubble({
         const content = searchHighlight ? highlightText(displayText) : renderFormattedText(displayText);
         return (
           <>
-            <p className="text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.spoiler ? <SpoilerMessage>{content}</SpoilerMessage> : content}</p>
+            <p className="text-[14.5px] leading-[1.55] whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.spoiler ? <SpoilerMessage>{content}</SpoilerMessage> : content}</p>
             {translatedText && (
               <TranslationView text={translatedText} onClose={() => onClearTranslation?.(message.id)} />
             )}
@@ -195,7 +242,7 @@ export default function MessageBubble({
   const renderFormattedText = (text: string): React.ReactNode[] => {
     if (!text) return [];
     const patterns: { regex: RegExp; render: (content: string, i: number) => React.ReactNode }[] = [
-      { regex: /`([^`]+)`/g, render: (c, i) => <code key={i} className="bg-gray-700 px-1 rounded text-xs font-mono">{c}</code> },
+      { regex: /`([^`]+)`/g, render: (c, i) => <code key={i} className="bg-black/30 px-1 rounded text-xs font-mono">{c}</code> },
       { regex: /\*\*([^*]+)\*\*/g, render: (c, i) => <strong key={i} className="font-bold">{c}</strong> },
       { regex: /\*([^*]+)\*/g, render: (c, i) => <em key={i} className="italic">{c}</em> },
       { regex: /~~([^~]+)~~/g, render: (c, i) => <del key={i} className="line-through opacity-70">{c}</del> },
@@ -234,11 +281,11 @@ export default function MessageBubble({
           parts.push(
             <a key={`l${m.index}`} href={m[1]} target="_blank" rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
-              className="text-blue-400 underline hover:text-blue-300">{m[1]}</a>
+              className={isOwn ? "text-white underline decoration-white/50 underline-offset-2 hover:decoration-white" : "text-[#8db4ff] underline decoration-[#8db4ff]/40 underline-offset-2 hover:decoration-[#8db4ff]"}>{m[1]}</a>
           );
         } else if (m[2]) {
           parts.push(
-            <span key={`m${m.index}`} className="text-blue-400 font-medium bg-blue-500/10 px-0.5 rounded">@{m[2]}</span>
+            <span key={`m${m.index}`} className={isOwn ? "text-white font-medium bg-black/25 px-1 rounded" : "text-[#8db4ff] font-medium bg-[#2f7bff]/10 px-1 rounded"}>@{m[2]}</span>
           );
         }
         last = m.index + m[0].length;
@@ -252,16 +299,18 @@ export default function MessageBubble({
   const renderReply = () => {
     if (!message.replyTo) return null;
     return (
-      <button
+      <div
+        role="button"
+        tabIndex={0}
         onClick={(e) => { e.stopPropagation(); }}
-        className={`w-full text-left text-xs px-3 py-1.5 rounded-t-lg border-l-4 mb-1 cursor-pointer hover:brightness-110 transition-all flex items-start gap-2 ${isOwn ? "bg-green-700/30 border-green-400" : "bg-gray-600/30 border-blue-400"}`}
+        onKeyDown={(e) => { if (e.key === "Enter") e.stopPropagation(); }}
+        className={`w-full text-left text-xs px-3 py-2 rounded-xl mb-1.5 cursor-pointer transition-colors flex items-start gap-2 border-l-[3px] ${isOwn ? "bg-black/25 border-white/60" : "bg-white/[0.05] border-[#5b93ff]"}`}
       >
-        <GitBranch className="w-3 h-3 mt-0.5 flex-shrink-0 opacity-60" />
-        <div className="overflow-hidden">
-          <span className={`font-bold ${isOwn ? "text-green-400" : "text-blue-400"}`}>{message.replyTo.sender?.username}</span>
-          <span className="text-gray-400 ml-1 truncate block">{message.replyTo.text?.slice(0, 80) || "Media"}</span>
+        <div className="overflow-hidden min-w-0">
+          <span className={`font-semibold text-[11px] tracking-wide ${isOwn ? "text-white/95" : "text-[#8db4ff]"}`}>{message.replyTo.sender?.username}</span>
+          <span className={`ml-1 truncate block text-[12px] leading-4 ${isOwn ? "text-white/70" : "text-white/55"}`}>{message.replyTo.text?.slice(0, 80) || "Media"}</span>
         </div>
-      </button>
+      </div>
     );
   };
 
@@ -298,7 +347,7 @@ export default function MessageBubble({
     ...(onBranch ? [{ key: "branch", label: "Branch", icon: <GitBranch className="w-4 h-4" />, show: true, onTap: () => onBranch(message.id) }] : []),
     ...(onNudge && !isOwn ? [{ key: "nudge", label: "Nudge", icon: <Bell className="w-4 h-4" />, show: true, onTap: () => onNudge(message.senderId) }] : []),
     ...(onSaved ? [{ key: "save", label: isSaved ? "Unsave" : "Save", icon: <Bookmark className="w-4 h-4" />, show: true, onTap: () => onSaved(message.id) }] : []),
-    ...(onTranslate && message.text ? [{ key: "translate", label: "Translate", icon: <Languages className="w-4 h-4" />, show: true, onTap: () => onTranslate(message.id) }] : []),
+    ...(onTranslate && message.text ? [{ key: "translate", label: translatedText ? "Hide translation" : "Translate", icon: <Languages className="w-4 h-4" />, show: true, onTap: () => onTranslate(message.id) }] : []),
     ...(onStar ? [{ key: "star", label: "Star", icon: <Star className="w-4 h-4" />, show: true, onTap: () => onStar(message.id) }] : []),
     ...(onPin ? [{ key: "pin", label: "Pin", icon: <Pin className="w-4 h-4" />, show: true, onTap: () => onPin(message.id) }] : []),
     ...(onEdit && isOwn && message.type === "text" ? [{ key: "edit", label: "Edit", icon: <Pencil className="w-4 h-4" />, show: true, onTap: () => onEdit(message) }] : []),
@@ -309,18 +358,18 @@ export default function MessageBubble({
   ];
 
   return (
-    <div className={`relative flex ${isOwn ? "justify-end" : "justify-start"} ${isLastInGroup ? "mb-2" : "mb-0.5"} group ${isHighlighted ? "animate-pulse" : ""}`}
-      style={{ ...(isHighlighted ? { backgroundColor: "rgba(34,197,94,0.15)", borderRadius: "8px", padding: "4px", margin: "2px 0" } : {}), transform: swipeOffset ? `translateX(${swipeOffset}px)` : undefined, transition: swipeOffset ? "none" : "transform 160ms ease" }}
+    <div className={`relative flex ${isOwn ? "justify-end" : "justify-start"} ${isLastInGroup ? "mb-3" : "mb-1.5"} group ${isHighlighted ? "animate-pulse" : ""} animate-arrival-fade`}
+      style={{ ...(isHighlighted ? { backgroundColor: "rgba(47,123,255,0.10)", borderRadius: "14px", padding: "4px", margin: "2px 0" } : {}), transform: swipeOffset ? `translateX(${swipeOffset}px)` : undefined, transition: swipeOffset ? "none" : "transform 160ms ease" }}
       data-message-id={message.id}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
       onTouchMove={handleTouchMove}
     >
-      {/* Swipe-to-reply progress cue (WhatsApp-style) */}
+      {/* Swipe-to-reply progress cue */}
       {swipeOffset > 8 && onReply && (
         <span
-          className="absolute left-1 top-1/2 z-10 w-8 h-8 rounded-full bg-emerald-500/90 flex items-center justify-center shadow-lg pointer-events-none"
+          className="absolute left-1 top-1/2 z-10 w-8 h-8 rounded-full bg-[#2f7bff] flex items-center justify-center shadow-lg pointer-events-none"
           style={{
             transform: `translateY(-50%) scale(${Math.min(1, 0.5 + swipeOffset / 88)})`,
             opacity: Math.min(1, swipeOffset / 30),
@@ -329,28 +378,31 @@ export default function MessageBubble({
           <Reply className="w-4 h-4 text-white" />
         </span>
       )}
-      <div className="relative max-w-[78%] min-w-0">
+      <div className="relative max-w-[80%] sm:max-w-[70%] min-w-0">
         {isPinned && (
-          <div className="text-[10px] text-yellow-400 flex items-center gap-1 mb-1 px-1">
+          <div className="text-[10px] text-amber-300/80 flex items-center gap-1 mb-1 px-1 font-medium tracking-wide">
             <Pin className="w-3 h-3" />
             Pinned
           </div>
         )}
-        {isLastInGroup && <span aria-hidden className={`absolute bottom-0 z-0 h-3 w-3 ${isOwn ? "-right-1 bg-emerald-500 [clip-path:polygon(0_0,100%_100%,0_100%)]" : "-left-1 bg-white/[0.08] [clip-path:polygon(100%_0,0_100%,100%_100%)]"}`} />}
+        {/* Floating Flopram card — no WhatsApp tail. Incoming = dark glass/elevated, outgoing = deep electric blue gradient. */}
         <div
           role="button"
           tabIndex={0}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches) setShowActions((v) => !v); } }}
           onClick={() => { if (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches) setShowActions((v) => !v); }}
-          className={`relative z-10 ${isOwn ? "bg-gradient-to-br from-emerald-400 via-emerald-500 to-emerald-600 text-white shadow-sm" : "bg-white/[0.06] border border-white/[0.08] text-gray-100 backdrop-blur-sm"} rounded-2xl overflow-hidden ${
-           isOwn ? `${isFirstInGroup ? (isApple ? "rounded-tr-3xl" : "rounded-tr-2xl") : "rounded-tr-md"} ${isLastInGroup ? "rounded-br-md" : (isApple ? "rounded-br-3xl" : "rounded-br-2xl")}` : `${isFirstInGroup ? (isApple ? "rounded-tl-3xl" : "rounded-tl-2xl") : "rounded-tl-md"} ${isLastInGroup ? "rounded-bl-md" : (isApple ? "rounded-bl-3xl" : "rounded-bl-2xl")}`
-        }`}>
-          {renderReply()}
-          <div className="px-4 py-2">
+          className={`relative z-10 rounded-[18px] overflow-hidden ${
+            isOwn
+              ? "bg-gradient-to-br from-[#3b86ff] via-[#2f6bf0] to-[#1e4fc4] text-white border border-white/[0.14] shadow-[0_10px_28px_-14px_rgba(47,123,255,0.55),inset_0_1px_0_rgba(255,255,255,0.18)]"
+              : "bg-[#101828]/85 text-[#f4f6fb] border border-white/[0.09] backdrop-blur-xl shadow-[0_10px_28px_-14px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.06)]"
+          }`}>
+          {/* Subtle top sheen for depth without glow overuse */}
+          <span aria-hidden className={`pointer-events-none absolute inset-x-0 top-0 h-px ${isOwn ? "bg-white/25" : "bg-white/[0.08]"}`} />
+          <div className="px-3.5 py-2.5">
             {!isOwn && showSender && (
               <button
                 onClick={(e) => { e.stopPropagation(); onSenderTap?.(message.sender); }}
-                className="text-xs text-green-400 font-medium mb-1 hover:underline text-left flex items-center gap-1"
+                className="text-xs text-[#8db4ff] font-semibold mb-1 hover:underline text-left flex items-center gap-1"
               >
                 {message.sender.username}
                 {(message.sender as any)?.isVerified && <VerifiedBadge size={12} />}
@@ -360,8 +412,9 @@ export default function MessageBubble({
               messageAge={(Date.now() - new Date(message.createdAt).getTime()) / 3600000}
               zoneDuration={temporalZone === "permanent" ? Infinity : temporalZone === "1h" ? 1 : temporalZone === "3d" ? 72 : temporalZone === "7d" ? 168 : temporalZone === "24h" ? 24 : temporalZone === "30d" ? 720 : Infinity}
             >
+              {renderReply()}
               {message.forwardedFromId && (
-                <p className="text-[10px] text-gray-300 italic mb-1 flex items-center gap-1">
+                <p className={`text-[10px] italic mb-1.5 flex items-center gap-1 ${isOwn ? "text-white/65" : "text-white/40"}`}>
                   <Repeat className="w-3 h-3" />
                   Forwarded from {message.forwardedFrom?.username || "unknown"}
                 </p>
@@ -383,22 +436,22 @@ export default function MessageBubble({
             {renderLinkPreview()}
             {getUrlPreview()}
             {message.anchorLat != null && message.anchorLng != null && (
-              <div className="mt-1 px-2 py-1 bg-blue-900/30 rounded text-[10px] text-blue-400 flex items-center gap-1">
+              <div className={`mt-1.5 px-2 py-1 rounded-lg text-[10px] flex items-center gap-1 ${isOwn ? "bg-black/25 text-white/80" : "bg-[#2f7bff]/10 text-[#8db4ff]"}`}>
                 <MapPin className="w-3 h-3" /> {message.anchorLabel || "Anchored location"} ({message.anchorRadius || 50}m)
               </div>
             )}
-            <div className={`flex items-center gap-1 mt-1 ${isOwn ? "justify-end" : "justify-start"}`}>
+            <div className={`flex items-center gap-1.5 mt-1.5 ${isOwn ? "justify-end" : "justify-start"}`}>
               {isStarred && (
-                <Star className="w-3 h-3 text-yellow-400" fill="currentColor" aria-label="Starred" />
+                <Star className="w-3 h-3 text-amber-300" fill="currentColor" aria-label="Starred" />
               )}
-              {message.edited && <span className="text-xs opacity-50 mr-1">(edited)</span>}
-              <span className="text-xs opacity-60">{time}</span>
+              {message.edited && <span className={`text-[11px] mr-0.5 ${isOwn ? "text-white/60" : "text-white/35"}`}>(edited)</span>}
+              <span className={`text-[11px] tabular-nums ${isOwn ? "text-white/70" : "text-white/40"}`}>{time}</span>
               {message._failed && onRetry && (
                 <button
                   onClick={(e) => { e.stopPropagation(); onRetry(message); }}
                   aria-label="Retry sending message"
                   title="Not delivered — tap to retry"
-                  className="flex items-center gap-1 text-red-400 hover:text-red-300 transition-colors"
+                  className={`flex items-center gap-1 transition-colors ${isOwn ? "text-white hover:text-white" : "text-red-400 hover:text-red-300"}`}
                 >
                   <AlertCircle className="w-4 h-4" />
                   <span className="text-[11px] font-medium">Retry</span>
@@ -411,18 +464,18 @@ export default function MessageBubble({
 
                 if (isSending) {
                   return (
-                    <Check className="w-4 h-4 text-gray-400 animate-pulse" aria-label="Sending" />
+                    <Check className="w-4 h-4 text-white/60 animate-pulse" aria-label="Sending" />
                   );
                 }
 
                 if (othersRead) {
                   return (
-                    <CheckCheck className="w-[18px] h-[18px] text-[#53bdeb]" />
+                    <CheckCheck className="w-[17px] h-[17px] text-white" aria-label="Read" />
                   );
                 }
 
                 return (
-                  <CheckCheck className="w-[18px] h-[18px] text-gray-400" />
+                  <CheckCheck className="w-[17px] h-[17px] text-white/55" aria-label="Sent" />
                 );
               })()}
             </div>
@@ -432,7 +485,7 @@ export default function MessageBubble({
         {Object.keys(reactionCounts).length > 0 && (
           <div className={`flex gap-1 mt-1 ${isOwn ? "justify-end" : "justify-start"}`}>
             {Object.entries(reactionCounts).map(([emoji, count]) => (
-              <span key={emoji} className="text-xs bg-[#17171c]/95 rounded-full px-2 py-1 border border-white/10 shadow-lg backdrop-blur-xl">
+              <span key={emoji} className="text-xs bg-[#0d1324]/90 rounded-full px-2 py-0.5 border border-white/10 shadow-md backdrop-blur-xl text-white/90">
                 {emoji} {count > 1 ? count : ""}
               </span>
             ))}
@@ -441,20 +494,20 @@ export default function MessageBubble({
 
         {isOwn && <ContextAnchor messageId={message.id} isOwn={isOwn} />}
 
-        {/* Desktop: hover side buttons (unchanged). Mobile uses the inline bar below. */}
+        {/* Desktop: hover side buttons. Mobile uses the inline bar below. */}
         {!isMobile && (
           <div className={`absolute top-1/2 -translate-y-1/2 ${isOwn ? "left-0 -translate-x-full -ml-2" : "right-0 translate-x-full ml-2"} flex flex-col gap-1 transition-all ${showActions ? "opacity-100 translate-x-0" : "opacity-0 pointer-events-none md:opacity-0 md:group-hover:opacity-100 md:group-hover:pointer-events-auto md:group-hover:translate-x-0"}`}>
             <button
               onClick={() => setShowReactions(!showReactions)}
               aria-label="React to message"
-              className="bg-[#1a1a1e]/90 rounded-full border border-white/10 hover:border-white/20 hover:bg-white/10 flex items-center justify-center shadow-md backdrop-blur-md active:scale-95 transition-all text-white/70 hover:text-white w-6 h-6"
+              className="bg-[#141a2e]/90 rounded-full border border-white/10 hover:border-white/20 hover:bg-white/10 flex items-center justify-center shadow-md backdrop-blur-md active:scale-95 transition-all text-white/70 hover:text-white w-6 h-6"
               title="React"
             >
               <SmilePlus className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={() => setShowMenu(!showMenu)}
-              className="bg-[#1a1a1e]/90 rounded-full border border-white/10 hover:border-white/20 hover:bg-white/10 flex items-center justify-center shadow-md backdrop-blur-md active:scale-95 transition-all text-white/70 hover:text-white w-6 h-6"
+              className="bg-[#141a2e]/90 rounded-full border border-white/10 hover:border-white/20 hover:bg-white/10 flex items-center justify-center shadow-md backdrop-blur-md active:scale-95 transition-all text-white/70 hover:text-white w-6 h-6"
               title="More"
             >
               <MoreVertical className="w-3 h-3" />
@@ -469,7 +522,7 @@ export default function MessageBubble({
               <button
                 onClick={() => { onReply(message); setShowActions(false); }}
                 aria-label="Reply"
-                className="w-9 h-9 rounded-full bg-[#1a1a1e]/95 border border-white/10 flex items-center justify-center text-white/80 active:scale-95 transition-all"
+                className="w-9 h-9 rounded-full bg-[#141a2e]/95 border border-white/10 flex items-center justify-center text-white/80 active:scale-95 transition-all"
               >
                 <Reply className="w-4 h-4" />
               </button>
@@ -477,7 +530,7 @@ export default function MessageBubble({
             <button
               onClick={() => setShowReactions((v) => !v)}
               aria-label="React"
-              className="w-9 h-9 rounded-full bg-[#1a1a1e]/95 border border-white/10 flex items-center justify-center text-white/80 active:scale-95 transition-all"
+              className="w-9 h-9 rounded-full bg-[#141a2e]/95 border border-white/10 flex items-center justify-center text-white/80 active:scale-95 transition-all"
             >
               <SmilePlus className="w-4 h-4" />
             </button>
@@ -485,7 +538,7 @@ export default function MessageBubble({
               <button
                 onClick={() => { onForward(message); setShowActions(false); }}
                 aria-label="Forward"
-                className="w-9 h-9 rounded-full bg-[#1a1a1e]/95 border border-white/10 flex items-center justify-center text-white/80 active:scale-95 transition-all"
+                className="w-9 h-9 rounded-full bg-[#141a2e]/95 border border-white/10 flex items-center justify-center text-white/80 active:scale-95 transition-all"
               >
                 <Forward className="w-4 h-4" />
               </button>
@@ -494,7 +547,7 @@ export default function MessageBubble({
               <button
                 onClick={() => { onBranch(message.id); setShowActions(false); }}
                 aria-label="Branch"
-                className="w-9 h-9 rounded-full bg-[#1a1a1e]/95 border border-white/10 flex items-center justify-center text-white/80 active:scale-95 transition-all"
+                className="w-9 h-9 rounded-full bg-[#141a2e]/95 border border-white/10 flex items-center justify-center text-white/80 active:scale-95 transition-all"
               >
                 <GitBranch className="w-4 h-4" />
               </button>
@@ -502,7 +555,7 @@ export default function MessageBubble({
             <button
               onClick={() => { setShowMenu(true); }}
               aria-label="More actions"
-              className="w-9 h-9 rounded-full bg-[#1a1a1e]/95 border border-white/10 flex items-center justify-center text-white/80 active:scale-95 transition-all"
+              className="w-9 h-9 rounded-full bg-[#141a2e]/95 border border-white/10 flex items-center justify-center text-white/80 active:scale-95 transition-all"
             >
               <MoreVertical className="w-4 h-4" />
             </button>
@@ -521,13 +574,13 @@ export default function MessageBubble({
         {showMenu && !isMobile && (
           <div
             ref={menuRef}
-            className={`absolute top-0 ${isOwn ? "right-full mr-2" : "left-full ml-2"} -translate-y-0 bg-[#17171c]/95 rounded-2xl shadow-2xl border border-white/10 backdrop-blur-xl z-20 py-1.5 min-w-[180px]`}
+            className={`absolute top-0 ${isOwn ? "right-full mr-2" : "left-full ml-2"} -translate-y-0 bg-[#0d1324]/95 rounded-2xl shadow-2xl border border-white/10 backdrop-blur-xl z-20 py-1.5 min-w-[180px]`}
           >
             {menuItems.filter((i) => i.show).map((item) => (
               <button
                 key={item.key}
                 onClick={() => { item.onTap(); setShowMenu(false); }}
-                className={`w-full px-3 py-2 text-left text-sm hover:bg-gray-700 flex items-center gap-2 ${item.danger ? "text-red-400" : "text-gray-200"}`}
+                className={`w-full px-3 py-2 text-left text-sm hover:bg-white/[0.06] flex items-center gap-2 ${item.danger ? "text-red-400" : "text-white/85"}`}
               >
                 {item.icon}
                 {item.label}
@@ -541,10 +594,10 @@ export default function MessageBubble({
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
             <div
               ref={menuRef}
-              className="relative w-full bg-gray-900 border-t border-gray-800 rounded-t-3xl p-3 pb-8 animate-slideIn max-h-[70vh] overflow-y-auto"
+              className="relative w-full bg-[#0d1324] border-t border-white/10 rounded-t-3xl p-3 pb-8 animate-sheet-up max-h-[70vh] overflow-y-auto"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="w-12 h-1.5 bg-gray-700 rounded-full mx-auto mb-2" />
+              <div className="w-12 h-1.5 bg-white/15 rounded-full mx-auto mb-2" />
               {menuItems.filter((i) => i.show).map((item) => (
                 <button
                   key={item.key}

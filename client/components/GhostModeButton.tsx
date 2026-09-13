@@ -8,7 +8,7 @@ export default function GhostModeButton({ onOpen }: { onOpen: (roomId: string, c
     try {
       const data: any = await ghostApi.create("My Secret Chat", 60);
       if (data.roomId) {
-        onOpen(data.roomId, data.ghostCode);
+        onOpen(data.roomId, data.ghostToken || data.ghostCode);
       }
     } catch {
       alert("Failed to create ghost room");

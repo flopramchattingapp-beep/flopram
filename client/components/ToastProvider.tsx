@@ -56,13 +56,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               }
               removeToast(t.id);
             }}
-            className="pointer-events-auto bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 shadow-2xl cursor-pointer hover:bg-gray-750 transition-all animate-slideIn max-w-xs"
+            className="pointer-events-auto bg-[#0a0f1c]/92 backdrop-blur-2xl border border-white/10 rounded-2xl px-4 py-3 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.8)] cursor-pointer hover:border-cyan-300/25 transition-all animate-slideIn max-w-xs"
           >
             <div className="flex items-center gap-3">
               {t.icon ? (
                 <img src={t.icon} alt="" className="w-8 h-8 rounded-full object-cover flex-shrink-0" />
               ) : (
-                <div className="w-8 h-8 rounded-full bg-green-600 flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#2f7bff] to-[#0ea5e9] flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
                   {t.title.charAt(0).toUpperCase()}
                 </div>
               )}

@@ -5,7 +5,7 @@ import { featuresApi } from "@/lib/api";
 import { useToast } from "@/components/ToastProvider";
 
 const PRESENCE_MODES = [
-  { value: "available", label: "Available", icon: "●", color: "text-green-400", dotColor: "bg-green-400" },
+  { value: "available", label: "Available", icon: "●", color: "text-emerald-400", dotColor: "bg-emerald-400" },
   { value: "deep_focus", label: "Deep Focus", icon: "📖", color: "text-blue-400", dotColor: "bg-blue-400" },
   { value: "in_transit", label: "In Transit", icon: "🚗", color: "text-orange-400", dotColor: "bg-orange-400" },
   { value: "recharge", label: "Recharge Mode", icon: "🌙", color: "text-purple-400", dotColor: "bg-purple-400" },

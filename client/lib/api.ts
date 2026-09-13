@@ -256,6 +256,7 @@ export const authApi = {
     lastSeenVisibility?: string; profilePicVisibility?: string; aboutVisibility?: string;
     statusVisibility?: string; defaultDisappearingDuration?: number; groupsVisibility?: string;
     blockedUsers?: string; protectIpInCalls?: boolean; linkPreviewsDisabled?: boolean;
+    customStatus?: string | null;
   }) =>
     fetchApi("/auth/profile", { method: "PUT", body: JSON.stringify(data) }),
   setSecurityNotifications: (enabled: boolean) =>
@@ -346,7 +347,7 @@ export const messagesApi = {
     const qs = params.toString();
     return fetchApi(`/messages/${chatId}${qs ? `?${qs}` : ""}`);
   },
-  send: (chatId: string, data: FormData | { text: string; replyToId?: string; locationData?: string; contactData?: string }) =>
+  send: (chatId: string, data: FormData | { text: string; replyToId?: string; locationData?: string; contactData?: string; viewOnce?: boolean }) =>
     fetchApi(`/messages/${chatId}`, {
       method: "POST",
       body: data instanceof FormData ? data : JSON.stringify(data),

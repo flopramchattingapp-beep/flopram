@@ -45,7 +45,7 @@ export default function StatusCreator({ onCreated, onClose }: StatusCreatorProps
   return (
     <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center" onClick={onClose}>
       <div
-        className="bg-gray-900 rounded-2xl w-96 overflow-hidden border border-gray-800 shadow-2xl"
+        className="bg-gray-900 rounded-2xl w-96 max-w-[calc(100vw-2rem)] overflow-hidden border border-gray-800 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between p-4 border-b border-gray-800">

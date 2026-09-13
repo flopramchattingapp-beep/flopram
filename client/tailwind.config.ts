@@ -92,6 +92,9 @@ const config: Config = {
         "glow-violet-soft": "0 10px 36px -12px rgba(139, 92, 246, 0.4)",
         "glow-cyan": "0 0 24px -6px rgba(34, 211, 238, 0.5)",
         "glow-danger": "0 0 24px -8px rgba(239, 68, 68, 0.55)",
+        "glow-conversation": "0 0 32px -10px rgba(47, 123, 255, 0.28)",
+        ghost: "0 8px 30px -14px rgba(88, 40, 180, 0.45), inset 0 1px 0 0 rgba(255, 255, 255, 0.05)",
+        "ghost-soft": "0 12px 48px -16px rgba(124, 78, 255, 0.28)",
       },
       keyframes: {
         "fade-in": {
@@ -118,6 +121,22 @@ const config: Config = {
           "0%, 100%": { transform: "translateY(0)" },
           "50%": { transform: "translateY(-8px)" },
         },
+        veil: {
+          from: { opacity: "0" },
+          to: { opacity: "1" },
+        },
+        "ghost-enter": {
+          from: { opacity: "0", transform: "scale(0.98) translateY(14px)" },
+          to: { opacity: "1", transform: "scale(1) translateY(0)" },
+        },
+        "arrival-fade": {
+          from: { opacity: "0", transform: "translateY(6px) scale(0.98)" },
+          to: { opacity: "1", transform: "translateY(0) scale(1)" },
+        },
+        "ghost-drift": {
+          "0%, 100%": { transform: "translate(0, 0)" },
+          "50%": { transform: "translate(6px, -10px)" },
+        },
       },
       animation: {
         "fade-in": "fade-in 0.25s ease-out both",
@@ -126,6 +145,10 @@ const config: Config = {
         "pop-in": "pop-in 0.18s ease-out both",
         shimmer: "shimmer 1.8s linear infinite",
         float: "float 7s ease-in-out infinite",
+        veil: "veil 0.45s ease-out both",
+        "ghost-enter": "ghost-enter 0.5s cubic-bezier(0.22, 0.68, 0, 1) both",
+        "arrival-fade": "arrival-fade 0.28s cubic-bezier(0.22, 0.68, 0, 1) both",
+        "ghost-drift": "ghost-drift 14s ease-in-out infinite",
       },
     },
   },

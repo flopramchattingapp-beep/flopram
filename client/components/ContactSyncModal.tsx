@@ -75,7 +75,7 @@ export default function ContactSyncModal({ onClose, onSelectUser }: ContactSyncM
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
       <div
-        className="bg-gray-900 rounded-2xl w-96 max-h-[70vh] flex flex-col border border-gray-800 shadow-2xl"
+        className="bg-gray-900 rounded-2xl w-96 max-w-[calc(100vw-2rem)] max-h-[70vh] flex flex-col border border-gray-800 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-4 border-b border-gray-800">

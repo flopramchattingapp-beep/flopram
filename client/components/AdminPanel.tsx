@@ -157,7 +157,7 @@ export default function AdminPanel() {
             <div className="grid grid-cols-2 gap-3">
               {[
                 { label: "Total Users", value: stats.users, color: "text-blue-400" },
-                { label: "Online Now", value: stats.onlineNow, color: "text-green-400" },
+                { label: "Online Now", value: stats.onlineNow, color: "text-emerald-400" },
                 { label: "Total Messages", value: stats.messages, color: "text-purple-400" },
                 { label: "Messages (24h)", value: stats.messagesLast24h, color: "text-yellow-400" },
                 { label: "Total Chats", value: stats.chats, color: "text-cyan-400" },
@@ -243,7 +243,7 @@ export default function AdminPanel() {
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="bg-gray-900 rounded-lg p-2"><span className="text-gray-500">Phone</span><p className="text-white">{selectedUser.phone || "N/A"}</p></div>
-                <div className="bg-gray-900 rounded-lg p-2"><span className="text-gray-500">Online</span><p className={selectedUser.online ? "text-green-400" : "text-gray-400"}>{selectedUser.online ? "Yes" : "No"}</p></div>
+                <div className="bg-gray-900 rounded-lg p-2"><span className="text-gray-500">Online</span><p className={selectedUser.online ? "text-emerald-400" : "text-gray-400"}>{selectedUser.online ? "Yes" : "No"}</p></div>
                 <div className="bg-gray-900 rounded-lg p-2"><span className="text-gray-500">Messages</span><p className="text-white">{selectedUser._count?.messages}</p></div>
                 <div className="bg-gray-900 rounded-lg p-2"><span className="text-gray-500">Groups</span><p className="text-white">{selectedUser._count?.chatMembers}</p></div>
                 <div className="bg-gray-900 rounded-lg p-2"><span className="text-gray-500">Statuses</span><p className="text-white">{selectedUser._count?.statuses}</p></div>

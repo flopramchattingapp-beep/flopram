@@ -1,54 +1,94 @@
 "use client";
 
 import { forwardRef } from "react";
-import { FileText, MapPin, Contact } from "lucide-react";
+import {
+  Image as ImageIcon,
+  Video,
+  FileText,
+  MapPin,
+  BarChart3,
+  CircleDollarSign,
+  Eye,
+  CalendarClock,
+} from "lucide-react";
+
+export type AttachmentKind =
+  | "photo"
+  | "video"
+  | "file"
+  | "location"
+  | "poll"
+  | "payment"
+  | "viewonce"
+  | "schedule";
 
 interface AttachmentMenuProps {
-  onDocument: () => void;
+  viewOnceActive?: boolean;
+  onSelect: (kind: AttachmentKind) => void;
+  /** Legacy props kept for compatibility (mapped to onSelect). */
+  onDocument?: () => void;
   onLocation?: () => void;
   onContact?: () => void;
 }
 
 /**
- * Reusable attachment picker menu for the message composer:
- * document, live location and contact sharing.
+ * Flopram attachment menu: Photo · Video · File · Location ·
+ * Poll · Payment · View-once · Schedule.
+ * Floating glass card that sits above the composer capsule.
  */
 const AttachmentMenu = forwardRef<HTMLDivElement, AttachmentMenuProps>(function AttachmentMenu(
-  { onDocument, onLocation, onContact },
+  { viewOnceActive, onSelect, onDocument, onLocation },
   ref
 ) {
+  const pick = (kind: AttachmentKind) => {
+    if (kind === "file" && onDocument) {
+      onDocument();
+      return;
+    }
+    if (kind === "location" && onLocation) {
+      onLocation();
+      return;
+    }
+    onSelect(kind);
+  };
+
+  const items: { kind: AttachmentKind; label: string; hint: string; Icon: typeof FileText; tint: string; active?: boolean }[] = [
+    { kind: "photo", label: "Photo", hint: "Gallery", Icon: ImageIcon, tint: "from-emerald-500 to-teal-600" },
+    { kind: "video", label: "Video", hint: "Clips", Icon: Video, tint: "from-violet-500 to-indigo-600" },
+    { kind: "file", label: "File", hint: "Docs", Icon: FileText, tint: "from-[#2f7bff] to-[#1a4fb4]" },
+    { kind: "location", label: "Location", hint: "Share", Icon: MapPin, tint: "from-sky-500 to-blue-600" },
+    { kind: "poll", label: "Poll", hint: "Vote", Icon: BarChart3, tint: "from-amber-500 to-orange-600" },
+    { kind: "payment", label: "Payment", hint: "Send", Icon: CircleDollarSign, tint: "from-yellow-500 to-amber-600" },
+    { kind: "viewonce", label: viewOnceActive ? "View-once on" : "View-once", hint: "Once", Icon: Eye, tint: "from-teal-500 to-emerald-600", active: viewOnceActive },
+    { kind: "schedule", label: "Schedule", hint: "Later", Icon: CalendarClock, tint: "from-slate-500 to-slate-700" },
+  ];
+
   return (
     <div
       ref={ref}
       role="menu"
       aria-label="Attachments"
-      className="absolute bottom-20 left-14 bg-[#121217]/95 border border-white/10 rounded-2xl p-2 shadow-2xl backdrop-blur-xl z-50 space-y-1"
+      className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 sm:w-[320px] rounded-3xl border border-white/10 bg-[#0b1120]/90 backdrop-blur-2xl shadow-[0_24px_60px_-16px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.07)] p-3 z-50 animate-pop-in"
     >
-      <button
-        role="menuitem"
-        onClick={onDocument}
-        className="flex items-center gap-2.5 w-full px-3 py-2 text-sm text-white/80 hover:bg-white/[0.06] rounded-xl transition-colors"
-      >
-        <FileText className="w-4 h-4 text-blue-400" /> Document
-      </button>
-      {onLocation && (
-        <button
-          role="menuitem"
-          onClick={onLocation}
-          className="flex items-center gap-2.5 w-full px-3 py-2 text-sm text-white/80 hover:bg-white/[0.06] rounded-xl transition-colors"
-        >
-          <MapPin className="w-4 h-4 text-green-400" /> Location
-        </button>
-      )}
-      {onContact && (
-        <button
-          role="menuitem"
-          onClick={onContact}
-          className="flex items-center gap-2.5 w-full px-3 py-2 text-sm text-white/80 hover:bg-white/[0.06] rounded-xl transition-colors"
-        >
-          <Contact className="w-4 h-4 text-purple-400" /> Contact
-        </button>
-      )}
+      <div className="grid grid-cols-4 gap-2">
+        {items.map(({ kind, label, Icon, tint, active }) => (
+          <button
+            key={kind}
+            role="menuitem"
+            onClick={() => pick(kind)}
+            className={`flex flex-col items-center gap-1.5 py-3 px-1 rounded-2xl border transition-all active:scale-95 hover:bg-white/[0.06] ${
+              active ? "bg-emerald-500/10 border-emerald-500/30" : "bg-white/[0.03] border-white/[0.06]"
+            }`}
+          >
+            <span className={`w-11 h-11 rounded-full bg-gradient-to-br ${tint} flex items-center justify-center shadow-md flex-shrink-0`}>
+              <Icon className="w-5 h-5 text-white" />
+            </span>
+            <span className={`text-[11px] leading-none text-center ${active ? "text-emerald-300 font-semibold" : "text-white/75 font-medium"}`}>
+              {label}
+            </span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 });

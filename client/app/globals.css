@@ -151,9 +151,9 @@ input, button, textarea {
   color: #9ca3af !important;
 }
 
-/* Dynamic accent color via CSS variable */
-:root { --accent: #059669; }
-.light { --accent: #16a34a; }
+/* Dynamic accent color via CSS variable — Flopram electric blue */
+:root { --accent: #2f7bff; }
+.light { --accent: #2f7bff; }
 
 /* Dark theme green → accent */
 .bg-green-600 { background-color: var(--accent) !important; }
@@ -290,6 +290,15 @@ input, button, textarea {
     linear-gradient(180deg, #070b16 0%, #04060d 60%, #020409 100%);
 }
 
+/* Ghost privacy environment canvas */
+.flopram-ghost-bg {
+  background:
+    radial-gradient(85% 70% at 50% -10%, rgba(139, 92, 246, 0.16), transparent 55%),
+    radial-gradient(70% 50% at 15% 90%, rgba(124, 78, 255, 0.08), transparent 60%),
+    radial-gradient(40% 30% at 85% 85%, rgba(88, 40, 180, 0.10), transparent 60%),
+    linear-gradient(180deg, #0a0818 0%, #070612 40%, #040510 100%);
+}
+
 .flopram-noise {
   position: relative;
 }
@@ -337,6 +346,32 @@ input, button, textarea {
   -webkit-backdrop-filter: blur(12px);
 }
 
+/* Conversation-specific glass + cushion surfaces */
+.glass-conversation {
+  background: rgba(12, 18, 36, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05), 0 8px 30px -14px rgba(0, 0, 0, 0.55);
+}
+
+.glass-pill {
+  background: rgba(10, 14, 28, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.06), 0 12px 40px -8px rgba(0, 0, 0, 0.55);
+}
+
+/* Ghost privacy environment glass */
+.glass-ghost {
+  background: rgba(18, 14, 42, 0.78);
+  border: 1px solid rgba(155, 120, 255, 0.18);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.06), 0 16px 48px -16px rgba(76, 36, 160, 0.5);
+}
+
 /* --- Skeleton shimmer (brighter sweep than plain pulse) --- */
 .skeleton-shimmer {
   background: linear-gradient(
@@ -371,5 +406,70 @@ input, button, textarea {
   .animate-slide-in-right,
   .skeleton-shimmer {
     animation: none !important;
+  }
+}
+
+/* ===== FINAL AUDIT — FLOPROM VISUAL CONSISTENCY LAYER =====
+   Pulls every legacy gray/green surface into the cosmic navy system.
+   Dark-mode only: each rule below loses to the `.light …` overrides
+   above (higher specificity), so the light theme is untouched. */
+
+/* Legacy flat surfaces → deep navy */
+.bg-gray-950 { background-color: #04060d; }
+.bg-gray-950\/90 { background-color: rgba(4, 6, 13, 0.9); }
+.bg-gray-950\/95 { background-color: rgba(4, 6, 13, 0.95); }
+.bg-gray-900 { background-color: #0a0f1c; }
+.bg-gray-900\/70 { background-color: rgba(10, 15, 28, 0.7); }
+.bg-gray-850 { background-color: #0d1324; }
+.bg-gray-800 { background-color: #101a30; }
+.bg-gray-800\/90 { background-color: rgba(16, 26, 48, 0.9); }
+.bg-gray-800\/60 { background-color: rgba(16, 26, 48, 0.6); }
+.bg-gray-800\/50 { background-color: rgba(16, 26, 48, 0.55); }
+.bg-gray-800\/30 { background-color: rgba(16, 26, 48, 0.32); }
+.bg-gray-700 { background-color: #1b2540; }
+.bg-gray-700\/70 { background-color: rgba(27, 37, 64, 0.7); }
+.bg-gray-700\/50 { background-color: rgba(27, 37, 64, 0.5); }
+
+/* Legacy hairlines → glass borders */
+.border-gray-800 { border-color: rgba(255, 255, 255, 0.08); }
+.border-gray-800\/50 { border-color: rgba(255, 255, 255, 0.05); }
+.border-gray-800\/30 { border-color: rgba(255, 255, 255, 0.035); }
+.border-gray-700 { border-color: rgba(255, 255, 255, 0.12); }
+.border-gray-700\/50 { border-color: rgba(255, 255, 255, 0.07); }
+.border-gray-600 { border-color: rgba(255, 255, 255, 0.16); }
+.hover\:border-gray-600\/50:hover { border-color: rgba(125, 180, 255, 0.35); }
+
+/* Legacy hovers → glass lifts */
+.hover\:bg-gray-800:hover { background-color: rgba(255, 255, 255, 0.06); }
+.hover\:bg-gray-800\/50:hover { background-color: rgba(255, 255, 255, 0.05); }
+.hover\:bg-gray-800\/30:hover { background-color: rgba(255, 255, 255, 0.04); }
+.hover\:bg-gray-700:hover { background-color: rgba(255, 255, 255, 0.09); }
+.hover\:bg-gray-700\/50:hover { background-color: rgba(255, 255, 255, 0.05); }
+.hover\:bg-gray-700\/70:hover { background-color: rgba(255, 255, 255, 0.07); }
+
+/* Legacy radii → Flopram geometry (visual-only, never affects layout) */
+.rounded-lg { border-radius: 14px; }
+.rounded-xl { border-radius: 18px; }
+
+/* Keyboard users: visible focus everywhere, not just .flopram-focus */
+:focus-visible {
+  outline: 2px solid #5b93ff;
+  outline-offset: 2px;
+}
+
+/* Coarse pointers: small round icon buttons get a 44px hit area without
+   changing their visual size (mirrors the .icon-btn pattern). */
+@media (pointer: coarse) {
+  button.rounded-full.w-7.h-7,
+  button.rounded-full.w-8.h-8,
+  button.rounded-full.w-9.h-9 {
+    position: relative;
+  }
+  button.rounded-full.w-7.h-7::after,
+  button.rounded-full.w-8.h-8::after,
+  button.rounded-full.w-9.h-9::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
   }
 }
