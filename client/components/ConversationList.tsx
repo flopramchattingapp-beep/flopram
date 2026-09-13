@@ -146,7 +146,7 @@ function paymentOf(chat: Chat): { amount: number; note?: string | null } | null 
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="px-5 pt-4 pb-1.5 text-[10px] font-semibold tracking-[0.2em] uppercase text-white/30">
+    <p className="px-5 pt-3 pb-1.5 text-[10px] font-semibold tracking-[0.2em] uppercase text-white/30">
       {children}
     </p>
   );
@@ -562,7 +562,7 @@ export default function ConversationList({
   return (
     <div className="relative w-full h-full min-h-0 flex flex-col animate-enter">
       {/* Compact header: brand mark · ghost + compose actions */}
-      <div className="flex-shrink-0 px-5 pt-3">
+      <div className="flex-shrink-0 px-4 pt-2">
         <div className="flex items-center gap-2.5">
           <Logo variant="icon" size="sm" />
           <div className="flex-1 min-w-0" />
@@ -575,15 +575,15 @@ export default function ConversationList({
             <Plus className="w-5 h-5" strokeWidth={2.2} />
           </button>
         </div>
-        <h2 className="text-white font-bold tracking-tight leading-none mt-3 text-[32px]">Chats</h2>
-        <p className="text-[13px] text-white/40 mt-1">
+        <h2 className="text-white font-bold tracking-tight leading-none mt-2 text-[28px]">Chats</h2>
+        <p className="text-xs text-white/40 mt-0.5">
           Your private conversations
           {unreadChats.length > 0 && (
             <span className="text-sky-300/90 font-medium"> · {unreadChats.length} unread</span>
           )}
         </p>
         {/* Search portal */}
-        <div className="relative mt-3">
+        <div className="relative mt-2.5">
           <Search className="w-4 h-4 text-white/30 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
           <input
             type="search"
@@ -591,7 +591,7 @@ export default function ConversationList({
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search anything..."
             aria-label="Search conversations, people, channels"
-            className="w-full h-[50px] pl-11 pr-10 rounded-[18px] bg-white/[0.04] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] text-white text-[15px] placeholder:text-white/30 focus:outline-none focus:border-cyan-300/30 focus:bg-white/[0.06] transition-colors"
+            className="w-full h-[48px] pl-11 pr-10 rounded-[18px] bg-white/[0.04] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] text-white text-[15px] placeholder:text-white/30 focus:outline-none focus:border-cyan-300/30 focus:bg-white/[0.06] transition-colors"
           />
           {search && (
             <button
@@ -605,7 +605,7 @@ export default function ConversationList({
           )}
         </div>
         {/* Compact filter rail */}
-        <div className="mt-2.5 flex gap-1 overflow-x-auto pb-1 -mx-1 px-1" role="tablist" aria-label="Conversation filters">
+        <div className="mt-2 flex gap-1 overflow-x-auto pb-1 -mx-1 px-1" role="tablist" aria-label="Conversation filters">
           {rail.map((f) => {
             const selected = view === f.id;
             return (
@@ -626,7 +626,7 @@ export default function ConversationList({
           })}
         </div>
         {folders.length > 0 && view !== "contacts" && (
-          <div className="mt-2 flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+          <div className="mt-1.5 flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
             <FilterChip selected={!activeFolder} onClick={() => onSelectFolder?.(null)}>
               All folders
             </FilterChip>
@@ -703,7 +703,7 @@ export default function ConversationList({
         ) : (
           <>
             {view === "all" && !isSearching && onOpenSaved && (
-              <div className="px-4 pt-3">
+              <div className="px-4 pt-2">
                 <button onClick={onOpenSaved} className="group w-full text-left active:scale-[0.99] transition-transform duration-200" aria-label="Open Private Vault, saved messages">
                   <div className="relative overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#04070f]/80 backdrop-blur-xl p-3.5 flex items-center gap-3 shadow-[0_14px_36px_-16px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.05)]">
                     <span className="absolute inset-0 bg-gradient-to-r from-transparent via-sky-300/[0.07] to-transparent -translate-x-full group-active:translate-x-full transition-transform duration-500 pointer-events-none" aria-hidden />

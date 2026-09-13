@@ -186,8 +186,8 @@ export default function UserProfileModal({
             </div>
           </div>
         ) : null}
-        <div className={`relative ${isMobile ? "h-28" : "h-24"} bg-gradient-to-br from-green-600 to-emerald-700 flex-shrink-0`}>
-          {!isMobile && (
+        {!isMobile && (
+          <div className="relative h-16 bg-gradient-to-br from-green-600 to-emerald-700 flex-shrink-0">
             <button
               onClick={onClose}
               aria-label="Close profile"
@@ -195,10 +195,10 @@ export default function UserProfileModal({
             >
               <X className="w-4 h-4" />
             </button>
-          )}
-        </div>
+          </div>
+        )}
 
-        <div className={`${isMobile ? "px-4 pb-8 pt-5" : "px-4 pb-4 pt-5"} ${isMobile ? "" : "overflow-y-auto flex-1"}`}>
+        <div className={`${isMobile ? "px-4 pb-8 pt-4" : "px-4 pb-4 pt-4"} ${isMobile ? "" : "overflow-y-auto flex-1"}`}>
           <div className={`${isMobile ? "w-36 h-36 text-5xl border-[6px]" : "w-24 h-24 text-3xl border-4"} rounded-full bg-green-600 border-gray-900 flex items-center justify-center font-bold text-white overflow-hidden mx-auto shadow-xl`}>
             {user.avatar && !avatarBroken ? (
               <img src={resolveMediaUrl(user.avatar)} alt="" onError={() => setAvatarBroken(true)} className="w-full h-full object-cover" />
