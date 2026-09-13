@@ -7,6 +7,7 @@ import { Message } from "@/lib/types";
 import { messagesApi, paymentsApi } from "@/lib/api";
 import MemberPicker from "./MemberPicker";
 import ToneShifter from "./ToneShifter";
+import StickerPicker from "./StickerPicker";
 import SchedulePicker from "./SchedulePicker";
 import AttachSheet from "./mobile/AttachSheet";
 import { useDeviceContext } from "@/context/DeviceContext";
@@ -57,6 +58,7 @@ export default function MessageInput({
     if (!editing) setText("");
   }, [editing]);
   const [showEmoji, setShowEmoji] = useState(false);
+  const [emojiTab, setEmojiTab] = useState<"emoji" | "stickers">("emoji");
   const [showAttach, setShowAttach] = useState(false);
   const [showSheet, setShowSheet] = useState(false);
   const { isMobile } = useDeviceContext();
@@ -446,38 +448,64 @@ export default function MessageInput({
         </button>
       )}
 
-      {/* Emoji popover (tone rewrite lives here so the capsule keeps 5 controls) */}
+      {/* Emoji + stickers popover (tone rewrite lives here so the capsule keeps 5 controls) */}
       {showEmoji && (
         <div
           ref={emojiRef}
           className="absolute bottom-full left-3 mb-2 bg-[#0d1324]/95 border border-white/10 rounded-3xl p-3 shadow-2xl backdrop-blur-2xl z-50 w-80 max-w-[calc(100vw-2rem)] animate-pop-in"
         >
-          {hasText && (
-            <div className="flex items-center gap-1 mb-2 p-1 rounded-full bg-white/[0.04] border border-white/[0.06]">
+          <div className="flex items-center gap-1 mb-2 p-1 rounded-full bg-white/[0.04] border border-white/[0.06]">
+            {(["emoji", "stickers"] as const).map((t) => (
+              <button
+                key={t}
+                onClick={() => setEmojiTab(t)}
+                className={`flex-1 py-1.5 rounded-full text-xs font-medium capitalize transition-colors ${emojiTab === t ? "bg-white/10 text-white" : "text-white/40 hover:text-white/70"}`}
+              >
+                {t}
+              </button>
+            ))}
+            {hasText && (
               <button
                 onClick={() => setShowTone(true)}
                 title="Rewrite tone with AI"
-                className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-full text-xs font-medium text-violet-300 hover:bg-white/10 transition-colors"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-violet-300 hover:bg-white/10 transition-colors flex-shrink-0"
               >
                 <Sparkles className="w-4 h-4" />
-                Rewrite tone
               </button>
-            </div>
-          )}
-          <div className="grid grid-cols-8 gap-1">
-            {EMOJI_GRID.map((emoji) => (
-              <button
-                key={emoji}
-                onClick={() => {
-                  setText((prev) => prev + emoji);
-                  composerRef.current?.focus();
-                }}
-                className="text-xl hover:bg-white/[0.08] rounded-xl p-1 transition-all hover:scale-110 active:scale-95"
-              >
-                {emoji}
-              </button>
-            ))}
+            )}
           </div>
+          {emojiTab === "emoji" ? (
+            <div className="grid grid-cols-8 gap-1">
+              {EMOJI_GRID.map((emoji) => (
+                <button
+                  key={emoji}
+                  onClick={() => {
+                    setText((prev) => prev + emoji);
+                    composerRef.current?.focus();
+                  }}
+                  className="text-xl hover:bg-white/[0.08] rounded-xl p-1 transition-all hover:scale-110 active:scale-95"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <StickerPicker onSelect={(url) => {
+              (async () => {
+                try {
+                  const res = await fetch(url);
+                  const blob = await res.blob();
+                  const ext = (blob.type.split("/")[1] || "webp").split(";")[0];
+                  onSendFile(new File([blob], `sticker.${ext}`, { type: blob.type || "image/webp" }), viewOnce ? { viewOnce: true } : undefined);
+                  if (viewOnce) setViewOnce(false);
+                } catch {
+                  addToast("Sticker failed", "Could not send that sticker.");
+                } finally {
+                  setShowEmoji(false);
+                }
+              })();
+            }} onClose={() => setShowEmoji(false)} />
+          )}
         </div>
       )}
 
@@ -656,7 +684,7 @@ export default function MessageInput({
 
         <button
           type="button"
-          onClick={() => { setShowEmoji(!showEmoji); }}
+          onClick={() => { setEmojiTab("emoji"); setShowEmoji(!showEmoji); }}
           aria-label="Open emoji picker"
           className={`w-10 h-10 rounded-full flex items-center justify-center transition-all active:scale-[0.96] flex-shrink-0 ${showEmoji ? "bg-white/[0.12] text-white" : "text-white/55 hover:text-white hover:bg-white/[0.07]"}`}
         >
