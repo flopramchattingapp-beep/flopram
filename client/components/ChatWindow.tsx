@@ -174,7 +174,6 @@ export default function ChatWindow({
   const [mood, setMood] = useState<string | null>(chat.mood || null);
   const [showMoodMenu, setShowMoodMenu] = useState(false);
   const [showGhost, setShowGhost] = useState(false);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const chatMenuRef = useRef<HTMLDivElement>(null);
@@ -440,21 +439,9 @@ export default function ChatWindow({
     };
   }, [chat.id]);
 
-  // Visual Viewport API for keyboard handling on mobile.
-  // Clamped: on some WebViews innerHeight/vp.height disagree while no
-  // keyboard is open, and an unclamped value would shove the composer.
-  useEffect(() => {
-    const vp = window.visualViewport;
-    if (!vp) return;
-    const handleResize = () => {
-      const raw = window.innerHeight - vp.height;
-      const capped = Math.min(Math.max(raw, 0), Math.floor(window.innerHeight * 0.5));
-      setKeyboardHeight(capped);
-    };
-    vp.addEventListener("resize", handleResize);
-    handleResize(); // Initial measurement
-    return () => vp.removeEventListener("resize", handleResize);
-  }, []);
+  // NOTE: no keyboard spacer here. #app-root is already resized to the
+  // visual viewport (see layout.tsx), so any extra bottom padding would
+  // double-count the keyboard and crush the message list on Android.
 
   useEffect(() => {
     setSmartReplies([]);
@@ -1345,10 +1332,9 @@ export default function ChatWindow({
         ref={scrollRef}
         onScroll={handleScroll}
         className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-4 py-4"
-        style={{
-          ...(chat.wallpaper ? { backgroundColor: "rgba(0,0,0,0.35)" } : {}),
-          paddingBottom: `${keyboardHeight}px`,
-        }}
+        style={
+          chat.wallpaper ? { backgroundColor: "rgba(0,0,0,0.35)" } : undefined
+        }
       >
         {displayMessages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center py-16">

@@ -65,6 +65,8 @@ export default function UserProfileModal({
   const [savingNickname, setSavingNickname] = useState(false);
   const [showTip, setShowTip] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [avatarBroken, setAvatarBroken] = useState(false);
+  useEffect(() => { setAvatarBroken(false); }, [user.id, user.avatar]);
 
   const myBlockedIds = useMemo(() => {
     try { return JSON.parse((me as any)?.blockedUsers || "[]") as string[]; }
@@ -184,7 +186,7 @@ export default function UserProfileModal({
             </div>
           </div>
         ) : null}
-        <div className={`relative h-24 bg-gradient-to-br from-green-600 to-emerald-700 flex-shrink-0 ${isMobile ? "mt-0" : ""}`}>
+        <div className={`relative ${isMobile ? "h-28" : "h-24"} bg-gradient-to-br from-green-600 to-emerald-700 flex-shrink-0`}>
           {!isMobile && (
             <button
               onClick={onClose}
@@ -196,10 +198,10 @@ export default function UserProfileModal({
           )}
         </div>
 
-        <div className={`${isMobile ? "-mt-16 px-4 pb-8" : "-mt-12 px-4 pb-4"} ${isMobile ? "" : "overflow-y-auto flex-1"}`}>
+        <div className={`${isMobile ? "px-4 pb-8 pt-5" : "px-4 pb-4 pt-5"} ${isMobile ? "" : "overflow-y-auto flex-1"}`}>
           <div className={`${isMobile ? "w-36 h-36 text-5xl border-[6px]" : "w-24 h-24 text-3xl border-4"} rounded-full bg-green-600 border-gray-900 flex items-center justify-center font-bold text-white overflow-hidden mx-auto shadow-xl`}>
-            {user.avatar ? (
-              <img src={resolveMediaUrl(user.avatar)} alt="" className="w-full h-full object-cover" />
+            {user.avatar && !avatarBroken ? (
+              <img src={resolveMediaUrl(user.avatar)} alt="" onError={() => setAvatarBroken(true)} className="w-full h-full object-cover" />
             ) : (
               displayName.charAt(0).toUpperCase()
             )}

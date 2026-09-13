@@ -147,9 +147,13 @@ async function fetchApi(path: string, options: RequestInit = {}) {
     // Capacitor fallback hosts: if the primary host is unreachable from the
     // device (DNS/filtering varies per network), retry once on the other
     // host. Safe for GETs and login (credential check, no strict state).
-    // Never auto-retried: other mutations (duplicates) and uploads.
+    // Uploads (FormData) also retry once on network failure only — a failed
+    // request never stored anything, while without fallback photo/video
+    // uploads are dead on networks where direct Render access fails.
+    // (Vercel caps proxied bodies ~4.5MB, so huge files still need Render.)
+    // Never auto-retried: other mutations (duplicates).
     const fallbackHost =
-      isCapacitorRuntime() && !isForm && (isGet || path === "/auth/login")
+      isCapacitorRuntime() && (isGet || path === "/auth/login" || isForm)
         ? primaryHost === VERCEL_API
           ? RENDER_API
           : VERCEL_API

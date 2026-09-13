@@ -88,7 +88,6 @@ export default function MessageInput({
   const [payNote, setPayNote] = useState("");
   const [paySaving, setPaySaving] = useState(false);
   const [viewOnce, setViewOnce] = useState(false);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
     const composer = composerRef.current;
@@ -322,20 +321,9 @@ export default function MessageInput({
     };
   }, []);
 
-  useEffect(() => {
-    const vp = window.visualViewport;
-    if (vp) {
-      const handleResize = () => {
-        // Clamped for the same reason as ChatWindow: never shove layout
-        // on viewports that disagree while no keyboard is open.
-        const raw = window.innerHeight - vp.height;
-        setKeyboardHeight(Math.min(Math.max(raw, 0), Math.floor(window.innerHeight * 0.5)));
-      };
-      vp.addEventListener("resize", handleResize);
-      handleResize();
-      return () => vp.removeEventListener("resize", handleResize);
-    }
-  }, []);
+  // NOTE: no keyboard spacer here. #app-root is already resized to the
+  // visual viewport (see layout.tsx), so extra bottom padding would
+  // double-count the keyboard and push the composer off-screen.
 
   useEffect(() => {
     const handleInteraction = (e: Event) => {
@@ -355,7 +343,7 @@ export default function MessageInput({
 
   if (isRecording) {
     return (
-      <div className="px-3 pb-3 pt-1" style={{ paddingBottom: `calc(0.75rem + ${keyboardHeight}px)` }}>
+      <div className="px-3 pb-3 pt-1 safe-area-bottom">
         <div className="rounded-[28px] border border-white/10 bg-[#0d1324]/80 backdrop-blur-2xl shadow-[0_16px_40px_-16px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.07)] p-2 pl-3 flex items-center gap-2">
           <button onClick={cancelRecording} className="px-3 py-2 rounded-full bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/15 text-xs font-medium active:scale-[0.98] transition-all flex-shrink-0">Cancel</button>
           <div className="flex-1 flex items-center gap-2 min-w-0">
@@ -377,7 +365,7 @@ export default function MessageInput({
   const hasText = text.trim().length > 0;
 
   return (
-    <div className="px-3 pb-3 pt-1 relative" style={{ paddingBottom: `calc(0.75rem + ${keyboardHeight}px)` }}>
+    <div className="px-3 pb-3 pt-1 relative safe-area-bottom">
       {recordError && (
         <div className="mb-2 px-3 py-2 bg-red-500/10 border border-red-500/20 rounded-2xl flex items-center justify-between backdrop-blur-xl">
           <span className="text-red-400 text-xs">{recordError}</span>
@@ -679,7 +667,7 @@ export default function MessageInput({
           placeholder={disabled ? "Only admins can post" : "Message…"}
           disabled={disabled}
           rows={1}
-          className="flex-1 min-h-[40px] max-h-32 resize-none overflow-y-auto px-3 py-2.5 bg-transparent text-white placeholder:text-white/30 focus:outline-none text-[15px] leading-5 disabled:opacity-50"
+          className="flex-1 min-h-[40px] max-h-32 resize-none overflow-y-auto px-3 py-2.5 bg-transparent text-white placeholder:text-white/30 focus:outline-none text-base leading-5 disabled:opacity-50"
         />
 
         <button
