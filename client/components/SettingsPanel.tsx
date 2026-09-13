@@ -249,8 +249,6 @@ export default function SettingsPanel() {
   const { user, logout, updateUser } = useAuth();
   const { theme, setTheme, accentColor, setAccentColor } = useTheme();
   const [view, setView] = useState<SettingsView>("main");
-  const [editingName, setEditingName] = useState(false);
-  const [name, setName] = useState(user?.username || "");
   const [editingPhone, setEditingPhone] = useState(false);
   const [securityNotifications, setSecurityNotifications] = useState(
     user?.securityNotifications !== false,
@@ -262,7 +260,6 @@ export default function SettingsPanel() {
   const [recoveryEmail, setRecoveryEmail] = useState("");
   const [newNumber, setNewNumber] = useState("");
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [avatarUploading, setAvatarUploading] = useState(false);
   const [msg, setMsg] = useState("");
   const [readReceipts, setReadReceipts] = useState(
     user?.showReadReceipts !== false,
@@ -373,33 +370,6 @@ export default function SettingsPanel() {
     } catch (err: any) {
       showMsg(err.message);
     }
-  };
-
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setAvatarUploading(true);
-    try {
-      const fd = new FormData();
-      fd.append("avatar", file);
-      const updated = await authApi.uploadAvatar(fd);
-      localStorage.setItem("user", JSON.stringify(updated));
-      if (typeof updateUser === "function") {
-        updateUser(updated);
-      } else {
-        window.location.reload();
-      }
-    } catch (err: any) {
-      showMsg(err.message);
-    } finally {
-      setAvatarUploading(false);
-    }
-  };
-
-  const handleSaveName = async () => {
-    if (!name.trim()) return;
-    await updateProfile({ username: name.trim() });
-    setEditingName(false);
   };
 
   const handleToggleTwoFactor = async () => {

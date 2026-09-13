@@ -46,6 +46,12 @@ interface StoredChamber {
   name: string;
   alias?: string;
   ephemeralId?: string;
+  /**
+   * Transport path. New chambers are always "dark" (onion-routed, E2EE).
+   * Legacy vault entries from before the dark-only change resolve to
+   * "base" on first contact and keep working over the standard ghost API.
+   */
+  path?: "dark" | "base";
 }
 
 interface ChamberMeta extends StoredChamber {
@@ -57,11 +63,15 @@ interface ChamberMeta extends StoredChamber {
 
 const VAULT_KEY = "flopram.chambers";
 
+const VALID_KINDS: ChamberKind[] = ["personal", "secure", "temporary"];
+
 function loadVault(): StoredChamber[] {
   try {
     const raw = localStorage.getItem(VAULT_KEY);
     const v = raw ? JSON.parse(raw) : [];
-    return Array.isArray(v) ? v.filter((c) => c?.roomId && c?.code && c?.kind) : [];
+    return Array.isArray(v)
+      ? v.filter((c) => c?.roomId && c?.code && VALID_KINDS.includes(c?.kind))
+      : [];
   } catch {
     return [];
   }
@@ -168,23 +178,51 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
     return () => clearInterval(iv);
   }, []);
 
-  /* Enrich stored chambers with live metadata (counts + expiry + activity only). */
+  /* Enrich stored chambers with live metadata (counts + expiry + activity only).
+     Resolved paths are trusted. Secure chambers are dark-only. Unresolved
+     non-secure entries probe BASE first: base membership proves a legacy
+     room, while the dark endpoints answer for any room id without checking,
+     so dark-first would misroute base rooms. */
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const stored = loadVault();
+      const resolved: StoredChamber[] = [...stored];
       const enriched = await Promise.all(
-        stored.map(async (c): Promise<ChamberMeta> => {
-          try {
+        stored.map(async (c, i): Promise<ChamberMeta> => {
+          const remember = (patch: Partial<StoredChamber>) => {
+            resolved[i] = { ...resolved[i], ...patch };
+          };
+          const baseMeta = async (): Promise<ChamberMeta> => {
+            const d: any = await ghostApi.messages(c.roomId);
+            const last = d.messages?.[d.messages.length - 1];
+            remember({ path: "base", alias: d.myAlias || c.alias });
+            return { ...c, path: "base", alias: d.myAlias || c.alias, participantCount: d.room?.participantCount ?? null, expiresAt: d.room?.expiresAt ?? null, lastActive: last?.createdAt ?? null };
+          };
+          const darkMeta = async (): Promise<ChamberMeta> => {
             const d: any = await ghostApi.darkMessages(c.roomId);
             const last = d.messages?.[d.messages.length - 1];
-            return { ...c, participantCount: d.room?.participantCount ?? null, expiresAt: d.room?.expiresAt ?? null, lastActive: last?.createdAt ?? null };
-          } catch {
-            return { ...c, participantCount: null, expiresAt: null, lastActive: null, gone: true };
+            remember({ path: "dark" });
+            return { ...c, path: "dark", participantCount: d.room?.participantCount ?? null, expiresAt: d.room?.expiresAt ?? null, lastActive: last?.createdAt ?? null };
+          };
+          const gone = (): ChamberMeta => ({ ...c, participantCount: null, expiresAt: null, lastActive: null, gone: true });
+          if (c.path === "base") {
+            try { return await baseMeta(); } catch { return gone(); }
+          }
+          if (c.path === "dark" || c.kind === "secure") {
+            try { return await darkMeta(); } catch { return gone(); }
+          }
+          try { return await baseMeta(); }
+          catch {
+            try { return await darkMeta(); }
+            catch { return gone(); }
           }
         })
       );
-      if (!cancelled) setChambers(enriched);
+      if (!cancelled) {
+        saveVault(resolved);
+        setChambers(enriched);
+      }
     })();
     return () => { cancelled = true; };
   }, []);
@@ -211,7 +249,16 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
   };
 
   const loadThread = async (c: ChamberMeta) => {
-    try {
+    const loadBase = async (): Promise<boolean> => {
+      const d: any = await ghostApi.messages(c.roomId);
+      setMessages(d.messages || []);
+      const alias = d.myAlias || c.alias || null;
+      setMyAlias(alias);
+      persist((v) => v.map((x) => (x.roomId === c.roomId ? { ...x, path: "base" as const, alias: alias || x.alias } : x)));
+      setActive((prev) => (prev && prev.roomId === c.roomId ? { ...prev, path: "base" as const } : prev));
+      return true;
+    };
+    const loadDark = async (): Promise<boolean> => {
       const k = await chamberKey(c.roomId, c.code);
       const d: any = await ghostApi.darkMessages(c.roomId);
       const dec = await Promise.all(
@@ -223,6 +270,15 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
       setMessages(dec.filter((m) => m.text !== null));
       setMyAlias(c.alias || null);
       return true;
+    };
+    // Resolved paths are trusted. Secure is dark-only. Unresolved
+    // non-secure entries prove base membership first (dark endpoints
+    // answer without checking, so dark-first would misroute base rooms).
+    try {
+      if (c.path === "base") return await loadBase();
+      if (c.path === "dark" || c.kind === "secure") return await loadDark();
+      try { return await loadBase(); }
+      catch { return await loadDark(); }
     } catch (e: any) {
       setErr(e?.message || "This chamber is unreachable.");
       return false;
@@ -260,6 +316,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
         roomId: d.roomId,
         code: d.ghostCode,
         kind,
+        path: "dark",
         name: (roomName.trim() || fallback).slice(0, 50),
         alias: d.alias,
         ephemeralId: d.ephemeralId,
@@ -285,22 +342,41 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
     try {
       const id = joinId.trim();
       const code = joinCode.trim();
-      // Every join enters through the dark-web path and derives the room key.
-      const d: any = await ghostApi.darkJoin(id, code);
-      const k = await deriveDarkKey(code, id);
-      setEphemeralKey(id, k);
-      const stored: StoredChamber = {
-        roomId: id,
-        code,
-        kind: joinKind,
-        name: joinKind === "personal" ? "Personal Room" : joinKind === "secure" ? "Secure Room" : "Temporary Room",
-        alias: d.alias,
-        ephemeralId: d.ephemeralId,
+      const label = joinKind === "personal" ? "Personal Room" : joinKind === "secure" ? "Secure Room" : "Temporary Room";
+      const remember = (stored: StoredChamber, meta: Partial<ChamberMeta>) => {
+        persist((v) => (v.some((x) => x.roomId === id) ? v.map((x) => (x.roomId === id ? stored : x)) : [stored, ...v]));
+        setJoinId("");
+        setJoinCode("");
+        openChamber({ ...stored, participantCount: meta.participantCount ?? null, expiresAt: meta.expiresAt ?? null, lastActive: null });
       };
-      persist((v) => (v.some((x) => x.roomId === id) ? v.map((x) => (x.roomId === id ? stored : x)) : [stored, ...v]));
-      setJoinId("");
-      setJoinCode("");
-      openChamber({ ...stored, participantCount: d.participantCount ?? null, expiresAt: d.expiresAt ?? null, lastActive: null });
+      if (joinKind === "secure") {
+        // Secure chambers only exist on the dark-web path.
+        const d: any = await ghostApi.darkJoin(id, code);
+        const k = await deriveDarkKey(code, id);
+        setEphemeralKey(id, k);
+        remember(
+          { roomId: id, code, kind: joinKind, path: "dark", name: label, alias: d.alias, ephemeralId: d.ephemeralId },
+          { participantCount: d.participantCount, expiresAt: d.expiresAt }
+        );
+        return;
+      }
+      // Base membership first: it proves a legacy standard room, while the
+      // dark join would happily mint an ephemeral identity in one.
+      try {
+        const d: any = await ghostApi.join(id, code);
+        remember(
+          { roomId: id, code, kind: joinKind, path: "base", name: label, alias: d.myAlias },
+          { participantCount: d.participantCount, expiresAt: d.expiresAt }
+        );
+      } catch {
+        const d: any = await ghostApi.darkJoin(id, code);
+        const k = await deriveDarkKey(code, id);
+        setEphemeralKey(id, k);
+        remember(
+          { roomId: id, code, kind: joinKind, path: "dark", name: label, alias: d.alias, ephemeralId: d.ephemeralId },
+          { participantCount: d.participantCount, expiresAt: d.expiresAt }
+        );
+      }
     } catch (e: any) {
       setErr(e?.message || "Could not enter. Check the ID and key.");
     } finally {
@@ -313,21 +389,34 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
     const body = text.trim();
     setText("");
     setSending(true);
-    try {
+    const sendBase = async () => {
+      const m: any = await ghostApi.send(active.roomId, body);
+      setMessages((prev) => [...prev, { ...m, mine: true }]);
+    };
+    const sendDark = async () => {
       // Sealed on-device, routed through the dark-web path — the server
       // only ever stores ciphertext and cannot read chamber messages.
       const k = await chamberKey(active.roomId, active.code);
       const ct = await encryptEphemeral(body, k);
       const stored = loadVault().find((x) => x.roomId === active.roomId);
+      const alias = myAlias || stored?.alias || "Sealed";
       await ghostApi.darkSend(active.roomId, {
         ciphertext: ct,
-        alias: myAlias || stored?.alias || "Sealed",
+        alias,
         ephemeralId: stored?.ephemeralId || "sealed",
       });
-      setMessages((prev) => [...prev, { id: `local-${Date.now()}`, text: body, alias: myAlias || stored?.alias || "Sealed", mine: true, createdAt: new Date().toISOString() }]);
+      setMessages((prev) => [...prev, { id: `local-${Date.now()}`, text: body, alias, mine: true, createdAt: new Date().toISOString() }]);
+    };
+    try {
+      if (active.path === "base") await sendBase();
+      else if (active.path === "dark" || active.kind === "secure") await sendDark();
+      else {
+        try { await sendBase(); }
+        catch { await sendDark(); }
+      }
     } catch {
       setText(body);
-      setErr("Message not sealed. Try again.");
+      setErr(active.path === "base" ? "Message not sent. Try again." : "Message not sealed. Try again.");
     } finally {
       setSending(false);
     }
@@ -335,10 +424,15 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
 
   const handleDestroy = async () => {
     if (!active) return;
-    if (!confirm("Destroy this chamber? Messages are erased everywhere — this cannot be undone.")) return;
+    const sealed = active.path !== "base";
+    if (!confirm(sealed
+      ? "Destroy this chamber? Messages are erased everywhere — this cannot be undone."
+      : "Remove this chamber from your vault? The room itself fades with time.")) return;
     try {
-      await ghostApi.darkPurge(active.roomId).catch(() => {});
-      wipeEphemeralKey(active.roomId);
+      if (sealed) {
+        await ghostApi.darkPurge(active.roomId).catch(() => {});
+        wipeEphemeralKey(active.roomId);
+      }
     } finally {
       persist((v) => v.filter((x) => x.roomId !== active.roomId));
       setActive(null);
@@ -389,7 +483,9 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
         <div className="relative px-4 py-2 flex items-center gap-2 border-b border-white/[0.04]">
           <Fingerprint className="w-3.5 h-3.5 text-violet-200/50 flex-shrink-0" />
           <p className="text-white/35 text-[11px] truncate">
-            Onion-routed · end-to-end encrypted · {myAlias || "sealed identity"}
+            {active.path === "base"
+              ? `Alias only · ${myAlias || "sealed identity"}`
+              : `Onion-routed · end-to-end encrypted · ${myAlias || "sealed identity"}`}
             {active.expiresAt ? ` · ends ${endsIn(active.expiresAt, now)}` : ""}
           </p>
         </div>

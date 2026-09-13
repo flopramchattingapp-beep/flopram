@@ -10,6 +10,8 @@ interface PollMessageProps {
   chatId: string;
   currentUserId?: string;
   compact?: boolean;
+  /** When set, render only this poll (e.g. scoped inside a message bubble). */
+  pollId?: string | null;
 }
 
 function parseOptions(raw: string): string[] {
@@ -25,7 +27,7 @@ function parseOptions(raw: string): string[] {
  * Chat-scoped polls: vote list with live counts plus a creation form.
  * Backed by messagesApi.getPolls / votePoll / createPoll.
  */
-export default function PollMessage({ chatId, currentUserId, compact = false }: PollMessageProps) {
+export default function PollMessage({ chatId, currentUserId, compact = false, pollId = null }: PollMessageProps) {
   const [polls, setPolls] = useState<Poll[]>([]);
   const [loading, setLoading] = useState(true);
   const [votingId, setVotingId] = useState<string | null>(null);
@@ -147,12 +149,14 @@ export default function PollMessage({ chatId, currentUserId, compact = false }: 
         <div className="space-y-2">
           {[0, 1].map((i) => <div key={i} className="rounded-xl bg-white/[0.04] border border-white/[0.06] h-24 animate-pulse" />)}
         </div>
-      ) : polls.length === 0 && !showCreate ? (
+      ) : pollId && !polls.some((p) => p.id === pollId) ? (
+        <p className="text-white/35 text-xs py-1">This poll is no longer available.</p>
+      ) : (pollId ? polls.filter((p) => p.id === pollId) : polls).length === 0 && !showCreate && !pollId ? (
         <p className="text-gray-600 text-xs py-1">No polls yet — create the first one below.</p>
       ) : (
-        <div className={compact ? "grid gap-2" : "space-y-2"}>{polls.map(renderPoll)}</div>
+        <div className={compact ? "grid gap-2" : "space-y-2"}>{(pollId ? polls.filter((p) => p.id === pollId) : polls).map(renderPoll)}</div>
       )}
-      {!showCreate ? (
+      {!pollId && (!showCreate ? (
         <button
           onClick={() => setShowCreate(true)}
           className="flex items-center gap-1.5 text-brand-400 text-xs font-medium hover:text-brand-300 transition-colors"
@@ -201,7 +205,7 @@ export default function PollMessage({ chatId, currentUserId, compact = false }: 
             </button>
           </div>
         </div>
-      )}
+      ))}
     </div>
   );
 }

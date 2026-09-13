@@ -205,14 +205,14 @@ export default function MessageBubble({
       );
     }
 
-    // Poll card (inline voting; falls back to compact poll list)
+    // Poll card (inline voting, scoped to this message's own poll)
     if (message.type === "poll") {
       if (!chatId) {
         return <p className="text-sm text-white/80">Poll — open the chat to vote.</p>;
       }
       return (
         <div className="min-w-[220px] max-w-[300px]">
-          <PollMessage chatId={chatId} currentUserId={currentUserId} compact />
+          <PollMessage chatId={chatId} currentUserId={currentUserId} compact pollId={(message as any).pollId ?? null} />
         </div>
       );
     }

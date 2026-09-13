@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Image as ImageIcon, Video, FileText, MapPin, BarChart3, CircleDollarSign, Eye, CalendarClock, X,
+  Image as ImageIcon, Video, FileText, MapPin, Contact, BarChart3, CircleDollarSign, Eye, CalendarClock, X,
 } from "lucide-react";
 import type { AttachmentKind } from "@/components/AttachmentMenu";
 
@@ -21,16 +21,17 @@ export interface AttachSheetProps {
 }
 
 /**
- * Phone-style attachment sheet: Photo · Video · File · Location ·
+ * Phone-style attachment sheet: Photo · Video · File · Location · Contact ·
  * Poll · Payment · View-once · Schedule.
  */
 export default function AttachSheet({
   viewOnce, onPick, onClose,
-  onDocument, onLocation, onSchedule, onToggleViewOnce,
+  onDocument, onLocation, onContact, onSchedule, onToggleViewOnce,
 }: AttachSheetProps) {
   const pick = (kind: AttachmentKind) => {
     if (kind === "file" && onDocument) { onDocument(); return; }
     if (kind === "location" && onLocation) { onLocation(); return; }
+    if (kind === "contact" && onContact) { onContact(); return; }
     if (kind === "schedule" && onSchedule) { onSchedule(); return; }
     if (kind === "viewonce" && onToggleViewOnce) { onToggleViewOnce(); return; }
     onPick(kind);
@@ -47,6 +48,7 @@ export default function AttachSheet({
     { id: "video", label: "Video", Icon: Video, tint: "from-violet-500 to-indigo-600" },
     { id: "file", label: "File", Icon: FileText, tint: "from-[#2f7bff] to-[#1a4fb4]" },
     { id: "location", label: "Location", Icon: MapPin, tint: "from-sky-500 to-blue-600" },
+    { id: "contact", label: "Contact", Icon: Contact, tint: "from-rose-500 to-pink-600" },
     { id: "poll", label: "Poll", Icon: BarChart3, tint: "from-amber-500 to-orange-600" },
     { id: "payment", label: "Payment", Icon: CircleDollarSign, tint: "from-yellow-500 to-amber-600" },
     { id: "viewonce", label: viewOnce ? "View-once on" : "View-once", Icon: Eye, tint: "from-teal-500 to-emerald-600", active: viewOnce },
@@ -61,7 +63,7 @@ export default function AttachSheet({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-12 h-1.5 bg-white/15 rounded-full mx-auto mb-4" />
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           {items.map(({ id, label, Icon, tint, active }) => (
             <button
               key={id}

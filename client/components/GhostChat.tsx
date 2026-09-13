@@ -84,6 +84,9 @@ export default function GhostChat({ initialRoomId, initialCode, initialView, onC
     initialRoomId && initialCode ? "active" : "setup"
   );
   const [setupTab, setSetupTab] = useState<"create" | "join">("create");
+  // True while a deep-link join is in flight — the entering veil waits for
+  // it instead of racing the 950ms timer into an empty active shell.
+  const [awaitingJoin, setAwaitingJoin] = useState(!!(initialRoomId && initialCode));
 
   const [roomId, setRoomId] = useState<string | null>(initialRoomId || null);
   const [code, setCode] = useState(initialCode || "");
@@ -110,11 +113,12 @@ export default function GhostChat({ initialRoomId, initialCode, initialView, onC
   };
 
   // Deliberate, premium-feeling transition into the private environment.
+  // Deep-link joins hold the veil until the network answers.
   useEffect(() => {
-    if (phase !== "entering") return;
+    if (phase !== "entering" || awaitingJoin) return;
     const t = setTimeout(() => setPhase(enterTarget), 950);
     return () => clearTimeout(t);
-  }, [phase, enterTarget]);
+  }, [phase, enterTarget, awaitingJoin]);
 
   useEffect(() => {
     const iv = setInterval(() => setNow(Date.now()), 30000);
@@ -147,13 +151,24 @@ export default function GhostChat({ initialRoomId, initialCode, initialView, onC
       setRoomId(id.trim());
       setCode(ghostCode.trim());
       const ok = await loadMessages(id.trim());
-      if (ok) setPhase("active");
+      if (ok) {
+        setEnterTarget("active");
+        setPhase("active");
+      } else {
+        // Room answered but history failed — fall back to setup with error.
+        setEnterTarget("setup");
+        setPhase("setup");
+      }
       return ok;
     } catch (e: any) {
       setErr(e.message || "Could not join this room. Check the details and try again.");
+      // Land where the error is visible instead of an empty active shell.
+      setEnterTarget("setup");
+      setPhase("setup");
       return false;
     } finally {
       setBusy(false);
+      setAwaitingJoin(false);
     }
   };
 
@@ -348,6 +363,7 @@ export default function GhostChat({ initialRoomId, initialCode, initialView, onC
               <span className="w-1.5 h-1.5 rounded-full bg-violet-300/90 animate-bounce [animation-delay:300ms]" />
             </div>
             <p className="text-white/30 text-xs mt-4">Preparing your private space…</p>
+            {err && <p className="text-red-300/90 text-xs mt-4 max-w-[260px]">{err}</p>}
           </div>
         </div>
       )}

@@ -6,6 +6,7 @@ import {
   Video,
   FileText,
   MapPin,
+  Contact,
   BarChart3,
   CircleDollarSign,
   Eye,
@@ -17,6 +18,7 @@ export type AttachmentKind =
   | "video"
   | "file"
   | "location"
+  | "contact"
   | "poll"
   | "payment"
   | "viewonce"
@@ -32,12 +34,12 @@ interface AttachmentMenuProps {
 }
 
 /**
- * Flopram attachment menu: Photo · Video · File · Location ·
+ * Flopram attachment menu: Photo · Video · File · Location · Contact ·
  * Poll · Payment · View-once · Schedule.
  * Floating glass card that sits above the composer capsule.
  */
 const AttachmentMenu = forwardRef<HTMLDivElement, AttachmentMenuProps>(function AttachmentMenu(
-  { viewOnceActive, onSelect, onDocument, onLocation },
+  { viewOnceActive, onSelect, onDocument, onLocation, onContact },
   ref
 ) {
   const pick = (kind: AttachmentKind) => {
@@ -49,6 +51,10 @@ const AttachmentMenu = forwardRef<HTMLDivElement, AttachmentMenuProps>(function 
       onLocation();
       return;
     }
+    if (kind === "contact" && onContact) {
+      onContact();
+      return;
+    }
     onSelect(kind);
   };
 
@@ -57,6 +63,7 @@ const AttachmentMenu = forwardRef<HTMLDivElement, AttachmentMenuProps>(function 
     { kind: "video", label: "Video", hint: "Clips", Icon: Video, tint: "from-violet-500 to-indigo-600" },
     { kind: "file", label: "File", hint: "Docs", Icon: FileText, tint: "from-[#2f7bff] to-[#1a4fb4]" },
     { kind: "location", label: "Location", hint: "Share", Icon: MapPin, tint: "from-sky-500 to-blue-600" },
+    { kind: "contact", label: "Contact", hint: "Share", Icon: Contact, tint: "from-rose-500 to-pink-600" },
     { kind: "poll", label: "Poll", hint: "Vote", Icon: BarChart3, tint: "from-amber-500 to-orange-600" },
     { kind: "payment", label: "Payment", hint: "Send", Icon: CircleDollarSign, tint: "from-yellow-500 to-amber-600" },
     { kind: "viewonce", label: viewOnceActive ? "View-once on" : "View-once", hint: "Once", Icon: Eye, tint: "from-teal-500 to-emerald-600", active: viewOnceActive },
@@ -70,7 +77,7 @@ const AttachmentMenu = forwardRef<HTMLDivElement, AttachmentMenuProps>(function 
       aria-label="Attachments"
       className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 sm:w-[320px] rounded-3xl border border-white/10 bg-[#0b1120]/90 backdrop-blur-2xl shadow-[0_24px_60px_-16px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.07)] p-3 z-50 animate-pop-in"
     >
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         {items.map(({ kind, label, Icon, tint, active }) => (
           <button
             key={kind}
