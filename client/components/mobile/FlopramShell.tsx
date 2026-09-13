@@ -284,9 +284,13 @@ export default function FlopramShell(props: FlopramShellProps) {
   );
 
   return (
-    <FlopramBackground fill>
+    <FlopramBackground fill variant="universe">
       <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
-        {/* Branded header */}
+        {/* Branded header — the chats destination owns its own compact
+            header, so the shell renders only safe-area spacing there. */}
+        {chatsOwnsHeader ? (
+          <div className="safe-area-top flex-shrink-0" />
+        ) : (
         <div className="safe-area-top flex-shrink-0">
           <div className="flex items-center gap-3 px-5 pt-4 pb-3">
             {secondary ? (
@@ -296,25 +300,16 @@ export default function FlopramShell(props: FlopramShellProps) {
             ) : (
               <Logo variant="icon" size="sm" />
             )}
-            {chatsOwnsHeader ? (
-              <div className="flex-1 min-w-0" />
-            ) : (
-              <div className="flex-1 min-w-0">
-                {!secondary && (
-                  <p className="text-micro text-white/35 font-medium tracking-[0.18em] uppercase leading-none mb-1">
-                    Flopram
-                  </p>
-                )}
-                <h1 className="text-[24px] font-bold tracking-tight text-white leading-none truncate">
-                  {activeTitle}
-                </h1>
-              </div>
-            )}
-            {tab === "chats" && !secondary && totalUnread > 0 && (
-              <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-gradient-to-br from-sky-400 to-brand-500 text-[#020409] text-[11px] font-bold flex items-center justify-center">
-                {totalUnread > 99 ? "99+" : totalUnread}
-              </span>
-            )}
+            <div className="flex-1 min-w-0">
+              {!secondary && (
+                <p className="text-micro text-white/35 font-medium tracking-[0.18em] uppercase leading-none mb-1">
+                  Flopram
+                </p>
+              )}
+              <h1 className="text-[24px] font-bold tracking-tight text-white leading-none truncate">
+                {activeTitle}
+              </h1>
+            </div>
             {actions}
             <HeaderActionButton onClick={() => setGridOpen(true)} label="More destinations">
               <span className="relative">
@@ -341,6 +336,7 @@ export default function FlopramShell(props: FlopramShellProps) {
             </button>
           </div>
         </div>
+        )}
 
         {/* Content */}
         <div className="flex-1 min-h-0 min-w-0 overflow-hidden relative">

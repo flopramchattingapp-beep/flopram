@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 interface FlopramAvatarProps {
   username?: string | null;
   src?: string | null;
@@ -27,9 +29,26 @@ const DOTS = {
   hero: "w-5 h-5 border-4",
 } as const;
 
+/* Controlled Flopram fallback palette — deep, quiet gradients only. */
+const FALLBACKS = [
+  "from-[#2f7bff] to-[#22d3ee]",
+  "from-[#2f7bff] to-[#7c3aed]",
+  "from-[#0e7490] to-[#22d3ee]",
+  "from-[#5b21b6] to-[#2f7bff]",
+] as const;
+
+function fallbackFor(name?: string | null): string {
+  const s = (name || "?").toLowerCase();
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return FALLBACKS[h % FALLBACKS.length];
+}
+
 /**
- * Canonical avatar: photo or initial, optional emerald status ring and
- * online dot. One size scale (4pt-based) for the whole app.
+ * Canonical avatar: photo or deterministic-gradient initial, optional
+ * meaningful ring (status/verified/community — never decorative) and
+ * online dot. Broken image URLs fall back to initials, never a
+ * placeholder glyph. One size scale (4pt-based) for the whole app.
  */
 export default function FlopramAvatar({
   username,
@@ -39,15 +58,23 @@ export default function FlopramAvatar({
   ring = false,
   showStatus = true,
 }: FlopramAvatarProps) {
+  const [broken, setBroken] = useState(false);
+  const showPhoto = !!src && !broken;
   return (
     <span className="relative inline-flex flex-shrink-0">
       <span
-        className={`${SIZES[size]} rounded-full flex items-center justify-center font-bold text-white overflow-hidden bg-gradient-to-br from-brand-500 to-accent-violet border border-white/10 shadow-card ${
-          ring ? "ring-2 ring-emerald-500 ring-offset-2 ring-offset-ink-950" : ""
+        className={`${SIZES[size]} rounded-full flex items-center justify-center font-bold text-white overflow-hidden bg-gradient-to-br ${fallbackFor(username)} border border-white/10 shadow-card ${
+          ring ? "ring-2 ring-sky-400/80 ring-offset-2 ring-offset-[#02050b]" : ""
         }`}
       >
-        {src ? (
-          <img src={src} alt="" className="w-full h-full object-cover" loading="lazy" />
+        {showPhoto ? (
+          <img
+            src={src as string}
+            alt=""
+            className="w-full h-full object-cover"
+            loading="lazy"
+            onError={() => setBroken(true)}
+          />
         ) : (
           (username || "?").charAt(0).toUpperCase()
         )}
@@ -55,8 +82,8 @@ export default function FlopramAvatar({
       {showStatus && online !== null && (
         <span
           aria-hidden
-          className={`absolute bottom-0 right-0 ${DOTS[size]} rounded-full border-ink-950 ${
-            online ? "bg-emerald-500" : "bg-white/20"
+          className={`absolute bottom-0 right-0 ${DOTS[size]} rounded-full border-[#02050b] ${
+            online ? "bg-emerald-400" : "bg-white/20"
           }`}
         />
       )}

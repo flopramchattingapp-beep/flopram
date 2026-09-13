@@ -1,24 +1,33 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   Megaphone,
   Plus,
   ChevronRight,
   MessageCircle,
+  MessageSquarePlus,
   Pin,
   VolumeX,
-  Clock,
   Users,
   Lock,
   Archive,
   Search,
   User as UserIcon,
-  Vault,
+  X,
+  Image as ImageIcon,
+  Video,
+  Mic,
+  FileText,
+  MapPin,
+  BarChart3,
+  CreditCard,
+  Ghost,
 } from "lucide-react";
 // NOTE: Ghost entry point renders via GhostModeButton (own chrome).
 import { Chat, User, StatusGroup } from "@/lib/types";
 import { resolveMediaUrl } from "@/lib/media";
+import { launchApi } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import ChatActionSheet, { ChatListAction } from "./mobile/ChatActionSheet";
 import VerifiedBadge from "./VerifiedBadge";
@@ -27,7 +36,6 @@ import StatusViewer from "./StatusViewer";
 import GhostModeButton from "./GhostModeButton";
 import Tooltip from "./ui/Tooltip";
 import Logo from "./Logo";
-import SearchField from "./ui/SearchField";
 import FilterChip from "./ui/FilterChip";
 import FlopramAvatar from "./ui/FlopramAvatar";
 import FlopramButton from "./ui/FlopramButton";
@@ -81,7 +89,7 @@ function EmptyState({
   onAction?: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center px-8 py-14 text-center animate-fade-in">
+    <div className="flex flex-col items-center justify-center px-8 py-14 text-center animate-enter">
       <span className="w-20 h-20 rounded-full glass flex items-center justify-center mb-4 shadow-card">
         {icon}
       </span>
@@ -102,7 +110,7 @@ function CardSkeletons({ count = 5 }: { count?: number }) {
       {Array.from({ length: count }).map((_, i) => (
         <div
           key={i}
-          className="rounded-3xl bg-white/[0.03] border border-white/[0.05] p-3.5 flex items-center gap-3"
+          className="rounded-[20px] bg-white/[0.03] border border-white/[0.05] p-3 flex items-center gap-3"
         >
           <Skeleton className="w-12 h-12 rounded-full shrink-0" shimmer />
           <div className="flex-1 space-y-2">
@@ -123,6 +131,25 @@ function dayBucketLabel(createdAt?: string): "New" | "Today" | "Yesterday" | "Ea
   if (diff <= 0) return "Today";
   if (diff <= 86400000) return "Yesterday";
   return "Earlier";
+}
+
+/** Tiny feature-aware metadata, derived only from real chat data. */
+function paymentOf(chat: Chat): { amount: number; note?: string | null } | null {
+  const t = chat.lastMessage?.text;
+  if (!t || !t.trim().startsWith("{")) return null;
+  try {
+    const v = JSON.parse(t);
+    if (v && v.type === "payment" && typeof v.amount === "number") return v;
+  } catch {}
+  return null;
+}
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="px-5 pt-4 pb-1.5 text-[10px] font-semibold tracking-[0.2em] uppercase text-white/30">
+      {children}
+    </p>
+  );
 }
 
 export default function ConversationList({
@@ -154,9 +181,24 @@ export default function ConversationList({
   const [profileUser, setProfileUser] = useState<User | null>(null);
   const [statusQueue, setStatusQueue] = useState<{ groups: StatusGroup[]; start: number } | null>(null);
   const [sheetChat, setSheetChat] = useState<Chat | null>(null);
+  const [showComposeMenu, setShowComposeMenu] = useState(false);
+  const [savedCount, setSavedCount] = useState<number | null>(null);
   const longPressTimer = useRef<NodeJS.Timeout | null>(null);
   const longPressFired = useRef(false);
   const touchOrigin = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    launchApi
+      .getSaved()
+      .then((items: any) => {
+        if (live) setSavedCount(Array.isArray(items) ? items.length : 0);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const clearLongPress = () => {
     if (longPressTimer.current) clearTimeout(longPressTimer.current);
@@ -232,20 +274,23 @@ export default function ConversationList({
     return bTime - aTime;
   });
 
-  // Date sections give the list hierarchy so rows never read identically.
-  const grouped = !isSearching
-    ? (["New", "Today", "Yesterday", "Earlier"] as const)
-        .map((bucket) => ({
-          bucket,
-          items: sortedChats.filter((c) => dayBucketLabel(c.lastMessage?.createdAt) === bucket),
-        }))
-        .filter((g) => g.items.length > 0)
-    : [{ bucket: "Results" as const, items: sortedChats }];
+  // Flopram timeline: live conversations surface first, then recency.
+  const isLive = (c: Chat) => !!typingUsers[c.id] || (c.unreadCount || 0) > 0;
+  const activeNow = !isSearching ? sortedChats.filter(isLive) : [];
+  const settled = !isSearching ? sortedChats.filter((c) => !isLive(c)) : sortedChats;
+  const recentSet = new Set(
+    settled
+      .filter((c) => {
+        const b = dayBucketLabel(c.lastMessage?.createdAt);
+        return b === "New" || b === "Today" || b === "Yesterday";
+      })
+      .map((c) => c.id)
+  );
+  const recent = settled.filter((c) => recentSet.has(c.id));
+  const earlier = settled.filter((c) => !recentSet.has(c.id));
 
   const filteredUsers = users.filter((u) => !q || u.username.toLowerCase().includes(q));
   const unreadChats = chats.filter((chat) => (chat.unreadCount || 0) > 0 && !(chat as any).myArchived);
-  const groupChats = chats.filter((chat) => chat.isGroup && !(chat as any).myArchived);
-  const archivedChats = chats.filter((c) => (c as any).myArchived === true);
 
   const getChatName = (chat: Chat) => {
     if (chat.name) return chat.name;
@@ -267,25 +312,16 @@ export default function ConversationList({
   };
   const getMyMember = (chat: Chat) => chat.members.find((m) => m.id === user?.id);
   const isMuted = (chat: Chat) => getMyMember(chat)?.isMuted || false;
+  const isPrivateChat = (chat: Chat) =>
+    (!!chat.disappearingMessagesDuration && chat.disappearingMessagesDuration > 0) ||
+    (!!chat.temporalZone && chat.temporalZone !== "permanent");
 
   const formatTime = (dateStr: string) => {
     const d = new Date(dateStr);
     const now = new Date();
     const diff = now.getTime() - d.getTime();
     if (diff < 86400000) return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    return d.toLocaleDateString();
-  };
-  const formatLastMessage = (chat: Chat) => {
-    if (!chat.lastMessage) return chat.isGroup ? "Group chat" : "No messages yet";
-    const msg = chat.lastMessage;
-    if (msg.deletedForEveryone) return "This message was deleted";
-    const typeLabel = msg.type === "image" ? "Photo" : msg.type === "video" ? "Video" : msg.type === "audio" ? "Voice note" : msg.type === "file" ? "Document" : msg.type === "poll" ? "Poll" : msg.type === "location" ? "Location" : msg.type === "contact" ? "Contact" : "Message";
-    if (chat.isGroup && msg.sender?.id !== user?.id) {
-      const prefix = msg.text ? `${msg.text}` : typeLabel;
-      return `${msg.sender?.username?.split(" ")[0] || "Someone"}: ${prefix}`;
-    }
-    if (msg.text) return msg.text;
-    return typeLabel;
+    return d.toLocaleDateString([], { month: "short", day: "numeric" });
   };
   const formatLastSeen = (dateStr?: string) => {
     if (!dateStr) return "";
@@ -297,24 +333,61 @@ export default function ConversationList({
     if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
     return d.toLocaleDateString();
   };
+  const previewOf = (chat: Chat) => {
+    const msg = chat.lastMessage;
+    if (!msg) return chat.isGroup ? "Group space" : "No messages yet";
+    if (msg.deletedForEveryone) return "This message was deleted";
+    const pay = paymentOf(chat);
+    if (pay) return pay.note || `Payment · $${Number(pay.amount).toFixed(2)}`;
+    const typeLabel =
+      msg.type === "image" ? "Photo"
+      : msg.type === "video" ? "Video"
+      : msg.type === "audio" ? "Voice note"
+      : msg.type === "file" ? "Document"
+      : msg.type === "poll" ? "Poll"
+      : msg.type === "location" ? "Location"
+      : msg.type === "contact" ? "Contact"
+      : "Message";
+    if (chat.isGroup && msg.sender?.id !== user?.id) {
+      const prefix = msg.text ? msg.text : typeLabel;
+      return `${msg.sender?.username?.split(" ")[0] || "Someone"}: ${prefix}`;
+    }
+    if (msg.text) return msg.text;
+    return typeLabel;
+  };
+  const typeHintOf = (chat: Chat): { Icon: typeof ImageIcon; label: string } | null => {
+    const msg = chat.lastMessage;
+    if (!msg) return null;
+    if (paymentOf(chat)) return { Icon: CreditCard, label: "Payment" };
+    switch (msg.type) {
+      case "image": return { Icon: ImageIcon, label: "Photo" };
+      case "video": return { Icon: Video, label: "Video" };
+      case "audio": return { Icon: Mic, label: "Voice" };
+      case "file": return { Icon: FileText, label: "File" };
+      case "location": return { Icon: MapPin, label: "Location" };
+      case "poll": return { Icon: BarChart3, label: "Poll" };
+      default: return null;
+    }
+  };
 
-  const chips: { id: View; label: string; count: number | null }[] = [
-    { id: "all", label: "All", count: null },
-    { id: "unread", label: "Unread", count: unreadChats.length || null },
-    { id: "groups", label: "Groups", count: groupChats.length || null },
-    { id: "archived", label: "Archived", count: archivedChats.length || null },
-    { id: "contacts", label: "Contacts", count: null },
+  const rail: { id: View; label: string }[] = [
+    { id: "all", label: "All" },
+    { id: "unread", label: "Unread" },
+    { id: "groups", label: "Groups" },
+    { id: "archived", label: "Archived" },
+    { id: "contacts", label: "Contacts" },
   ];
 
-  const renderChatCard = (chat: Chat) => {
+  const renderTile = (chat: Chat) => {
     const typing = typingUsers[chat.id];
     const muted = isMuted(chat);
     const hasUnread = (chat.unreadCount || 0) > 0;
     const hasPinned = !!chat.pinnedMessageId;
-    const hasDisappearing = !!chat.disappearingMessagesDuration && chat.disappearingMessagesDuration > 0;
     const isActive = activeChat?.id === chat.id;
     const otherUser = !chat.isGroup ? chat.members.find((m) => m.id !== user?.id) : null;
     const hasRing = !!((otherUser && unviewedUserIds.has(otherUser.id)) || groupHasUnviewed(chat));
+    const isPrivate = isPrivateChat(chat);
+    const hint = typeHintOf(chat);
     const handleAvatarTap = (e: React.MouseEvent) => {
       e.stopPropagation();
       if (otherUser) {
@@ -336,24 +409,19 @@ export default function ConversationList({
         onTouchEnd={clearLongPress}
         onTouchCancel={clearLongPress}
         onKeyDown={(e) => { if (e.key === "Enter") onSelectChat(chat); }}
-        className="px-4 py-[5px] cursor-pointer select-none"
+        className="px-4 py-[3px] cursor-pointer select-none"
       >
         <div
-          className={`relative flex items-center gap-3.5 p-3.5 rounded-3xl border transition-all active:scale-[0.99] ${
-            isActive
-              ? "bg-sky-500/[0.08] border-sky-400/25 shadow-glow-soft"
-              : hasUnread
-                ? "bg-white/[0.05] border-white/[0.08] hover:border-white/[0.12] active:bg-sky-500/[0.10] active:border-sky-400/30 shadow-card"
-                : "bg-white/[0.03] border-white/[0.05] hover:bg-white/[0.05] hover:border-white/[0.09] active:bg-sky-500/[0.10] active:border-sky-400/30"
+          className={`relative overflow-hidden flex gap-3 p-3 rounded-[20px] border transition-all duration-200 active:scale-[0.98] ${
+            isActive || hasUnread
+              ? "bg-gradient-to-br from-sky-500/[0.10] via-white/[0.03] to-transparent border-sky-300/20 shadow-[0_10px_28px_-14px_rgba(56,189,248,0.4)]"
+              : "bg-white/[0.025] border-white/[0.06] active:bg-white/[0.05]"
           }`}
         >
-          {hasUnread && (
-            <span aria-hidden className="absolute left-0 top-4 bottom-4 w-[3px] rounded-full bg-sky-400 shadow-glow-cyan" />
-          )}
           <button
             onClick={handleAvatarTap}
             aria-label={hasRing ? `View ${getChatName(chat)} status updates` : `Open chat with ${getChatName(chat)}`}
-            className="flex-shrink-0 cursor-pointer rounded-full flopram-focus"
+            className="flex-shrink-0 cursor-pointer rounded-full flopram-focus self-start mt-0.5"
           >
             <FlopramAvatar
               username={getChatName(chat)}
@@ -364,35 +432,19 @@ export default function ConversationList({
               showStatus={!!otherUser}
             />
           </button>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5">
-              {hasPinned && <Pin className="w-3 h-3 flex-shrink-0 text-sky-300/60" />}
+          <div className="flex-1 min-w-0 py-px">
+            <div className="flex items-baseline gap-1.5">
+              {hasPinned && <Pin className="w-3 h-3 flex-shrink-0 text-sky-300/60 self-center" />}
               <span className={`text-[15px] truncate ${hasUnread ? "font-semibold text-white" : "font-medium text-white/85"}`}>
                 {getChatName(chat)}
               </span>
               {isChatVerified(chat) && <VerifiedBadge size={13} />}
-              {muted && <VolumeX className="w-3 h-3 flex-shrink-0 text-white/25" />}
-              {chat.lastMessage && (
-                <span className={`text-[11px] ml-auto flex-shrink-0 tabular-nums ${hasUnread ? "text-sky-300" : "text-white/30"}`}>
-                  {formatTime(chat.lastMessage.createdAt)}
-                </span>
-              )}
+              <span className="ml-auto flex-shrink-0 text-[11px] tabular-nums text-white/30 pl-2">
+                {chat.lastMessage ? formatTime(chat.lastMessage.createdAt) : ""}
+              </span>
             </div>
-            {chat.isGroup && (
-              <p className="text-micro text-white/30 mt-0.5 flex items-center gap-1">
-                <Users className="w-3 h-3" />
-                {chat.members.length} members
-                {hasDisappearing && (
-                  <>
-                    <span aria-hidden>·</span>
-                    <Clock className="w-3 h-3" />
-                    <span>Disappearing</span>
-                  </>
-                )}
-              </p>
-            )}
-            <div className="flex items-center gap-2 mt-1">
-              <p className={`text-[13px] truncate flex-1 ${hasUnread ? "text-white/75" : "text-white/40"}`}>
+            <div className="flex items-center gap-2 mt-[3px]">
+              <p className={`text-[14px] truncate flex-1 ${hasUnread ? "text-white/80" : "text-white/40"}`}>
                 {typing ? (
                   <span className="inline-flex items-center gap-1 text-sky-300 font-medium">
                     <span>{typing.username} typing</span>
@@ -403,17 +455,40 @@ export default function ConversationList({
                     </span>
                   </span>
                 ) : (
-                  formatLastMessage(chat)
+                  previewOf(chat)
                 )}
               </p>
-              {hasUnread ? (
-                <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-gradient-to-br from-sky-400 to-brand-500 text-[#020409] text-[11px] font-bold flex items-center justify-center flex-shrink-0 shadow-glow-cyan">
+              {hasUnread && (
+                <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-gradient-to-br from-sky-400 to-brand-500 text-[#020409] text-[11px] font-bold flex items-center justify-center flex-shrink-0">
                   {chat.unreadCount! > 99 ? "99+" : chat.unreadCount}
                 </span>
-              ) : (
-                hasDisappearing && !chat.isGroup && (
-                  <Clock className="w-3.5 h-3.5 text-white/20 flex-shrink-0" />
-                )
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 mt-1 text-[11px] text-white/30">
+              {isPrivate && (
+                <span className="inline-flex items-center gap-1 text-sky-300/80 font-medium">
+                  <Lock className="w-3 h-3" /> Private
+                </span>
+              )}
+              {hint && (
+                <span className="inline-flex items-center gap-1">
+                  <hint.Icon className="w-3 h-3" /> {hint.label}
+                </span>
+              )}
+              {chat.isGroup && (
+                <span className="inline-flex items-center gap-1">
+                  <Users className="w-3 h-3" /> {chat.members.length}
+                </span>
+              )}
+              {!chat.isGroup && otherUser && (
+                <span className={otherUser.online ? "text-emerald-300/80" : undefined}>
+                  {otherUser.online ? "Online" : (formatLastSeen(otherUser.lastSeen) || "Away")}
+                </span>
+              )}
+              {muted && (
+                <span className="ml-auto inline-flex items-center gap-1">
+                  <VolumeX className="w-3 h-3" /> Muted
+                </span>
               )}
             </div>
           </div>
@@ -485,71 +560,73 @@ export default function ConversationList({
   };
 
   return (
-    <div className="relative w-full h-full min-h-0 flex flex-col">
-      {/* Command-center header */}
-      <div className="flex-shrink-0 px-5 pt-5 pb-3">
-        <div className="flex items-center gap-3">
-          <Logo variant="icon" size="md" />
-          <div className="flex-1 min-w-0">
-            <p className="text-micro text-white/35 font-medium tracking-[0.18em] uppercase leading-none">
-              Flopram
-            </p>
-            <h2 className="text-display text-white mt-1">Chats</h2>
-          </div>
+    <div className="relative w-full h-full min-h-0 flex flex-col animate-enter">
+      {/* Compact header: brand mark · ghost + compose actions */}
+      <div className="flex-shrink-0 px-5 pt-3">
+        <div className="flex items-center gap-2.5">
+          <Logo variant="icon" size="sm" />
+          <div className="flex-1 min-w-0" />
           {onOpenGhost && <GhostModeButton onOpen={onOpenGhost} />}
-          {onOpenChambers && (
-            <Tooltip content="Dark Chambers — ultra-private conversations" side="bottom">
-              <button
-                onClick={onOpenChambers}
-                aria-label="Open Dark Chambers"
-                className="w-11 h-11 rounded-full bg-violet-500/10 border border-violet-400/25 flex items-center justify-center text-violet-200 hover:bg-violet-500/20 active:scale-95 transition-all flopram-focus flex-shrink-0"
-              >
-                <Vault className="w-5 h-5" />
-              </button>
-            </Tooltip>
-          )}
-          {onNewBroadcast && (
-            <Tooltip content="New broadcast" side="bottom">
-              <button
-                onClick={onNewBroadcast}
-                aria-label="New broadcast"
-                className="w-11 h-11 rounded-full bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 active:scale-95 transition-all flopram-focus flex-shrink-0"
-              >
-                <Megaphone className="w-5 h-5" />
-              </button>
-            </Tooltip>
-          )}
+          <button
+            onClick={onNewChat}
+            aria-label="New conversation"
+            className="w-11 h-11 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 active:scale-95 transition-all flopram-focus flex-shrink-0"
+          >
+            <Plus className="w-5 h-5" strokeWidth={2.2} />
+          </button>
         </div>
-        <p className="text-body-sm text-white/40 mt-2">Your conversations</p>
-        <div className="mt-3">
-          <SearchField
+        <h2 className="text-white font-bold tracking-tight leading-none mt-3 text-[32px]">Chats</h2>
+        <p className="text-[13px] text-white/40 mt-1">
+          Your private conversations
+          {unreadChats.length > 0 && (
+            <span className="text-sky-300/90 font-medium"> · {unreadChats.length} unread</span>
+          )}
+        </p>
+        {/* Search portal */}
+        <div className="relative mt-3">
+          <Search className="w-4 h-4 text-white/30 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
+          <input
+            type="search"
             value={search}
-            onChange={setSearch}
-            placeholder="Search conversations, people, channels..."
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search anything..."
             aria-label="Search conversations, people, channels"
+            className="w-full h-[50px] pl-11 pr-10 rounded-[18px] bg-white/[0.04] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] text-white text-[15px] placeholder:text-white/30 focus:outline-none focus:border-cyan-300/30 focus:bg-white/[0.06] transition-colors"
           />
-        </div>
-        <div className="mt-3 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Conversation filters">
-          {chips.map((f) => (
-            <FilterChip
-              key={f.id}
-              role="tab"
-              aria-selected={view === f.id}
-              selected={view === f.id}
-              dot={f.id === "unread" && unreadChats.length > 0}
-              onClick={() => setView(f.id)}
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label="Clear search"
+              className="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-white/60 hover:text-white active:scale-95 transition-all"
             >
-              {f.label}
-              {f.count != null && (
-                <span className={`min-w-4 h-4 px-1 rounded-full text-[9px] font-bold flex items-center justify-center ${view === f.id ? "bg-black/10" : "bg-white/10 text-white/60"}`}>
-                  {f.count}
-                </span>
-              )}
-            </FilterChip>
-          ))}
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+        {/* Compact filter rail */}
+        <div className="mt-2.5 flex gap-1 overflow-x-auto pb-1 -mx-1 px-1" role="tablist" aria-label="Conversation filters">
+          {rail.map((f) => {
+            const selected = view === f.id;
+            return (
+              <button
+                key={f.id}
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setView(f.id)}
+                className={`h-8 px-3 rounded-full text-[13px] whitespace-nowrap transition-all duration-200 active:scale-95 flopram-focus flex-shrink-0 ${
+                  selected
+                    ? "bg-white text-black font-semibold"
+                    : "text-white/35 hover:text-white/70 font-medium"
+                }`}
+              >
+                {f.label}
+              </button>
+            );
+          })}
         </div>
         {folders.length > 0 && view !== "contacts" && (
-          <div className="mt-2.5 flex gap-2 overflow-x-auto pb-1">
+          <div className="mt-2 flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
             <FilterChip selected={!activeFolder} onClick={() => onSelectFolder?.(null)}>
               All folders
             </FilterChip>
@@ -571,8 +648,8 @@ export default function ConversationList({
         )}
       </div>
 
-      {/* Scrollable command deck */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-24">
+      {/* Scrollable tiles */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-28">
         {loading ? (
           <CardSkeletons count={6} />
         ) : view === "contacts" ? (
@@ -586,7 +663,7 @@ export default function ConversationList({
               {filteredUsers.map((u) => (
                 <div
                   key={u.id}
-                  className="flex items-center gap-3 p-3 rounded-3xl bg-white/[0.03] border border-white/[0.05] hover:bg-white/[0.05] transition-colors"
+                  className="flex items-center gap-3 p-3 rounded-[20px] bg-white/[0.03] border border-white/[0.05] hover:bg-white/[0.05] transition-colors"
                 >
                   <button
                     onClick={() => { if (!openStatusFor(u.id)) onSelectUser(u); }}
@@ -626,26 +703,30 @@ export default function ConversationList({
         ) : (
           <>
             {view === "all" && !isSearching && onOpenSaved && (
-              <div className="px-4 pt-1 pb-1">
-                <button onClick={onOpenSaved} className="w-full text-left group active:scale-[0.99] transition-transform">
-                  <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-brand-600/30 via-indigo-600/20 to-accent-violet/25 p-4 flex items-center gap-3.5 shadow-pop">
-                    <div className="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-accent-violet/25 blur-3xl pointer-events-none" />
-                    <span className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-300 to-amber-600 flex items-center justify-center flex-shrink-0 shadow-glow-soft">
-                      <Lock className="w-5 h-5 text-[#020409]" />
+              <div className="px-4 pt-3">
+                <button onClick={onOpenSaved} className="group w-full text-left active:scale-[0.99] transition-transform duration-200" aria-label="Open Private Vault, saved messages">
+                  <div className="relative overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#04070f]/80 backdrop-blur-xl p-3.5 flex items-center gap-3 shadow-[0_14px_36px_-16px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.05)]">
+                    <span className="absolute inset-0 bg-gradient-to-r from-transparent via-sky-300/[0.07] to-transparent -translate-x-full group-active:translate-x-full transition-transform duration-500 pointer-events-none" aria-hidden />
+                    <span className="w-11 h-11 rounded-2xl bg-white/[0.05] border border-white/10 flex items-center justify-center flex-shrink-0 shadow-[0_0_18px_-4px_rgba(56,189,248,0.5),inset_0_1px_0_rgba(255,255,255,0.08)]">
+                      <Lock className="w-5 h-5 text-sky-300" />
                     </span>
                     <span className="flex-1 min-w-0">
-                      <span className="block text-[15px] font-semibold text-white">Private Vault</span>
-                      <span className="block text-xs text-white/50 mt-0.5">Saved messages · visible only to you</span>
+                      <span className="flex items-center gap-1.5 text-[13px] font-semibold tracking-[0.14em] text-white">
+                        PRIVATE VAULT
+                      </span>
+                      <span className="block text-xs text-white/45 mt-0.5">
+                        {savedCount === null ? "Saved messages" : savedCount === 1 ? "1 item · only you" : `${savedCount} items · only you`}
+                      </span>
                     </span>
-                    <ChevronRight className="w-4 h-4 text-white/30 group-hover:text-white/60 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-white/25 group-hover:text-white/60 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
                   </div>
                 </button>
               </div>
             )}
 
             {view === "all" && !isSearching && broadcastLists.map((bl: any) => (
-              <div key={bl.id} className="px-4 pt-1">
-                <div className="flex items-center gap-3 p-3 rounded-3xl bg-amber-500/[0.06] border border-amber-500/10">
+              <div key={bl.id} className="px-4 pt-2">
+                <div className="flex items-center gap-3 p-3 rounded-[20px] bg-amber-500/[0.06] border border-amber-500/10">
                   <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white flex-shrink-0">
                     <Megaphone className="w-5 h-5" />
                   </span>
@@ -659,29 +740,37 @@ export default function ConversationList({
 
             {sortedChats.length === 0 ? (
               emptyForView()
+            ) : isSearching ? (
+              <div className="pt-3">
+                <SectionLabel>Conversations · {sortedChats.length}</SectionLabel>
+                {sortedChats.map(renderTile)}
+              </div>
             ) : (
-              grouped.map((g) => (
-                <div key={g.bucket} className="pt-3 first:pt-1">
-                  {!isSearching && (
-                    <p className="px-5 mb-1.5 text-micro text-white/30 font-medium tracking-[0.14em] uppercase">
-                      {g.bucket} · {g.items.length}
-                    </p>
-                  )}
-                  {isSearching && (
-                    <p className="px-5 mb-1.5 text-micro text-white/30 font-medium tracking-[0.14em] uppercase">
-                      Conversations · {g.items.length}
-                    </p>
-                  )}
-                  {g.items.map(renderChatCard)}
-                </div>
-              ))
+              <>
+                {activeNow.length > 0 && (
+                  <div>
+                    <SectionLabel>Active now</SectionLabel>
+                    {activeNow.map(renderTile)}
+                  </div>
+                )}
+                {recent.length > 0 && (
+                  <div>
+                    <SectionLabel>Recent</SectionLabel>
+                    {recent.map(renderTile)}
+                  </div>
+                )}
+                {earlier.length > 0 && (
+                  <div>
+                    <SectionLabel>Earlier</SectionLabel>
+                    {earlier.map(renderTile)}
+                  </div>
+                )}
+              </>
             )}
 
             {isSearching && filteredUsers.length > 0 && (
               <div className="pt-4">
-                <p className="px-5 mb-1.5 text-micro text-white/30 font-medium tracking-[0.14em] uppercase">
-                  People · {filteredUsers.length}
-                </p>
+                <SectionLabel>People · {filteredUsers.length}</SectionLabel>
                 {filteredUsers.slice(0, 5).map((u) => (
                   <div key={u.id} className="px-4 py-[3px]">
                     <button
@@ -704,13 +793,69 @@ export default function ConversationList({
         )}
       </div>
 
-      {/* Floating compose — unmistakably Flopram */}
+      {/* Floating compose control + menu */}
+      {showComposeMenu && (
+        <button
+          aria-label="Close compose menu"
+          onClick={() => setShowComposeMenu(false)}
+          className="absolute inset-0 z-10 cursor-default"
+        />
+      )}
+      {showComposeMenu && (
+        <div className="absolute bottom-[86px] right-4 z-20 w-56 rounded-3xl border border-white/10 bg-[#060b16]/95 backdrop-blur-2xl shadow-[0_24px_60px_-16px_rgba(0,0,0,0.85)] p-1.5 animate-pop-in" role="menu" aria-label="New">
+          <button
+            role="menuitem"
+            onClick={() => { setShowComposeMenu(false); onNewChat(); }}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] active:scale-[0.99] transition-all text-left"
+          >
+            <span className="w-9 h-9 rounded-2xl bg-gradient-to-br from-[#2f7bff] to-[#0ea5e9] flex items-center justify-center flex-shrink-0">
+              <MessageSquarePlus className="w-4 h-4 text-white" />
+            </span>
+            <span>
+              <span className="block text-sm font-medium text-white">New conversation</span>
+              <span className="block text-[11px] text-white/40">Chat or group</span>
+            </span>
+          </button>
+          {onNewBroadcast && (
+            <button
+              role="menuitem"
+              onClick={() => { setShowComposeMenu(false); onNewBroadcast(); }}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] active:scale-[0.99] transition-all text-left"
+            >
+              <span className="w-9 h-9 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center flex-shrink-0">
+                <Megaphone className="w-4 h-4 text-white" />
+              </span>
+              <span>
+                <span className="block text-sm font-medium text-white">Broadcast</span>
+                <span className="block text-[11px] text-white/40">One message, many people</span>
+              </span>
+            </button>
+          )}
+          <button
+            role="menuitem"
+            onClick={() => {
+              setShowComposeMenu(false);
+              if (onOpenGhost) onOpenGhost("", "");
+            }}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] active:scale-[0.99] transition-all text-left"
+          >
+            <span className="w-9 h-9 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-700 flex items-center justify-center flex-shrink-0">
+              <Ghost className="w-4 h-4 text-white" />
+            </span>
+            <span>
+              <span className="block text-sm font-medium text-white">Ghost room</span>
+              <span className="block text-[11px] text-white/40">Vanishing conversation</span>
+            </span>
+          </button>
+        </div>
+      )}
       <button
-        onClick={onNewChat}
-        aria-label="New conversation"
-        className="absolute bottom-5 right-5 z-20 w-14 h-14 rounded-full bg-gradient-to-br from-brand-400 via-brand-600 to-accent-violet text-white flex items-center justify-center shadow-glow-violet hover:brightness-110 active:scale-95 transition-all flopram-focus"
+        onClick={() => setShowComposeMenu((v) => !v)}
+        aria-label={showComposeMenu ? "Close compose menu" : "New conversation"}
+        aria-expanded={showComposeMenu}
+        className="absolute bottom-5 right-5 z-20 w-[52px] h-[52px] rounded-full bg-gradient-to-br from-[#3b86ff] to-[#0ea5e9] text-white flex items-center justify-center shadow-[0_12px_30px_-8px_rgba(47,123,255,0.6)] hover:brightness-110 active:scale-95 transition-all flopram-focus"
       >
-        <Plus className="w-7 h-7" strokeWidth={2.4} />
+        <Plus className={`w-6 h-6 transition-transform duration-200 ${showComposeMenu ? "rotate-45" : ""}`} strokeWidth={2.4} />
       </button>
 
       {statusQueue && (

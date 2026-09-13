@@ -20,18 +20,22 @@ interface FloatingDockProps {
 
 /**
  * Floating glass navigation dock for phone shells: centered pill with
- * icon + micro-label tabs, subtle active glow, unread badges, safe-area
- * aware. One dock for the whole app. Floats above the background —
- * never a flat full-width bar.
+ * icon + micro-label tabs, unread badges, safe-area aware. Floats above
+ * the background — never a flat full-width bar.
+ *
+ * Active language (no filled pills): the icon lifts slightly under a soft
+ * blue/cyan glow with a short indicator bar; inactive items stay muted.
  */
 const TONES = {
   blue: {
-    text: "text-sky-300",
-    pill: "bg-sky-500/10 border-sky-400/25 shadow-glow-soft",
+    text: "text-sky-200",
+    glow: "drop-shadow-[0_0_10px_rgba(56,189,248,0.55)]",
+    bar: "bg-gradient-to-r from-brand-400 to-cyan-300 shadow-[0_0_8px_rgba(56,189,248,0.8)]",
   },
   emerald: {
-    text: "text-emerald-400",
-    pill: "bg-emerald-500/10 border-emerald-500/20",
+    text: "text-emerald-300",
+    glow: "drop-shadow-[0_0_10px_rgba(52,211,153,0.55)]",
+    bar: "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]",
   },
 } as const;
 
@@ -40,7 +44,7 @@ export default function FloatingDock({ items, activeId, onSelect, tone = "blue" 
   return (
     <nav
       aria-label="Primary"
-      className="pointer-events-auto mx-auto mb-4 safe-area-bottom w-fit max-w-[calc(100vw-2rem)] rounded-full bg-ink-900/90 backdrop-blur-xl border border-white/[0.08] shadow-dock px-2 py-1.5"
+      className="pointer-events-auto mx-auto mb-4 safe-area-bottom w-fit max-w-[calc(100vw-2rem)] rounded-[24px] bg-[#04070f]/85 backdrop-blur-2xl border border-white/[0.09] shadow-[0_18px_44px_-12px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.06)] px-2 py-2"
     >
       <div className="flex items-center gap-0.5">
         {items.map(({ id, label, Icon, badge, dot }) => {
@@ -51,15 +55,14 @@ export default function FloatingDock({ items, activeId, onSelect, tone = "blue" 
               onClick={() => onSelect(id)}
               aria-label={label}
               aria-current={active ? "page" : undefined}
-              className={`relative flex flex-col items-center gap-0.5 px-3.5 py-1.5 rounded-full min-w-[56px] min-h-[52px] active:scale-95 transition-all flopram-focus ${
-                active ? t.text : "text-white/40 hover:text-white/70"
+              className={`relative flex flex-col items-center gap-1 px-3.5 py-1.5 rounded-2xl min-w-[56px] min-h-[52px] active:scale-95 transition-all duration-200 flopram-focus ${
+                active ? t.text : "text-white/35 hover:text-white/65"
               }`}
             >
-              {active && (
-                <span className={`absolute inset-0 rounded-full border ${t.pill}`} aria-hidden />
-              )}
-              <span className="relative">
-                <Icon className="w-6 h-6" strokeWidth={active ? 2.4 : 1.8} />
+              <span className={`relative transition-transform duration-200 ${active ? "-translate-y-0.5" : ""}`}>
+                <span className={active ? t.glow : ""}>
+                  <Icon className="w-6 h-6" strokeWidth={active ? 2.2 : 1.7} />
+                </span>
                 {badge && (
                   <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gradient-to-br from-sky-400 to-brand-500 text-[#020409] text-[10px] font-bold flex items-center justify-center">
                     {badge}
@@ -72,6 +75,12 @@ export default function FloatingDock({ items, activeId, onSelect, tone = "blue" 
               <span className={`relative text-[10px] leading-none ${active ? "font-semibold" : "font-medium"}`}>
                 {label}
               </span>
+              <span
+                aria-hidden
+                className={`h-[3px] rounded-full transition-all duration-200 ${
+                  active ? `w-3 ${t.bar}` : "w-0 bg-transparent"
+                }`}
+              />
             </button>
           );
         })}

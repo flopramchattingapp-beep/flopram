@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 interface FlopramBackgroundProps {
   children: ReactNode;
   /** Full atmospheric treatment vs a quieter wash for dense screens. */
-  variant?: "default" | "subtle";
+  variant?: "default" | "subtle" | "universe";
   /** Film-grain overlay for depth. */
   noise?: boolean;
   /** Edge darkening that focuses the center. */
@@ -32,9 +32,13 @@ export default function FlopramBackground({
   className = "",
 }: FlopramBackgroundProps) {
   const layers = [
-    variant === "default" ? "flopram-bg" : "flopram-bg-subtle",
-    noise ? "flopram-noise" : "",
-    vignette ? "flopram-vignette" : "",
+    variant === "universe"
+      ? "flopram-universe flopram-universe-noise"
+      : variant === "default"
+        ? "flopram-bg"
+        : "flopram-bg-subtle",
+    variant === "universe" ? "" : noise ? "flopram-noise" : "",
+    vignette && variant !== "universe" ? "flopram-vignette" : "",
   ]
     .filter(Boolean)
     .join(" ");

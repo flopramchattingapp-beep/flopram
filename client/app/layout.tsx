@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import Providers from "@/components/Providers";
 import { ThemeProvider } from "@/components/ThemeContext";
@@ -6,6 +7,12 @@ import { ToastProvider } from "@/components/ToastProvider";
 import { DeviceProvider } from "@/context/DeviceContext";
 import AppLockGate from "@/components/AppLockGate";
 import OfflineBanner from "@/components/OfflineBanner";
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  variable: "--font-jakarta",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Flopram",
@@ -26,13 +33,13 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en" className={jakarta.variable}>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
         <link rel="manifest" href="/manifest.json" />
         <link rel="icon" href="/logo.png" />
         <link rel="apple-touch-icon" href="/logo.png" />
-        <meta name="theme-color" content="#16a34a" />
+        <meta name="theme-color" content="#02050b" />
       </head>
       <body>
         <ThemeProvider>

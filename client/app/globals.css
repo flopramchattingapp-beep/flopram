@@ -15,8 +15,8 @@ html, body {
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  background-color: #030712;
+  font-family: var(--font-jakarta), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: #02050b;
   color: #f3f4f6;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
@@ -299,6 +299,44 @@ input, button, textarea {
     linear-gradient(180deg, #0a0818 0%, #070612 40%, #040510 100%);
 }
 
+/* Private-universe canvas for the chat home: base #02050B, an extremely
+   subtle navy lift behind content, a faint blue breath upper-right.
+   Almost invisible at first glance — depth without wallpaper. */
+.flopram-universe {
+  background:
+    radial-gradient(70% 42% at 50% 30%, rgba(23, 42, 84, 0.55), transparent 70%),
+    radial-gradient(46% 30% at 88% -6%, rgba(47, 123, 255, 0.10), transparent 65%),
+    linear-gradient(180deg, #02050b 0%, #02050b 100%);
+}
+
+.flopram-universe-noise {
+  position: relative;
+}
+.flopram-universe-noise::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.028;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Screen-enter motion: fade + 6px rise, 220ms, premium and quiet. */
+@keyframes flopram-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-enter {
+  animation: flopram-enter 0.22s ease-out both;
+}
+
 .flopram-noise {
   position: relative;
 }
@@ -398,6 +436,7 @@ input, button, textarea {
 /* --- Motion safety: kill decorative animation for reduced motion --- */
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-in,
+  .animate-enter,
   .animate-rise,
   .animate-sheet-up,
   .animate-pop-in,
