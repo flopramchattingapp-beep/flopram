@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { Eye, Paperclip } from "lucide-react";
 import { ephemeralApi } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/media";
 import { generateEphemeralKey, encryptEphemeral, decryptEphemeral, getEphemeralKey, setEphemeralKey, wipeEphemeralKey } from "@/lib/crypto";
@@ -132,11 +133,11 @@ export default function EphemeralZoneOverlay({ chatId, onClose, myAlias }: Props
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2">
-        {messages.length === 0 && <p className="text-center text-white/20 text-xs mt-12 font-mono">No traces yet — ephemeral messages self-destruct on close 🕳️</p>}
+        {messages.length === 0 && <p className="text-center text-white/20 text-xs mt-12 font-mono">No traces yet — ephemeral messages self-destruct on close</p>}
         {messages.map((m) => (
           <div key={m.id} className={`flex ${m.alias === myAlias ? "justify-end" : "justify-start"}`}>
             <div className={`max-w-[75%] px-3 py-2 rounded-2xl text-sm ${m.alias === myAlias ? "bg-emerald-600 text-white" : "bg-white/[0.06] text-white/90 border border-white/10"}`}>
-              <p className="text-[10px] opacity-40 mb-0.5 font-mono">{m.alias}{m.alias === myAlias ? " (you)" : ""} · 👁 onion</p>
+              <p className="text-[10px] opacity-40 mb-0.5 font-mono inline-flex items-center gap-1">{m.alias}{m.alias === myAlias ? " (you)" : ""} · <Eye className="w-3 h-3" /> onion</p>
               {m.plain && <p>{m.plain}</p>}
               {m.mediaUrl && <img src={resolveMediaUrl(m.mediaUrl)} alt="" className="mt-2 max-w-full rounded-xl border border-white/10" style={{ maxHeight: "200px" }} />}
             </div>
@@ -155,7 +156,7 @@ export default function EphemeralZoneOverlay({ chatId, onClose, myAlias }: Props
 
       <div className="flex gap-2 px-4 py-3 border-t border-emerald-500/20 bg-black/40">
         <input type="file" ref={fileRef} onChange={handleFile} accept="image/*,video/*,audio/*" className="hidden" />
-        <button onClick={() => fileRef.current?.click()} className="w-10 h-10 rounded-full bg-white/10 border border-white/10 flex items-center justify-center hover:bg-white/15">📎</button>
+        <button onClick={() => fileRef.current?.click()} aria-label="Attach media" className="w-10 h-10 rounded-full bg-white/10 border border-white/10 flex items-center justify-center hover:bg-white/15"><Paperclip className="w-4 h-4 text-white/70" /></button>
         <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleSend(); }} placeholder="Ephemeral message… (E2EE, onion)" className="flex-1 px-4 py-2.5 rounded-full bg-white/[0.06] border border-emerald-500/20 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-emerald-500/40 font-mono" />
         <button onClick={handleSend} className="px-5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">Send</button>
       </div>

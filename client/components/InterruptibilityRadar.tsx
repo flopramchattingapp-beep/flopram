@@ -1,15 +1,16 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { BookOpen, Car, Moon, Zap } from "lucide-react";
 import { featuresApi } from "@/lib/api";
 import { useToast } from "@/components/ToastProvider";
 
 const PRESENCE_MODES = [
-  { value: "available", label: "Available", icon: "●", color: "text-emerald-400", dotColor: "bg-emerald-400" },
-  { value: "deep_focus", label: "Deep Focus", icon: "📖", color: "text-blue-400", dotColor: "bg-blue-400" },
-  { value: "in_transit", label: "In Transit", icon: "🚗", color: "text-orange-400", dotColor: "bg-orange-400" },
-  { value: "recharge", label: "Recharge Mode", icon: "🌙", color: "text-purple-400", dotColor: "bg-purple-400" },
-  { value: "urgent_only", label: "Urgent Only", icon: "⚡", color: "text-red-400", dotColor: "bg-red-400" },
+  { value: "available", label: "Available", Icon: null, color: "text-emerald-400", dotColor: "bg-emerald-400" },
+  { value: "deep_focus", label: "Deep Focus", Icon: BookOpen, color: "text-blue-400", dotColor: "bg-blue-400" },
+  { value: "in_transit", label: "In Transit", Icon: Car, color: "text-orange-400", dotColor: "bg-orange-400" },
+  { value: "recharge", label: "Recharge Mode", Icon: Moon, color: "text-purple-400", dotColor: "bg-purple-400" },
+  { value: "urgent_only", label: "Urgent Only", Icon: Zap, color: "text-red-400", dotColor: "bg-red-400" },
 ];
 
 interface InterruptibilityRadarProps {
@@ -64,7 +65,7 @@ export default function InterruptibilityRadar({ userId, isOwn, username }: Inter
         className="flex items-center gap-2 px-3 py-1.5 bg-gray-800 border border-gray-700 rounded-lg text-sm text-gray-200 hover:bg-gray-700 transition-colors"
       >
         <span className={`w-2 h-2 rounded-full ${current.dotColor}`} />
-        <span>{current.icon}</span>
+        {current.Icon && <current.Icon className="w-3.5 h-3.5 text-gray-300" />}
         <span>{current.label}</span>
         <svg className={`w-3 h-3 text-gray-400 transition-transform ${showDropdown ? "rotate-180" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
@@ -84,7 +85,7 @@ export default function InterruptibilityRadar({ userId, isOwn, username }: Inter
               }`}
             >
               <span className={`w-2.5 h-2.5 rounded-full ${m.dotColor}`} />
-              <span>{m.icon}</span>
+              {m.Icon ? <m.Icon className="w-4 h-4 text-gray-300" /> : <span className="w-4" />}
               <span>{m.label}</span>
             </button>
           ))}

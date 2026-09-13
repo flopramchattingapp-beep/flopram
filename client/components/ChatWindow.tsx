@@ -44,6 +44,7 @@ import {
   Timer,
   Ban,
   HelpCircle,
+  Image as ImageIcon,
   MessageCircle,
   BookOpen,
   PartyPopper,
@@ -68,6 +69,7 @@ import {
 } from "@/lib/crypto";
 import BranchPanel from "./BranchPanel";
 import TemporalZone from "./TemporalZone";
+import WallpaperPicker, { WallpaperArt } from "./WallpaperPicker";
 import EphemeralZoneOverlay from "./EphemeralZoneOverlay";
 import InterruptibilityRadar from "./InterruptibilityRadar";
 import { featuresApi, ephemeralApi } from "@/lib/api";
@@ -152,6 +154,8 @@ export default function ChatWindow({
   const [contactMuted, setContactMuted] = useState(false);
   const [showBranch, setShowBranch] = useState<string | null>(null);
   const [showTemporalZone, setShowTemporalZone] = useState(false);
+  const [showWallpaper, setShowWallpaper] = useState(false);
+  const [savingWallpaper, setSavingWallpaper] = useState(false);
   const [showEphemeral, setShowEphemeral] = useState(false);
   const [nudgeTokens, setNudgeTokens] = useState<number | null>(null);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
@@ -914,16 +918,7 @@ export default function ChatWindow({
           }}
         />
       </div>
-      {chat.wallpaper && (
-        <div
-          className="absolute inset-0 opacity-20"
-          style={{
-            backgroundImage: `url(${chat.wallpaper})`,
-            backgroundSize: "cover",
-            backgroundPosition: "center",
-          }}
-        />
-      )}
+      {chat.wallpaper && <WallpaperArt id={chat.wallpaper} />}
 
       <ChatHeader
         title={getChatName()}
@@ -1087,6 +1082,18 @@ export default function ChatWindow({
                   <Timer className="w-4 h-4" /> Disappearing messages
                   <span className="ml-auto text-xs text-white/30">
                     {chat.temporalZone || "off"}
+                  </span>
+                </button>
+                <button
+                  onClick={() => {
+                    setShowChatMenu(false);
+                    setShowWallpaper(true);
+                  }}
+                  className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-white/[0.06] text-sm text-white/80 text-left"
+                >
+                  <ImageIcon className="w-4 h-4" /> Chat wallpaper
+                  <span className="ml-auto text-xs text-white/30">
+                    {chat.wallpaper ? "set" : "off"}
                   </span>
                 </button>
                 <button
@@ -1588,6 +1595,28 @@ export default function ChatWindow({
             />
           </div>
         </div>
+      )}
+      {showWallpaper && (
+        <WallpaperPicker
+          value={chat.wallpaper || null}
+          saving={savingWallpaper}
+          onClose={() => setShowWallpaper(false)}
+          onSelect={async (value) => {
+            setSavingWallpaper(true);
+            try {
+              await chatsApi.setWallpaper(chat.id, value);
+              if (onChatUpdate) {
+                const updated = await chatsApi.get(chat.id);
+                onChatUpdate({ ...updated, members: updated.members });
+              }
+              setShowWallpaper(false);
+            } catch (err: any) {
+              addToast("Wallpaper not saved", err?.message || "Try again.");
+            } finally {
+              setSavingWallpaper(false);
+            }
+          }}
+        />
       )}
       {showEphemeral && (
         <EphemeralZoneOverlay

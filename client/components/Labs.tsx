@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { Trophy, Ghost, Hexagon, Satellite, Link2, Globe2, Flame, Gift, Check, X } from "lucide-react";
 import { honeypotApi, integrityApi, insightsApi, localeApi, gamificationApi } from "@/lib/api";
 import GhostChat from "./GhostChat";
 
@@ -38,16 +39,16 @@ function GamificationPanel() {
           <div className="p-4 rounded-2xl bg-gradient-to-br from-violet-600/20 to-indigo-600/10 border border-violet-500/20">
             <div className="flex items-center justify-between">
               <span className="text-white text-2xl font-bold">Lv {me.level}</span>
-              <span className="text-amber-400 text-sm">🔥 {me.streak} day streak</span>
+              <span className="text-amber-400 text-sm inline-flex items-center gap-1"><Flame className="w-4 h-4" /> {me.streak} day streak</span>
             </div>
             <div className="h-2.5 rounded-full bg-black/40 mt-3 overflow-hidden">
               <div className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all" style={{ width: `${Math.round((me.levelProgress || 0) * 100)}%` }} />
             </div>
             <p className="text-white/40 text-[11px] mt-1">{me.xp} XP · {me.xpToNextLevel} to next level</p>
           </div>
-          <button onClick={async () => { try { const d: any = await gamificationApi.checkIn(); setMsg(d.alreadyCheckedIn ? "Already checked in today ✓" : `+${d.xpGained} XP! Streak ${d.streak} 🔥`); load(); } catch {} }} disabled={me.checkedInToday}
+          <button onClick={async () => { try { const d: any = await gamificationApi.checkIn(); setMsg(d.alreadyCheckedIn ? "Already checked in today" : `+${d.xpGained} XP! Streak ${d.streak}`); load(); } catch {} }} disabled={me.checkedInToday}
             className={`w-full py-2.5 rounded-xl text-sm font-medium ${me.checkedInToday ? "bg-white/[0.06] text-white/30" : "bg-amber-500 hover:bg-amber-400 text-black"}`}>
-            {me.checkedInToday ? "✓ Checked in today" : "🎁 Daily check-in"}
+            {me.checkedInToday ? <span className="inline-flex items-center gap-1.5 justify-center"><Check className="w-4 h-4" /> Checked in today</span> : <span className="inline-flex items-center gap-1.5 justify-center"><Gift className="w-4 h-4" /> Daily check-in</span>}
           </button>
         </>
       )}
@@ -57,7 +58,7 @@ function GamificationPanel() {
         {board.map((u) => (
           <div key={u.id} className={`flex items-center justify-between py-1.5 px-2 rounded-lg text-sm ${u.isMe ? "bg-violet-600/20" : ""}`}>
             <span className="text-white/70">#{u.rank} @{u.username}</span>
-            <span className="text-white/40 text-xs">Lv {u.level} · {u.xp} XP{u.streak > 1 ? ` · 🔥${u.streak}` : ""}</span>
+            <span className="text-white/40 text-xs">Lv {u.level} · {u.xp} XP{u.streak > 1 ? <span className="inline-flex items-center gap-0.5"> · <Flame className="w-3 h-3 text-amber-400" />{u.streak}</span> : ""}</span>
           </div>
         ))}
       </div>
@@ -73,20 +74,25 @@ const SettingsHeaderLike = ({ title, onBack }: { title: string; onBack: () => vo
 );
 
 const Menu = ({ onPick }: { onPick: (v: LabsView) => void }) => {
-  const items: [LabsView, string, string][] = [
-    ["game", "🏆 Rewards", "XP, levels, streaks & leaderboard"],
-    ["ghost", "👻 Ghost Mode", "Temporary anonymous rooms with identity reveal"],
-    ["honeypot", "🍯 Honeypot CTF", "Safe security challenges & leaderboard"],
-    ["insights", "📡 My Insights", "Engagement, churn risk & personality"],
-    ["integrity", "🔗 Integrity Chain", "Tamper-evident message sealing"],
-    ["locale", "🌍 Hyper-Locale", "Cultural greeting, timezone & currency"],
+  const items: [LabsView, string, typeof Trophy, string][] = [
+    ["game", "Rewards", Trophy, "XP, levels, streaks & leaderboard"],
+    ["ghost", "Ghost Mode", Ghost, "Temporary anonymous rooms with identity reveal"],
+    ["honeypot", "Honeypot CTF", Hexagon, "Safe security challenges & leaderboard"],
+    ["insights", "My Insights", Satellite, "Engagement, churn risk & personality"],
+    ["integrity", "Integrity Chain", Link2, "Tamper-evident message sealing"],
+    ["locale", "Hyper-Locale", Globe2, "Cultural greeting, timezone & currency"],
   ];
   return (
     <div className="p-3 space-y-2">
-      {items.map(([v, t, d]) => (
-        <button key={v} onClick={() => onPick(v)} className="w-full text-left p-4 rounded-2xl bg-white/[0.04] border border-white/[0.06] hover:bg-white/[0.07] transition-colors">
-          <p className="text-white text-sm font-medium">{t}</p>
-          <p className="text-white/40 text-xs mt-0.5">{d}</p>
+      {items.map(([v, t, Icon, d]) => (
+        <button key={v} onClick={() => onPick(v)} className="w-full text-left p-4 rounded-2xl bg-white/[0.04] border border-white/[0.06] hover:bg-white/[0.07] transition-colors flex items-center gap-3">
+          <span className="w-9 h-9 rounded-2xl bg-white/[0.06] border border-white/10 flex items-center justify-center flex-shrink-0">
+            <Icon className="w-4 h-4 text-white/70" />
+          </span>
+          <span className="min-w-0">
+            <span className="block text-white text-sm font-medium">{t}</span>
+            <span className="block text-white/40 text-xs mt-0.5">{d}</span>
+          </span>
         </button>
       ))}
     </div>
@@ -120,7 +126,7 @@ function HoneypotPanel() {
             const done = flags.some((f) => f.vulnerabilityId === c.id);
             return (
               <div key={c.id} className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06]">
-                <div className="flex items-center justify-between"><p className="text-white text-sm font-medium">{c.name} <span className="text-amber-400 text-xs">+{c.points}</span></p>{done ? <span className="text-emerald-400 text-xs">✅ Captured</span> : <button onClick={() => { const payload = window.prompt(`Payload for ${c.name}:`); if (payload) honeypotApi.flag(session.honeypotId, c.id, payload).then((d: any) => { setMsg(d.message); if (d.success) setFlags((p) => [...p, d.flag]); }); }} className="px-3 py-1 rounded-full bg-blue-500/15 border border-blue-500/20 text-blue-400 text-xs">Attempt</button>}</div>
+                <div className="flex items-center justify-between"><p className="text-white text-sm font-medium">{c.name} <span className="text-amber-400 text-xs">+{c.points}</span></p>{done ? <span className="inline-flex items-center gap-1 text-emerald-400 text-xs"><Check className="w-3.5 h-3.5" /> Captured</span> : <button onClick={() => { const payload = window.prompt(`Payload for ${c.name}:`); if (payload) honeypotApi.flag(session.honeypotId, c.id, payload).then((d: any) => { setMsg(d.message); if (d.success) setFlags((p) => [...p, d.flag]); }); }} className="px-3 py-1 rounded-full bg-blue-500/15 border border-blue-500/20 text-blue-400 text-xs">Attempt</button>}</div>
                 <p className="text-white/40 text-xs mt-1">{c.description}</p>
                 <details className="mt-1"><summary className="text-white/30 text-[11px] cursor-pointer">Hints</summary><ul className="list-disc list-inside text-white/40 text-[11px]">{c.hints.map((h: string, i: number) => <li key={i}>{h}</li>)}</ul></details>
               </div>
@@ -176,12 +182,12 @@ function IntegrityPanel() {
       <button disabled={!text.trim()} onClick={async () => { try { setReceipt(await integrityApi.seal({ message: text })); setText(""); integrityApi.chain().then(setChain); } catch {} }} className="w-full py-2.5 rounded-xl bg-cyan-700 hover:bg-cyan-600 disabled:opacity-40 text-white text-sm font-medium">🔗 Seal on chain</button>
       {receipt && (
         <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06] text-xs space-y-1">
-          <p className="text-emerald-400 font-medium">✓ Sealed at #{receipt.index}</p>
+          <p className="text-emerald-400 font-medium inline-flex items-center gap-1"><Check className="w-3.5 h-3.5" /> Sealed at #{receipt.index}</p>
           <p className="text-white/50 break-all">hash: {receipt.hash}</p>
           <p className="text-white/40">{receipt.txRef} · {new Date(receipt.sealedAt).toLocaleString()}</p>
         </div>
       )}
-      {chain && <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06]"><p className="text-white/40 text-[11px]">Chain length {chain.length} — {chain.chainValid ? <span className="text-emerald-400">integrity verified ✓</span> : <span className="text-red-400">TAMPERED ✗</span>}</p></div>}
+      {chain && <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06]"><p className="text-white/40 text-[11px]">Chain length {chain.length} — {chain.chainValid ? <span className="inline-flex items-center gap-1 text-emerald-400">integrity verified <Check className="w-3 h-3" /></span> : <span className="inline-flex items-center gap-1 text-red-400">TAMPERED <X className="w-3 h-3" /></span>}</p></div>}
     </div>
   );
 }

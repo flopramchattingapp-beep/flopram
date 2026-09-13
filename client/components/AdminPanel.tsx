@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { LayoutDashboard, Users, MessageSquare, MessagesSquare, ClipboardList } from "lucide-react";
 import { PanelSkeleton, StatSkeleton } from "./ui/Skeleton";
 import { adminApi } from "@/lib/api";
 
@@ -115,12 +116,12 @@ export default function AdminPanel() {
 
   const formatDate = (d: string) => new Date(d).toLocaleString();
 
-  const TABS: { key: AdminTab; label: string; icon: string }[] = [
-    { key: "stats", label: "Dashboard", icon: "📊" },
-    { key: "users", label: "Users", icon: "👥" },
-    { key: "messages", label: "Messages", icon: "💬" },
-    { key: "chats", label: "Chats", icon: "🗨" },
-    { key: "activity", label: "Activity", icon: "📋" },
+  const TABS: { key: AdminTab; label: string; Icon: typeof LayoutDashboard }[] = [
+    { key: "stats", label: "Dashboard", Icon: LayoutDashboard },
+    { key: "users", label: "Users", Icon: Users },
+    { key: "messages", label: "Messages", Icon: MessageSquare },
+    { key: "chats", label: "Chats", Icon: MessagesSquare },
+    { key: "activity", label: "Activity", Icon: ClipboardList },
   ];
 
   return (
@@ -137,7 +138,7 @@ export default function AdminPanel() {
         {TABS.map((t) => (
           <button key={t.key} onClick={() => { setTab(t.key); setSearchQuery(""); setSelectedUser(null); setSelectedChat(null); }}
             className={`flex-1 py-2.5 text-xs font-medium transition-colors ${tab === t.key ? "text-green-500 border-b-2 border-green-500" : "text-gray-400 hover:text-gray-300"}`}>
-            {t.icon} {t.label}
+            <span className="inline-flex items-center gap-1.5 justify-center"><t.Icon className="w-3.5 h-3.5" />{t.label}</span>
           </button>
         ))}
       </div>
@@ -292,7 +293,7 @@ export default function AdminPanel() {
                   <div className="space-y-1 max-h-40 overflow-y-auto">
                     {selectedUser.chats.map((c: any) => (
                       <div key={c.id} className="bg-gray-900 rounded-lg p-2 text-xs flex items-center gap-2">
-                        <span className={c.isGroup ? "text-green-400" : "text-blue-400"}>{c.isGroup ? "👥" : "💬"}</span>
+                        <span className={c.isGroup ? "text-green-400" : "text-blue-400"}>{c.isGroup ? <Users className="w-3.5 h-3.5" /> : <MessageSquare className="w-3.5 h-3.5" />}</span>
                         <span className="text-white">{c.name || "Direct chat"}</span>
                       </div>
                     ))}

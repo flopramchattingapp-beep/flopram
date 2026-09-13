@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   X,
   ImagePlus,
+  PartyPopper,
 } from "lucide-react";
 
 interface CommunitiesPanelProps {
@@ -782,7 +783,7 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
                       <div className="flex items-center gap-3 p-2">
                         <span className="w-2 h-2 rounded-full bg-gradient-to-br from-cyan-300 to-violet-400 flex-shrink-0 ml-1" />
                         <div>
-                          <p className="text-[13px] text-white/80">🎉 {d.name} was founded</p>
+                          <p className="text-[13px] text-white/80 flex items-center gap-1.5"><PartyPopper className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" /> {d.name} was founded</p>
                           <p className="text-[11px] text-white/35">{formatDate(d.createdAt)}</p>
                         </div>
                       </div>
