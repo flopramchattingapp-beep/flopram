@@ -48,6 +48,17 @@ export default function DownloadPage() {
   // Older GitHub Releases/tags stay untouched as history.
   const HARDCODED: Release[] = [
     {
+      tag_name: "desktop-v3.5.0",
+      html_url: "https://github.com/mark-erick/flopram/releases/tag/desktop-v3.5.0",
+      published_at: "2026-09-13T12:00:00Z",
+      assets: [
+        { name: "Flopram_3.5.0_x64_en-US.msi", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.5.0_x64_en-US.msi", size: 0 },
+        { name: "Flopram_3.5.0_x64-setup.exe", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.5.0_x64-setup.exe", size: 0 },
+        { name: "Flopram_3.5.0_aarch64.dmg", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.5.0_aarch64.dmg", size: 0 },
+        { name: "Flopram_3.5.0_amd64.AppImage", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.5.0_amd64.AppImage", size: 0 },
+      ],
+    },
+    {
       tag_name: "mobile-v3.5.0",
       html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.5.0",
       published_at: "2026-09-13T12:00:00Z",
@@ -244,7 +255,7 @@ export default function DownloadPage() {
         <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {orderedPlatforms.map((p) => {
             const rel = relFor(p.id);
-            const asset = p.file ? findAsset(p.id === "windows" ? ["msi", "exe"] : [p.file], rel) : null;
+            const asset = p.file ? findAsset(p.id === "windows" ? ["msi", "exe"] : p.id === "linux" ? ["appimage", ".deb"] : [p.file], rel) : null;
             const href = (p as any).href || asset?.browser_download_url || (rel ? rel.html_url : "#");
             const isWeb = p.id === "web";
             const isIOS = p.id === "ios";
