@@ -657,7 +657,7 @@ export default function MessageInput({
         <button
           type="button"
           onClick={() => (isMobile ? setShowSheet(true) : setShowAttach(!showAttach))}
-          aria-label="Attachments"
+          aria-label="Attachments, emoji and more"
           className={`w-10 h-10 rounded-full flex items-center justify-center transition-all active:scale-[0.96] flex-shrink-0 ${showAttach || showSheet ? "bg-white text-black" : "text-white/55 hover:text-white hover:bg-white/[0.07]"}`}
         >
           <Paperclip className="w-5 h-5" />
