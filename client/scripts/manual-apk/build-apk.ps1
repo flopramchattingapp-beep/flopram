@@ -109,6 +109,10 @@ if (($Stage -eq "all" -or $Stage -eq "res") -and -not (Stage-Done "res")) {
 
   Write-Host "=== link ==="
   $assets = Join-Path $CLIENT "android\app\src\main\assets"
+  # aapt2 records asset entry names verbatim from the -A path: backslashes
+  # end up INSIDE the APK (assets\public\...) where Android cannot read
+  # them, yielding a blank app. Forward slashes only.
+  $toFwd = { param($p) return ($p -replace "\\", "/") }
   $linkArgs = @(
     "link", "-o", (Join-Path $WORK "unsigned.apk"),
     "-I", $PLATFORM,
@@ -117,7 +121,7 @@ if (($Stage -eq "all" -or $Stage -eq "res") -and -not (Stage-Done "res")) {
     "--version-code", "$VERCODE", "--version-name", $VERNAME,
     "--java", (Join-Path $WORK "gen-aapt"),
     "--output-text-symbols", (Join-Path $WORK "symbols.txt"),
-    "-A", $assets,
+    "-A", (& $toFwd $assets),
     "--auto-add-overlay"
   )
   foreach ($f in $flats) { $linkArgs += @("-R", $f) }
@@ -126,11 +130,41 @@ if (($Stage -eq "all" -or $Stage -eq "res") -and -not (Stage-Done "res")) {
     $ad = Join-Path $_.FullName "assets"
     if ((Test-Path $ad) -and ((Get-ChildItem $ad -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count -gt 0)) {
       Write-Host "aar assets: $($_.Name)"
-      $linkArgs += @("-A", $ad)
+      $linkArgs += @("-A", (& $toFwd $ad))
     }
   }
   & $aapt2 @linkArgs
   if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed" }
+  # Normalize asset entry separators: aapt2 on Windows can record nested
+  # asset paths with backslashes (assets\public\...), which Android cannot
+  # resolve at runtime (blank app). Rewrite entry names only, preserving
+  # each entry's original stored/deflated method (resources.arsc must stay
+  # stored for the platform to mmap it).
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $apkPath = Join-Path $WORK "unsigned.apk"
+  $tmpFix = "$apkPath.fix"
+  $zin = [System.IO.Compression.ZipFile]::OpenRead($apkPath)
+  try {
+    $zout = [System.IO.Compression.ZipFile]::Open($tmpFix, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+      $nBack = 0
+      foreach ($e in $zin.Entries) {
+        $fixed = $e.FullName.Replace("\", "/")
+        if ($fixed -ne $e.FullName) { $nBack++ }
+        $lvl = [System.IO.Compression.CompressionLevel]::Optimal
+        if ($e.CompressedLength -ge $e.Length) { $lvl = [System.IO.Compression.CompressionLevel]::NoCompression }
+        $ne = $zout.CreateEntry($fixed, $lvl)
+        $ne.LastWriteTime = $e.LastWriteTime
+        $src = $e.Open(); $dst = $ne.Open()
+        try { $src.CopyTo($dst) } finally { $src.Dispose(); $dst.Dispose() }
+      }
+    } finally { $zout.Dispose() }
+  } finally { $zin.Dispose() }
+  Write-Host "zip-normalize: backslash entries=$nBack"
+  Move-Item $tmpFix $apkPath -Force
+  if ($env:FLOP_DEBUG_LINK) {
+    & $JAR tf (Join-Path $WORK "unsigned.apk") 2>$null | Where-Object { $_ -match "^assets" } | Select-Object -First 3 | ForEach-Object { Write-Host "POSTLINK: $_" }
+  }
   Mark-Done "res"
 }
 
@@ -259,6 +293,14 @@ if (($Stage -eq "all" -or $Stage -eq "sign") -and -not (Stage-Done "sign")) {
     & $JAR uf $unsigned -C (Join-Path $WORK "dex") $dx.Name
     if ($LASTEXITCODE -ne 0) { throw "jar uf failed for $($dx.Name)" }
   }
+  # Guard: Android cannot read zip entries containing backslashes (they
+  # silently vanish at runtime — this once shipped a blank app).
+  # NOTE: must use `jar tf` (raw names). .NET ZipArchiveEntry.FullName
+  # normalizes "/" to "\" on read and would false-positive every build.
+  $tfOut = & $JAR tf $unsigned 2>&1
+  if ($LASTEXITCODE -ne 0) { throw "jar tf failed" }
+  $bad = @($tfOut | Where-Object { $_ -match "\\" } | Select-Object -First 5)
+  if ($bad.Count -gt 0) { throw ("backslash entries in APK: " + ($bad -join ", ")) }
   $zipalign = Join-Path $BT "zipalign.exe"
   $aligned = Join-Path $WORK "aligned.apk"
   & $zipalign -f 4 $unsigned $aligned
