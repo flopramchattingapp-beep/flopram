@@ -8,6 +8,7 @@
     "build:tauri": "next build && node -e \"require('fs').rmSync('out/downloads',{recursive:true,force:true})\"",
     "android:icons": "node scripts/android-icons.js",
     "android:manifest": "node scripts/android-manifest.js",
+    "android:colors": "node scripts/android-colors.js",
     "tauri:build": "tauri build",
     "start": "next start",
     "test": "vitest run",
