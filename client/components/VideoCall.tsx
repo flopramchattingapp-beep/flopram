@@ -5,7 +5,7 @@ import { useSocket } from "@/hooks/useSocket";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ToastProvider";
 import { resolveMediaUrl } from "@/lib/media";
-import { MIC_CONSTRAINTS, FRONT_CAMERA_CONSTRAINTS, playRemoteLoud, stopRemoteLoud } from "@/lib/callAudio";
+import { MIC_CONSTRAINTS, FRONT_CAMERA_CONSTRAINTS, playRemoteLoud, stopRemoteLoud, resumeRemoteLoud } from "@/lib/callAudio";
 import {
   Mic,
   MicOff,
@@ -75,6 +75,7 @@ export default function VideoCall({
   const [hasRemoteVideo, setHasRemoteVideo] = useState(type === "video");
   const [moreOpen, setMoreOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [localStreamReady, setLocalStreamReady] = useState<MediaStream | null>(null);
 
   const { callUser, acceptCall, sendIceCandidate, endCall } = useSocket({
     onCallAccepted: (data) => {
@@ -181,21 +182,29 @@ export default function VideoCall({
         if (!s) return;
         const hasVideo = s.getVideoTracks().length > 0 && s.getVideoTracks().some((t) => t.enabled);
         setHasRemoteVideo(hasVideo);
-        // Boosted gain path owns playback when available (much louder on
-        // phone earpieces); the elements stay as fallback and for video.
+        // Primary path: WebAudio gain boost for loudness. If the context is
+        // suspended we fall back to element playback and resume on the next
+        // user gesture (toggleMute/toggleSpeaker/toggleVideo).
         const loud = playRemoteLoud(s, s.id);
-        if (remoteVideoRef.current) {
-          remoteVideoRef.current.srcObject = s;
-          remoteVideoRef.current.muted = loud;
-        }
+        const attachAndPlay = (el: HTMLMediaElement | null, stream: MediaStream, muted: boolean) => {
+          if (!el) return;
+          el.srcObject = stream;
+          el.muted = muted;
+          void el.play().catch(() => {});
+        };
+        attachAndPlay(remoteVideoRef.current, s, loud);
         if (remoteAudioRef.current) {
           if (loud) {
+            // Gain path owns audio — keep the hidden <audio> silent to avoid doubling.
             try { remoteAudioRef.current.pause(); } catch {}
             remoteAudioRef.current.srcObject = null;
           } else {
-            remoteAudioRef.current.srcObject = s;
+            attachAndPlay(remoteAudioRef.current, s, false);
           }
         }
+        // If the boost failed because the context was suspended, the
+        // elements are already playing, so the user hears audio. The next
+        // tap will migrate to the loud path via resumeRemoteLoud().
       };
 
       pc.onconnectionstatechange = () => {
@@ -224,6 +233,15 @@ export default function VideoCall({
     [calleeId, callerId, incoming, sendIceCandidate, cleanup, servers]
   );
 
+  // Keep the floating self-preview in sync even when the ref wasn't
+  // mounted at call-start time (voice→video switch, StrictMode double-mount).
+  useEffect(() => {
+    if (localStreamReady && localVideoRef.current) {
+      localVideoRef.current.srcObject = localStreamReady;
+      void localVideoRef.current.play().catch(() => {});
+    }
+  }, [localStreamReady, isVideoOff]);
+
   const startCall = useCallback(async () => {
     try {
       setCallStatus("connecting");
@@ -232,6 +250,7 @@ export default function VideoCall({
         video: type === "video" ? FRONT_CAMERA_CONSTRAINTS : false,
       });
       localStream.current = stream;
+      setLocalStreamReady(stream);
       if (localVideoRef.current) localVideoRef.current.srcObject = stream;
 
       const pc = await createPeerConnection(stream);
@@ -269,6 +288,7 @@ export default function VideoCall({
         video: type === "video" ? FRONT_CAMERA_CONSTRAINTS : false,
       });
       localStream.current = stream;
+      setLocalStreamReady(stream);
       if (localVideoRef.current) localVideoRef.current.srcObject = stream;
 
       const pc = await createPeerConnection(stream);
@@ -327,18 +347,21 @@ export default function VideoCall({
   };
 
   const toggleMute = () => {
+    resumeRemoteLoud();
     const next = !isMuted;
     localStream.current?.getAudioTracks().forEach((t) => (t.enabled = !next));
     setIsMuted(next);
   };
 
   const toggleVideo = () => {
+    resumeRemoteLoud();
     const next = !isVideoOff;
     localStream.current?.getVideoTracks().forEach((t) => (t.enabled = !next));
     setIsVideoOff(next);
   };
 
   const toggleSpeaker = async () => {
+    resumeRemoteLoud();
     const next = !isSpeakerOn;
     setIsSpeakerOn(next);
     // Best-effort setSinkId for speaker routing (Chrome)

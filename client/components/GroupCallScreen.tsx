@@ -6,7 +6,7 @@ import { useSocket } from "@/hooks/useSocket";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ToastProvider";
 import { resolveMediaUrl } from "@/lib/media";
-import { MIC_CONSTRAINTS, FRONT_CAMERA_CONSTRAINTS, playRemoteLoud, stopRemoteLoud } from "@/lib/callAudio";
+import { MIC_CONSTRAINTS, FRONT_CAMERA_CONSTRAINTS, playRemoteLoud, stopRemoteLoud, resumeRemoteLoud } from "@/lib/callAudio";
 
 interface GroupCallScreenProps {
   chatId: string;
@@ -43,21 +43,29 @@ function PeerTile({
   const audioRef = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     if (!stream) return;
+    // Local tile: show own camera, muted to avoid feedback, no gain boost.
+    if (isLocal) {
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        void videoRef.current.play().catch(() => {});
+      }
+      return;
+    }
     // Remote audio: boosted gain path when available, element fallback
     // otherwise. Without this, voice-call peers were completely silent.
-    let loud = false;
-    if (!isLocal) loud = playRemoteLoud(stream, stream.id);
-    if (videoRef.current) {
-      videoRef.current.srcObject = stream;
-      if (!isLocal) videoRef.current.muted = loud;
-    }
-    if (audioRef.current) {
-      if (!isLocal && loud) {
-        try { audioRef.current.pause(); } catch {}
-        audioRef.current.srcObject = null;
-      } else if (!isLocal) {
-        audioRef.current.srcObject = stream;
-      }
+    const loud = playRemoteLoud(stream, stream.id);
+    const attachAndPlay = (el: HTMLMediaElement | null, s: MediaStream, mute: boolean) => {
+      if (!el) return;
+      el.srcObject = s;
+      el.muted = mute;
+      void el.play().catch(() => {});
+    };
+    attachAndPlay(videoRef.current, stream, loud);
+    if (loud) {
+      try { audioRef.current?.pause(); } catch {}
+      if (audioRef.current) audioRef.current.srcObject = null;
+    } else {
+      attachAndPlay(audioRef.current, stream, false);
     }
   }, [stream, isLocal]);
   const showVideo = stream && !videoOff && stream.getVideoTracks().some((t) => t.enabled);
@@ -101,6 +109,7 @@ export default function GroupCallScreen({ chatId, chatName, type, members = [], 
   const [muted, setMuted] = useState(false);
   const [videoOff, setVideoOff] = useState(type === "voice");
   const [duration, setDuration] = useState(0);
+  const [localStreamState, setLocalStreamState] = useState<MediaStream | null>(null);
 
   const localStream = useRef<MediaStream | null>(null);
   const pcs = useRef<Record<string, RTCPeerConnection>>({});
@@ -277,6 +286,7 @@ export default function GroupCallScreen({ chatId, chatName, type, members = [], 
           video: type === "video" ? FRONT_CAMERA_CONSTRAINTS : false,
         });
         localStream.current = stream;
+        setLocalStreamState(stream);
         if (type === "voice") {
           stream.getVideoTracks().forEach((t) => { t.enabled = false; });
         }
@@ -308,12 +318,14 @@ export default function GroupCallScreen({ chatId, chatName, type, members = [], 
   }, [remotes]);
 
   const toggleMute = () => {
+    resumeRemoteLoud();
     const next = !muted;
     localStream.current?.getAudioTracks().forEach((t) => { t.enabled = !next; });
     setMuted(next);
   };
 
   const toggleVideo = () => {
+    resumeRemoteLoud();
     if (type === "voice") return;
     const next = !videoOff;
     localStream.current?.getVideoTracks().forEach((t) => { t.enabled = !next; });
@@ -355,7 +367,7 @@ export default function GroupCallScreen({ chatId, chatName, type, members = [], 
           </div>
         )}
         <div className={`grid gap-3 ${remoteList.length + 1 > 4 ? "grid-cols-2 md:grid-cols-3" : remoteList.length > 0 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1 max-w-md mx-auto"}`}>
-          <PeerTile label={user?.username || "You"} stream={localStream.current} muted={muted} videoOff={type === "voice" || videoOff} isLocal />
+          <PeerTile label={user?.username || "You"} stream={localStreamState} muted={muted} videoOff={type === "voice" || videoOff} isLocal />
           {remoteList.map((p) => (
             <PeerTile
               key={p.userId}

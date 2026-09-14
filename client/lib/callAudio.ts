@@ -32,13 +32,22 @@ function getCtx(): AudioContext | null {
       outCtx = new AC();
     }
     if (outCtx.state === "suspended") {
+      // Try to resume now — if it stays suspended the caller must
+      // fall back to element playback, but the next user gesture
+      // (tap on mute/speaker) will retry via resumeRemoteLoud().
       void outCtx.resume().catch(() => {});
-      return null;
+      if (outCtx.state === "suspended") return null;
     }
     return outCtx;
   } catch {
     return null;
   }
+}
+
+export function resumeRemoteLoud(): void {
+  try {
+    if (outCtx?.state === "suspended") void outCtx.resume().catch(() => {});
+  } catch {}
 }
 
 /**
