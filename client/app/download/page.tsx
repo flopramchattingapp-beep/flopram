@@ -75,30 +75,6 @@ export default function DownloadPage() {
       ],
     },
     {
-      tag_name: "mobile-v3.4.16",
-      html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.4.16",
-      published_at: "2026-09-11T12:00:00Z",
-      assets: [
-        { name: "Flopram-3.4.16-android.apk", browser_download_url: "https://flopram.vercel.app/downloads/Flopram-3.4.16-android.apk", size: 0 },
-      ],
-    },
-    {
-      tag_name: "mobile-v3.4.15",
-      html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.4.15",
-      published_at: "2026-09-11T12:00:00Z",
-      assets: [
-        { name: "Flopram-3.4.15-android.apk", browser_download_url: "https://flopram.vercel.app/downloads/Flopram-3.4.15-android.apk", size: 0 },
-      ],
-    },
-    {
-      tag_name: "mobile-v3.4.14",
-      html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.4.14",
-      published_at: "2026-09-10T12:00:00Z",
-      assets: [
-        { name: "Flopram-3.4.14-android.apk", browser_download_url: "https://flopram.vercel.app/downloads/Flopram-3.4.14-android.apk", size: 0 },
-      ],
-    },
-    {
       tag_name: "desktop-v3.4.14",
       html_url: "https://github.com/mark-erick/flopram/releases/tag/desktop-v3.4.14",
       published_at: "2026-09-10T12:00:00Z",
@@ -106,24 +82,6 @@ export default function DownloadPage() {
         { name: "Flopram_3.4.14_x64_en-US.msi", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.4.14_x64_en-US.msi", size: 0 },
         { name: "Flopram_3.4.14_x64-setup.exe", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.4.14_x64-setup.exe", size: 0 },
         { name: "Flopram_3.4.14_aarch64.dmg", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.4.14_aarch64.dmg", size: 0 },
-      ],
-    },
-    {
-      tag_name: "mobile-v3.4.13",
-      html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.4.13",
-      published_at: "2026-09-09T12:00:00Z",
-      assets: [
-        { name: "Flopram-3.4.13-android.apk", browser_download_url: "https://flopram.vercel.app/downloads/Flopram-3.4.13-android.apk", size: 0 },
-      ],
-    },
-    {
-      tag_name: "desktop-v3.4.9",
-      html_url: "https://github.com/mark-erick/flopram/releases/tag/desktop-v3.4.9",
-      published_at: "2026-09-09T12:00:00Z",
-      assets: [
-        { name: "Flopram_3.4.9_x64_en-US.msi", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.4.9_x64_en-US.msi", size: 0 },
-        { name: "Flopram_3.4.9_x64-setup.exe", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.4.9_x64-setup.exe", size: 0 },
-        { name: "Flopram_3.4.9_aarch64.dmg", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.4.9_aarch64.dmg", size: 0 },
       ],
     },
   ];
