@@ -16,7 +16,10 @@ import OnboardingWizard from "@/components/onboarding/OnboardingWizard";
 import FeatureGuideModal from "@/components/onboarding/FeatureGuide";
 import { isOnboardingComplete, shouldShowGuide, markGuideSeen } from "@/lib/onboarding";
 import { getNotifPrefs, bumpTaskbarBadge, clearTaskbarBadge, startRingtone } from "@/lib/notifPrefs";
-import NavigationSidebar, { NavTab } from "@/components/NavigationSidebar";
+import NavigationSidebar from "@/components/NavigationSidebar";
+import HomeView from "@/components/HomeView";
+import SpacesView from "@/components/SpacesView";
+import type { Destination } from "@/components/nav";
 import ConversationList from "@/components/ConversationList";
 import ChatWindow from "@/components/ChatWindow";
 import GroupInfoPanel from "@/components/GroupInfoPanel";
@@ -92,7 +95,9 @@ function ChatPageInner() {
     setActiveChat,
   } = useChat();
 
-  const [activeNav, setActiveNav] = useState<NavTab>("chats");
+  const [activeNav, setActiveNav] = useState<Destination>("chats");
+  /** Contextual full views (Calls history, Assistant). Never dock tabs. */
+  const [contextView, setContextView] = useState<"calls" | "assistant" | null>(null);
   const [showNewChat, setShowNewChat] = useState(false);
 const [ghostRoom, setGhostRoom] = useState<{ roomId: string; code: string } | null>(null);
 const [ghostInitialView, setGhostInitialView] = useState<"ghost" | "chambers">("ghost");
@@ -472,10 +477,10 @@ const [showGhost, setShowGhost] = useState(false);
     }
   }, [createChat, user, addToast]);
 
-  const handleNavChange = useCallback((tab: NavTab) => {
+  const handleNavChange = useCallback((tab: Destination) => {
     setActiveNav(tab);
-    if (tab !== "ai") setShowAIChat(false);
-    if (tab !== "channels") setActiveChannel(null);
+    setContextView(null);
+    setActiveChannel(null);
   }, []);
 
   const handleAIChatStart = useCallback((msg?: string, contextLabel?: string) => {
@@ -753,7 +758,7 @@ const [showGhost, setShowGhost] = useState(false);
             }
             setViewProfile(null);
           }}
-          onViewChannel={(ch) => { setActiveChannel(ch); setActiveNav("channels"); }}
+          onViewChannel={(ch) => { setActiveChannel(ch); setActiveNav("spaces"); }}
         />
       )}
 
@@ -872,11 +877,37 @@ const [showGhost, setShowGhost] = useState(false);
 
       {/* Panels (hidden on mobile when chat is active) */}
       <div className={`${activeChat ? "hidden md:flex" : "flex"} flex-col flex-1 md:flex-none md:w-auto min-w-0 min-h-0`}>
-        {activeNav === "chats" && showSaved ? (
+        {contextView ? (
+          <div className="w-full md:w-[320px] h-full flex flex-col min-h-0">
+            <div className="flex-shrink-0 px-3 pt-3">
+              <button
+                onClick={() => setContextView(null)}
+                className="flex items-center gap-1.5 text-sm font-semibold text-gray-300 hover:text-white min-h-[36px]"
+              >
+                ← Back
+              </button>
+            </div>
+            <div className="flex-1 min-h-0">
+              <Suspense fallback={<PanelLoader />}>
+                {contextView === "calls" && <CallsPanel refreshKey={callRefreshKey} onStartCall={handleStartCall} />}
+                {contextView === "assistant" && !showAIChat && (
+                  <AIPanel onChatStart={handleAIChatStart} chats={chats} currentUserId={user?.id} onOpenChat={handleSelectChat} />
+                )}
+                {contextView === "assistant" && showAIChat && (
+                  <AIChatWindow
+                    initialMessage={aiInitialMessage}
+                    contextLabel={aiContextLabel}
+                    onBack={handleAIBack}
+                  />
+                )}
+              </Suspense>
+            </div>
+          </div>
+        ) : (activeNav === "home" || activeNav === "chats") && showSaved ? (
           <div className="w-full md:w-[320px] h-full">
             <SavedMessagesPanel onBack={() => setShowSaved(false)} onOpenChat={() => {}} />
           </div>
-        ) : activeNav === "chats" && (
+        ) : (activeNav === "home" || activeNav === "chats") && (
           <div className="w-full md:w-[320px] h-full">
             <ConversationList
               chats={displayChats}
@@ -902,24 +933,20 @@ const [showGhost, setShowGhost] = useState(false);
           </div>
         )}
         <Suspense fallback={<PanelLoader />}>
-          {activeNav === "status" && <div className="flex-1 min-h-0"><StatusPanel chats={chats} onReplyToStatus={handleStatusReply} /></div>}
-          {activeNav === "calls" && <div className="flex-1 min-h-0"><CallsPanel refreshKey={callRefreshKey} onStartCall={handleStartCall} /></div>}
-          {activeNav === "communities" && <div className="flex-1 min-h-0"><CommunitiesPanel users={users} onSelectChat={handleSelectChat} /></div>}
-          {activeNav === "channels" && !activeChannel && <div className="flex-1 min-h-0"><ChannelsPanel users={users} onSelectChannel={(ch) => setActiveChannel(ch)} /></div>}
-          {activeNav === "ai" && <div className="flex-1 min-h-0"><AIPanel onChatStart={handleAIChatStart} chats={chats} currentUserId={user?.id} onOpenChat={handleSelectChat} /></div>}
-          {activeNav === "settings" && <div className="flex-1 min-h-0"><SettingsPanel /></div>}
+          {activeNav === "spaces" && <div className="flex-1 min-h-0"><SpacesView users={users} chats={chats} activeChannel={activeChannel} onSelectChat={handleSelectChat} onSelectChannel={(ch) => setActiveChannel(ch)} onReplyToStatus={handleStatusReply} /></div>}
+          {activeNav === "you" && <div className="flex-1 min-h-0"><SettingsPanel /></div>}
         </Suspense>
       </div>
 
       {/* Chat/Channel/AI content (hidden on mobile when no chat is active) */}
-      <div className={`${activeChat || activeChannel || (activeNav === "ai" && showAIChat) ? "flex items-stretch" : "hidden md:flex md:items-stretch"} flex-1 h-full min-h-0 min-w-0 flex-col overflow-hidden`}>
-        {activeNav === "channels" && activeChannel ? (
+      <div className={`${activeChat || activeChannel || (contextView === "assistant" && showAIChat) ? "flex items-stretch" : "hidden md:flex md:items-stretch"} flex-1 h-full min-h-0 min-w-0 flex-col overflow-hidden`}>
+        {activeChannel ? (
           <div className="flex-1 h-full">
             <Suspense fallback={<PanelLoader />}>
               <ChannelView channel={activeChannel} onBack={() => setActiveChannel(null)} />
             </Suspense>
           </div>
-        ) : activeNav === "ai" && showAIChat ? (
+        ) : contextView === "assistant" && showAIChat ? (
           <div className="flex-1 h-full">
             <Suspense fallback={<PanelLoader />}>
               <AIChatWindow
@@ -936,6 +963,20 @@ const [showGhost, setShowGhost] = useState(false);
             </div>
             {groupInfoNode}
           </div>
+        ) : activeNav === "home" ? (
+          <div className="flex-1 h-full min-h-0 overflow-hidden">
+            <HomeView
+              user={user}
+              chats={displayChats}
+              hasUnviewedStatus={statusGroups.some((g) => !g.allViewed)}
+              onSelectChat={handleSelectChat}
+              onNewChat={() => setShowNewChat(true)}
+              onOpenAssistant={() => setContextView("assistant")}
+              onOpenCalls={() => setContextView("calls")}
+              onOpenSaved={() => { setActiveNav("chats"); setShowSaved(true); }}
+              onOpenSpaces={() => setActiveNav("spaces")}
+            />
+          </div>
         ) : (
           <div className="flex-1 flex items-center justify-center bg-gray-950 h-full">
             <div className="text-center">
@@ -946,6 +987,20 @@ const [showGhost, setShowGhost] = useState(false);
               <p className="text-gray-500 text-sm max-w-xs mx-auto">
                 Send and receive messages. Select a chat to start messaging.
               </p>
+              <div className="flex items-center justify-center gap-2 mt-4">
+                <button
+                  onClick={() => setContextView("assistant")}
+                  className="px-4 min-h-[36px] rounded-full bg-white/[0.06] border border-white/10 text-sm font-semibold text-white/80 hover:text-white hover:bg-white/10 transition-all"
+                >
+                  Assistant
+                </button>
+                <button
+                  onClick={() => setContextView("calls")}
+                  className="px-4 min-h-[36px] rounded-full bg-white/[0.06] border border-white/10 text-sm font-semibold text-white/80 hover:text-white hover:bg-white/10 transition-all"
+                >
+                  Calls
+                </button>
+              </div>
             </div>
           </div>
         )}

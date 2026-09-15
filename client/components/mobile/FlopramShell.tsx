@@ -15,8 +15,15 @@ import {
   Wallet,
   Settings,
   ChevronLeft,
+  House,
 } from "lucide-react";
 import type { Chat, User, Channel, StatusGroup } from "@/lib/types";
+import {
+  DESTINATION_TITLES,
+  SECONDARY_TITLES,
+  type Destination,
+  type SecondaryView,
+} from "@/components/nav";
 import ConversationList from "@/components/ConversationList";
 import type { ChatListAction } from "@/components/mobile/ChatActionSheet";
 import FlopramBackground from "@/components/ui/FlopramBackground";
@@ -27,19 +34,19 @@ import Logo from "@/components/Logo";
 import FilesView from "@/components/mobile/FilesView";
 import PaymentsView from "@/components/mobile/PaymentsView";
 import YouPanel from "@/components/mobile/YouPanel";
+import HomeView from "@/components/HomeView";
+import SpacesView from "@/components/SpacesView";
 
 const StatusPanel = lazy(() => import("@/components/StatusPanel"));
 const CallsPanel = lazy(() => import("@/components/CallsPanel"));
-const CommunitiesPanel = lazy(() => import("@/components/CommunitiesPanel"));
 const ChannelsPanel = lazy(() => import("@/components/ChannelsPanel"));
-const ChannelView = lazy(() => import("@/components/ChannelView"));
 const SettingsPanel = lazy(() => import("@/components/SettingsPanel"));
 const AIPanel = lazy(() => import("@/components/AIPanel"));
 const AIChatWindow = lazy(() => import("@/components/AIChatWindow"));
 const SavedMessagesPanel = lazy(() => import("@/components/SavedMessagesPanel"));
 
-export type PrimaryTab = "chats" | "communities" | "calls" | "ai" | "you";
-export type SecondaryView = "channels" | "status" | "files" | "payments" | "settings";
+export type PrimaryTab = Destination;
+export type { Destination, SecondaryView };
 
 interface FlopramShellProps {
   user: User | null;
@@ -67,7 +74,7 @@ interface FlopramShellProps {
   /** Leave the current conversation view (edge-swipe / system back target). */
   onBack?: () => void;
   /** Per-tab contextual actions rendered in the header. Defaults cover Chats. */
-  headerActions?: Partial<Record<PrimaryTab, ReactNode>>;
+  headerActions?: Partial<Record<Destination, ReactNode>>;
   onReplyToStatus: (
     statusUserId: string,
     statusUsername?: string,
@@ -89,20 +96,14 @@ interface FlopramShellProps {
   detailsNode: ReactNode | null;
 }
 
-const TITLES: Record<PrimaryTab | SecondaryView, string> = {
-  chats: "Chats",
-  communities: "Communities",
-  calls: "Calls",
-  ai: "Assistant",
-  you: "You",
-  channels: "Channels",
-  status: "Updates",
-  files: "Files",
-  payments: "Payments",
-  settings: "Settings",
+const TITLES: Record<Destination | SecondaryView, string> = {
+  ...DESTINATION_TITLES,
+  ...SECONDARY_TITLES,
 };
 
 const SECONDARY: { id: SecondaryView; label: string; Icon: typeof Megaphone; hint: string }[] = [
+  { id: "calls", label: "Calls", Icon: Phone, hint: "History & callbacks" },
+  { id: "assistant", label: "Assistant", Icon: Sparkles, hint: "Ask Flopram AI" },
   { id: "channels", label: "Channels", Icon: Megaphone, hint: "Broadcasts you follow" },
   { id: "status", label: "Updates", Icon: CircleDot, hint: "Moments from people" },
   { id: "files", label: "Files", Icon: FolderOpen, hint: "Everything shared" },
@@ -156,9 +157,9 @@ function HeaderActionButton({
 
 /**
  * The Flopram phone shell: atmospheric background, branded header with
- * contextual actions, five primary destinations on a floating glass dock,
- * secondary destinations behind an overflow grid. Every phone page inherits
- * this chrome — tab content is the only thing that changes.
+ * contextual actions, four permanent destinations on a floating glass
+ * dock, secondary + contextual views behind navigation. Every phone page
+ * inherits this chrome — tab content is the only thing that changes.
  */
 export default function FlopramShell(props: FlopramShellProps) {
   const {
@@ -182,7 +183,7 @@ export default function FlopramShell(props: FlopramShellProps) {
     headerActions,
   } = props;
 
-  const [tab, setTab] = useState<PrimaryTab>("chats");
+  const [tab, setTab] = useState<Destination>("home");
   const [secondary, setSecondary] = useState<SecondaryView | null>(null);
   const [gridOpen, setGridOpen] = useState(false);
   // Edge-swipe-to-back: drag offset while the finger is down.
@@ -193,7 +194,7 @@ export default function FlopramShell(props: FlopramShellProps) {
   const totalUnread = chats.reduce((n, c) => n + (c.unreadCount || 0), 0);
   const hasUnviewedStatus = statusGroups.some((g) => !g.allViewed);
 
-  const goTab = (t: PrimaryTab) => {
+  const goTab = (t: Destination) => {
     setTab(t);
     setSecondary(null);
     setGridOpen(false);
@@ -276,7 +277,7 @@ export default function FlopramShell(props: FlopramShellProps) {
   // The chats page owns its rich identity header + floating compose action,
   // so the shell stays slim there (logo rail only, no duplicate titles).
   const chatsOwnsHeader = tab === "chats" && !secondary;
-  const defaultActions: Partial<Record<PrimaryTab, ReactNode>> = {};
+  const defaultActions: Partial<Record<Destination, ReactNode>> = {};
   const actions = headerActions?.[tab] ?? defaultActions[tab] ?? null;
 
   const YouAvatarIcon = ({ className }: { className?: string }) => (
@@ -341,6 +342,19 @@ export default function FlopramShell(props: FlopramShellProps) {
         {/* Content */}
         <div className="flex-1 min-h-0 min-w-0 overflow-hidden relative">
           <PageTransition transitionKey={`${transitionKey}:${showSaved}`} className="h-full min-h-0 flex flex-col">
+            {secondary === null && tab === "home" && (
+              <HomeView
+                user={user}
+                chats={chats}
+                hasUnviewedStatus={hasUnviewedStatus}
+                onSelectChat={props.onSelectChat}
+                onNewChat={props.onNewChat}
+                onOpenAssistant={() => openSecondary("assistant")}
+                onOpenCalls={() => openSecondary("calls")}
+                onOpenSaved={openSavedFromAnywhere}
+                onOpenSpaces={() => goTab("spaces")}
+              />
+            )}
             {secondary === null && tab === "chats" && (
               showSaved ? (
                 <div className="h-full min-h-0 animate-slide-in-right">
@@ -373,25 +387,15 @@ export default function FlopramShell(props: FlopramShellProps) {
                 />
               )
             )}
-            {secondary === null && tab === "communities" && (
-              <Suspense fallback={<PanelFallback />}>
-                <CommunitiesPanel users={users} onSelectChat={props.onSelectChat} />
-              </Suspense>
-            )}
-            {secondary === null && tab === "calls" && (
-              <Suspense fallback={<PanelFallback />}>
-                <CallsPanel refreshKey={callRefreshKey} onStartCall={props.onStartCall} />
-              </Suspense>
-            )}
-            {secondary === null && tab === "ai" && !showAIChat && (
-              <Suspense fallback={<PanelFallback />}>
-                <AIPanel
-                  onChatStart={props.onAIChatStart}
-                  chats={chats}
-                  currentUserId={user?.id}
-                  onOpenChat={(c) => props.onSelectChat(c)}
-                />
-              </Suspense>
+            {secondary === null && tab === "spaces" && (
+              <SpacesView
+                users={users}
+                chats={chats}
+                activeChannel={activeChannel}
+                onSelectChat={props.onSelectChat}
+                onSelectChannel={props.onSelectChannel}
+                onReplyToStatus={props.onReplyToStatus}
+              />
             )}
             {secondary === null && tab === "you" && (
               <YouPanel
@@ -402,6 +406,21 @@ export default function FlopramShell(props: FlopramShellProps) {
                 onOpenChambers={props.onOpenChambers}
                 onOpenSettings={() => openSecondary("settings")}
               />
+            )}
+            {secondary === "calls" && (
+              <Suspense fallback={<PanelFallback />}>
+                <CallsPanel refreshKey={callRefreshKey} onStartCall={props.onStartCall} />
+              </Suspense>
+            )}
+            {secondary === "assistant" && !showAIChat && (
+              <Suspense fallback={<PanelFallback />}>
+                <AIPanel
+                  onChatStart={props.onAIChatStart}
+                  chats={chats}
+                  currentUserId={user?.id}
+                  onOpenChat={(c) => props.onSelectChat(c)}
+                />
+              </Suspense>
             )}
             {secondary === "channels" && !activeChannel && (
               <Suspense fallback={<PanelFallback />}>
@@ -432,17 +451,16 @@ export default function FlopramShell(props: FlopramShellProps) {
           <FloatingDock
             tone="blue"
             activeId={tab}
-            onSelect={(id) => goTab(id as PrimaryTab)}
+            onSelect={(id) => goTab(id as Destination)}
             items={[
+              { id: "home", label: "Home", Icon: House },
               {
                 id: "chats",
                 label: "Chats",
                 Icon: MessageCircle,
                 badge: totalUnread > 0 ? (totalUnread > 99 ? "99+" : `${totalUnread}`) : null,
               },
-              { id: "communities", label: "Communities", Icon: Users },
-              { id: "calls", label: "Calls", Icon: Phone },
-              { id: "ai", label: "AI", Icon: Sparkles },
+              { id: "spaces", label: "Spaces", Icon: Users },
               { id: "you", label: "You", Icon: YouAvatarIcon },
             ]}
           />
