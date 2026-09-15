@@ -137,31 +137,37 @@ if (($Stage -eq "all" -or $Stage -eq "res") -and -not (Stage-Done "res")) {
   if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed" }
   # Normalize asset entry separators: aapt2 on Windows can record nested
   # asset paths with backslashes (assets\public\...), which Android cannot
-  # resolve at runtime (blank app). Rewrite entry names only, preserving
-  # each entry's original stored/deflated method (resources.arsc must stay
-  # stored for the platform to mmap it).
-  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  # resolve at runtime (blank app). Patch 0x5C -> 0x2F bytes ONLY inside
+  # local/central filename fields (same-length substitution: CRCs, sizes,
+  # methods and offsets all stay valid; no zip rewrite, no extra deps).
   $apkPath = Join-Path $WORK "unsigned.apk"
-  $tmpFix = "$apkPath.fix"
-  $zin = [System.IO.Compression.ZipFile]::OpenRead($apkPath)
-  try {
-    $zout = [System.IO.Compression.ZipFile]::Open($tmpFix, [System.IO.Compression.ZipArchiveMode]::Create)
-    try {
-      $nBack = 0
-      foreach ($e in $zin.Entries) {
-        $fixed = $e.FullName.Replace("\", "/")
-        if ($fixed -ne $e.FullName) { $nBack++ }
-        $lvl = [System.IO.Compression.CompressionLevel]::Optimal
-        if ($e.CompressedLength -ge $e.Length) { $lvl = [System.IO.Compression.CompressionLevel]::NoCompression }
-        $ne = $zout.CreateEntry($fixed, $lvl)
-        $ne.LastWriteTime = $e.LastWriteTime
-        $src = $e.Open(); $dst = $ne.Open()
-        try { $src.CopyTo($dst) } finally { $src.Dispose(); $dst.Dispose() }
-      }
-    } finally { $zout.Dispose() }
-  } finally { $zin.Dispose() }
-  Write-Host "zip-normalize: backslash entries=$nBack"
-  Move-Item $tmpFix $apkPath -Force
+  $bytes = [System.IO.File]::ReadAllBytes($apkPath)
+  function U16([byte[]]$b, [int]$o) { return [System.BitConverter]::ToUInt16($b, $o) }
+  function U32([byte[]]$b, [int]$o) { return [System.BitConverter]::ToUInt32($b, $o) }
+  $eocd = -1
+  for ($i = $bytes.Length - 22; $i -ge 0 -and $i -ge $bytes.Length - 22 - 65557; $i--) {
+    if ($bytes[$i] -eq 0x50 -and $bytes[$i+1] -eq 0x4B -and $bytes[$i+2] -eq 0x05 -and $bytes[$i+3] -eq 0x06) { $eocd = $i; break }
+  }
+  if ($eocd -lt 0) { throw "EOCD not found in unsigned.apk" }
+  $cdOff = U32 $bytes ($eocd + 16); $cdCount = U16 $bytes ($eocd + 10)
+  $nBack = 0; $p = [int]$cdOff
+  for ($n = 0; $n -lt $cdCount; $n++) {
+    if ((U32 $bytes $p) -ne 0x02014B50) { throw "central dir entry $n has bad signature" }
+    $nameLen = U16 $bytes ($p + 28); $extraLen = U16 $bytes ($p + 30); $commentLen = U16 $bytes ($p + 32)
+    $localOff = [int](U32 $bytes ($p + 42)); $nameAt = [int]($p + 46)
+    for ($k = 0; $k -lt $nameLen; $k++) {
+      if ($bytes[$nameAt + $k] -eq 0x5C) { $bytes[$nameAt + $k] = 0x2F; $nBack++ }
+    }
+    if ((U32 $bytes $localOff) -ne 0x04034B50) { throw "local header for entry $n has bad signature" }
+    $lNameLen = U16 $bytes ($localOff + 26); $lNameAt = [int]($localOff + 30)
+    if ($lNameLen -ne $nameLen) { throw "name length mismatch on entry $n" }
+    for ($k = 0; $k -lt $lNameLen; $k++) {
+      if ($bytes[$lNameAt + $k] -eq 0x5C) { $bytes[$lNameAt + $k] = 0x2F }
+    }
+    $p = [int]($nameAt + $nameLen + $extraLen + $commentLen)
+  }
+  [System.IO.File]::WriteAllBytes($apkPath, $bytes)
+  Write-Host "zip-normalize: backslash bytes patched=$nBack"
   if ($env:FLOP_DEBUG_LINK) {
     & $JAR tf (Join-Path $WORK "unsigned.apk") 2>$null | Where-Object { $_ -match "^assets" } | Select-Object -First 3 | ForEach-Object { Write-Host "POSTLINK: $_" }
   }
