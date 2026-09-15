@@ -158,8 +158,8 @@ input, button, textarea {
 /* --- Semantic theme tokens (Phase 1 §7) ---
    Dark values equal current rendered output (FINAL AUDIT remaps +
    mist scale); light values equal the established .light anchors.
-   New code uses bg-background-*/bg-surface*/text-ink-*/border-line-*
-   instead of literal colors: one class serves both themes, no
+   New code uses the bg-background, bg-surface, text-ink and border-line
+   utilities instead of literal colors: one class serves both themes, no
    !important needed (nothing competes with these class names). */
 :root {
   --bg-primary: #04060d;
