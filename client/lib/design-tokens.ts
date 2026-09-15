@@ -80,3 +80,22 @@ export const touchTargetMin = 44;
 
 /** Canonical default accent (Flopram blue), derived from brand-500. */
 export const accentDefault: string = brand["500"] ?? "#2f7bff";
+
+/**
+ * Semantic theme vars (globals.css :root / .light). The bg-background,
+ * bg-surface, text-ink and border-line Tailwind classes resolve through
+ * these; JS should reference the var names below, never hex literals.
+ */
+export const semantic = {
+  bgPrimary: "var(--bg-primary)",
+  bgSecondary: "var(--bg-secondary)",
+  bgTertiary: "var(--bg-tertiary)",
+  surface: "var(--surface)",
+  surfaceElevated: "var(--surface-elevated)",
+  textPrimary: "var(--text-primary)",
+  textSecondary: "var(--text-secondary)",
+  textTertiary: "var(--text-tertiary)",
+  textFaint: "var(--text-faint)",
+  borderSubtle: "var(--border-subtle)",
+  borderStrong: "var(--border-strong)",
+} as const;

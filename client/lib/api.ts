@@ -675,6 +675,15 @@ export const launchApi = {
   deleteApiToken: (id: string) => fetchApi(`/launch/api-tokens/${id}`, { method: "DELETE" }),
   getBusinessProfile: () => fetchApi("/launch/business-profile"),
   setBusinessProfile: (data: any) => fetchApi("/launch/business-profile", { method: "PUT", body: JSON.stringify(data) }),
+  searchBusinesses: (q?: string, category?: string, limit?: number) => {
+    const params = new URLSearchParams();
+    if (q?.trim()) params.set("q", q.trim());
+    if (category?.trim()) params.set("category", category.trim());
+    if (limit) params.set("limit", String(limit));
+    return fetchApi(`/launch/businesses?${params.toString()}`);
+  },
+  getBusinessCategories: () => fetchApi("/launch/businesses/categories"),
+  getBusiness: (userId: string) => fetchApi(`/launch/businesses/${userId}`),
   translate: (text: string, targetLang?: string) => fetchApi("/launch/translate", { method: "POST", body: JSON.stringify({ text, targetLang }) }),
   setSelfDestruct: (messageId: string, hours: number) => fetchApi(`/launch/messages/${messageId}/self-destruct`, { method: "PUT", body: JSON.stringify({ hours }) }),
   sendFeedback: (message: string) => fetchApi("/launch/feedback", { method: "POST", body: JSON.stringify({ message }) }),

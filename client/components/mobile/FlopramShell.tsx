@@ -69,6 +69,8 @@ interface FlopramShellProps {
   onNewBroadcast: () => void;
   onOpenSaved: () => void;
   onOpenFolders: () => void;
+  /** When provided, Home's Discover card opens business discovery. */
+  onOpenDiscover?: () => void;
   onSelectFolder: (id: string | null) => void;
   onChatAction?: (action: ChatListAction, chat: Chat) => void;
   /** Leave the current conversation view (edge-swipe / system back target). */
@@ -148,7 +150,7 @@ function HeaderActionButton({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="w-11 h-11 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 active:scale-95 transition-all flex-shrink-0"
+      className="w-11 h-11 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/70 hover:text-ink-primary hover:bg-white/10 active:scale-95 transition-all flex-shrink-0"
     >
       {children}
     </button>
@@ -262,7 +264,7 @@ export default function FlopramShell(props: FlopramShellProps) {
             {activeChannel ? channelNode : showAIChat ? aiNode : conversation}
           </div>
           {detailsNode && (
-            <div className="fixed inset-0 z-40 bg-gray-950 animate-slide-in-right overflow-y-auto">
+            <div className="fixed inset-0 z-40 bg-background-primary animate-slide-in-right overflow-y-auto">
               {detailsNode}
             </div>
           )}
@@ -307,7 +309,7 @@ export default function FlopramShell(props: FlopramShellProps) {
                   Flopram
                 </p>
               )}
-              <h1 className="text-[24px] font-bold tracking-tight text-white leading-none truncate">
+              <h1 className="text-[24px] font-bold tracking-tight text-ink-primary leading-none truncate">
                 {activeTitle}
               </h1>
             </div>
@@ -323,7 +325,7 @@ export default function FlopramShell(props: FlopramShellProps) {
             <button
               onClick={() => goTab("you")}
               aria-label="Your profile"
-              className={`w-11 h-11 rounded-full overflow-hidden border flex items-center justify-center text-sm font-bold text-white active:scale-95 transition-all flex-shrink-0 ${
+              className={`w-11 h-11 rounded-full overflow-hidden border flex items-center justify-center text-sm font-bold text-ink-primary active:scale-95 transition-all flex-shrink-0 ${
                 tab === "you" && !secondary
                   ? "border-sky-400/50 shadow-glow-soft"
                   : "bg-white/[0.06] border-white/10"
@@ -353,6 +355,7 @@ export default function FlopramShell(props: FlopramShellProps) {
                 onOpenCalls={() => openSecondary("calls")}
                 onOpenSaved={openSavedFromAnywhere}
                 onOpenSpaces={() => goTab("spaces")}
+                onOpenDiscover={props.onOpenDiscover}
               />
             )}
             {secondary === null && tab === "chats" && (
@@ -483,7 +486,7 @@ export default function FlopramShell(props: FlopramShellProps) {
                     )}
                   </span>
                   <span>
-                    <span className="block text-[13px] font-medium text-white">{label}</span>
+                    <span className="block text-[13px] font-medium text-ink-primary">{label}</span>
                     <span className="block text-[10px] text-white/35 mt-0.5 leading-tight">{hint}</span>
                   </span>
                 </button>
@@ -499,7 +502,7 @@ export default function FlopramShell(props: FlopramShellProps) {
                   <Ghost className="w-5 h-5 text-white" />
                 </span>
                 <span>
-                  <span className="block text-[13px] font-medium text-white">Ghost</span>
+                  <span className="block text-[13px] font-medium text-ink-primary">Ghost</span>
                   <span className="block text-[10px] text-white/35 mt-0.5 leading-tight">Vanishing chats</span>
                 </span>
               </button>

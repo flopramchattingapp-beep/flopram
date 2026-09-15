@@ -155,6 +155,39 @@ input, button, textarea {
 :root { --accent: #2f7bff; }
 .light { --accent: #2f7bff; }
 
+/* --- Semantic theme tokens (Phase 1 §7) ---
+   Dark values equal current rendered output (FINAL AUDIT remaps +
+   mist scale); light values equal the established .light anchors.
+   New code uses bg-background-*/bg-surface*/text-ink-*/border-line-*
+   instead of literal colors: one class serves both themes, no
+   !important needed (nothing competes with these class names). */
+:root {
+  --bg-primary: #04060d;
+  --bg-secondary: #0a0f1c;
+  --bg-tertiary: #101a30;
+  --surface: rgba(255, 255, 255, 0.04);
+  --surface-elevated: #0b1120;
+  --text-primary: #f4f6fb;
+  --text-secondary: rgba(244, 246, 251, 0.62);
+  --text-tertiary: rgba(244, 246, 251, 0.38);
+  --text-faint: rgba(244, 246, 251, 0.24);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+}
+.light {
+  --bg-primary: #ffffff;
+  --bg-secondary: #f9fafb;
+  --bg-tertiary: #e5e7eb;
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --text-primary: #111827;
+  --text-secondary: #374151;
+  --text-tertiary: #6b7280;
+  --text-faint: #9ca3af;
+  --border-subtle: #e5e7eb;
+  --border-strong: #d1d5db;
+}
+
 /* Dark theme green → accent */
 .bg-green-600 { background-color: var(--accent) !important; }
 .bg-green-700 { background-color: color-mix(in srgb, var(--accent), black 20%) !important; }

@@ -4,6 +4,11 @@ import crypto from "crypto";
 import { authenticate, AuthRequest } from "../middleware/auth";
 import { requireTier, getEffectiveTier, tierAtLeast, getStorageUsed, FREE_STORAGE_BYTES } from "../middleware/subscription";
 import { aiLimiter } from "../middleware/rateLimit";
+import {
+  validateBusinessProfileInput,
+  toPublicBusiness,
+  normalizeBusinessSearchParams,
+} from "../lib/business";
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -385,13 +390,92 @@ router.get("/business-profile", authenticate, async (req: AuthRequest, res: Resp
 
 router.put("/business-profile", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { businessName, category, description, hours, address, website } = req.body;
+    const parsed = validateBusinessProfileInput(req.body);
+    if (!parsed.ok) return res.status(400).json({ error: parsed.error });
     const profile = await prisma.businessProfile.upsert({
       where: { userId: req.userId! },
-      create: { userId: req.userId!, businessName, category, description, hours, address, website },
-      update: { businessName, category, description, hours, address, website },
+      create: { userId: req.userId!, ...parsed.value },
+      update: { ...parsed.value },
     });
     return res.json(profile);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ─── Business discovery (public identity subset only) ───
+// v1: a Business is one User's public identity (owner-managed, no staff).
+// These endpoints never expose email, phone, tokens, or internals —
+// see toPublicBusiness. Search requires a query or category so the
+// endpoint cannot be used to dump every profile.
+
+const PUBLIC_PROFILE_SELECT = {
+  userId: true,
+  businessName: true,
+  category: true,
+  description: true,
+  hours: true,
+  address: true,
+  website: true,
+  updatedAt: true,
+  user: { select: { username: true, avatar: true, isVerified: true } },
+} as const;
+
+router.get("/businesses", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const parsed = normalizeBusinessSearchParams(req.query as any);
+    if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+    const { q, category, limit } = parsed;
+    const rows = await prisma.businessProfile.findMany({
+      where: {
+        ...(category ? { category } : {}),
+        ...(q
+          ? {
+              OR: [
+                { businessName: { contains: q, mode: "insensitive" } },
+                { category: { contains: q, mode: "insensitive" } },
+                { description: { contains: q, mode: "insensitive" } },
+              ],
+            }
+          : {}),
+      },
+      select: PUBLIC_PROFILE_SELECT,
+      orderBy: { updatedAt: "desc" },
+      take: limit,
+    });
+    return res.json(rows.map(toPublicBusiness));
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.get("/businesses/categories", authenticate, async (_req: AuthRequest, res: Response) => {
+  try {
+    const rows = await prisma.businessProfile.findMany({
+      where: { category: { not: null } },
+      select: { category: true },
+      distinct: ["category"],
+      orderBy: { category: "asc" },
+      take: 50,
+    });
+    const categories = rows
+      .map((r) => (r.category || "").trim())
+      .filter((c) => c.length > 0)
+      .slice(0, 50);
+    return res.json(categories);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.get("/businesses/:userId", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const row = await prisma.businessProfile.findUnique({
+      where: { userId: req.params.userId },
+      select: PUBLIC_PROFILE_SELECT,
+    });
+    if (!row) return res.status(404).json({ error: "Business not found" });
+    return res.json(toPublicBusiness(row));
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

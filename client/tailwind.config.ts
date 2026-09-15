@@ -34,6 +34,11 @@ const config: Config = {
           750: "#17203a",
           700: "#1e2a4a",
           600: "#2a3a5f",
+          // Semantic text steps (var-resolved, theme-aware).
+          primary: "var(--text-primary)",
+          secondary: "var(--text-secondary)",
+          tertiary: "var(--text-tertiary)",
+          faint: "var(--text-faint)",
         },
         // Atmospheric base + aurora tints for the deep navy/black background.
         abyss: {
@@ -70,6 +75,23 @@ const config: Config = {
           secondary: "rgba(244, 246, 251, 0.62)",
           tertiary: "rgba(244, 246, 251, 0.38)",
           faint: "rgba(244, 246, 251, 0.24)",
+        },
+        // Semantic theme tokens (Phase 1 §7). Utilities resolve through
+        // CSS vars in globals.css (:root = dark, .light = light), so one
+        // class serves both themes with no !important overrides.
+        // Dark var values equal current rendered output by construction.
+        background: {
+          primary: "var(--bg-primary)",
+          secondary: "var(--bg-secondary)",
+          tertiary: "var(--bg-tertiary)",
+        },
+        surface: {
+          DEFAULT: "var(--surface)",
+          elevated: "var(--surface-elevated)",
+        },
+        line: {
+          subtle: "var(--border-subtle)",
+          strong: "var(--border-strong)",
         },
       },
       fontSize: {

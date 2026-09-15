@@ -49,12 +49,12 @@ export default function BusinessSetup() {
   };
 
   const fields = [
-    { key: "businessName", label: "Business Name", type: "text" },
-    { key: "category", label: "Category", type: "text" },
-    { key: "description", label: "Description", type: "textarea" },
-    { key: "hours", label: "Business Hours", type: "text" },
-    { key: "address", label: "Address", type: "text" },
-    { key: "website", label: "Website", type: "text" },
+    { key: "businessName", label: "Business Name", type: "text", max: 80 },
+    { key: "category", label: "Category", type: "text", max: 40 },
+    { key: "description", label: "Description", type: "textarea", max: 500 },
+    { key: "hours", label: "Business Hours", type: "text", max: 120 },
+    { key: "address", label: "Address", type: "text", max: 200 },
+    { key: "website", label: "Website", type: "text", max: 200 },
   ];
 
   const handleSave = async () => {
@@ -70,7 +70,7 @@ export default function BusinessSetup() {
     <div className="space-y-4">
       <p className="text-gray-400 text-xs">Set up your business profile to get verified and attract customers.</p>
       {fields.map(f => (
-        <div key={f.key}>{f.key === "description" ? <textarea value={profile[f.key] || ""} onChange={e => setProfile({ ...profile, [f.key]: e.target.value })} placeholder={f.label} rows={3} className="w-full px-4 py-2.5 bg-gray-800 text-white rounded-lg border border-gray-700 focus:outline-none focus:border-green-500 text-sm resize-none" /> : <input type={f.type} value={profile[f.key] || ""} onChange={e => setProfile({ ...profile, [f.key]: e.target.value })} placeholder={f.label} className="w-full px-4 py-2.5 bg-gray-800 text-white rounded-lg border border-gray-700 focus:outline-none focus:border-green-500 text-sm" />}</div>
+        <div key={f.key}>{f.key === "description" ? <textarea value={profile[f.key] || ""} onChange={e => setProfile({ ...profile, [f.key]: e.target.value })} placeholder={f.label} rows={3} maxLength={f.max} className="w-full px-4 py-2.5 bg-gray-800 text-white rounded-lg border border-gray-700 focus:outline-none focus:border-green-500 text-sm resize-none" /> : <input type={f.type} value={profile[f.key] || ""} onChange={e => setProfile({ ...profile, [f.key]: e.target.value })} placeholder={f.label} maxLength={f.max} className="w-full px-4 py-2.5 bg-gray-800 text-white rounded-lg border border-gray-700 focus:outline-none focus:border-green-500 text-sm" />}</div>
       ))}
       <button onClick={handleSave} disabled={saving} className="w-full py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-500 disabled:opacity-50 text-sm">{saving ? "Saving..." : "Save Business Profile"}</button>
 

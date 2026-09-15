@@ -33,6 +33,7 @@ import UserProfileModal from "@/components/UserProfileModal";
 import ForwardModal from "@/components/ForwardModal";
 import GlobalSearch from "@/components/GlobalSearch";
 import SavedMessagesPanel from "@/components/SavedMessagesPanel";
+import BusinessDiscovery from "@/components/BusinessDiscovery";
 import ChatFolderModal from "@/components/ChatFolderModal";
 import ReminderNotifier from "@/components/ReminderNotifier";
 import { statusApi, adminApi, broadcastApi, messagesApi, chatsApi, chatExtrasApi } from "@/lib/api";
@@ -132,6 +133,7 @@ const [showGhost, setShowGhost] = useState(false);
   const [broadcastLists, setBroadcastLists] = useState<any[]>([]);
   const [showNewBroadcast, setShowNewBroadcast] = useState(false);
   const [showSaved, setShowSaved] = useState(false);
+  const [showDiscover, setShowDiscover] = useState(false);
   const [showFolderModal, setShowFolderModal] = useState(false);
   const [folders, setFolders] = useState<any[]>([]);
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
@@ -571,6 +573,7 @@ const [showGhost, setShowGhost] = useState(false);
     if (showNewChat) { setShowNewChat(false); return; }
     if (showNewBroadcast) { setShowNewBroadcast(false); return; }
     if (showGhost) { setShowGhost(false); return; }
+    if (showDiscover) { setShowDiscover(false); return; }
     if (showFolderModal) { setShowFolderModal(false); return; }
     if (showGroupInfo) { setShowGroupInfo(false); return; }
     if (activeChannel) { setActiveChannel(null); return; }
@@ -578,7 +581,7 @@ const [showGhost, setShowGhost] = useState(false);
     if (showSaved) { setShowSaved(false); return; }
     handleBack();
   }, [activeGuide, forwardMessage, viewProfile, showNewChat, showNewBroadcast,
-    showGhost, showFolderModal, showGroupInfo, activeChannel, showAIChat,
+    showGhost, showDiscover, showFolderModal, showGroupInfo, activeChannel, showAIChat,
     showSaved, handleBack, handleGuideClose]);
 
   useHardwareBack(isMobile ? handleMobileBack : undefined);
@@ -778,6 +781,13 @@ const [showGhost, setShowGhost] = useState(false);
         />
       )}
 
+      {showDiscover && (
+        <BusinessDiscovery
+          onClose={() => setShowDiscover(false)}
+          onChat={(owner) => { setShowDiscover(false); handleSelectUser(owner as User); }}
+        />
+      )}
+
       <ReminderNotifier />
     </>
   );
@@ -831,6 +841,7 @@ const [showGhost, setShowGhost] = useState(false);
         onNewBroadcast={() => setShowNewBroadcast(true)}
         onOpenSaved={() => setShowSaved(true)}
         onOpenFolders={() => setShowFolderModal(true)}
+        onOpenDiscover={() => setShowDiscover(true)}
         onSelectFolder={(id) => setActiveFolder(id)}
         onReplyToStatus={handleStatusReply}
         onStatusesViewed={loadStatusGroups}
@@ -975,6 +986,7 @@ const [showGhost, setShowGhost] = useState(false);
               onOpenCalls={() => setContextView("calls")}
               onOpenSaved={() => { setActiveNav("chats"); setShowSaved(true); }}
               onOpenSpaces={() => setActiveNav("spaces")}
+              onOpenDiscover={() => setShowDiscover(true)}
             />
           </div>
         ) : (

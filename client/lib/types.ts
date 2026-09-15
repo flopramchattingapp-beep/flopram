@@ -35,6 +35,25 @@ export interface ChatMember extends User {
   isMuted?: boolean;
 }
 
+/**
+ * Public business identity (Stage 6). Exact subset returned by
+ * GET /launch/businesses and GET /launch/businesses/:userId —
+ * never email, phone, tokens, or internals.
+ */
+export interface BusinessPublic {
+  userId: string;
+  businessName: string | null;
+  category: string | null;
+  description: string | null;
+  hours: string | null;
+  address: string | null;
+  website: string | null;
+  username: string | null;
+  avatar: string | null;
+  isVerified: boolean;
+  updatedAt: string | null;
+}
+
 export interface Chat {
   id: string;
   name: string | null;

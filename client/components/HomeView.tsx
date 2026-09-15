@@ -25,6 +25,8 @@ interface HomeViewProps {
   onOpenCalls: () => void;
   onOpenSaved: () => void;
   onOpenSpaces: () => void;
+  /** When provided, the Discover card opens business discovery. */
+  onOpenDiscover?: () => void;
 }
 
 function greeting(): string {
@@ -74,6 +76,7 @@ export default function HomeView({
   onOpenCalls,
   onOpenSaved,
   onOpenSpaces,
+  onOpenDiscover,
 }: HomeViewProps) {
   const [communities, setCommunities] = useState<Community[] | null>(null);
 
@@ -125,7 +128,7 @@ export default function HomeView({
           <p className="text-micro text-white/35 font-medium tracking-[0.18em] uppercase leading-none mb-1.5">
             Flopram
           </p>
-          <h1 className="text-[26px] font-bold tracking-tight text-white leading-tight">
+          <h1 className="text-[26px] font-bold tracking-tight text-ink-primary leading-tight">
             {greeting()}, {firstName}
           </h1>
           <p className="text-body-sm text-white/45 mt-1">
@@ -141,12 +144,12 @@ export default function HomeView({
               key={id}
               onClick={onClick}
               aria-label={label}
-              className="flex flex-col items-center gap-2 py-3.5 px-1 rounded-2xl bg-white/[0.04] border border-white/[0.06] active:scale-95 transition-transform min-h-[76px] justify-center"
+              className="flex flex-col items-center gap-2 py-3.5 px-1 rounded-2xl bg-surface border border-line-subtle active:scale-95 transition-transform min-h-[76px] justify-center"
             >
               <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-500/25 to-accent-cyan/20 border border-white/10 flex items-center justify-center">
                 <Icon className="w-5 h-5 text-white" />
               </span>
-              <span className="text-[11px] font-medium text-white/70 leading-none">{label}</span>
+              <span className="text-[11px] font-medium text-ink-secondary leading-none">{label}</span>
             </button>
           ))}
         </div>
@@ -157,13 +160,13 @@ export default function HomeView({
           {continueChats.length === 0 ? (
             <button
               onClick={onNewChat}
-              className="rounded-2xl bg-white/[0.04] border border-white/[0.06] px-4 py-5 text-left active:scale-[0.99] transition-transform"
+              className="rounded-2xl bg-surface border border-line-subtle px-4 py-5 text-left active:scale-[0.99] transition-transform"
             >
-              <p className="text-body font-semibold text-white">No conversations yet</p>
+              <p className="text-body font-semibold text-ink-primary">No conversations yet</p>
               <p className="text-body-sm text-white/45 mt-0.5">Start your first chat to get going.</p>
             </button>
           ) : (
-            <div className="rounded-2xl bg-white/[0.04] border border-white/[0.06] overflow-hidden">
+            <div className="rounded-2xl bg-surface border border-line-subtle overflow-hidden">
               {continueChats.map((chat, i) => (
                 <button
                   key={chat.id}
@@ -180,7 +183,7 @@ export default function HomeView({
                     showStatus={false}
                   />
                   <span className="flex-1 min-w-0">
-                    <span className="block text-body font-semibold text-white truncate">
+                    <span className="block text-body font-semibold text-ink-primary truncate">
                       {chatTitle(chat, user?.id)}
                     </span>
                     <span className="block text-body-sm text-white/45 truncate">
@@ -215,14 +218,14 @@ export default function HomeView({
           {hasUnviewedStatus && (
             <button
               onClick={onOpenSpaces}
-              className="flex items-center gap-3 rounded-2xl bg-white/[0.04] border border-white/[0.06] px-4 py-3 text-left active:scale-[0.99] transition-transform"
+              className="flex items-center gap-3 rounded-2xl bg-surface border border-line-subtle px-4 py-3 text-left active:scale-[0.99] transition-transform"
             >
               <CircleDot className="w-5 h-5 text-emerald-300 flex-shrink-0" />
               <span className="text-body-sm font-medium text-white/80">New updates from people</span>
             </button>
           )}
           {communities !== null && communities.length > 0 && (
-            <div className="rounded-2xl bg-white/[0.04] border border-white/[0.06] overflow-hidden">
+            <div className="rounded-2xl bg-surface border border-line-subtle overflow-hidden">
               {communities.map((c, i) => (
                 <button
                   key={c.id}
@@ -234,7 +237,7 @@ export default function HomeView({
                 >
                   <FlopramAvatar username={c.name} src={c.avatar} size="md" showStatus={false} />
                   <span className="flex-1 min-w-0">
-                    <span className="block text-body font-semibold text-white truncate">{c.name}</span>
+                    <span className="block text-body font-semibold text-ink-primary truncate">{c.name}</span>
                     <span className="block text-body-sm text-white/45 truncate">
                       {(c._count?.members ?? c.members.length) || 0} members
                       {c.description ? ` · ${c.description}` : ""}
@@ -250,19 +253,33 @@ export default function HomeView({
         <section aria-label="Planned areas" className="flex flex-col gap-2.5">
           <SectionTitle>On the horizon</SectionTitle>
           <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-2xl bg-white/[0.02] border border-dashed border-white/10 px-4 py-4">
-              <Compass className="w-5 h-5 text-white/35" />
-              <p className="text-body font-semibold text-white/70 mt-2">Discover</p>
-              <p className="text-body-sm text-white/35 mt-0.5 leading-snug">
-                Businesses, products and services will live here.
-              </p>
-              <span className="inline-block mt-2 text-micro font-semibold tracking-[0.14em] uppercase text-white/30 border border-white/10 rounded-full px-2 py-0.5">
-                Planned
-              </span>
-            </div>
+            {onOpenDiscover ? (
+              <button
+                onClick={onOpenDiscover}
+                aria-label="Discover businesses"
+                className="rounded-2xl bg-surface border border-line-subtle px-4 py-4 text-left active:scale-[0.99] transition-transform"
+              >
+                <Compass className="w-5 h-5 text-ink-tertiary" />
+                <p className="text-body font-semibold text-ink-primary mt-2">Discover</p>
+                <p className="text-body-sm text-ink-tertiary mt-0.5 leading-snug">
+                  Find businesses and start a conversation.
+                </p>
+              </button>
+            ) : (
+              <div className="rounded-2xl bg-white/[0.02] border border-dashed border-white/10 px-4 py-4">
+                <Compass className="w-5 h-5 text-white/35" />
+                <p className="text-body font-semibold text-white/70 mt-2">Discover</p>
+                <p className="text-body-sm text-white/35 mt-0.5 leading-snug">
+                  Businesses, products and services will live here.
+                </p>
+                <span className="inline-block mt-2 text-micro font-semibold tracking-[0.14em] uppercase text-white/30 border border-white/10 rounded-full px-2 py-0.5">
+                  Planned
+                </span>
+              </div>
+            )}
             <div className="rounded-2xl bg-white/[0.02] border border-dashed border-white/10 px-4 py-4">
               <Receipt className="w-5 h-5 text-white/35" />
-              <p className="text-body font-semibold text-white/70 mt-2">Activity</p>
+              <p className="text-body font-semibold text-ink-secondary mt-2">Activity</p>
               <p className="text-body-sm text-white/35 mt-0.5 leading-snug">
                 Orders, bookings and transactions will land here.
               </p>
