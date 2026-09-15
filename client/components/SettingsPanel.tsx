@@ -2039,7 +2039,7 @@ export default function SettingsPanel() {
             <div className="grid grid-cols-5 gap-3">
               {[
                 { name: "Green", color: "#059669" },
-                { name: "Blue", color: "#2563eb" },
+                { name: "Blue", color: "#2f7bff" },
                 { name: "Purple", color: "#9333ea" },
                 { name: "Red", color: "#dc2626" },
                 { name: "Orange", color: "#ea580c" },

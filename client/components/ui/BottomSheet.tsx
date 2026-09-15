@@ -27,7 +27,7 @@ export default function BottomSheet({ title, onClose, children, dismissible = tr
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center"
+      className="fixed inset-0 z-sheet flex items-end justify-center"
       onClick={() => dismissible && onClose()}
       role="presentation"
     >

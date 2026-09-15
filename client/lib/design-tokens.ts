@@ -1,8 +1,26 @@
 /**
- * FLOPRAM visual engine — single source of truth for values Tailwind
- * classes can't express (JS-driven animation, z-index orchestration).
- * Mirrors tailwind.config.ts; keep the two in sync by hand.
+ * FLOPRAM visual engine — JS-side view of the canonical tokens in
+ * tailwind.config.ts (colors, type, shadows) plus values Tailwind
+ * classes can't express (durations, easing, orchestration).
+ *
+ * tailwind.config.ts is the single source of truth: shared values
+ * below are DERIVED from it by import, never mirrored by hand.
+ * (Radii stay here for now: globals.css FINAL AUDIT pins rounded-lg/xl
+ * to 14px/18px, so the radius scale is unified separately in Stage 3.)
  */
+import tailwindConfig from "../tailwind.config";
+
+type Loose = Record<string, unknown>;
+const extend = (tailwindConfig.theme?.extend ?? {}) as Loose;
+const asRecord = (v: unknown): Record<string, string> =>
+  (v ?? {}) as Record<string, string>;
+const px = (v: unknown): number => parseInt(String(v).replace("px", ""), 10);
+
+const screens = asRecord(extend.screens);
+const zScale = asRecord(extend.zIndex);
+const brand = asRecord(
+  (extend.colors as Loose)?.["brand"] as unknown as Record<string, string>
+);
 
 export const radii = {
   xs: 6,
@@ -16,6 +34,11 @@ export const radii = {
   pill: 999,
 } as const;
 
+/**
+ * JS durations. Mapping to CSS: instant/fast match Tailwind's
+ * transition scale; base ≈ animate-pop-in (0.18s) + arrival-fade
+ * (0.28s) range; slow ≈ rise/sheet-up (0.3s); slower ≈ ghost-enter.
+ */
 export const durations = {
   instant: 100,
   fast: 150,
@@ -30,16 +53,16 @@ export const easing = {
   linear: "linear",
 } as const;
 
-/** Stacking order. Toasts stay topmost; tooltips float above everything. */
+/** Stacking order, derived from tailwind zIndex scale. Toasts stay topmost. */
 export const zIndex = {
   base: 0,
   sticky: 20,
   header: 30,
   overlay: 40,
-  sheet: 50,
-  modal: 60,
-  toast: 70,
-  tooltip: 80,
+  sheet: Number(zScale.sheet ?? 50),
+  modal: Number(zScale.modal ?? 60),
+  toast: Number(zScale.toast ?? 70),
+  tooltip: Number(zScale.tooltip ?? 80),
   systemMax: 9999,
 } as const;
 
@@ -47,10 +70,13 @@ export const zIndex = {
 export const spacingUnit = 4;
 
 export const breakpoints = {
-  sm: 640,
-  md: 768,
-  lg: 1024,
-  xl: 1280,
+  sm: px(screens.sm ?? 640),
+  md: px(screens.md ?? 768),
+  lg: px(screens.lg ?? 1024),
+  xl: px(screens.xl ?? 1280),
 } as const;
 
 export const touchTargetMin = 44;
+
+/** Canonical default accent (Flopram blue), derived from brand-500. */
+export const accentDefault: string = brand["500"] ?? "#2f7bff";

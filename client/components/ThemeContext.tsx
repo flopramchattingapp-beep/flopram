@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, createContext, useContext, ReactNode } from "react";
+import { accentDefault } from "../lib/design-tokens";
 
 type Theme = "dark" | "light";
 
@@ -14,11 +15,11 @@ interface ThemeContextType {
 const ThemeContext = createContext<ThemeContextType>({
   theme: "dark",
   setTheme: () => {},
-  accentColor: "#059669",
+  accentColor: accentDefault,
   setAccentColor: () => {},
 });
 
-const DEFAULT_ACCENT = "#059669";
+const DEFAULT_ACCENT = accentDefault;
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>("dark");

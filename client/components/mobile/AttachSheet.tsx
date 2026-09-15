@@ -56,7 +56,7 @@ export default function AttachSheet({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center" onClick={onClose} role="dialog" aria-label="Attachments">
+    <div className="fixed inset-0 z-sheet flex items-end justify-center" onClick={onClose} role="dialog" aria-label="Attachments">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div
         className="relative w-full bg-[#0b1120] border-t border-white/10 rounded-t-3xl p-4 pb-8 animate-sheet-up max-h-[70vh] overflow-y-auto"

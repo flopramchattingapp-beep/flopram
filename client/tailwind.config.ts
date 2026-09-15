@@ -6,6 +6,14 @@ const config: Config = {
     "./components/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
+    // Explicit screens mirror Tailwind defaults so lib/design-tokens.ts
+    // can derive breakpoints from this file (single source of truth).
+    screens: {
+      sm: "640px",
+      md: "768px",
+      lg: "1024px",
+      xl: "1280px",
+    },
     extend: {
       colors: {
         brand: {
@@ -78,6 +86,14 @@ const config: Config = {
       },
       borderRadius: {
         "4xl": "2rem",
+      },
+      // Named stacking scale. Values match lib/design-tokens.ts zIndex;
+      // use z-sheet/z-modal/z-toast/z-tooltip instead of raw z-50/z-[70].
+      zIndex: {
+        sheet: "50",
+        modal: "60",
+        toast: "70",
+        tooltip: "80",
       },
       boxShadow: {
         "glow-blue": "0 0 24px -6px rgba(47, 123, 255, 0.55)",
