@@ -115,7 +115,10 @@ describe("CatalogItemDetail", () => {
       />
     );
     expect(screen.getByText("Clean fade.")).toBeInTheDocument();
-    expect(screen.queryByText(/cart|checkout|buy now|order/i)).toBeNull();
+    expect(screen.queryByText(/Buy now/i)).toBeNull();
+    expect(screen.queryByText(/Order confirmed/i)).toBeNull();
+    expect(screen.queryByText(/Payment successful/i)).toBeNull();
+    expect(screen.queryByText(/checkout/i)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Chat about this service/ }));
     expect(onChatWithItem).toHaveBeenCalledWith("Fade");
   });

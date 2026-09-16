@@ -7,7 +7,7 @@ import ConversationList from "../components/ConversationList";
 import MessageInput from "../components/MessageInput";
 import { ToastProvider } from "../components/ToastProvider";
 import { DeviceProvider } from "../context/DeviceContext";
-import { launchApi } from "../lib/api";
+import { launchApi, businessOrderApi } from "../lib/api";
 import {
   businessNameOf,
   BUSINESS_INQUIRIES,
@@ -235,6 +235,9 @@ describe("BusinessSetup management form", () => {
   const setupApi = (profile: any = { businessName: "Ada Salon", category: "Beauty" }) => {
     vi.spyOn(launchApi, "getBusinessProfile").mockResolvedValue(profile);
     vi.spyOn(launchApi, "getSubscription").mockResolvedValue({ tier: "free" } as any);
+    vi.spyOn(launchApi, "listCatalogCategories").mockResolvedValue([]);
+    vi.spyOn(launchApi, "listCatalogItems").mockResolvedValue([]);
+    vi.spyOn(businessOrderApi, "list").mockResolvedValue([]);
   };
   const renderForm = () =>
     render(

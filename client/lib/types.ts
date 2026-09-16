@@ -130,6 +130,64 @@ export interface CartDto {
   groups: CartGroup[];
 }
 
+/**
+ * Orders (Stage 11). Snapshot-based commercial record — display only
+ * until payments exist. Money is integer minor units (cents) throughout.
+ */
+export type OrderStatus =
+  | "PENDING"
+  | "CONFIRMED"
+  | "PROCESSING"
+  | "READY"
+  | "COMPLETED"
+  | "CANCELLED";
+
+export interface OrderLine {
+  id: string;
+  name: string;
+  kind: "PRODUCT" | "SERVICE";
+  description: string | null;
+  unitPriceCents: number;
+  currency: string | null;
+  quantity: number;
+  lineTotalCents: number;
+  categoryName: string | null;
+}
+
+export interface OrderParty {
+  userId?: string;
+  id?: string;
+  businessName?: string | null;
+  username: string | null;
+  avatar: string | null;
+  isVerified?: boolean;
+}
+
+export interface CustomerOrder {
+  id: string;
+  orderNumber: string;
+  status: OrderStatus;
+  currency: string | null;
+  subtotalCents: number;
+  totalCents: number;
+  customerNote: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  business: OrderParty | null;
+  customer: OrderParty | null;
+  items: OrderLine[];
+  itemCount: number;
+}
+
+/** Minor-units display line. Never implies a charge. */
+export function formatCents(cents: number, currency: string | null): string {
+  const amount = (cents / 100).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return currency ? `${currency} ${amount}` : amount;
+}
+
 export interface Chat {
   id: string;
   name: string | null;

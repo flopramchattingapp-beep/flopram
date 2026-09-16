@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Minus,
   Plus,
@@ -9,10 +9,11 @@ import {
   ChevronLeft,
   MessageCircle,
   Store,
+  Check,
 } from "lucide-react";
 import type { CartDto } from "@/lib/types";
 import { formatCatalogPrice } from "@/lib/types";
-import { cartApi } from "@/lib/api";
+import { cartApi, orderApi } from "@/lib/api";
 import { useDeviceContext } from "@/context/DeviceContext";
 import FlopramAvatar from "@/components/ui/FlopramAvatar";
 import FlopramButton from "@/components/ui/FlopramButton";
@@ -80,6 +81,17 @@ export default function CartView({ onBack, onBrowse, onChat }: CartViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [busyLine, setBusyLine] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
+  const [note, setNote] = useState("");
+  const [placing, setPlacing] = useState(false);
+  const [placeError, setPlaceError] = useState<string | null>(null);
+  const [placed, setPlaced] = useState<{ orderNumber: string; businessName: string; total: string }[] | null>(null);
+  // One idempotency key per cart screen: retries reuse it, so a lost
+  // response can never duplicate the batch.
+  const idempotencyKey = useRef<string>(
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? (crypto as any).randomUUID()
+      : `cart-${Date.now()}-${Math.floor(Math.random() * 1e9)}`
+  );
 
   const load = useCallback(async () => {
     try {
@@ -122,6 +134,31 @@ export default function CartView({ onBack, onBrowse, onChat }: CartViewProps) {
     }
   };
 
+  const handlePlaceOrder = async () => {
+    if (placing || !cart || cart.lineCount === 0) return;
+    setPlacing(true);
+    setPlaceError(null);
+    try {
+      const res: any = await orderApi.create(note.trim() || null, idempotencyKey.current);
+      const created = Array.isArray(res?.orders) ? res.orders : [];
+      setPlaced(
+        created.map((o: any) => ({
+          orderNumber: o.orderNumber,
+          businessName: o.business?.businessName || o.business?.username || "Business",
+          total:
+            typeof o.totalCents === "number"
+              ? `${o.currency || ""} ${(o.totalCents / 100).toFixed(2)}`.trim()
+              : "",
+        }))
+      );
+      setCart(await cartApi.get());
+    } catch (err: any) {
+      setPlaceError(err?.message || "Could not place your order. Your cart is unchanged.");
+    } finally {
+      setPlacing(false);
+    }
+  };
+
   const pricedCurrencies = cart
     ? [...new Set(cart.groups.flatMap((g) => g.lines).filter((l) => l.available && l.price != null && l.currency).map((l) => l.currency as string))]
     : [];
@@ -142,6 +179,35 @@ export default function CartView({ onBack, onBrowse, onChat }: CartViewProps) {
       {[0, 1, 2].map((i) => (
         <Skeleton key={i} className="h-20 rounded-2xl" shimmer />
       ))}
+    </div>
+  ) : placed && placed.length > 0 ? (
+    <div className="flex flex-col items-center text-center px-6 py-10">
+      <span className="w-16 h-16 rounded-full bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center mb-3">
+        <Check className="w-7 h-7 text-emerald-300" />
+      </span>
+      <p className="text-h4 text-ink-primary">Order created.</p>
+      <p className="text-body-sm text-ink-tertiary mt-1 max-w-[280px]">
+        {placed.length === 1
+          ? "The business can now see it and will update its status."
+          : "One order per business — each can now see theirs and will update its status."}
+      </p>
+      <div className="w-full max-w-sm mt-4 rounded-2xl bg-surface border border-line-subtle overflow-hidden" role="list" aria-label="Created orders">
+        {placed.map((o, i) => (
+          <div key={o.orderNumber} role="listitem" className={`flex items-center gap-3 px-4 py-3 text-left ${i > 0 ? "border-t border-white/[0.05]" : ""}`}>
+            <span className="flex-1 min-w-0">
+              <span className="block text-body-sm font-semibold text-ink-primary truncate">{o.businessName}</span>
+              <span className="block text-caption text-ink-tertiary font-mono mt-0.5">{o.orderNumber} · Pending</span>
+            </span>
+            <span className="text-body-sm font-semibold text-ink-primary tabular-nums flex-shrink-0">{o.total}</span>
+          </div>
+        ))}
+      </div>
+      <p className="text-caption text-ink-faint mt-3 max-w-[280px]">
+        Payment is not included yet — this only tells the business what you want.
+      </p>
+      <FlopramButton variant="secondary" fullWidth className="mt-4 max-w-sm" onClick={onBrowse}>
+        <Store className="w-4 h-4" /> Continue shopping
+      </FlopramButton>
     </div>
   ) : error && !cart ? (
     <div className="px-5 py-4">
@@ -253,18 +319,37 @@ export default function CartView({ onBack, onBrowse, onChat }: CartViewProps) {
           {subtotalLine(cart.subtotal)}
         </div>
         <p className="text-caption text-ink-faint mt-1">
-          Display estimate only — nothing is reserved or charged. Checkout arrives in a later stage.
+          Display estimate only — nothing is reserved or charged.
         </p>
+        <div className="mt-3">
+          <label htmlFor="cart-note" className="block text-caption font-medium text-ink-tertiary mb-1.5">
+            Note for the business <span className="text-ink-faint">(optional)</span>
+          </label>
+          <textarea
+            id="cart-note"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="e.g. Please call when ready"
+            rows={2}
+            maxLength={500}
+            className="w-full px-3.5 py-2.5 bg-white/[0.05] text-white rounded-xl border border-white/10 focus:outline-none focus:border-cyan-300/50 transition-colors placeholder:text-white/25 text-sm resize-none"
+          />
+        </div>
+        {placeError && (
+          <p className="mt-2.5 rounded-xl bg-danger-dim border border-danger/25 px-3 py-2 text-caption text-ink-primary text-center" role="alert">
+            {placeError}
+          </p>
+        )}
         <div className="flex flex-col gap-2 mt-3">
+          <FlopramButton variant="primary" fullWidth disabled={placing} onClick={handlePlaceOrder}>
+            {placing ? "Placing order…" : "Place order"}
+          </FlopramButton>
+          <p className="text-center text-caption text-ink-faint -mt-1">
+            Creates the order only — payment will be added in a later stage.
+          </p>
           <FlopramButton variant="secondary" fullWidth onClick={onBrowse}>
             <Store className="w-4 h-4" /> Continue shopping
           </FlopramButton>
-          <FlopramButton variant="primary" fullWidth disabled aria-disabled="true" onClick={() => {}}>
-            Proceed to checkout
-          </FlopramButton>
-          <p className="text-center text-caption text-ink-faint -mt-1">
-            Checkout is not available yet — your cart is just a shortlist.
-          </p>
         </div>
         <button
           onClick={handleClear}

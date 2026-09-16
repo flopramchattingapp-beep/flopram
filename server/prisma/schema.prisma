@@ -92,6 +92,8 @@ model User {
   catalogCategories     CatalogCategory[]
   catalogItems          CatalogItem[]
   cart                  Cart?
+  orders                Order[]         @relation("OrderCustomer")
+  ownedOrders           Order[]         @relation("OrderBusiness")
   joinRequests          JoinRequest[]
   feedback              Feedback[]
   referralCode          String?   @unique
@@ -756,6 +758,7 @@ model CatalogItem {
   updatedAt   DateTime @updatedAt
   owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   cartItems   CartItem[]
+  orderItems  OrderItem[]
 
   @@index([ownerId])
   @@index([categoryId])
@@ -787,6 +790,54 @@ model CartItem {
 
   @@unique([cartId, catalogItemId])
   @@index([cartId])
+}
+
+// Stage 11 — order & fulfillment foundation. One multi-business cart
+// converts into one order PER BUSINESS (never one order across owners).
+// Money is integer minor units (cents) throughout; snapshots are
+// authoritative history — catalog edits/deletes never rewrite orders.
+// No payment fields exist yet; totals here are commercial record only.
+
+model Order {
+  id              String   @id @default(uuid())
+  orderNumber     String   @unique
+  customerId      String
+  businessOwnerId String
+  status          String   @default("PENDING")
+  currency        String
+  subtotalCents   Int
+  totalCents      Int
+  customerNote    String?
+  clientKey       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  customer        User     @relation("OrderCustomer", fields: [customerId], references: [id], onDelete: Cascade)
+  businessOwner   User     @relation("OrderBusiness", fields: [businessOwnerId], references: [id], onDelete: Cascade)
+  items           OrderItem[]
+
+  @@unique([customerId, clientKey])
+  @@index([customerId, createdAt])
+  @@index([businessOwnerId, createdAt])
+  @@index([status])
+}
+
+model OrderItem {
+  id            String   @id @default(uuid())
+  orderId       String
+  catalogItemId String?
+  itemName      String
+  itemKind      String
+  description   String?
+  unitPriceCents Int
+  currency      String
+  quantity      Int
+  lineTotalCents Int
+  categoryName  String?
+  createdAt     DateTime @default(now())
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  catalogItem   CatalogItem? @relation(fields: [catalogItemId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
 }
 
 // E2E Encryption Models

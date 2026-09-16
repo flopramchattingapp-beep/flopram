@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, Folder, Ghost, Settings, ChevronRight, Vault } from "lucide-react";
+import { Bookmark, Folder, Ghost, Settings, ChevronRight, Vault, ClipboardList } from "lucide-react";
 import type { User } from "@/lib/types";
 import ProfileCard from "@/components/ProfileCard";
 import Divider from "@/components/ui/Divider";
@@ -12,6 +12,7 @@ interface YouPanelProps {
   onOpenGhost: () => void;
   onOpenChambers?: () => void;
   onOpenSettings: () => void;
+  onOpenOrders: () => void;
 }
 
 /**
@@ -19,10 +20,11 @@ interface YouPanelProps {
  * to the personal corners of the app. Rows deep-link into existing
  * flows — no new screens.
  */
-export default function YouPanel({ user, onOpenSaved, onOpenFolders, onOpenGhost, onOpenChambers, onOpenSettings }: YouPanelProps) {
+export default function YouPanel({ user, onOpenSaved, onOpenFolders, onOpenGhost, onOpenChambers, onOpenSettings, onOpenOrders }: YouPanelProps) {
   const openChambers = onOpenChambers || onOpenGhost;
   const rows = [
     { id: "saved", label: "Saved messages", sub: "Your private notes", Icon: Bookmark, tint: "from-amber-500 to-orange-600", onTap: onOpenSaved },
+    { id: "orders", label: "Orders", sub: "Track what you asked for", Icon: ClipboardList, tint: "from-sky-500 to-blue-600", onTap: onOpenOrders },
     { id: "folders", label: "Chat folders", sub: "Organize conversations", Icon: Folder, tint: "from-brand-500 to-indigo-600", onTap: onOpenFolders },
     { id: "ghost", label: "Ghost mode", sub: "Vanishing conversations", Icon: Ghost, tint: "from-zinc-500 to-zinc-700", onTap: onOpenGhost },
     { id: "chambers", label: "Dark Chambers", sub: "Ultra-private conversations", Icon: Vault, tint: "from-violet-500 to-indigo-700", onTap: openChambers },

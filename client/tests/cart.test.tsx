@@ -119,7 +119,9 @@ describe("CartView", () => {
     expect(screen.queryByText(/Order confirmed/i)).toBeNull();
     expect(screen.queryByText(/Payment successful/i)).toBeNull();
     expect(screen.queryByText(/Purchase complete/i)).toBeNull();
-    expect(screen.getByText(/Checkout arrives in a later stage/)).toBeInTheDocument();
+    expect(screen.queryByText(/Paid/i)).toBeNull();
+    expect(screen.getByRole("button", { name: "Place order" })).toBeEnabled();
+    expect(screen.getByText(/payment will be added in a later stage/i)).toBeInTheDocument();
     expect(screen.getByText(/nothing is reserved or charged/i)).toBeInTheDocument();
   });
 

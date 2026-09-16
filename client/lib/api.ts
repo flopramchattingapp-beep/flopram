@@ -728,3 +728,27 @@ export const cartApi = {
     fetchApi(`/cart/items/${lineId}`, { method: "DELETE" }),
   clear: () => fetchApi("/cart", { method: "DELETE" }),
 };
+
+/**
+ * Orders (Stage 11). Creation takes an optional customer note and an
+ * optional idempotency key only — prices, totals and ownership resolve
+ * server-side. No payment fields exist at this stage.
+ */
+export const orderApi = {
+  create: (note?: string | null, idempotencyKey?: string | null) =>
+    fetchApi("/orders", {
+      method: "POST",
+      body: JSON.stringify({ note: note ?? null }),
+      ...(idempotencyKey ? { headers: { "X-Idempotency-Key": idempotencyKey } } : {}),
+    }),
+  list: () => fetchApi("/orders"),
+  get: (id: string) => fetchApi(`/orders/${id}`),
+  cancel: (id: string) => fetchApi(`/orders/${id}/cancel`, { method: "POST" }),
+};
+
+export const businessOrderApi = {
+  list: () => fetchApi("/orders/business/orders"),
+  get: (id: string) => fetchApi(`/orders/business/orders/${id}`),
+  setStatus: (id: string, status: string) =>
+    fetchApi(`/orders/business/orders/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
+};

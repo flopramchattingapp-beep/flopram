@@ -34,6 +34,7 @@ import ForwardModal from "@/components/ForwardModal";
 import GlobalSearch from "@/components/GlobalSearch";
 import SavedMessagesPanel from "@/components/SavedMessagesPanel";
 import BusinessDiscovery from "@/components/BusinessDiscovery";
+import OrdersView from "@/components/OrdersView";
 import ChatFolderModal from "@/components/ChatFolderModal";
 import ReminderNotifier from "@/components/ReminderNotifier";
 import { statusApi, adminApi, broadcastApi, messagesApi, chatsApi, chatExtrasApi } from "@/lib/api";
@@ -134,6 +135,7 @@ const [showGhost, setShowGhost] = useState(false);
   const [showNewBroadcast, setShowNewBroadcast] = useState(false);
   const [showSaved, setShowSaved] = useState(false);
   const [showDiscover, setShowDiscover] = useState(false);
+  const [showOrders, setShowOrders] = useState(false);
   /** Owner deep-link into Settings → Business (from your own public profile). */
   const [manageSignal, setManageSignal] = useState<{ view: "business"; nonce: number } | null>(null);
   /** One-shot editable inquiry draft for a freshly opened business chat. */
@@ -422,6 +424,12 @@ const [showGhost, setShowGhost] = useState(false);
     setShowGroupInfo(false);
   }, [selectChat]);
 
+  // Customer order history from an order context: close the overlay,
+  // open the DM with the business through the normal flow.
+  const openChatFromOrders = useCallback(async (owner: { id: string; username: string; avatar: string | null }) => {
+    setShowOrders(false);
+    await handleSelectUser(owner as User);
+  }, [handleSelectUser]);
   // Phone long-press sheet on a conversation (mute/archive/clear/delete/info).
   const handleChatAction = useCallback(async (action: ChatListAction, chat: any) => {
     try {
@@ -606,6 +614,7 @@ const [showGhost, setShowGhost] = useState(false);
     if (showNewChat) { setShowNewChat(false); return; }
     if (showNewBroadcast) { setShowNewBroadcast(false); return; }
     if (showGhost) { setShowGhost(false); return; }
+    if (showOrders) { setShowOrders(false); return; }
     if (showDiscover) { setShowDiscover(false); return; }
     if (showFolderModal) { setShowFolderModal(false); return; }
     if (showGroupInfo) { setShowGroupInfo(false); return; }
@@ -614,7 +623,7 @@ const [showGhost, setShowGhost] = useState(false);
     if (showSaved) { setShowSaved(false); return; }
     handleBack();
   }, [activeGuide, forwardMessage, viewProfile, showNewChat, showNewBroadcast,
-    showGhost, showDiscover, showFolderModal, showGroupInfo, activeChannel, showAIChat,
+    showGhost, showOrders, showDiscover, showFolderModal, showGroupInfo, activeChannel, showAIChat,
     showSaved, handleBack, handleGuideClose]);
 
   useHardwareBack(isMobile ? handleMobileBack : undefined);
@@ -825,6 +834,14 @@ const [showGhost, setShowGhost] = useState(false);
         />
       )}
 
+      {showOrders && (
+        <OrdersView
+          layout="overlay"
+          onBack={() => setShowOrders(false)}
+          onChat={openChatFromOrders}
+        />
+      )}
+
       <ReminderNotifier />
     </>
   );
@@ -879,7 +896,9 @@ const [showGhost, setShowGhost] = useState(false);
         onOpenSaved={() => setShowSaved(true)}
         onOpenFolders={() => setShowFolderModal(true)}
         onOpenDiscover={() => setShowDiscover(true)}
+        onOpenOrders={() => setShowOrders(true)}
         settingsSignal={manageSignal}
+        onOpenChat={(u) => handleSelectUser(u as User)}
         onSelectFolder={(id) => setActiveFolder(id)}
         onReplyToStatus={handleStatusReply}
         onStatusesViewed={loadStatusGroups}
@@ -983,7 +1002,7 @@ const [showGhost, setShowGhost] = useState(false);
         )}
         <Suspense fallback={<PanelLoader />}>
           {activeNav === "spaces" && <div className="flex-1 min-h-0"><SpacesView users={users} chats={chats} activeChannel={activeChannel} onSelectChat={handleSelectChat} onSelectChannel={(ch) => setActiveChannel(ch)} onReplyToStatus={handleStatusReply} /></div>}
-          {activeNav === "you" && <div className="flex-1 min-h-0"><SettingsPanel initialView={manageSignal?.view} /></div>}
+          {activeNav === "you" && <div className="flex-1 min-h-0"><SettingsPanel initialView={manageSignal?.view} onOpenChat={(u) => handleSelectUser(u as User)} /></div>}
         </Suspense>
       </div>
 

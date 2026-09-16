@@ -71,8 +71,12 @@ interface FlopramShellProps {
   onOpenFolders: () => void;
   /** When provided, Home's Discover card opens business discovery. */
   onOpenDiscover?: () => void;
+  /** Opens the customer order history overlay. */
+  onOpenOrders: () => void;
   /** Deep-link request into a settings view (e.g. business management). */
   settingsSignal?: { view: "business"; nonce: number } | null;
+  /** Opens a DM with any user (used for order follow-ups). */
+  onOpenChat: (u: { id: string; username: string; avatar: string | null }) => void;
   onSelectFolder: (id: string | null) => void;
   onChatAction?: (action: ChatListAction, chat: Chat) => void;
   /** Leave the current conversation view (edge-swipe / system back target). */
@@ -418,6 +422,7 @@ export default function FlopramShell(props: FlopramShellProps) {
               <YouPanel
                 user={user}
                 onOpenSaved={openSavedFromAnywhere}
+                onOpenOrders={props.onOpenOrders}
                 onOpenFolders={props.onOpenFolders}
                 onOpenGhost={() => props.onOpenGhost("", "")}
                 onOpenChambers={props.onOpenChambers}
@@ -457,7 +462,13 @@ export default function FlopramShell(props: FlopramShellProps) {
             )}
             {secondary === "settings" && (
               <Suspense fallback={<PanelFallback />}>
-                <SettingsPanel initialView={props.settingsSignal?.view} />
+                <SettingsPanel
+                  initialView={props.settingsSignal?.view}
+                  onOpenChat={(u) => {
+                    setSecondary(null);
+                    props.onOpenChat(u);
+                  }}
+                />
               </Suspense>
             )}
           </PageTransition>

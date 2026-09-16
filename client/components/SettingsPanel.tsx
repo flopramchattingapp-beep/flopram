@@ -192,6 +192,7 @@ function ConnectionDiagnostics() {
   );
 }
 import BusinessSetup from "./BusinessSetup";
+import OrdersView from "./OrdersView";
 import SettingsHeader from "./settings/SettingsHeader";
 import Labs from "./Labs";
 
@@ -211,6 +212,7 @@ export type SettingsView =
   | "payments"
   | "appearance"
   | "starred"
+  | "orders"
   | "subscription"
   | "business"
   | "help"
@@ -245,7 +247,14 @@ const GROUPS_VISIBILITY_OPTIONS = [
   },
 ];
 
-export default function SettingsPanel({ initialView }: { initialView?: SettingsView }) {
+export default function SettingsPanel({
+  initialView,
+  onOpenChat,
+}: {
+  initialView?: SettingsView;
+  /** Open a DM (used for order follow-ups). Absent hides chat actions. */
+  onOpenChat?: (u: { id: string; username: string; avatar: string | null }) => void;
+}) {
   const { user, logout, updateUser } = useAuth();
   const { theme, setTheme, accentColor, setAccentColor } = useTheme();
   const [view, setView] = useState<SettingsView>("main");
@@ -1742,6 +1751,13 @@ export default function SettingsPanel({ initialView }: { initialView?: SettingsV
               <ChevronRight className="w-4 h-4 text-gray-500" />
             </button>
             <button
+              onClick={() => setView("orders")}
+              className="w-full py-2.5 flex items-center justify-between text-left"
+            >
+              <span className="text-white text-sm">Orders</span>
+              <ChevronRight className="w-4 h-4 text-gray-500" />
+            </button>
+            <button
               onClick={() => setView("starred")}
               className="w-full py-2.5 flex items-center justify-between text-left"
             >
@@ -1950,7 +1966,32 @@ export default function SettingsPanel({ initialView }: { initialView?: SettingsV
           </h2>
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto p-4">
-          <BusinessSetup />
+          <BusinessSetup onChat={onOpenChat} />
+        </div>
+      </div>
+    );
+  }
+
+  if (view === "orders") {
+    return (
+      <div className="w-full h-full min-h-0 bg-[#050508] border-r border-white/[0.06] flex flex-col">
+        <div className="flex items-center gap-3 px-4 py-3 bg-[#050508]/80 border-b border-white/[0.06] backdrop-blur-xl">
+          <button
+            onClick={() => setView("main")}
+            aria-label="Back to settings"
+            className="w-8 h-8 -ml-1 rounded-full bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-white/60 hover:text-white hover:bg-white/[0.08] active:scale-[0.96] transition-all"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <h2 className="text-[15px] font-semibold text-white">
+            Your orders
+          </h2>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <OrdersView
+            layout="embedded"
+            onChat={(owner) => onOpenChat?.(owner)}
+          />
         </div>
       </div>
     );
