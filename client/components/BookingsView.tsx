@@ -18,7 +18,10 @@ interface BookingsViewProps {
   layout: "overlay" | "embedded";
   onBack?: () => void;
   /** Open a DM with the business. Absent hides chat actions. */
-  onChat?: (owner: { id: string; username: string; avatar: string | null }) => void;
+  onChat?: (
+    owner: { id: string; username: string; avatar: string | null },
+    tx?: { kind: "order" | "booking"; id: string } | null
+  ) => void;
   /** Open one booking's detail immediately (hub deep-link). */
   initialSelectedId?: string | null;
 }
@@ -198,11 +201,14 @@ export default function BookingsView({ layout, onBack, onChat, initialSelectedId
                   variant="secondary"
                   className="flex-1 min-h-[44px]"
                   onClick={() =>
-                    onChat({
-                      id: detail.business!.userId!,
-                      username: detail.business!.username || "",
-                      avatar: detail.business!.avatar || null,
-                    })
+                    onChat(
+                      {
+                        id: detail.business!.userId!,
+                        username: detail.business!.username || "",
+                        avatar: detail.business!.avatar || null,
+                      },
+                      { kind: "booking", id: detail.id }
+                    )
                   }
                 >
                   <span className="inline-flex items-center gap-2">

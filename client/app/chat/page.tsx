@@ -39,7 +39,7 @@ import ChatFolderModal from "@/components/ChatFolderModal";
 import ReminderNotifier from "@/components/ReminderNotifier";
 import { statusApi, adminApi, broadcastApi, messagesApi, chatsApi, chatExtrasApi } from "@/lib/api";
 import { launchApi } from "@/lib/api";
-import { Message, User, Channel, StatusGroup } from "@/lib/types";
+import { Message, User, Channel, StatusGroup, TransactionContext, TransactionRequest } from "@/lib/types";
 import type { ChatListAction } from "@/components/mobile/ChatActionSheet";
 
 const StatusPanel = lazy(() => import("@/components/StatusPanel"));
@@ -140,6 +140,16 @@ const [showGhost, setShowGhost] = useState(false);
   const [manageSignal, setManageSignal] = useState<{ view: "business"; nonce: number } | null>(null);
   /** One-shot editable inquiry draft for a freshly opened business chat. */
   const [inquiryDraft, setInquiryDraft] = useState<{ chatId: string; text: string } | null>(null);
+  /** Navigate Settings to one transaction's existing detail (from chat). */
+  const [txViewSignal, setTxViewSignal] = useState<{
+    view: "orders" | "bookings" | "activity";
+    id: string;
+    nonce: number;
+  } | null>(null);
+  /** Live transaction projection for one open conversation (Stage 15).
+   *  Client-held and replaced on explicit open — never persisted, so a
+   *  status change shows fresh on the next open. */
+  const [txContext, setTxContext] = useState<{ chatId: string; context: TransactionContext } | null>(null);
   const [showFolderModal, setShowFolderModal] = useState(false);
   const [folders, setFolders] = useState<any[]>([]);
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
@@ -382,12 +392,55 @@ const [showGhost, setShowGhost] = useState(false);
     }
   }, []);
 
-  const handleSelectUser = useCallback(async (targetUser: User) => {
+  /**
+   * Open the existing business DM around one live transaction. The
+   * server verifies ownership, derives the counterparty, and returns
+   * the chat plus a fresh context projection. On handshake failure we
+   * fall back to a plain DM (duplicated here to avoid a callback cycle
+   * with handleSelectUser) so messaging itself never breaks.
+   */
+  const openChatWithTransaction = useCallback(async (
+    owner: { id: string; username: string; avatar: string | null },
+    req: TransactionRequest
+  ) => {
+    try {
+      const res: any =
+        req.kind === "order"
+          ? await chatsApi.orderContext(req.id)
+          : await chatsApi.bookingContext(req.id);
+      const chat = res?.chat;
+      const context = res?.context as TransactionContext | undefined;
+      if (!chat?.id || !context) throw new Error("no context");
+      selectChat(chat);
+      setShowDiscover(false);
+      setActiveNav("chats");
+      setTxContext({ chatId: chat.id, context });
+    } catch {
+      const chat = await createChat(owner.id);
+      selectChat(chat);
+      setShowNewChat(false);
+      setActiveNav("chats");
+    }
+  }, [createChat, selectChat]);
+
+  const handleSelectUser = useCallback(async (
+    targetUser: User,
+    tx?: { kind: "order" | "booking"; id: string } | null
+  ) => {
+    // Transaction-aware open: verified context handshake first, plain
+    // DM fallback inside openChatWithTransaction on any failure.
+    if (tx && (tx.kind === "order" || tx.kind === "booking") && typeof tx.id === "string" && tx.id) {
+      await openChatWithTransaction(
+        { id: targetUser.id, username: targetUser.username, avatar: targetUser.avatar ?? null },
+        { kind: tx.kind, id: tx.id }
+      );
+      return;
+    }
     const chat = await createChat(targetUser.id);
     selectChat(chat);
     setShowNewChat(false);
     setActiveNav("chats");
-  }, [createChat, selectChat]);
+  }, [createChat, selectChat, openChatWithTransaction]);
 
   // Catalog item → business DM with an editable inquiry draft. Reuses the
   // existing DM flow (server returns the existing 1:1 when present); the
@@ -411,6 +464,12 @@ const [showGhost, setShowGhost] = useState(false);
   useEffect(() => {
     if (inquiryDraft && activeChat?.id !== inquiryDraft.chatId) setInquiryDraft(null);
   }, [activeChat?.id, inquiryDraft]);
+
+  // Transaction context belongs to the chat it was opened for too: one
+  // active context at a time, replaced (never stacked) on explicit open.
+  useEffect(() => {
+    if (txContext && activeChat?.id !== txContext.chatId) setTxContext(null);
+  }, [activeChat?.id, txContext]);
 
   const handleCreateGroup = useCallback(async (name: string, userIds: string[]) => {
     const chat = await createGroup(name, userIds);
@@ -690,6 +749,13 @@ const [showGhost, setShowGhost] = useState(false);
       onBack={handleBack}
       onClose={() => setActiveChat(null)}
       inquiryDraft={inquiryDraft && activeChat && inquiryDraft.chatId === activeChat.id ? inquiryDraft.text : null}
+      txContext={txContext && activeChat && txContext.chatId === activeChat.id ? txContext.context : null}
+      onViewTransaction={(ctx) => {
+        const view = ctx.kind === "order" ? "orders" : "bookings";
+        const id = (ctx.item as { id: string }).id;
+        setTxViewSignal((s) => ({ view, id, nonce: (s?.nonce || 0) + 1 }));
+        setActiveNav("you");
+      }}
     />
   ) : null;
 
@@ -1002,7 +1068,7 @@ const [showGhost, setShowGhost] = useState(false);
         )}
         <Suspense fallback={<PanelLoader />}>
           {activeNav === "spaces" && <div className="flex-1 min-h-0"><SpacesView users={users} chats={chats} activeChannel={activeChannel} onSelectChat={handleSelectChat} onSelectChannel={(ch) => setActiveChannel(ch)} onReplyToStatus={handleStatusReply} /></div>}
-          {activeNav === "you" && <div className="flex-1 min-h-0"><SettingsPanel initialView={manageSignal?.view} onOpenChat={(u) => handleSelectUser(u as User)} /></div>}
+          {activeNav === "you" && <div className="flex-1 min-h-0"><SettingsPanel initialView={manageSignal?.view} txSignal={txViewSignal} onOpenChat={(u) => handleSelectUser(u as User)} /></div>}
         </Suspense>
       </div>
 

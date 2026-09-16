@@ -51,7 +51,7 @@ const fullChatInclude = {
  * bounded query for the whole batch. Groups and non-owners get null.
  * Public fields only (see toPublicBusiness).
  */
-async function attachBusinessContext<
+export async function attachBusinessContext<
   T extends { id: string; isGroup: boolean; members: any[] }
 >(chats: T[], myUserId: string): Promise<(T & { business: any | null })[]> {
   const otherIds = new Set<string>();

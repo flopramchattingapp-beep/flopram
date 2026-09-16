@@ -296,6 +296,16 @@ export const chatsApi = {
   get: (id: string) => fetchApi(`/chats/${id}`),
   create: (data: { participantId?: string; participantIds?: string[]; isGroup?: boolean; name?: string }) =>
     fetchApi("/chats", { method: "POST", body: JSON.stringify(data) }),
+  /**
+   * Transaction → chat context (Stage 15). Server verifies ownership,
+   * derives the counterparty, and resolves (or creates) the existing
+   * 1:1 DM — the ONLY client input is the transaction id. Returns the
+   * chat plus a live context projection (current status included).
+   */
+  orderContext: (orderId: string) =>
+    fetchApi("/chats/order-context", { method: "POST", body: JSON.stringify({ orderId }) }),
+  bookingContext: (bookingId: string) =>
+    fetchApi("/chats/booking-context", { method: "POST", body: JSON.stringify({ bookingId }) }),
   users: () => fetchApi("/chats/users"),
   updateGroup: (id: string, data: FormData | { name?: string; avatar?: string; description?: string; wallpaper?: string; disappearingMessagesDuration?: string; onlyAdminsSend?: boolean; onlyAdminsEdit?: boolean }) =>
     fetchApi(`/chats/${id}/group`, {

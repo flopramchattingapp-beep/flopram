@@ -18,7 +18,10 @@ interface OrdersViewProps {
   layout: "overlay" | "embedded";
   onBack?: () => void;
   /** Open a DM with the business. Absent hides chat actions. */
-  onChat?: (owner: { id: string; username: string; avatar: string | null }) => void;
+  onChat?: (
+    owner: { id: string; username: string; avatar: string | null },
+    tx?: { kind: "order" | "booking"; id: string } | null
+  ) => void;
   /** Open one order's detail immediately (hub deep-link). */
   initialSelectedId?: string | null;
 }
@@ -180,11 +183,14 @@ export default function OrdersView({ layout, onBack, onChat, initialSelectedId }
             variant="secondary"
             fullWidth
             onClick={() =>
-              onChat({
-                id: detail.business!.userId || (detail.business as any).id || "",
-                username: detail.business!.username || "business",
-                avatar: detail.business!.avatar || null,
-              })
+              onChat(
+                {
+                  id: detail.business!.userId || (detail.business as any).id || "",
+                  username: detail.business!.username || "business",
+                  avatar: detail.business!.avatar || null,
+                },
+                { kind: "order", id: detail.id }
+              )
             }
           >
             <MessageCircle className="w-4 h-4" /> Chat with business

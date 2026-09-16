@@ -253,11 +253,17 @@ const GROUPS_VISIBILITY_OPTIONS = [
 
 export default function SettingsPanel({
   initialView,
+  txSignal,
   onOpenChat,
 }: {
   initialView?: SettingsView;
+  /** Open one transaction's existing detail (from a chat context card). */
+  txSignal?: { view: "orders" | "bookings" | "activity"; id: string; nonce: number } | null;
   /** Open a DM (used for order follow-ups). Absent hides chat actions. */
-  onOpenChat?: (u: { id: string; username: string; avatar: string | null }) => void;
+  onOpenChat?: (
+    u: { id: string; username: string; avatar: string | null },
+    tx?: { kind: "order" | "booking"; id: string } | null
+  ) => void;
 }) {
   const { user, logout, updateUser } = useAuth();
   const { theme, setTheme, accentColor, setAccentColor } = useTheme();
@@ -277,6 +283,21 @@ export default function SettingsPanel({
   useEffect(() => {
     if (initialView) setView(initialView);
   }, [initialView]);
+  // Transaction detail signal (e.g. View order from a chat context
+  // card). Opens the existing detail view with the item preselected.
+  useEffect(() => {
+    if (txSignal && (txSignal.view === "orders" || txSignal.view === "bookings")) {
+      if (txSignal.view === "orders") {
+        setDeepOrderId(txSignal.id);
+        setDeepBookingId(null);
+      } else {
+        setDeepBookingId(txSignal.id);
+        setDeepOrderId(null);
+      }
+      setView(txSignal.view);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [txSignal?.nonce]);
   const [editingPhone, setEditingPhone] = useState(false);
   const [securityNotifications, setSecurityNotifications] = useState(
     user?.securityNotifications !== false,

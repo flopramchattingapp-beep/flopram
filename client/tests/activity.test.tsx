@@ -95,7 +95,10 @@ describe("ActivityView (customer hub)", () => {
     expect(onViewBooking).toHaveBeenCalledWith("b1");
     const chats = screen.getAllByRole("button", { name: /Message Ada Salon/ });
     fireEvent.click(chats[0]);
-    expect(onChat).toHaveBeenCalledWith({ id: "u-a", username: "ada", avatar: null });
+    expect(onChat).toHaveBeenCalledWith(
+      { id: "u-a", username: "ada", avatar: null },
+      { kind: "booking", id: "b1" }
+    );
   });
 
   it("shows honest empty and error states with retry", async () => {

@@ -17,7 +17,10 @@ export default function BusinessSetup({
   onChat,
 }: {
   /** Open a DM (used to message customers about their orders). */
-  onChat?: (u: { id: string; username: string; avatar: string | null }) => void;
+  onChat?: (
+    u: { id: string; username: string; avatar: string | null },
+    tx?: { kind: "order" | "booking"; id: string } | null
+  ) => void;
 }) {
   const { user } = useAuth();
   const [profile, setProfile] = useState<any>({});
@@ -179,7 +182,7 @@ export default function BusinessSetup({
       <div className="pt-2 border-t border-gray-800">
         <h4 className="text-white text-sm font-semibold mb-1">Orders</h4>
         <p className="text-gray-500 text-xs mb-2.5">Incoming customer orders. Move each one through its lifecycle.</p>
-        <BusinessOrdersView onChat={onChat ? (u) => onChat(u) : undefined} />
+        <BusinessOrdersView onChat={onChat ? (u, tx) => onChat(u, tx) : undefined} />
       </div>
 
       <div className="pt-2 border-t border-gray-800">
@@ -191,7 +194,7 @@ export default function BusinessSetup({
       <div className="pt-2 border-t border-gray-800">
         <h4 className="text-white text-sm font-semibold mb-1">Bookings</h4>
         <p className="text-gray-500 text-xs mb-2.5">Incoming booking requests. Confirm each one along its lifecycle.</p>
-        <BusinessBookingsView onChat={onChat ? (u) => onChat(u) : undefined} />
+        <BusinessBookingsView onChat={onChat ? (u, tx) => onChat(u, tx) : undefined} />
       </div>
 
       <div className="pt-2 border-t border-gray-800">

@@ -79,7 +79,10 @@ describe("OrdersView (customer)", () => {
     render(<OrdersView layout="embedded" onChat={onChat} />);
     fireEvent.click(await screen.findByRole("button", { name: /Open order FP-ABCDEFGH/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Chat with business" }));
-    expect(onChat).toHaveBeenCalledWith({ id: "u-a", username: "ada", avatar: null });
+    expect(onChat).toHaveBeenCalledWith(
+      { id: "u-a", username: "ada", avatar: null },
+      { kind: "order", id: "o1" }
+    );
   });
 });
 

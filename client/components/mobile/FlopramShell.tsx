@@ -76,7 +76,10 @@ interface FlopramShellProps {
   /** Deep-link request into a settings view (e.g. business management). */
   settingsSignal?: { view: "business"; nonce: number } | null;
   /** Opens a DM with any user (used for order follow-ups). */
-  onOpenChat: (u: { id: string; username: string; avatar: string | null }) => void;
+  onOpenChat: (
+    u: { id: string; username: string; avatar: string | null },
+    tx?: { kind: "order" | "booking"; id: string } | null
+  ) => void;
   onSelectFolder: (id: string | null) => void;
   onChatAction?: (action: ChatListAction, chat: Chat) => void;
   /** Leave the current conversation view (edge-swipe / system back target). */
@@ -464,9 +467,9 @@ export default function FlopramShell(props: FlopramShellProps) {
               <Suspense fallback={<PanelFallback />}>
                 <SettingsPanel
                   initialView={props.settingsSignal?.view}
-                  onOpenChat={(u) => {
+                  onOpenChat={(u, tx) => {
                     setSecondary(null);
-                    props.onOpenChat(u);
+                    props.onOpenChat(u, tx);
                   }}
                 />
               </Suspense>

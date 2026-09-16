@@ -20,7 +20,10 @@ const BUSINESS_CANCELLABLE: BookingStatus[] = ["REQUESTED", "CONFIRMED"];
 
 interface BusinessBookingsViewProps {
   /** Message a customer about their booking. Absent hides the action. */
-  onChat?: (customer: { id: string; username: string; avatar: string | null }) => void;
+  onChat?: (
+    customer: { id: string; username: string; avatar: string | null },
+    tx?: { kind: "order" | "booking"; id: string } | null
+  ) => void;
 }
 
 /**
@@ -170,11 +173,14 @@ export default function BusinessBookingsView({ onChat }: BusinessBookingsViewPro
               variant="secondary"
               size="sm"
               onClick={() =>
-                onChat({
-                  id: detail.customer!.id!,
-                  username: detail.customer!.username || "",
-                  avatar: detail.customer!.avatar || null,
-                })
+                onChat(
+                  {
+                    id: detail.customer!.id!,
+                    username: detail.customer!.username || "",
+                    avatar: detail.customer!.avatar || null,
+                  },
+                  { kind: "booking", id: detail.id }
+                )
               }
             >
               Message customer

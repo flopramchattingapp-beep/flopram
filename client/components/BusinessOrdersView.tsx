@@ -21,7 +21,10 @@ const CANCELLABLE: OrderStatus[] = ["PENDING", "CONFIRMED", "PROCESSING", "READY
 
 interface BusinessOrdersViewProps {
   /** Message a customer about their order. Absent hides the action. */
-  onChat?: (customer: { id: string; username: string; avatar: string | null }) => void;
+  onChat?: (
+    customer: { id: string; username: string; avatar: string | null },
+    tx?: { kind: "order" | "booking"; id: string } | null
+  ) => void;
 }
 
 /**
@@ -131,7 +134,10 @@ export default function BusinessOrdersView({ onChat }: BusinessOrdersViewProps) 
           {detail.customer?.id && onChat && (
             <button
               onClick={() =>
-                onChat({ id: detail.customer!.id!, username: customerName, avatar: detail.customer!.avatar || null })
+                onChat(
+                  { id: detail.customer!.id!, username: customerName, avatar: detail.customer!.avatar || null },
+                  { kind: "order", id: detail.id }
+                )
               }
               aria-label={`Message ${customerName}`}
               className="inline-flex items-center h-9 px-3.5 rounded-full bg-surface border border-line-subtle text-caption font-semibold text-ink-secondary hover:text-ink-primary active:scale-95 transition-all flex-shrink-0"

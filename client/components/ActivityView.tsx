@@ -16,7 +16,10 @@ interface ActivityViewProps {
   layout: "overlay" | "embedded";
   onBack?: () => void;
   /** Open a DM with the business. Absent hides chat actions. */
-  onChat?: (owner: { id: string; username: string; avatar: string | null }) => void;
+  onChat?: (
+    owner: { id: string; username: string; avatar: string | null },
+    tx?: { kind: "order" | "booking"; id: string } | null
+  ) => void;
   /** Open an order/booking in its existing detail view. */
   onViewOrder?: (id: string) => void;
   onViewBooking?: (id: string) => void;
@@ -160,7 +163,7 @@ export default function ActivityView({ layout, onBack, onChat, onViewOrder, onVi
               <FlopramButton
                 variant="ghost"
                 size="sm"
-                onClick={() => onChat(owner)}
+                onClick={() => onChat(owner, { kind: f.kind, id: (f.item as { id: string }).id })}
                 className="min-h-[44px]"
                 aria-label={`Message ${displayName(f.item as CustomerOrder | Booking)}`}
               >

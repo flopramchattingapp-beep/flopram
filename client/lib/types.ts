@@ -339,6 +339,25 @@ export interface ActivityResponse {
   feed: ActivityFeedItem[];
 }
 
+/**
+ * Transaction → chat context (Stage 15). A live server-derived projection
+ * over one Order or Booking, held per open conversation and replaced when
+ * another transaction is explicitly opened. Never stored, never trusted
+ * from the client — the server re-derives it on every open.
+ */
+export type TransactionKind = "order" | "booking";
+
+export interface TransactionContext {
+  kind: TransactionKind;
+  item: CustomerOrder | Booking;
+}
+
+/** Minimal request to open context: the transaction id only. */
+export interface TransactionRequest {
+  kind: TransactionKind;
+  id: string;
+}
+
 export interface Chat {
   id: string;
   name: string | null;

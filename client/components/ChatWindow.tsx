@@ -77,6 +77,8 @@ import { featuresApi, ephemeralApi } from "@/lib/api";
 import Tooltip from "./ui/Tooltip";
 import UserProfileModal from "./UserProfileModal";
 import ChatHeader from "./ChatHeader";
+import TransactionContextCard from "./TransactionContextCard";
+import type { TransactionContext } from "@/lib/types";
 import StatusViewer from "./StatusViewer";
 import { useToast } from "./ToastProvider";
 
@@ -109,6 +111,11 @@ interface ChatWindowProps {
   /** One-shot editable inquiry draft (e.g. from a catalog item). Applied
    *  to the composer once; ordinary typing/sending afterwards is untouched. */
   inquiryDraft?: string | null;
+  /** Live transaction projection for this conversation (Stage 15). Absent
+   *  leaves the chat UI byte-identical to an ordinary conversation. */
+  txContext?: TransactionContext | null;
+  /** Navigate to the existing order/booking detail for the context. */
+  onViewTransaction?: (context: TransactionContext) => void;
 }
 
 export default function ChatWindow({
@@ -132,6 +139,8 @@ export default function ChatWindow({
   onStatusReply,
   onStatusesViewed,
   inquiryDraft,
+  txContext = null,
+  onViewTransaction,
 }: ChatWindowProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -1258,6 +1267,10 @@ export default function ChatWindow({
             )}
           </div>
         </ChatHeader>
+
+      {txContext && onViewTransaction && (
+        <TransactionContextCard context={txContext} onView={onViewTransaction} />
+      )}
 
       {!sockConnected && (
         <div className="relative z-10 px-4 py-2 bg-amber-500/10 border-b border-amber-500/20 flex items-center justify-center gap-2">
