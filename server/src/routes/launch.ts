@@ -9,6 +9,7 @@ import {
   upsertBusinessProfile,
   toPublicBusiness,
   normalizeBusinessSearchParams,
+  BUSINESS_PUBLIC_SELECT,
 } from "../lib/business";
 
 const router = Router();
@@ -408,17 +409,7 @@ router.put("/business-profile", authenticate, async (req: AuthRequest, res: Resp
 // see toPublicBusiness. Search requires a query or category so the
 // endpoint cannot be used to dump every profile.
 
-const PUBLIC_PROFILE_SELECT = {
-  userId: true,
-  businessName: true,
-  category: true,
-  description: true,
-  hours: true,
-  address: true,
-  website: true,
-  updatedAt: true,
-  user: { select: { username: true, avatar: true, isVerified: true } },
-} as const;
+const PUBLIC_PROFILE_SELECT = BUSINESS_PUBLIC_SELECT;
 
 router.get("/businesses", authenticate, async (req: AuthRequest, res: Response) => {
   try {

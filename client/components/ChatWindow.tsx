@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Chat, Message, User, StatusGroup } from "@/lib/types";
+import { businessNameOf } from "@/lib/business";
 import { useAuth } from "@/hooks/useAuth";
 import { useSocket } from "@/hooks/useSocket";
 import {
@@ -860,6 +861,8 @@ export default function ChatWindow({
   };
   const getChatName = () => {
     if (chat.name) return chat.name;
+    const businessName = businessNameOf(chat);
+    if (businessName) return businessName;
     const other = chat.members.find((m) => m.id !== user?.id);
     let nick: Record<string, string> = {};
     try {
@@ -1707,6 +1710,7 @@ export default function ChatWindow({
             avatar: m.avatar,
           }))}
           chatId={chat.id}
+          businessName={businessNameOf(chat)}
         />
       </div>
     </div>

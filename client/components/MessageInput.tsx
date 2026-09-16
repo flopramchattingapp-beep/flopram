@@ -2,7 +2,9 @@
 
 import { useState, useRef, useEffect } from "react";
 import { Send, Mic, X, Pencil, Paperclip, Smile, Eye, Sparkles, BarChart3, CircleDollarSign } from "lucide-react";
-import AttachmentMenu, { AttachmentKind } from "./AttachmentMenu";
+import AttachmentMenu from "./AttachmentMenu";
+import type { AttachmentKind } from "./attachments";
+import { BUSINESS_INQUIRIES, applyInquiryDraft } from "@/lib/business";
 import { Message } from "@/lib/types";
 import { messagesApi, paymentsApi } from "@/lib/api";
 import MemberPicker from "./MemberPicker";
@@ -38,6 +40,9 @@ interface MessageInputProps {
   currentUserId?: string;
   members?: { id: string; username: string; avatar: string | null }[];
   chatId?: string;
+  /** Trusted business name for this conversation (Stage 8). When set,
+   *  quick inquiry starters appear above the composer as editable drafts. */
+  businessName?: string | null;
 }
 
 export default function MessageInput({
@@ -45,6 +50,7 @@ export default function MessageInput({
   onSendVoice, onSendLocation, onSendContact,
   onPaymentSent,
   replyTo, onCancelReply, disabled, initialText, editing, onCancelEdit, currentUserId, members, chatId,
+  businessName,
 }: MessageInputProps) {
   const [text, setText] = useState(initialText || "");
   const [pendingAttachment, setPendingAttachment] = useState<File | null>(null);
@@ -621,6 +627,30 @@ export default function MessageInput({
           onSchedule={chatId ? () => { setShowSchedule(true); setShowSheet(false); } : undefined}
           onToggleViewOnce={() => { setViewOnce((v) => !v); }}
         />
+      )}
+
+      {/* Business inquiry starters: editable drafts, sent as normal messages */}
+      {businessName && !disabled && !isRecording && (
+        <div
+          className="flex gap-1.5 overflow-x-auto pb-2 -mx-1 px-1"
+          role="group"
+          aria-label={`Ask ${businessName}`}
+        >
+          {BUSINESS_INQUIRIES.map((inq) => (
+            <button
+              key={inq.id}
+              type="button"
+              onClick={() => {
+                setText((t) => applyInquiryDraft(t, inq.draft));
+                composerRef.current?.focus();
+              }}
+              aria-label={`Ask about ${inq.label.toLowerCase()}`}
+              className="h-8 px-3 rounded-full text-[13px] font-medium whitespace-nowrap flex-shrink-0 bg-white/[0.04] border border-white/[0.08] text-white/70 hover:text-white hover:bg-white/[0.08] active:scale-95 transition-all"
+            >
+              {inq.label}
+            </button>
+          ))}
+        </div>
       )}
 
       {/* Floating glass capsule: attachment · text · emoji · voice/send */}

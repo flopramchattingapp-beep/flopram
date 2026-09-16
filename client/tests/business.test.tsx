@@ -3,12 +3,21 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import BusinessProfileView from "../components/BusinessProfileView";
 import BusinessDiscovery from "../components/BusinessDiscovery";
 import BusinessSetup from "../components/BusinessSetup";
+import ConversationList from "../components/ConversationList";
+import MessageInput from "../components/MessageInput";
 import { ToastProvider } from "../components/ToastProvider";
+import { DeviceProvider } from "../context/DeviceContext";
 import { launchApi } from "../lib/api";
+import {
+  businessNameOf,
+  BUSINESS_INQUIRIES,
+  applyInquiryDraft,
+} from "../lib/business";
 
-vi.mock("../context/DeviceContext", () => ({
-  useDeviceContext: () => ({ isMobile: false }),
-}));
+vi.mock("../context/DeviceContext", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../context/DeviceContext")>();
+  return { ...actual, useDeviceContext: () => ({ isMobile: false }) };
+});
 
 vi.mock("../hooks/useAuth", () => ({
   useAuth: () => ({ user: { id: "owner-1", username: "ada", avatar: null, isVerified: false } }),
@@ -128,6 +137,97 @@ describe("BusinessDiscovery owner", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Open Ada Salon/ }));
     fireEvent.click(screen.getByRole("button", { name: "Manage this business" }));
     expect(onManage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("business conversation display helpers", () => {
+  const bizChat: any = {
+    id: "c1",
+    isGroup: false,
+    business: { userId: "owner-b", businessName: "Ada Salon" },
+  };
+
+  it("prefers the trusted business name on 1:1 chats only", () => {
+    expect(businessNameOf(bizChat)).toBe("Ada Salon");
+    expect(businessNameOf({ isGroup: true, business: bizChat.business })).toBeNull();
+    expect(businessNameOf({ isGroup: false, business: null })).toBeNull();
+    expect(businessNameOf({ isGroup: false })).toBeNull();
+    expect(businessNameOf({ isGroup: false, business: { businessName: "  " } } as any)).toBeNull();
+  });
+
+  it("ships a fixed set of generic inquiry starters", () => {
+    expect(BUSINESS_INQUIRIES).toHaveLength(4);
+    for (const inq of BUSINESS_INQUIRIES) {
+      expect(inq.label.length).toBeGreaterThan(0);
+      expect(inq.draft.endsWith("?")).toBe(true);
+    }
+  });
+
+  it("inserts drafts without duplicating or destroying text", () => {
+    expect(applyInquiryDraft("", "Q?")).toBe("Q?");
+    expect(applyInquiryDraft("  ", "Q?")).toBe("Q?");
+    expect(applyInquiryDraft("hello", "Q?")).toBe("hello\nQ?");
+    expect(applyInquiryDraft("Q?", "Q?")).toBe("Q?");
+  });
+});
+
+describe("business conversation UI", () => {
+  const bizChat: any = {
+    id: "c1",
+    name: null,
+    isGroup: false,
+    avatar: null,
+    unreadCount: 0,
+    lastMessage: null,
+    pinnedMessageId: null,
+    members: [
+      { id: "owner-1", username: "me", avatar: null, online: false },
+      { id: "owner-b", username: "ada", avatar: null, online: true },
+    ],
+    business: { userId: "owner-b", businessName: "Ada Salon", category: "Beauty" },
+  };
+  const plainChat: any = { ...bizChat, id: "c2", business: null };
+
+  const listProps = (chats: any[]) => ({
+    chats,
+    users: [],
+    activeChat: null,
+    onSelectChat: () => {},
+    onSelectUser: () => {},
+    onNewChat: () => {},
+  });
+
+  it("shows the business name and tag on business chats only", () => {
+    vi.spyOn(launchApi, "getSaved").mockResolvedValue([]);
+    const { unmount } = render(<ConversationList {...listProps([bizChat])} />);
+    expect(screen.getByText("Ada Salon")).toBeInTheDocument();
+    expect(screen.getByText("Business")).toBeInTheDocument();
+    unmount();
+    render(<ConversationList {...listProps([plainChat])} />);
+    expect(screen.queryByText("Business")).toBeNull();
+  });
+
+  it("shows inquiry starters only for business conversations", () => {
+    const base = {
+      onSendText: () => {},
+      onSendFile: () => {},
+      onTyping: () => {},
+      onStopTyping: () => {},
+    };
+    const wrap = (ui: JSX.Element) =>
+      render(
+        <DeviceProvider>
+          <ToastProvider>{ui}</ToastProvider>
+        </DeviceProvider>
+      );
+    const { unmount } = wrap(<MessageInput {...base} businessName="Ada Salon" />);
+    expect(screen.getByRole("group", { name: "Ask Ada Salon" })).toBeInTheDocument();
+    const chip = screen.getByRole("button", { name: "Ask about hours" });
+    fireEvent.click(chip);
+    expect(screen.getByPlaceholderText("Message…")).toHaveValue("What are your opening hours?");
+    unmount();
+    wrap(<MessageInput {...base} />);
+    expect(screen.queryByRole("button", { name: /Ask about/ })).toBeNull();
   });
 });
 

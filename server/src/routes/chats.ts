@@ -2,6 +2,11 @@ import { Router, Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authenticate, AuthRequest } from "../middleware/auth";
 import { upload } from "../middleware/upload";
+import {
+  toPublicBusiness,
+  selectBusinessForChat,
+  BUSINESS_PUBLIC_SELECT,
+} from "../lib/business";
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -39,6 +44,43 @@ const fullChatInclude = {
   },
 };
 
+/**
+ * Attach trusted business context to 1:1 conversations (Stage 8).
+ * The association is derived server-side: for a strict 1:1 DM, the OTHER
+ * participant's real BusinessProfile row — looked up by ownership, one
+ * bounded query for the whole batch. Groups and non-owners get null.
+ * Public fields only (see toPublicBusiness).
+ */
+async function attachBusinessContext<
+  T extends { id: string; isGroup: boolean; members: any[] }
+>(chats: T[], myUserId: string): Promise<(T & { business: any | null })[]> {
+  const otherIds = new Set<string>();
+  for (const chat of chats) {
+    if (chat.isGroup) continue;
+    const others = chat.members
+      .map((m: any) => m.userId ?? m.id)
+      .filter((id: any) => typeof id === "string" && id.length > 0 && id !== myUserId);
+    if (others.length === 1) otherIds.add(others[0]);
+  }
+  const byUser: Record<string, any> = {};
+  if (otherIds.size > 0) {
+    const rows = await prisma.businessProfile.findMany({
+      where: { userId: { in: [...otherIds] } },
+      select: BUSINESS_PUBLIC_SELECT,
+    });
+    for (const row of rows) byUser[row.userId] = toPublicBusiness(row);
+  }
+  return chats.map((chat) => ({
+    ...chat,
+    business: selectBusinessForChat({
+      isGroup: chat.isGroup,
+      memberUserIds: chat.members.map((m: any) => m.userId ?? m.id),
+      myUserId,
+      profilesByUserId: byUser,
+    }),
+  }));
+}
+
 router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const chats = await prisma.chat.findMany({
@@ -69,7 +111,7 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
       createdAt: chat.createdAt,
     }));
 
-    return res.json(formatted);
+    return res.json(await attachBusinessContext(formatted, req.userId!));
   } catch {
     return res.status(500).json({ error: "Server error" });
   }
@@ -134,7 +176,8 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
         ...existing,
         members: existing.members.filter((m: any) => !m.user.isAdmin).map((m) => ({ ...m.user, role: m.role })),
       };
-      return res.json(formatted);
+      const [withBusiness] = await attachBusinessContext([formatted], req.userId!);
+      return res.json(withBusiness);
     }
 
     const chat = await prisma.chat.create({
@@ -151,7 +194,8 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
       ...chat,
       members: chat.members.filter((m: any) => !m.user.isAdmin).map((m) => ({ ...m.user, role: m.role })),
     };
-    return res.status(201).json(formatted);
+    const [created] = await attachBusinessContext([formatted], req.userId!);
+    return res.status(201).json(created);
   } catch {
     return res.status(500).json({ error: "Server error" });
   }
@@ -185,7 +229,8 @@ router.get("/:id", authenticate, async (req: AuthRequest, res: Response) => {
       ...chat,
       members: chat.members.filter((m: any) => !m.user.isAdmin).map((m) => ({ ...m.user, role: m.role })),
     };
-    return res.json(formatted);
+    const [withBusiness] = await attachBusinessContext([formatted], req.userId!);
+    return res.json(withBusiness);
   } catch {
     return res.status(500).json({ error: "Server error" });
   }

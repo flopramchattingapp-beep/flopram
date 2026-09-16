@@ -3,6 +3,7 @@ import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
 import { PrismaClient } from "@prisma/client";
 import { sendPushNotification } from "../routes/push";
+import { isChatMember } from "../lib/membership";
 
 const prisma = new PrismaClient();
 
@@ -150,7 +151,13 @@ export const setupSocket = (httpServer: HttpServer) => {
     userChats.forEach((chat) => socket.join(chat.chatId));
 
     socket.on("join-chat", (chatId: string) => {
-      socket.join(chatId);
+      // Membership gate: joining an arbitrary room would let any
+      // authenticated socket eavesdrop on that conversation's events.
+      isChatMember(prisma, chatId, userId)
+        .then((ok) => {
+          if (ok) socket.join(chatId);
+        })
+        .catch(() => {});
     });
 
     socket.on("send-message", async (data: {
@@ -179,6 +186,13 @@ export const setupSocket = (httpServer: HttpServer) => {
           include: { members: { select: { userId: true } } },
         });
         if (!chatRecord) return fail("Chat not found");
+        // Membership gate (mirrors REST POST /messages): never let a
+        // non-member persist or broadcast into a conversation. Generic
+        // message so outsiders learn nothing about the chat's existence.
+        // Members were already loaded with the chat above — no extra query.
+        if (!chatRecord.members.some((m) => m.userId === userId)) {
+          return fail("Chat not found");
+        }
         if (!chatRecord.isGroup) {
           const other = chatRecord.members.find((m) => m.userId !== userId);
           if (other && (await isBlockedBetween(userId, other.userId))) {

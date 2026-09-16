@@ -115,6 +115,40 @@ export function upsertBusinessProfile(
   });
 }
 
+/** Prisma select for the public business subset (query shape only). */
+export const BUSINESS_PUBLIC_SELECT = {
+  userId: true,
+  businessName: true,
+  category: true,
+  description: true,
+  hours: true,
+  address: true,
+  website: true,
+  updatedAt: true,
+  user: { select: { username: true, avatar: true, isVerified: true } },
+} as const;
+
+/**
+ * Resolve which business (if any) a conversation carries — Stage 8.
+ * Only strict 1:1 DMs qualify, and only via the OTHER participant's real
+ * profile row. Groups, self-chats and unknown owners yield null. There is
+ * deliberately no businessId parameter: callers cannot attach someone
+ * else's business identity to a conversation.
+ */
+export function selectBusinessForChat(args: {
+  isGroup: boolean;
+  memberUserIds: string[];
+  myUserId: string;
+  profilesByUserId: Record<string, any>;
+}): any | null {
+  if (args.isGroup) return null;
+  const others = (args.memberUserIds || []).filter(
+    (id) => typeof id === "string" && id.length > 0 && id !== args.myUserId
+  );
+  if (others.length !== 1) return null;
+  return args.profilesByUserId[others[0]] ?? null;
+}
+
 /**
  * Exact public field set for business discovery + public profiles.
  * Anything not listed here (email, phone, tokens, internals) is private.

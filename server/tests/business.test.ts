@@ -2,6 +2,7 @@ import {
   validateBusinessProfileInput,
   upsertBusinessProfile,
   toPublicBusiness,
+  selectBusinessForChat,
   normalizeBusinessSearchParams,
   PUBLIC_BUSINESS_KEYS,
   BUSINESS_SEARCH_MAX_LIMIT,
@@ -106,6 +107,40 @@ describe("business foundation", () => {
           expect(Object.keys(res.value!).sort()).toEqual(["businessName"]);
         }
       }
+    });
+  });
+
+  describe("selectBusinessForChat (conversation context)", () => {
+    const profile = { userId: "owner-b", businessName: "Ada Salon" };
+    const byUser = { "owner-b": profile, stranger: { userId: "stranger" } };
+
+    it("resolves the other participant's real profile in a 1:1 DM", () => {
+      expect(
+        selectBusinessForChat({ isGroup: false, memberUserIds: ["me", "owner-b"], myUserId: "me", profilesByUserId: byUser })
+      ).toBe(profile);
+    });
+
+    it("returns null for groups, self-chats and unknown owners", () => {
+      expect(
+        selectBusinessForChat({ isGroup: true, memberUserIds: ["me", "owner-b"], myUserId: "me", profilesByUserId: byUser })
+      ).toBeNull();
+      expect(
+        selectBusinessForChat({ isGroup: false, memberUserIds: ["me", "plain"], myUserId: "me", profilesByUserId: byUser })
+      ).toBeNull();
+      expect(
+        selectBusinessForChat({ isGroup: false, memberUserIds: ["me"], myUserId: "me", profilesByUserId: byUser })
+      ).toBeNull();
+      expect(
+        selectBusinessForChat({ isGroup: false, memberUserIds: ["me", "a", "b"], myUserId: "me", profilesByUserId: byUser })
+      ).toBeNull();
+    });
+
+    it("never attaches a third party's business (no client businessId exists)", () => {
+      // Even with a stranger's profile cached, a DM with owner-b resolves
+      // to owner-b only — there is no parameter to claim otherwise.
+      expect(
+        selectBusinessForChat({ isGroup: false, memberUserIds: ["me", "owner-b"], myUserId: "me", profilesByUserId: byUser })
+      ).not.toBe(byUser.stranger);
     });
   });
 

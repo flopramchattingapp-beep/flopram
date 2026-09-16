@@ -70,6 +70,12 @@ export interface Chat {
   temporalZone?: string;
   mood?: string;
   members: ChatMember[];
+  /**
+   * Trusted business context (Stage 8): present only on 1:1
+   * conversations whose other participant owns a BusinessProfile.
+   * Resolved server-side from real ownership — never client-supplied.
+   */
+  business?: BusinessPublic | null;
   lastMessage: Message | null;
   pinnedMessage?: Message | null;
   unreadCount: number;

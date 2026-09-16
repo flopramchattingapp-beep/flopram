@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 // NOTE: Ghost entry point renders via GhostModeButton (own chrome).
 import { Chat, User, StatusGroup } from "@/lib/types";
+import { businessNameOf } from "@/lib/business";
 import { resolveMediaUrl } from "@/lib/media";
 import { launchApi } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
@@ -93,7 +94,7 @@ function EmptyState({
       <span className="w-20 h-20 rounded-full glass flex items-center justify-center mb-4 shadow-card">
         {icon}
       </span>
-      <p className="text-h4 text-white">{title}</p>
+      <p className="text-h4 text-ink-primary">{title}</p>
       <p className="text-body-sm text-white/40 mt-1.5 max-w-[240px]">{sub}</p>
       {actionLabel && onAction && (
         <FlopramButton variant="accent" size="sm" className="mt-5" onClick={onAction}>
@@ -294,6 +295,8 @@ export default function ConversationList({
 
   const getChatName = (chat: Chat) => {
     if (chat.name) return chat.name;
+    const businessName = businessNameOf(chat);
+    if (businessName) return businessName;
     const other = chat.members.find((m) => m.id !== user?.id);
     return other?.username || "Unknown";
   };
@@ -435,7 +438,7 @@ export default function ConversationList({
           <div className="flex-1 min-w-0 py-px">
             <div className="flex items-baseline gap-1.5">
               {hasPinned && <Pin className="w-3 h-3 flex-shrink-0 text-sky-300/60 self-center" />}
-              <span className={`text-[15px] truncate ${hasUnread ? "font-semibold text-white" : "font-medium text-white/85"}`}>
+              <span className={`text-[15px] truncate ${hasUnread ? "font-semibold text-ink-primary" : "font-medium text-white/85"}`}>
                 {getChatName(chat)}
               </span>
               {isChatVerified(chat) && <VerifiedBadge size={13} />}
@@ -465,6 +468,11 @@ export default function ConversationList({
               )}
             </div>
             <div className="flex items-center gap-1.5 mt-1 text-[11px] text-white/30">
+              {!chat.isGroup && chat.business && (
+                <span className="inline-flex items-center gap-1 text-sky-300/80 font-medium">
+                  Business
+                </span>
+              )}
               {isPrivate && (
                 <span className="inline-flex items-center gap-1 text-sky-300/80 font-medium">
                   <Lock className="w-3 h-3" /> Private
@@ -570,12 +578,12 @@ export default function ConversationList({
           <button
             onClick={onNewChat}
             aria-label="New conversation"
-            className="w-11 h-11 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 active:scale-95 transition-all flopram-focus flex-shrink-0"
+            className="w-11 h-11 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-center text-white/70 hover:text-ink-primary hover:bg-white/10 active:scale-95 transition-all flopram-focus flex-shrink-0"
           >
             <Plus className="w-5 h-5" strokeWidth={2.2} />
           </button>
         </div>
-        <h2 className="text-white font-bold tracking-tight leading-none mt-2 text-[28px]">Chats</h2>
+        <h2 className="text-ink-primary font-bold tracking-tight leading-none mt-2 text-[28px]">Chats</h2>
         <p className="text-xs text-white/40 mt-0.5">
           Your private conversations
           {unreadChats.length > 0 && (
@@ -591,14 +599,14 @@ export default function ConversationList({
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search anything..."
             aria-label="Search conversations, people, channels"
-            className="w-full h-[48px] pl-11 pr-10 rounded-[18px] bg-white/[0.04] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] text-white text-[15px] placeholder:text-white/30 focus:outline-none focus:border-cyan-300/30 focus:bg-white/[0.06] transition-colors"
+            className="w-full h-[48px] pl-11 pr-10 rounded-[18px] bg-white/[0.04] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] text-ink-primary text-[15px] placeholder:text-white/30 focus:outline-none focus:border-cyan-300/30 focus:bg-white/[0.06] transition-colors"
           />
           {search && (
             <button
               type="button"
               onClick={() => setSearch("")}
               aria-label="Clear search"
-              className="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-white/60 hover:text-white active:scale-95 transition-all"
+              className="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-white/60 hover:text-ink-primary active:scale-95 transition-all"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -639,7 +647,7 @@ export default function ConversationList({
               <button
                 onClick={onOpenFolders}
                 aria-label="Manage folders"
-                className="px-3 h-[34px] rounded-full bg-white/[0.04] border border-dashed border-white/15 text-white/40 hover:text-white text-xs font-medium whitespace-nowrap active:scale-[0.98] transition-all flex-shrink-0"
+                className="px-3 h-[34px] rounded-full bg-white/[0.04] border border-dashed border-white/15 text-white/40 hover:text-ink-primary text-xs font-medium whitespace-nowrap active:scale-[0.98] transition-all flex-shrink-0"
               >
                 + Folder
               </button>
@@ -679,7 +687,7 @@ export default function ConversationList({
                     />
                   </button>
                   <button onClick={() => onSelectUser(u)} className="flex-1 min-w-0 text-left">
-                    <p className="text-[15px] font-medium text-white flex items-center gap-1.5">
+                    <p className="text-[15px] font-medium text-ink-primary flex items-center gap-1.5">
                       @{u.username}
                       {(u as any)?.isVerified && <VerifiedBadge size={13} />}
                     </p>
@@ -691,7 +699,7 @@ export default function ConversationList({
                     <button
                       onClick={(e) => { e.stopPropagation(); setProfileUser(u); }}
                       aria-label="View profile"
-                      className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/40 hover:text-white hover:bg-white/10 active:scale-95 transition-all flex-shrink-0"
+                      className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/40 hover:text-ink-primary hover:bg-white/10 active:scale-95 transition-all flex-shrink-0"
                     >
                       <UserIcon className="w-4 h-4" />
                     </button>
@@ -711,7 +719,7 @@ export default function ConversationList({
                       <Lock className="w-5 h-5 text-sky-300" />
                     </span>
                     <span className="flex-1 min-w-0">
-                      <span className="flex items-center gap-1.5 text-[13px] font-semibold tracking-[0.14em] text-white">
+                      <span className="flex items-center gap-1.5 text-[13px] font-semibold tracking-[0.14em] text-ink-primary">
                         PRIVATE VAULT
                       </span>
                       <span className="block text-xs text-white/45 mt-0.5">
@@ -731,7 +739,7 @@ export default function ConversationList({
                     <Megaphone className="w-5 h-5" />
                   </span>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-white truncate">{bl.name}</p>
+                    <p className="text-sm font-medium text-ink-primary truncate">{bl.name}</p>
                     <p className="text-xs text-white/40">{bl.members?.length || 0} recipients · Broadcast</p>
                   </div>
                 </div>
@@ -779,7 +787,7 @@ export default function ConversationList({
                     >
                       <FlopramAvatar username={u.username} src={resolveMediaUrl(u.avatar) || undefined} size="sm" showStatus={false} />
                       <span className="flex-1 min-w-0">
-                        <span className="block text-sm font-medium text-white truncate">@{u.username}</span>
+                        <span className="block text-sm font-medium text-ink-primary truncate">@{u.username}</span>
                         <span className={`block text-[11px] ${u.online ? "text-sky-300" : "text-white/35"}`}>
                           {u.online ? "Online" : "Start a conversation"}
                         </span>
@@ -812,7 +820,7 @@ export default function ConversationList({
               <MessageSquarePlus className="w-4 h-4 text-white" />
             </span>
             <span>
-              <span className="block text-sm font-medium text-white">New conversation</span>
+              <span className="block text-sm font-medium text-ink-primary">New conversation</span>
               <span className="block text-[11px] text-white/40">Chat or group</span>
             </span>
           </button>
@@ -826,7 +834,7 @@ export default function ConversationList({
                 <Megaphone className="w-4 h-4 text-white" />
               </span>
               <span>
-                <span className="block text-sm font-medium text-white">Broadcast</span>
+                <span className="block text-sm font-medium text-ink-primary">Broadcast</span>
                 <span className="block text-[11px] text-white/40">One message, many people</span>
               </span>
             </button>
@@ -843,7 +851,7 @@ export default function ConversationList({
               <Ghost className="w-4 h-4 text-white" />
             </span>
             <span>
-              <span className="block text-sm font-medium text-white">Ghost room</span>
+              <span className="block text-sm font-medium text-ink-primary">Ghost room</span>
               <span className="block text-[11px] text-white/40">Vanishing conversation</span>
             </span>
           </button>
