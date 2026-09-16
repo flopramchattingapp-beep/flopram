@@ -195,7 +195,7 @@ import BusinessSetup from "./BusinessSetup";
 import SettingsHeader from "./settings/SettingsHeader";
 import Labs from "./Labs";
 
-type SettingsView =
+export type SettingsView =
   | "main"
   | "account"
   | "security"
@@ -245,10 +245,15 @@ const GROUPS_VISIBILITY_OPTIONS = [
   },
 ];
 
-export default function SettingsPanel() {
+export default function SettingsPanel({ initialView }: { initialView?: SettingsView }) {
   const { user, logout, updateUser } = useAuth();
   const { theme, setTheme, accentColor, setAccentColor } = useTheme();
   const [view, setView] = useState<SettingsView>("main");
+  // Deep-link support (e.g. Manage from your own public business
+  // profile). Follows prop changes; manual navigation always wins after.
+  useEffect(() => {
+    if (initialView) setView(initialView);
+  }, [initialView]);
   const [editingPhone, setEditingPhone] = useState(false);
   const [securityNotifications, setSecurityNotifications] = useState(
     user?.securityNotifications !== false,

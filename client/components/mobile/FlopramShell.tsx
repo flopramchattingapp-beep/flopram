@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   MessageCircle,
   Users,
@@ -71,6 +71,8 @@ interface FlopramShellProps {
   onOpenFolders: () => void;
   /** When provided, Home's Discover card opens business discovery. */
   onOpenDiscover?: () => void;
+  /** Deep-link request into a settings view (e.g. business management). */
+  settingsSignal?: { view: "business"; nonce: number } | null;
   onSelectFolder: (id: string | null) => void;
   onChatAction?: (action: ChatListAction, chat: Chat) => void;
   /** Leave the current conversation view (edge-swipe / system back target). */
@@ -206,6 +208,18 @@ export default function FlopramShell(props: FlopramShellProps) {
     setSecondary(v);
     setGridOpen(false);
   };
+
+  // Owner deep-link (Manage from your own public profile): open settings
+  // once per signal. Manual tab/secondary navigation always wins after.
+  const lastSignal = useRef(0);
+  useEffect(() => {
+    const nonce = props.settingsSignal?.nonce ?? 0;
+    if (props.settingsSignal && nonce !== lastSignal.current) {
+      lastSignal.current = nonce;
+      setSecondary("settings");
+      setGridOpen(false);
+    }
+  }, [props.settingsSignal]);
 
   const openSavedFromAnywhere = () => {
     setTab("chats");
@@ -443,7 +457,7 @@ export default function FlopramShell(props: FlopramShellProps) {
             )}
             {secondary === "settings" && (
               <Suspense fallback={<PanelFallback />}>
-                <SettingsPanel />
+                <SettingsPanel initialView={props.settingsSignal?.view} />
               </Suspense>
             )}
           </PageTransition>

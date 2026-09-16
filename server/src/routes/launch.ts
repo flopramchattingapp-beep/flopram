@@ -6,6 +6,7 @@ import { requireTier, getEffectiveTier, tierAtLeast, getStorageUsed, FREE_STORAG
 import { aiLimiter } from "../middleware/rateLimit";
 import {
   validateBusinessProfileInput,
+  upsertBusinessProfile,
   toPublicBusiness,
   normalizeBusinessSearchParams,
 } from "../lib/business";
@@ -392,11 +393,9 @@ router.put("/business-profile", authenticate, async (req: AuthRequest, res: Resp
   try {
     const parsed = validateBusinessProfileInput(req.body);
     if (!parsed.ok) return res.status(400).json({ error: parsed.error });
-    const profile = await prisma.businessProfile.upsert({
-      where: { userId: req.userId! },
-      create: { userId: req.userId!, ...parsed.value },
-      update: { ...parsed.value },
-    });
+    // Ownership is derived from the authenticated identity: callers can
+    // only ever write the profile whose userId matches their own.
+    const profile = await upsertBusinessProfile(prisma, req.userId!, parsed.value!);
     return res.json(profile);
   } catch (err: any) {
     return res.status(500).json({ error: err.message });

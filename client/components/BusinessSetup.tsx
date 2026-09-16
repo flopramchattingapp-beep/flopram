@@ -3,10 +3,18 @@
 import { useState, useEffect } from "react";
 import { launchApi } from "@/lib/api";
 import { useToast } from "@/components/ToastProvider";
+import { useAuth } from "@/hooks/useAuth";
+import BusinessProfileView from "@/components/BusinessProfileView";
+import { Skeleton } from "@/components/ui/Skeleton";
+import type { BusinessPublic } from "@/lib/types";
 
 export default function BusinessSetup() {
+  const { user } = useAuth();
   const [profile, setProfile] = useState<any>({});
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [showPreview, setShowPreview] = useState(false);
   const [tier, setTier] = useState("free");
   const [stats, setStats] = useState<any>(null);
   const [tokens, setTokens] = useState<any[]>([]);
@@ -14,7 +22,13 @@ export default function BusinessSetup() {
   const [newToken, setNewToken] = useState<string | null>(null);
   const { addToast } = useToast();
 
-  useEffect(() => { launchApi.getBusinessProfile().then(d => { if (d) setProfile(d); }).catch(() => {}); }, []);
+  useEffect(() => {
+    setLoading(true);
+    launchApi.getBusinessProfile()
+      .then(d => { if (d) setProfile(d); })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
   useEffect(() => {
     launchApi.getSubscription().then((s: any) => {
       const t = s?.effectiveTier || s?.tier || "free";
@@ -58,21 +72,81 @@ export default function BusinessSetup() {
   ];
 
   const handleSave = async () => {
+    const name = String(profile.businessName || "").trim();
+    if (!name) {
+      setFieldError("Give your business a name so customers can find it.");
+      return;
+    }
+    setFieldError(null);
     setSaving(true);
     try {
-      await launchApi.setBusinessProfile(profile);
+      await launchApi.setBusinessProfile({ ...profile, businessName: name });
+      setProfile((p: any) => ({ ...p, businessName: name }));
       addToast("Saved", "Business profile updated");
-    } catch { addToast("Error", "Failed to save"); }
+    } catch (err: any) {
+      addToast("Error", err?.message || "Failed to save. Check your connection and try again.");
+    }
     finally { setSaving(false); }
   };
 
+  const previewBusiness: BusinessPublic = {
+    userId: user?.id || "",
+    businessName: profile.businessName || null,
+    category: profile.category || null,
+    description: profile.description || null,
+    hours: profile.hours || null,
+    address: profile.address || null,
+    website: profile.website || null,
+    username: user?.username || null,
+    avatar: user?.avatar || null,
+    isVerified: !!(user as any)?.isVerified,
+    updatedAt: null,
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-2.5" aria-label="Loading business settings">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-11 rounded-lg" shimmer />
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
-      <p className="text-gray-400 text-xs">Set up your business profile to get verified and attract customers.</p>
+      <div>
+        <h4 className="text-white text-sm font-semibold">Your business</h4>
+        <p className="text-gray-400 text-xs mt-0.5">Only you can change this. Customers see the public preview below.</p>
+      </div>
       {fields.map(f => (
-        <div key={f.key}>{f.key === "description" ? <textarea value={profile[f.key] || ""} onChange={e => setProfile({ ...profile, [f.key]: e.target.value })} placeholder={f.label} rows={3} maxLength={f.max} className="w-full px-4 py-2.5 bg-gray-800 text-white rounded-lg border border-gray-700 focus:outline-none focus:border-green-500 text-sm resize-none" /> : <input type={f.type} value={profile[f.key] || ""} onChange={e => setProfile({ ...profile, [f.key]: e.target.value })} placeholder={f.label} maxLength={f.max} className="w-full px-4 py-2.5 bg-gray-800 text-white rounded-lg border border-gray-700 focus:outline-none focus:border-green-500 text-sm" />}</div>
+        <div key={f.key}>
+          <label htmlFor={`business-${f.key}`} className="block text-[13px] font-medium text-white/60 mb-1.5">{f.label}{f.key === "businessName" ? " *" : ""}</label>
+          {f.key === "description" ? <textarea id={`business-${f.key}`} value={profile[f.key] || ""} onChange={e => { setProfile({ ...profile, [f.key]: e.target.value }); if (f.key === "businessName") setFieldError(null); }} placeholder={f.label} rows={3} maxLength={f.max} className="w-full px-4 py-2.5 bg-gray-800 text-white rounded-lg border border-gray-700 focus:outline-none focus:border-green-500 text-sm resize-none" /> : <input id={`business-${f.key}`} type={f.type} value={profile[f.key] || ""} onChange={e => { setProfile({ ...profile, [f.key]: e.target.value }); if (f.key === "businessName") setFieldError(null); }} placeholder={f.label} maxLength={f.max} className="w-full px-4 py-2.5 bg-gray-800 text-white rounded-lg border border-gray-700 focus:outline-none focus:border-green-500 text-sm" />}
+          {f.key === "businessName" && fieldError && (
+            <p className="text-red-400 text-xs mt-1.5" role="alert">{fieldError}</p>
+          )}
+        </div>
       ))}
-      <button onClick={handleSave} disabled={saving} className="w-full py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-500 disabled:opacity-50 text-sm">{saving ? "Saving..." : "Save Business Profile"}</button>
+      <button onClick={handleSave} disabled={saving} className="w-full py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-500 disabled:opacity-50 text-sm min-h-[44px]">{saving ? "Saving..." : "Save Business Profile"}</button>
+
+      <div className="pt-2 border-t border-gray-800">
+        <h4 className="text-white text-sm font-semibold mb-1">Public preview</h4>
+        <p className="text-gray-500 text-xs mb-2.5">Exactly what customers see when they open your business.</p>
+        <button
+          onClick={() => setShowPreview(true)}
+          disabled={!String(profile.businessName || "").trim()}
+          className="w-full py-2.5 bg-gray-800 text-gray-300 rounded-lg border border-gray-700 hover:bg-gray-700 disabled:opacity-50 text-sm min-h-[44px]"
+        >
+          Preview public profile
+        </button>
+      </div>
+      {showPreview && (
+        <BusinessProfileView
+          business={previewBusiness}
+          onBack={() => setShowPreview(false)}
+        />
+      )}
 
       <div className="pt-2 border-t border-gray-800">
         <h4 className="text-white text-sm font-semibold mb-1">Analytics</h4>

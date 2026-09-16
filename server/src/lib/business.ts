@@ -86,6 +86,35 @@ export function validateBusinessProfileInput(body: unknown): BusinessProfileResu
   return { ok: true, value };
 }
 
+/** Minimal persistence surface the owner-write path needs (real
+ *  PrismaClient satisfies this; tests pass a fake). userId always comes
+ *  from the authenticated caller — never from the request body. */
+export interface BusinessProfileStore {
+  businessProfile: {
+    upsert(args: {
+      where: { userId: string };
+      create: BusinessProfileInput & { userId: string };
+      update: BusinessProfileInput;
+    }): Promise<unknown>;
+  };
+}
+
+/**
+ * Owner-scoped write. The `userId` scope is bound here from the
+ * authenticated identity; `value` cannot carry one (see validator).
+ */
+export function upsertBusinessProfile(
+  db: BusinessProfileStore,
+  userId: string,
+  value: BusinessProfileInput
+): Promise<unknown> {
+  return db.businessProfile.upsert({
+    where: { userId },
+    create: { userId, ...value },
+    update: { ...value },
+  });
+}
+
 /**
  * Exact public field set for business discovery + public profiles.
  * Anything not listed here (email, phone, tokens, internals) is private.

@@ -134,6 +134,8 @@ const [showGhost, setShowGhost] = useState(false);
   const [showNewBroadcast, setShowNewBroadcast] = useState(false);
   const [showSaved, setShowSaved] = useState(false);
   const [showDiscover, setShowDiscover] = useState(false);
+  /** Owner deep-link into Settings → Business (from your own public profile). */
+  const [manageSignal, setManageSignal] = useState<{ view: "business"; nonce: number } | null>(null);
   const [showFolderModal, setShowFolderModal] = useState(false);
   const [folders, setFolders] = useState<any[]>([]);
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
@@ -485,6 +487,12 @@ const [showGhost, setShowGhost] = useState(false);
     setActiveChannel(null);
   }, []);
 
+  const openManageBusiness = useCallback(() => {
+    setShowDiscover(false);
+    setActiveNav("you");
+    setManageSignal((s) => ({ view: "business", nonce: (s?.nonce || 0) + 1 }));
+  }, []);
+
   const handleAIChatStart = useCallback((msg?: string, contextLabel?: string) => {
     setAiInitialMessage(msg);
     setAiContextLabel(contextLabel);
@@ -785,6 +793,8 @@ const [showGhost, setShowGhost] = useState(false);
         <BusinessDiscovery
           onClose={() => setShowDiscover(false)}
           onChat={(owner) => { setShowDiscover(false); handleSelectUser(owner as User); }}
+          viewerId={user?.id}
+          onManage={openManageBusiness}
         />
       )}
 
@@ -842,6 +852,7 @@ const [showGhost, setShowGhost] = useState(false);
         onOpenSaved={() => setShowSaved(true)}
         onOpenFolders={() => setShowFolderModal(true)}
         onOpenDiscover={() => setShowDiscover(true)}
+        settingsSignal={manageSignal}
         onSelectFolder={(id) => setActiveFolder(id)}
         onReplyToStatus={handleStatusReply}
         onStatusesViewed={loadStatusGroups}
@@ -945,7 +956,7 @@ const [showGhost, setShowGhost] = useState(false);
         )}
         <Suspense fallback={<PanelLoader />}>
           {activeNav === "spaces" && <div className="flex-1 min-h-0"><SpacesView users={users} chats={chats} activeChannel={activeChannel} onSelectChat={handleSelectChat} onSelectChannel={(ch) => setActiveChannel(ch)} onReplyToStatus={handleStatusReply} /></div>}
-          {activeNav === "you" && <div className="flex-1 min-h-0"><SettingsPanel /></div>}
+          {activeNav === "you" && <div className="flex-1 min-h-0"><SettingsPanel initialView={manageSignal?.view} /></div>}
         </Suspense>
       </div>
 

@@ -10,10 +10,14 @@ import VerifiedBadge from "@/components/VerifiedBadge";
 
 interface BusinessProfileViewProps {
   business: BusinessPublic;
-  /** Open a normal Flopram conversation with the business owner. */
-  onChat: (owner: { id: string; username: string; avatar: string | null }) => void;
+  /** Open a normal Flopram conversation with the business owner.
+   *  Absent in owner preview mode (chatting with yourself is nonsense). */
+  onChat?: (owner: { id: string; username: string; avatar: string | null }) => void;
   onBack: () => void;
   chatting?: boolean;
+  /** Shown only when the viewer owns this business. */
+  isOwner?: boolean;
+  onManage?: () => void;
 }
 
 function MetaRow({ Icon, label, value }: { Icon: typeof MapPin; label: string; value: string }) {
@@ -37,7 +41,7 @@ function MetaRow({ Icon, label, value }: { Icon: typeof MapPin; label: string; v
  * one real action (Chat). Only persisted fields are shown; nothing
  * here is fake — unavailable actions are absent, not disabled.
  */
-export default function BusinessProfileView({ business, onChat, onBack, chatting }: BusinessProfileViewProps) {
+export default function BusinessProfileView({ business, onChat, onBack, chatting, isOwner, onManage }: BusinessProfileViewProps) {
   const { isMobile } = useDeviceContext();
   const name = business.businessName || business.username || "Business";
 
@@ -76,26 +80,40 @@ export default function BusinessProfileView({ business, onChat, onBack, chatting
         </div>
       )}
 
-      {/* The one real action: a normal conversation with the owner */}
-      <div className="px-6 py-5">
-        <FlopramButton
-          variant="primary"
-          fullWidth
-          disabled={chatting}
-          onClick={() =>
-            onChat({
-              id: business.userId,
-              username: business.username || name,
-              avatar: business.avatar,
-            })
-          }
-        >
-          <MessageCircle className="w-4 h-4" />
-          {chatting ? "Opening chat…" : `Chat with ${name}`}
-        </FlopramButton>
-        <p className="mt-2.5 text-center text-caption text-ink-faint">
-          Opens a regular Flopram conversation with this business.
-        </p>
+      {/* Actions: customers chat; owners manage. Preview shows neither. */}
+      <div className="px-6 py-5 flex flex-col gap-2.5">
+        {onChat && (
+          <>
+            <FlopramButton
+              variant="primary"
+              fullWidth
+              disabled={chatting}
+              onClick={() =>
+                onChat({
+                  id: business.userId,
+                  username: business.username || name,
+                  avatar: business.avatar,
+                })
+              }
+            >
+              <MessageCircle className="w-4 h-4" />
+              {chatting ? "Opening chat…" : `Chat with ${name}`}
+            </FlopramButton>
+            <p className="text-center text-caption text-ink-faint">
+              Opens a regular Flopram conversation with this business.
+            </p>
+          </>
+        )}
+        {isOwner && onManage && (
+          <FlopramButton variant="secondary" fullWidth onClick={onManage}>
+            Manage this business
+          </FlopramButton>
+        )}
+        {!onChat && !isOwner && (
+          <p className="text-center text-caption text-ink-faint">
+            Preview — this is how customers see your business.
+          </p>
+        )}
       </div>
     </div>
   );

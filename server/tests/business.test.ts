@@ -1,5 +1,6 @@
 import {
   validateBusinessProfileInput,
+  upsertBusinessProfile,
   toPublicBusiness,
   normalizeBusinessSearchParams,
   PUBLIC_BUSINESS_KEYS,
@@ -56,6 +57,54 @@ describe("business foundation", () => {
         expect(res.value).toEqual({ businessName: "Ok" });
         expect("verified" in res.value).toBe(false);
         expect("userId" in res.value).toBe(false);
+      }
+    });
+  });
+
+  describe("upsertBusinessProfile (ownership boundary)", () => {
+    const fakeDb = (seen: any[]) => ({
+      businessProfile: {
+        upsert: (args: any) => {
+          seen.push(args);
+          return Promise.resolve({ id: "p1", ...args.create });
+        },
+      },
+    });
+
+    it("scopes the write to the authenticated caller, never the body", async () => {
+      const seen: any[] = [];
+      await upsertBusinessProfile(fakeDb(seen) as any, "owner-aaa", {
+        businessName: "Ada Salon",
+      });
+      expect(seen).toHaveLength(1);
+      expect(seen[0].where).toEqual({ userId: "owner-aaa" });
+      expect(seen[0].create.userId).toBe("owner-aaa");
+    });
+
+    it("never writes userId/verified/tier through the update payload", async () => {
+      const seen: any[] = [];
+      // Even a hostile value object cannot smuggle ownership fields:
+      // the type carries no such keys and update spreads value only.
+      await upsertBusinessProfile(fakeDb(seen) as any, "owner-aaa", {
+        businessName: "Ada Salon",
+        category: "Beauty",
+      });
+      expect(seen[0].update).toEqual({ businessName: "Ada Salon", category: "Beauty" });
+      expect("userId" in seen[0].update).toBe(false);
+      expect("verified" in seen[0].update).toBe(false);
+      expect("tier" in seen[0].update).toBe(false);
+    });
+
+    it("validator still rejects protected-field smuggling at the gate", () => {
+      for (const body of [
+        { businessName: "Ok", userId: "victim", verified: true },
+        { businessName: "Ok", tier: "business", createdAt: "2026-01-01" },
+      ]) {
+        const res = validateBusinessProfileInput(body);
+        expect(res.ok).toBe(true);
+        if (res.ok) {
+          expect(Object.keys(res.value!).sort()).toEqual(["businessName"]);
+        }
       }
     });
   });

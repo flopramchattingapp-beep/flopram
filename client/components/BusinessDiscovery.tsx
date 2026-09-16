@@ -18,6 +18,10 @@ interface BusinessDiscoveryProps {
   onClose: () => void;
   /** Open a normal Flopram conversation with the business owner. */
   onChat: (owner: { id: string; username: string; avatar: string | null }) => void;
+  /** Authenticated viewer id — enables the owner-only Manage action. */
+  viewerId?: string | null;
+  /** Open the authenticated management surface for the viewer's business. */
+  onManage?: () => void;
 }
 
 /**
@@ -25,7 +29,7 @@ interface BusinessDiscoveryProps {
  * Only persisted businesses appear; empty/error states are honest.
  * Rendered full-screen on phones, centered modal on desktop.
  */
-export default function BusinessDiscovery({ onClose, onChat }: BusinessDiscoveryProps) {
+export default function BusinessDiscovery({ onClose, onChat, viewerId, onManage }: BusinessDiscoveryProps) {
   const { isMobile } = useDeviceContext();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string | null>(null);
@@ -191,9 +195,11 @@ export default function BusinessDiscovery({ onClose, onChat }: BusinessDiscovery
   const content = selected ? (
     <BusinessProfileView
       business={selected}
-      onChat={handleChat}
+      onChat={!viewerId || selected.userId !== viewerId ? handleChat : undefined}
       onBack={() => setSelected(null)}
       chatting={chatting}
+      isOwner={!!viewerId && selected.userId === viewerId}
+      onManage={onManage}
     />
   ) : (
     list
