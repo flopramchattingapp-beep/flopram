@@ -86,6 +86,16 @@ describe("business catalog foundation", () => {
       ).toEqual({ name: "Fade", kind: "PRODUCT", description: null, currency: null, imageUrl: null, categoryId: null });
     });
 
+    it("accepts, clears, and rejects service durations for booking", () => {
+      expect(validateItemInput({ ...base, durationMinutes: 45 }).value?.durationMinutes).toBe(45);
+      expect(validateItemInput({ ...base, durationMinutes: "30" }).value?.durationMinutes).toBe(30);
+      expect(validateItemInput({ ...base, durationMinutes: null }).value?.durationMinutes).toBeNull();
+      expect(validateItemInput(base).value).not.toHaveProperty("durationMinutes");
+      for (const bad of [0, -10, 1.5, 1441, "soon", NaN, {}]) {
+        expect(validateItemInput({ ...base, durationMinutes: bad }).ok).toBe(false);
+      }
+    });
+
     it("drops unknown fields so ownership can never be smuggled", () => {
       const res = validateItemInput({
         ...base,
@@ -151,11 +161,31 @@ describe("business catalog foundation", () => {
         updatedAt: "2026-01-01",
       });
       expect(Object.keys(out).sort()).toEqual(
-        ["id", "kind", "name", "description", "price", "currency", "imageUrl", "category", "updatedAt"].sort()
+        ["id", "kind", "name", "description", "price", "currency", "durationMinutes", "bookable", "imageUrl", "category", "updatedAt"].sort()
       );
       expect(out.category).toEqual({ id: "c", name: "Hair" });
       expect("ownerId" in out).toBe(false);
       expect("isPublished" in out).toBe(false);
+    });
+
+    it("derives bookable only for published services with a duration", () => {
+      const item = (over: any) =>
+        toPublicItem({
+          id: "i",
+          kind: "SERVICE",
+          name: "Fade",
+          description: null,
+          price: null,
+          currency: null,
+          durationMinutes: 45,
+          imageUrl: null,
+          category: null,
+          updatedAt: "2026-01-01",
+          ...over,
+        });
+      expect(item({}).bookable).toBe(true);
+      expect(item({ durationMinutes: null }).bookable).toBe(false);
+      expect(item({ kind: "PRODUCT" }).bookable).toBe(false);
     });
 
     it("nulls non-numeric prices and missing categories", () => {

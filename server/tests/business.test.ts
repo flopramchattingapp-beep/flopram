@@ -60,6 +60,21 @@ describe("business foundation", () => {
         expect("userId" in res.value).toBe(false);
       }
     });
+
+    it("accepts, clears, and rejects scheduling timezones", () => {
+      expect(
+        validateBusinessProfileInput({ businessName: "Ok", timezone: "Africa/Kampala" }).value
+      ).toEqual({ businessName: "Ok", timezone: "Africa/Kampala" });
+      expect(
+        validateBusinessProfileInput({ businessName: "Ok", timezone: null }).value
+      ).toEqual({ businessName: "Ok", timezone: null });
+      expect(validateBusinessProfileInput({ businessName: "Ok" }).value).toEqual({
+        businessName: "Ok",
+      });
+      expect(validateBusinessProfileInput({ businessName: "Ok", timezone: "Mars/Olympus" }).ok).toBe(false);
+      expect(validateBusinessProfileInput({ businessName: "Ok", timezone: "+03:00" }).ok).toBe(false);
+      expect(validateBusinessProfileInput({ businessName: "Ok", timezone: 42 }).ok).toBe(false);
+    });
   });
 
   describe("upsertBusinessProfile (ownership boundary)", () => {

@@ -1,14 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronLeft, MessageCircle, ShoppingBag, Check } from "lucide-react";
+import { ChevronLeft, MessageCircle, ShoppingBag, Check, CalendarClock } from "lucide-react";
 import type { BusinessPublic, CatalogItem } from "@/lib/types";
+import { formatDuration } from "@/lib/types";
 import { cartApi } from "@/lib/api";
 import { useDeviceContext } from "@/context/DeviceContext";
 import FlopramAvatar from "@/components/ui/FlopramAvatar";
 import FlopramButton from "@/components/ui/FlopramButton";
 import Modal from "@/components/ui/Modal";
 import VerifiedBadge from "@/components/VerifiedBadge";
+import BookServiceSheet from "@/components/BookServiceSheet";
 import { ItemImage, PriceLine } from "@/components/CatalogView";
 
 interface CatalogItemDetailProps {
@@ -31,6 +33,7 @@ export default function CatalogItemDetail({ business, item, onBack, onChatWithIt
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
+  const [bookingOpen, setBookingOpen] = useState(false);
 
   const handleAdd = async () => {
     if (adding) return;
@@ -60,6 +63,11 @@ export default function CatalogItemDetail({ business, item, onBack, onChatWithIt
         <div className="mt-1.5">
           <PriceLine item={item} />
         </div>
+        {formatDuration(item.durationMinutes) && (
+          <p className="text-body-sm text-ink-tertiary mt-1">
+            {formatDuration(item.durationMinutes)} · by appointment
+          </p>
+        )}
         {item.description && (
           <p className="text-body text-ink-secondary leading-relaxed mt-2 whitespace-pre-wrap break-words">
             {item.description}
@@ -82,6 +90,12 @@ export default function CatalogItemDetail({ business, item, onBack, onChatWithIt
       </div>
 
       <div className="px-6 py-5 flex flex-col gap-2.5">
+        {item.bookable && (
+          <FlopramButton variant="accent" fullWidth onClick={() => setBookingOpen(true)}>
+            <CalendarClock className="w-4 h-4" />
+            Book this service
+          </FlopramButton>
+        )}
         <FlopramButton variant="primary" fullWidth disabled={adding} onClick={handleAdd}>
           {added ? <Check className="w-4 h-4" /> : <ShoppingBag className="w-4 h-4" />}
           {adding ? "Adding…" : added ? "Added to cart" : "Add to cart"}
@@ -100,6 +114,14 @@ export default function CatalogItemDetail({ business, item, onBack, onChatWithIt
           Questions go to the business as a normal message. Nothing is purchased here.
         </p>
       </div>
+      {bookingOpen && (
+        <BookServiceSheet
+          business={business}
+          item={item}
+          onClose={() => setBookingOpen(false)}
+          onBooked={() => setBookingOpen(false)}
+        />
+      )}
     </div>
   );
 

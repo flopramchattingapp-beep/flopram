@@ -39,6 +39,8 @@ export interface ItemInput {
   categoryId?: string | null;
   price?: number | null;
   currency?: string | null;
+  /** Stage 13 — service duration in whole minutes (null clears). */
+  durationMinutes?: number | null;
   imageUrl?: string | null;
   position?: number;
   isPublished?: boolean;
@@ -146,6 +148,14 @@ export function validateItemInput(body: unknown): {
     if (!/^[A-Z]{3}$/.test(code)) return { ok: false, error: "Currency must be a 3-letter code" };
     value.currency = code;
   }
+  // Stage 13 — optional service duration. Products ignore it; a SERVICE
+  // becomes bookable only when published AND this is set (see booking).
+  if (raw.durationMinutes !== undefined) {
+    const parsed = parseDurationMinutes(raw.durationMinutes);
+    if (parsed.kind === "invalid") return { ok: false, error: "Invalid service duration" };
+    if (parsed.kind === "null") value.durationMinutes = null;
+    if (parsed.kind === "value") value.durationMinutes = parsed.minutes;
+  }
   if (raw.imageUrl !== undefined && raw.imageUrl !== null && String(raw.imageUrl).trim() !== "") {
     if (typeof raw.imageUrl !== "string") return { ok: false, error: "Invalid image" };
     const url = raw.imageUrl.trim();
@@ -153,7 +163,7 @@ export function validateItemInput(body: unknown): {
     value.imageUrl = url;
   }
   // Explicit null clears a nullable field (PATCH); absent keys are untouched.
-  for (const key of ["description", "currency", "imageUrl", "categoryId"] as const) {
+  for (const key of ["description", "currency", "imageUrl", "categoryId", "durationMinutes"] as const) {
     if ((raw as Record<string, unknown>)[key] === null) (value as any)[key] = null;
   }
   const position = cleanPosition(raw.position);
@@ -172,6 +182,7 @@ export function isUniqueConflict(err: any): boolean {
 }
 
 import { catalogPriceToCents, toCents } from "./money";
+import { parseDurationMinutes } from "./booking";
 
 /** Convert validated Float price input to canonical cents (or null). */
 export function priceInputToCents(price: number | null | undefined): number | null | undefined {
@@ -242,6 +253,8 @@ const PUBLIC_ITEM_KEYS = [
   "description",
   "price",
   "currency",
+  "durationMinutes",
+  "bookable",
   "imageUrl",
   "category",
   "updatedAt",
@@ -249,9 +262,15 @@ const PUBLIC_ITEM_KEYS = [
 
 /** Public item DTO: allowlisted fields + nested {id,name} category only.
  *  `price` stays a major-unit number for existing clients, but is DERIVED
- *  from canonical priceCents (legacy Float rows convert once here). */
+ *  from canonical priceCents (legacy Float rows convert once here).
+ *  `bookable` is server-derived: SERVICE + published + duration set.
+ *  Unpublished rows never reach this DTO (owner/public queries filter). */
 export function toPublicItem(row: any): Record<string, unknown> {
   const cents = catalogPriceToCents(row || {});
+  const duration =
+    typeof row?.durationMinutes === "number" && Number.isInteger(row.durationMinutes)
+      ? row.durationMinutes
+      : null;
   const out: Record<string, unknown> = {
     id: row?.id ?? null,
     kind: row?.kind ?? "PRODUCT",
@@ -259,6 +278,8 @@ export function toPublicItem(row: any): Record<string, unknown> {
     description: row?.description ?? null,
     price: cents == null ? null : cents / 100,
     currency: row?.currency ?? null,
+    durationMinutes: duration,
+    bookable: row?.kind === "SERVICE" && duration != null,
     imageUrl: row?.imageUrl ?? null,
     category: row?.category ? { id: row.category.id ?? null, name: row.category.name ?? null } : null,
     updatedAt: row?.updatedAt ?? null,

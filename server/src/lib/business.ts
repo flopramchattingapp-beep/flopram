@@ -16,6 +16,7 @@ export const BUSINESS_FIELD_LIMITS = {
   category: 40,
   description: 500,
   hours: 120,
+  timezone: 64,
   address: 200,
   website: 200,
 } as const;
@@ -25,6 +26,7 @@ export interface BusinessProfileInput {
   category?: string;
   description?: string;
   hours?: string;
+  timezone?: string | null;
   address?: string;
   website?: string;
 }
@@ -83,8 +85,21 @@ export function validateBusinessProfileInput(body: unknown): BusinessProfileResu
       patch[key] = cleaned;
     }
   }
+  // Stage 13 — scheduling timezone. Optional IANA name (null clears to
+  // UTC behavior); anything else that is not a known zone is rejected.
+  if (raw.timezone !== undefined) {
+    if (raw.timezone === null || (typeof raw.timezone === "string" && raw.timezone.trim() === "")) {
+      value.timezone = null;
+    } else if (typeof raw.timezone !== "string" || !normalizeTimezone(raw.timezone)) {
+      return { ok: false, error: "Invalid timezone" };
+    } else {
+      value.timezone = normalizeTimezone(raw.timezone) as string;
+    }
+  }
   return { ok: true, value };
 }
+
+import { normalizeTimezone } from "./booking";
 
 /** Minimal persistence surface the owner-write path needs (real
  *  PrismaClient satisfies this; tests pass a fake). userId always comes
@@ -122,6 +137,7 @@ export const BUSINESS_PUBLIC_SELECT = {
   category: true,
   description: true,
   hours: true,
+  timezone: true,
   address: true,
   website: true,
   updatedAt: true,
@@ -159,6 +175,7 @@ export const PUBLIC_BUSINESS_KEYS = [
   "category",
   "description",
   "hours",
+  "timezone",
   "address",
   "website",
   "username",
@@ -176,6 +193,7 @@ export function toPublicBusiness(row: any): Record<string, unknown> {
     category: row?.category ?? null,
     description: row?.description ?? null,
     hours: row?.hours ?? null,
+    timezone: row?.timezone ?? null,
     address: row?.address ?? null,
     website: row?.website ?? null,
     username: owner?.username ?? null,

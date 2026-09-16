@@ -7,6 +7,8 @@ import { useAuth } from "@/hooks/useAuth";
 import BusinessProfileView from "@/components/BusinessProfileView";
 import CatalogManager from "@/components/CatalogManager";
 import BusinessOrdersView from "@/components/BusinessOrdersView";
+import BusinessBookingsView from "@/components/BusinessBookingsView";
+import BusinessHoursEditor from "@/components/BusinessHoursEditor";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { BusinessPublic } from "@/lib/types";
 
@@ -102,6 +104,7 @@ export default function BusinessSetup({
     category: profile.category || null,
     description: profile.description || null,
     hours: profile.hours || null,
+    timezone: profile.timezone || null,
     address: profile.address || null,
     website: profile.website || null,
     username: user?.username || null,
@@ -135,6 +138,11 @@ export default function BusinessSetup({
           )}
         </div>
       ))}
+      <div>
+        <label htmlFor="business-timezone" className="block text-[13px] font-medium text-white/60 mb-1.5">Scheduling timezone</label>
+        <input id="business-timezone" type="text" value={profile.timezone || ""} onChange={e => setProfile({ ...profile, timezone: e.target.value })} placeholder="e.g. Africa/Kampala (empty = UTC)" maxLength={64} className="w-full px-4 py-2.5 bg-gray-800 text-white rounded-lg border border-gray-700 focus:outline-none focus:border-green-500 text-sm" />
+        <p className="text-gray-500 text-xs mt-1">Booking times are shown to customers in this zone.</p>
+      </div>
       <button onClick={handleSave} disabled={saving} className="w-full py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-500 disabled:opacity-50 text-sm min-h-[44px]">{saving ? "Saving..." : "Save Business Profile"}</button>
 
       <div className="pt-2 border-t border-gray-800">
@@ -165,6 +173,18 @@ export default function BusinessSetup({
         <h4 className="text-white text-sm font-semibold mb-1">Orders</h4>
         <p className="text-gray-500 text-xs mb-2.5">Incoming customer orders. Move each one through its lifecycle.</p>
         <BusinessOrdersView onChat={onChat ? (u) => onChat(u) : undefined} />
+      </div>
+
+      <div className="pt-2 border-t border-gray-800">
+        <h4 className="text-white text-sm font-semibold mb-1">Weekly hours</h4>
+        <p className="text-gray-500 text-xs mb-2.5">When customers can book your services, in your scheduling timezone above. No hours means unbookable.</p>
+        <BusinessHoursEditor />
+      </div>
+
+      <div className="pt-2 border-t border-gray-800">
+        <h4 className="text-white text-sm font-semibold mb-1">Bookings</h4>
+        <p className="text-gray-500 text-xs mb-2.5">Incoming booking requests. Confirm each one along its lifecycle.</p>
+        <BusinessBookingsView onChat={onChat ? (u) => onChat(u) : undefined} />
       </div>
 
       <div className="pt-2 border-t border-gray-800">

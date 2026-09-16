@@ -22,6 +22,8 @@ interface ItemForm {
   description: string;
   price: string;
   currency: string;
+  /** Whole minutes as typed; empty means not bookable. */
+  durationMinutes: string;
   isPublished: boolean;
 }
 
@@ -107,7 +109,7 @@ export default function CatalogManager() {
   };
 
   const openNewItem = () =>
-    setForm({ name: "", kind: "PRODUCT", categoryId: "", description: "", price: "", currency: "", isPublished: false });
+    setForm({ name: "", kind: "PRODUCT", categoryId: "", description: "", price: "", currency: "", durationMinutes: "", isPublished: false });
 
   const openEditItem = (item: CatalogItem & { categoryId?: string | null }) =>
     setForm({
@@ -118,6 +120,7 @@ export default function CatalogManager() {
       description: item.description || "",
       price: typeof item.price === "number" ? String(item.price) : "",
       currency: item.currency || "",
+      durationMinutes: typeof item.durationMinutes === "number" ? String(item.durationMinutes) : "",
       isPublished: !!item.isPublished,
     });
 
@@ -132,6 +135,12 @@ export default function CatalogManager() {
     }
     if (f.currency.trim() !== "" && !/^[A-Za-z]{3}$/.test(f.currency.trim())) {
       return "Currency must be a 3-letter code (e.g. USD), or empty.";
+    }
+    if (f.durationMinutes.trim() !== "") {
+      const n = Number(f.durationMinutes.trim());
+      if (!Number.isInteger(n) || n < 1 || n > 1440) {
+        return "Duration must be 1–1440 whole minutes, or empty.";
+      }
     }
     return null;
   };
@@ -153,6 +162,7 @@ export default function CatalogManager() {
         categoryId: form.categoryId || null,
         price: form.price.trim() === "" ? null : Number(form.price.trim()),
         currency: form.currency.trim() === "" ? null : form.currency.trim().toUpperCase(),
+        durationMinutes: form.durationMinutes.trim() === "" ? null : Number(form.durationMinutes.trim()),
         isPublished: form.isPublished,
       };
       const saved: any = form.id
@@ -335,6 +345,12 @@ export default function CatalogManager() {
                 <input id="catalog-item-currency" value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value.replace(/[^A-Za-z]/g, "").slice(0, 3) })} placeholder="USD" maxLength={3} className={`${inputCls} uppercase font-mono`} />
               </div>
             </div>
+            {form.kind === "SERVICE" && (
+              <div>
+                <label htmlFor="catalog-item-duration" className={labelCls}>Duration in minutes (empty = not bookable)</label>
+                <input id="catalog-item-duration" value={form.durationMinutes} onChange={(e) => setForm({ ...form, durationMinutes: e.target.value.replace(/[^0-9]/g, "").slice(0, 4) })} placeholder="e.g. 45" inputMode="numeric" className={`${inputCls} tabular-nums`} />
+              </div>
+            )}
             <div>
               <span className={labelCls} id="catalog-item-image-label">Photo (optional)</span>
               <div className="flex items-center gap-2.5">

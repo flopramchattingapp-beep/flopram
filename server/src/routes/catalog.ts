@@ -35,6 +35,7 @@ const ITEM_PUBLIC_SELECT = {
   price: true,
   priceCents: true,
   currency: true,
+  durationMinutes: true,
   imageUrl: true,
   updatedAt: true,
   category: { select: { id: true, name: true } },

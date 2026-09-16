@@ -46,6 +46,8 @@ export interface BusinessPublic {
   category: string | null;
   description: string | null;
   hours: string | null;
+  /** IANA scheduling timezone (Stage 13); null means UTC. */
+  timezone: string | null;
   address: string | null;
   website: string | null;
   username: string | null;
@@ -71,6 +73,10 @@ export interface CatalogItem {
   description: string | null;
   price: number | null;
   currency: string | null;
+  /** Stage 13 — service duration in whole minutes; null when unset. */
+  durationMinutes: number | null;
+  /** Stage 13 — server-derived: SERVICE + published + duration set. */
+  bookable: boolean;
   imageUrl: string | null;
   category: { id: string; name: string } | null;
   updatedAt: string | null;
@@ -209,6 +215,97 @@ export function formatCents(cents: number, currency: string | null): string {
     maximumFractionDigits: 2,
   });
   return currency ? `${currency} ${amount}` : amount;
+}
+
+/**
+ * Bookings (Stage 13). Server-authoritative scheduling record — the
+ * client renders times from UTC ISO strings in the booking's timezone
+ * and never declares availability itself. No payment state here.
+ */
+export type BookingStatus =
+  | "REQUESTED"
+  | "CONFIRMED"
+  | "IN_PROGRESS"
+  | "COMPLETED"
+  | "CANCELLED"
+  | "NO_SHOW";
+
+export interface BookingParty {
+  userId?: string;
+  id?: string;
+  businessName?: string | null;
+  username: string | null;
+  avatar: string | null;
+  isVerified?: boolean;
+}
+
+export interface Booking {
+  id: string;
+  bookingNumber: string;
+  status: BookingStatus;
+  serviceName: string;
+  catalogItemId: string | null;
+  /** UTC ISO instants; render with `timezone` below. */
+  startAt: string | null;
+  endAt: string | null;
+  /** IANA zone the booking was scheduled in (display context). */
+  timezone: string;
+  customerNote: string | null;
+  businessNote: string | null;
+  cancelReason: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  business: BookingParty | null;
+  customer: BookingParty | null;
+}
+
+export interface BusinessDayHours {
+  id?: string;
+  dayOfWeek: number; // 0 = Sunday … 6 = Saturday
+  openMinutes: number;
+  closeMinutes: number;
+  isClosed: boolean;
+}
+
+export interface AvailabilitySlot {
+  /** UTC ISO instants; render with the response `timezone`. */
+  startAt: string;
+  endAt: string;
+}
+
+export interface AvailabilityResponse {
+  date: string;
+  timezone: string;
+  durationMinutes: number;
+  open: { openMinutes: number; closeMinutes: number } | null;
+  slots: AvailabilitySlot[];
+}
+
+/** "Mon, Feb 2 · 10:00 – 11:00" in the booking's own timezone. */
+export function formatBookingWhen(b: Pick<Booking, "startAt" | "endAt" | "timezone">): string {
+  if (!b.startAt) return "";
+  const zone = b.timezone || "UTC";
+  const fmt = (iso: string, opts: Intl.DateTimeFormatOptions): string => {
+    try {
+      return new Date(iso).toLocaleString(undefined, { timeZone: zone, ...opts });
+    } catch {
+      return new Date(iso).toLocaleString(undefined, opts);
+    }
+  };
+  const day = fmt(b.startAt, { weekday: "short", month: "short", day: "numeric" });
+  const start = fmt(b.startAt, { hour: "numeric", minute: "2-digit" });
+  if (!b.endAt) return `${day} · ${start} (${zone})`;
+  const end = fmt(b.endAt, { hour: "numeric", minute: "2-digit" });
+  return `${day} · ${start} – ${end} (${zone})`;
+}
+
+/** "45 min" / "1 hr" / "1 hr 30 min" for service durations. */
+export function formatDuration(minutes: number | null): string | null {
+  if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes <= 0) return null;
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m === 0 ? `${h} hr` : `${h} hr ${m} min`;
 }
 
 export interface Chat {

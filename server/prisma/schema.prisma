@@ -96,6 +96,9 @@ model User {
   ownedOrders           Order[]         @relation("OrderBusiness")
   paymentsMade          PaymentAttempt[] @relation("PaymentCustomer")
   paymentsOwned         PaymentAttempt[] @relation("PaymentBusiness")
+  bookingsMade          Booking[]       @relation("BookingCustomer")
+  bookingsOwned         Booking[]       @relation("BookingBusiness")
+  businessHours         BusinessHours[]
   joinRequests          JoinRequest[]
   feedback              Feedback[]
   referralCode          String?   @unique
@@ -682,6 +685,10 @@ model BusinessProfile {
   category    String?
   description String?
   hours       String?
+  // Stage 13 — IANA timezone name for scheduling (e.g. "Africa/Kampala").
+  // Null means UTC. Free-text `hours` above stays display-only; the
+  // structured BusinessHours model below is authoritative for booking.
+  timezone    String?
   address     String?
   website     String?
   verified    Boolean  @default(false)
@@ -758,6 +765,10 @@ model CatalogItem {
   // Authoritative paths (orders, payments) read priceCents only.
   priceCents  Int?
   currency    String?
+  // Stage 13 — service duration in whole minutes. A catalog item is
+  // bookable only when kind is SERVICE, isPublished is true, and this
+  // is set. Products never book; duration is ignored for them.
+  durationMinutes Int?
   imageUrl    String?
   isPublished Boolean  @default(false)
   position    Int      @default(0)
@@ -766,6 +777,7 @@ model CatalogItem {
   owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   cartItems   CartItem[]
   orderItems  OrderItem[]
+  bookings    Booking[]
 
   @@index([ownerId])
   @@index([categoryId])
@@ -893,6 +905,64 @@ model OrderItem {
   catalogItem   CatalogItem? @relation(fields: [catalogItemId], references: [id], onDelete: SetNull)
 
   @@index([orderId])
+}
+
+// Stage 13 — booking & scheduling foundation. Structured weekly hours
+// per business owner (minutes since local midnight in the business
+// timezone; free-text BusinessProfile.hours stays display-only).
+// dayOfWeek follows Date#getUTCDay convention adjusted server-side:
+// 0 = Sunday … 6 = Saturday, resolved in the BUSINESS timezone.
+// openMinutes/closeMinutes are half-open [open, close); isClosed marks
+// a fully unavailable day. Absent rows mean "no hours set" (unbookable).
+
+model BusinessHours {
+  id         String  @id @default(uuid())
+  ownerId    String
+  dayOfWeek  Int
+  openMinutes Int     @default(540)
+  closeMinutes Int    @default(1020)
+  isClosed   Boolean @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  owner      User    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@unique([ownerId, dayOfWeek])
+  @@index([ownerId])
+}
+
+// Stage 13 — booking domain. One booking is one customer × one business
+// × one time range for a bookable SERVICE catalog item. Timestamps are
+// UTC; `timezone` snapshots the business IANA zone for reliable display.
+// serviceName is an authoritative snapshot (catalog edits never rewrite
+// bookings). No payment/order fields: booking is its own domain — later
+// stages may relate payment explicitly, never implicitly.
+
+model Booking {
+  id              String   @id @default(uuid())
+  bookingNumber   String   @unique
+  customerId      String
+  businessOwnerId String
+  catalogItemId   String?
+  serviceName     String
+  status          String   @default("REQUESTED")
+  startAt         DateTime
+  endAt           DateTime
+  timezone        String   @default("UTC")
+  customerNote    String?
+  businessNote    String?
+  cancelReason    String?
+  clientKey       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  customer        User     @relation("BookingCustomer", fields: [customerId], references: [id], onDelete: Cascade)
+  businessOwner   User     @relation("BookingBusiness", fields: [businessOwnerId], references: [id], onDelete: Cascade)
+  catalogItem     CatalogItem? @relation(fields: [catalogItemId], references: [id], onDelete: SetNull)
+
+  @@unique([customerId, clientKey])
+  @@index([customerId, createdAt])
+  @@index([businessOwnerId, startAt])
+  @@index([businessOwnerId, createdAt])
+  @@index([status])
 }
 
 // E2E Encryption Models

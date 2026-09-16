@@ -769,3 +769,43 @@ export const orderPaymentApi = {
   verify: (orderId: string, attemptId: string) =>
     fetchApi(`/orders/${orderId}/payment/${attemptId}/verify`, { method: "POST" }),
 };
+
+/**
+ * Bookings (Stage 13). The server derives service, duration, timezone,
+ * availability, conflicts, timestamps, reference and status — the client
+ * only requests a desired start time (UTC ISO) plus an idempotency key.
+ * Times returned are UTC ISO with a display timezone; the client never
+ * declares availability.
+ */
+export const bookingApi = {
+  create: (catalogItemId: string, startAt: string, note: string | null, idempotencyKey?: string) =>
+    fetchApi("/bookings", {
+      method: "POST",
+      body: JSON.stringify({ catalogItemId, startAt, note }),
+      ...(idempotencyKey ? { headers: { "X-Idempotency-Key": idempotencyKey } } : {}),
+    }),
+  list: () => fetchApi("/bookings"),
+  get: (id: string) => fetchApi(`/bookings/${id}`),
+  cancel: (id: string, reason?: string) =>
+    fetchApi(`/bookings/${id}/cancel`, {
+      method: "POST",
+      body: JSON.stringify(reason ? { reason } : {}),
+    }),
+  availability: (businessId: string, catalogItemId: string, date: string) =>
+    fetchApi(
+      `/bookings/availability?businessId=${encodeURIComponent(businessId)}&catalogItemId=${encodeURIComponent(catalogItemId)}&date=${encodeURIComponent(date)}`
+    ),
+};
+
+export const businessBookingApi = {
+  list: () => fetchApi("/bookings/business/bookings"),
+  get: (id: string) => fetchApi(`/bookings/business/bookings/${id}`),
+  setStatus: (id: string, status: string, businessNote?: string, cancelReason?: string) =>
+    fetchApi(`/bookings/business/bookings/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status, businessNote, cancelReason }),
+    }),
+  getHours: () => fetchApi("/bookings/business/hours"),
+  saveHours: (hours: { dayOfWeek: number; openMinutes: number; closeMinutes: number; isClosed: boolean }[]) =>
+    fetchApi("/bookings/business/hours", { method: "PUT", body: JSON.stringify({ hours }) }),
+};
