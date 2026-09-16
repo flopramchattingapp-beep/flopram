@@ -23,6 +23,8 @@ import launchRoutes from "./routes/launch";
 import catalogRoutes from "./routes/catalog";
 import cartRoutes from "./routes/cart";
 import orderRoutes from "./routes/order";
+import orderPaymentRoutes from "./routes/orderPayments";
+import paymentWebhookRoutes from "./routes/paymentWebhooks";
 import e2eeRoutes from "./routes/e2ee";
 import ghostRoutes from "./routes/ghost";
 import ghostDarkRoutes from "./routes/ghost.dark";
@@ -86,6 +88,11 @@ app.use((req, res, next) => {
   }
   next();
 });
+// Provider webhooks mount BEFORE the JSON parser: HMAC signatures verify
+// against exact request bytes, and the router carries its own raw-body
+// parser. Unmatched /api/payments/* requests fall through to the parsers
+// and routers below untouched.
+app.use("/api/payments", paymentWebhookRoutes);
 app.use(express.json({ limit: "10mb" }));
 app.use("/uploads", express.static(uploadDir));
 
@@ -109,6 +116,7 @@ app.use("/api/launch", launchRoutes);
 app.use("/api/catalog", catalogRoutes);
 app.use("/api/cart", cartRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/orders", orderPaymentRoutes);
 app.use("/api/e2ee", e2eeRoutes);
 app.use("/api/ghost", ghostRoutes);
 app.use("/api/ghost", ghostDarkRoutes);
@@ -142,6 +150,23 @@ httpServer.listen(PORT, "0.0.0.0", () => {
 
 setInterval(cleanupOldChannelMessages, 24 * 60 * 60 * 1000);
 cleanupOldChannelMessages();
+
+// Stage 12 money migration: converge legacy Float catalog prices into
+// canonical integer minor units. Idempotent single statement — only rows
+// still missing priceCents are touched, so reruns and restarts are safe.
+// New/updated rows dual-write both columns at the API layer already.
+async function backfillCatalogPriceCents() {
+  try {
+    const res: any = await prisma.$executeRaw`
+      UPDATE "CatalogItem"
+      SET "priceCents" = ROUND(("price" * 100))::int, "updatedAt" = NOW()
+      WHERE "priceCents" IS NULL AND "price" IS NOT NULL`;
+    if (res && Number(res) > 0) console.log(`Backfilled priceCents for ${res} catalog items`);
+  } catch (err) {
+    console.error("Catalog price backfill failed (will retry next boot):", err);
+  }
+}
+backfillCatalogPriceCents();
 
 async function cleanupDisappearingMessages() {
   try {

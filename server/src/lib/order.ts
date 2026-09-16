@@ -70,31 +70,17 @@ export function generateOrderNumber(): string {
   return `FP-${ref.slice(0, 8)}`;
 }
 
-/**
- * Single controlled Float→cents conversion. Throws on anything that is
- * not a sane catalog price so bad data fails loudly at snapshot time.
- */
-export function toCents(major: unknown): number {
-  if (typeof major !== "number" || !Number.isFinite(major) || major < 0 || major > 999999999.99) {
-    throw new Error("Invalid price");
-  }
-  return Math.round(major * 100);
-}
+import { toCents, formatCents, catalogPriceToCents } from "./money";
 
-export function formatCents(cents: number, currency: string | null): string {
-  const amount = (cents / 100).toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  return currency ? `${currency} ${amount}` : amount;
-}
+export { toCents, formatCents };
 
 export interface SnapshotInput {
   catalogItemId: string;
   name: string;
   kind: string;
   description: string | null;
-  priceMajor: number;
+  /** Authoritative unit price in minor units — never a Float. */
+  unitPriceCents: number;
   currency: string;
   quantity: number;
   categoryName: string | null;
@@ -114,10 +100,14 @@ export interface SnapshotLine {
 
 /**
  * Build one immutable order line from server-resolved catalog values.
- * Rounds exactly once (major→cents); line math stays integer after.
+ * Input is already minor units, so line math stays integer throughout —
+ * no floating point anywhere in this path.
  */
 export function snapshotLine(input: SnapshotInput): SnapshotLine {
-  const unitPriceCents = toCents(input.priceMajor);
+  if (!Number.isInteger(input.unitPriceCents) || input.unitPriceCents < 0) {
+    throw new Error("Invalid price");
+  }
+  const unitPriceCents = input.unitPriceCents;
   return {
     catalogItemId: input.catalogItemId,
     itemName: input.name,
@@ -140,6 +130,8 @@ export interface CartLineForOrder {
     name: string;
     description: string | null;
     price: number | null;
+    /** Canonical cents when migrated; preferred over Float `price`. */
+    priceCents?: number | null;
     currency: string | null;
     category: { id: string; name: string } | null;
     ownerId: string;
@@ -170,7 +162,10 @@ export function groupLinesForOrders(lines: CartLineForOrder[]): OrderGroup[] {
     if ((item as any).isPublished === false) {
       throw new Error(`"${item.name}" is no longer available.`);
     }
-    if (typeof item.price !== "number" || !Number.isFinite(item.price)) {
+    // Canonical cents win; legacy Float rows convert once here. Null
+    // means genuinely unpriced (price-on-request) — not orderable.
+    const unitPriceCents = catalogPriceToCents({ priceCents: item.priceCents, price: item.price });
+    if (unitPriceCents == null) {
       throw new Error(`"${item.name}" has no price yet — ask the business.`);
     }
     if (!item.currency || !/^[A-Z]{3}$/.test(item.currency)) {
@@ -181,7 +176,7 @@ export function groupLinesForOrders(lines: CartLineForOrder[]): OrderGroup[] {
       name: item.name,
       kind: item.kind,
       description: item.description,
-      priceMajor: item.price,
+      unitPriceCents,
       currency: item.currency,
       quantity: line.quantity,
       categoryName: item.category?.name ?? null,
@@ -244,6 +239,7 @@ const PUBLIC_ORDER_KEYS = [
   "customer",
   "items",
   "itemCount",
+  "payment",
 ] as const;
 
 /** Customer/business order DTO: allowlisted, snapshot-based, no internals. */
@@ -287,6 +283,15 @@ export function toPublicOrder(row: any): Record<string, unknown> {
       categoryName: l?.categoryName ?? null,
     })),
     itemCount: items.reduce((n: number, l: any) => n + (l?.quantity || 0), 0),
+    // Latest payment attempt state (safe subset) when the query includes
+    // it — read-only derived indicator; fulfillment status stays separate.
+    payment: Array.isArray(row?.paymentAttempts) && row.paymentAttempts[0]
+      ? {
+          status: row.paymentAttempts[0].status ?? null,
+          updatedAt: row.paymentAttempts[0].updatedAt ?? null,
+          completedAt: row.paymentAttempts[0].completedAt ?? null,
+        }
+      : null,
   };
   for (const key of Object.keys(out)) {
     if (!(PUBLIC_ORDER_KEYS as readonly string[]).includes(key)) delete out[key];

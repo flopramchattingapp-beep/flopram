@@ -94,6 +94,8 @@ model User {
   cart                  Cart?
   orders                Order[]         @relation("OrderCustomer")
   ownedOrders           Order[]         @relation("OrderBusiness")
+  paymentsMade          PaymentAttempt[] @relation("PaymentCustomer")
+  paymentsOwned         PaymentAttempt[] @relation("PaymentBusiness")
   joinRequests          JoinRequest[]
   feedback              Feedback[]
   referralCode          String?   @unique
@@ -750,6 +752,11 @@ model CatalogItem {
   name        String
   description String?
   price       Float?
+  // Stage 12 money migration: canonical price in integer minor units.
+  // Legacy `price` Float stays as a compat mirror until every row is
+  // backfilled and old clients stop sending it (see backfill on boot).
+  // Authoritative paths (orders, payments) read priceCents only.
+  priceCents  Int?
   currency    String?
   imageUrl    String?
   isPublished Boolean  @default(false)
@@ -792,6 +799,53 @@ model CartItem {
   @@index([cartId])
 }
 
+// Stage 12 — real payments infrastructure (no provider configured yet).
+// PaymentAttempt is the per-try record: one order may need several
+// attempts, exactly one of which can become authoritative (SUCCEEDED).
+// Money is integer minor units; NO card/PIN/secret columns exist here
+// by design. PaymentEvent makes webhook redelivery idempotent.
+
+model PaymentAttempt {
+  id                String   @id @default(uuid())
+  orderId           String
+  customerId        String
+  businessOwnerId   String
+  amountCents       Int
+  currency          String
+  status            String   @default("INITIATED")
+  provider          String   @default("none")
+  providerReference String?  @unique
+  idempotencyKey    String
+  failureCode       String?
+  failureMessage    String?
+  completedAt       DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  order             Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  customer          User     @relation("PaymentCustomer", fields: [customerId], references: [id], onDelete: Cascade)
+  businessOwner     User     @relation("PaymentBusiness", fields: [businessOwnerId], references: [id], onDelete: Cascade)
+  events            PaymentEvent[]
+
+  @@unique([orderId, idempotencyKey])
+  @@index([orderId])
+  @@index([customerId])
+  @@index([businessOwnerId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model PaymentEvent {
+  id         String   @id @default(uuid())
+  provider   String
+  eventId    String
+  attemptId  String?
+  receivedAt DateTime @default(now())
+  attempt    PaymentAttempt? @relation(fields: [attemptId], references: [id], onDelete: SetNull)
+
+  @@unique([provider, eventId])
+  @@index([attemptId])
+}
+
 // Stage 11 — order & fulfillment foundation. One multi-business cart
 // converts into one order PER BUSINESS (never one order across owners).
 // Money is integer minor units (cents) throughout; snapshots are
@@ -814,6 +868,7 @@ model Order {
   customer        User     @relation("OrderCustomer", fields: [customerId], references: [id], onDelete: Cascade)
   businessOwner   User     @relation("OrderBusiness", fields: [businessOwnerId], references: [id], onDelete: Cascade)
   items           OrderItem[]
+  paymentAttempts PaymentAttempt[]
 
   @@unique([customerId, clientKey])
   @@index([customerId, createdAt])

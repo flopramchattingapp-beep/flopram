@@ -171,6 +171,15 @@ export function isUniqueConflict(err: any): boolean {
   return !!err && (err.code === "P2002" || String(err.message || "").includes("Unique constraint"));
 }
 
+import { catalogPriceToCents, toCents } from "./money";
+
+/** Convert validated Float price input to canonical cents (or null). */
+export function priceInputToCents(price: number | null | undefined): number | null | undefined {
+  if (price === undefined) return undefined;
+  if (price === null) return null;
+  return toCents(price);
+}
+
 /** Minimal store surface for owner-scoped catalog persistence (fakes in tests). */
 export interface CatalogStore {
   businessProfile: { findUnique(args: unknown): Promise<unknown | null> };
@@ -238,14 +247,17 @@ const PUBLIC_ITEM_KEYS = [
   "updatedAt",
 ] as const;
 
-/** Public item DTO: allowlisted fields + nested {id,name} category only. */
+/** Public item DTO: allowlisted fields + nested {id,name} category only.
+ *  `price` stays a major-unit number for existing clients, but is DERIVED
+ *  from canonical priceCents (legacy Float rows convert once here). */
 export function toPublicItem(row: any): Record<string, unknown> {
+  const cents = catalogPriceToCents(row || {});
   const out: Record<string, unknown> = {
     id: row?.id ?? null,
     kind: row?.kind ?? "PRODUCT",
     name: row?.name ?? null,
     description: row?.description ?? null,
-    price: typeof row?.price === "number" ? row.price : null,
+    price: cents == null ? null : cents / 100,
     currency: row?.currency ?? null,
     imageUrl: row?.imageUrl ?? null,
     category: row?.category ? { id: row.category.id ?? null, name: row.category.name ?? null } : null,

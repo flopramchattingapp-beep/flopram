@@ -28,6 +28,11 @@ const ORDER_READ_SELECT = {
   createdAt: true,
   updatedAt: true,
   customer: { select: { id: true, username: true, avatar: true } },
+  paymentAttempts: {
+    select: { status: true, updatedAt: true, completedAt: true },
+    orderBy: { createdAt: "desc" as const },
+    take: 1,
+  },
   businessOwner: {
     select: {
       id: true,
@@ -188,6 +193,7 @@ const CART_LINE_SELECT = {
       name: true,
       description: true,
       price: true,
+      priceCents: true,
       currency: true,
       isPublished: true,
       ownerId: true,
@@ -243,6 +249,7 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
                   name: r.catalogItem.name,
                   description: r.catalogItem.description,
                   price: r.catalogItem.price,
+                  priceCents: r.catalogItem.priceCents,
                   currency: r.catalogItem.currency,
                   isPublished: r.catalogItem.isPublished,
                   ownerId: r.catalogItem.ownerId,

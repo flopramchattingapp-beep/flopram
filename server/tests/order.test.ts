@@ -83,14 +83,14 @@ describe("order foundation", () => {
   });
 
   describe("snapshotLine", () => {
-    it("freezes an immutable line with single rounding", () => {
+    it("freezes an immutable integer line", () => {
       expect(
         snapshotLine({
           catalogItemId: "i1",
           name: "Fade",
           kind: "SERVICE",
           description: "Cut",
-          priceMajor: 19.99,
+          unitPriceCents: 1999,
           currency: "USD",
           quantity: 3,
           categoryName: "Hair",
@@ -106,6 +106,21 @@ describe("order foundation", () => {
         lineTotalCents: 5997,
         categoryName: "Hair",
       });
+    });
+
+    it("rejects non-integer unit prices (no Float in this path)", () => {
+      expect(() =>
+        snapshotLine({
+          catalogItemId: "i1",
+          name: "Fade",
+          kind: "SERVICE",
+          description: null,
+          unitPriceCents: 19.99,
+          currency: "USD",
+          quantity: 1,
+          categoryName: null,
+        })
+      ).toThrow();
     });
   });
 
@@ -141,8 +156,7 @@ describe("order foundation", () => {
       expect(groups[1].subtotalCents).toBe(1000);
     });
 
-    it("rejects missing, unpublished, unpriced and foreign-currency lines by name", () => {
-      expect(() => groupLinesForOrders([{ lineId: "l", quantity: 1, item: null } as any])).toThrow(
+    it("rejects missing, unpublished, unpriced and foreign-currency lines by name", () => {      expect(() => groupLinesForOrders([{ lineId: "l", quantity: 1, item: null } as any])).toThrow(
         /no longer available/
       );
       expect(() =>
@@ -156,6 +170,14 @@ describe("order foundation", () => {
           line({ lineId: "l2", quantity: 1, item: { id: "i2", price: 5, currency: "EUR", ownerId: "u-a" } }),
         ])
       ).toThrow(/Mixed currencies/);
+    });
+
+    it("prefers canonical minor units over the legacy Float mirror", () => {
+      const groups = groupLinesForOrders([
+        line({ item: { priceCents: 2000, price: 25 } }),
+      ]);
+      expect(groups[0].lines[0].unitPriceCents).toBe(2000);
+      expect(groups[0].subtotalCents).toBe(4000);
     });
   });
 
@@ -216,7 +238,7 @@ describe("order foundation", () => {
     it("exposes exactly the allowlist with snapshot history", () => {
       const out = toPublicOrder(row());
       expect(Object.keys(out).sort()).toEqual(
-        ["id", "orderNumber", "status", "currency", "subtotalCents", "totalCents", "customerNote", "createdAt", "updatedAt", "business", "customer", "items", "itemCount"].sort()
+        ["id", "orderNumber", "status", "currency", "subtotalCents", "totalCents", "customerNote", "createdAt", "updatedAt", "business", "customer", "items", "itemCount", "payment"].sort()
       );
       expect(out.business).toEqual({
         userId: "u-a",
@@ -227,6 +249,19 @@ describe("order foundation", () => {
       });
       expect(out.customer).toEqual({ id: "c1", username: "pat", avatar: null });
       expect(out.itemCount).toBe(2);
+      expect(out.payment).toBeNull();
+    });
+
+    it("maps the latest payment attempt as a safe read-only indicator", () => {
+      const out = toPublicOrder(
+        row({
+          paymentAttempts: [
+            { status: "SUCCEEDED", updatedAt: "2026-01-03", completedAt: "2026-01-03", providerReference: "secret-ref" },
+          ],
+        })
+      );
+      expect(out.payment).toEqual({ status: "SUCCEEDED", updatedAt: "2026-01-03", completedAt: "2026-01-03" });
+      expect(JSON.stringify(out)).not.toContain("secret-ref");
     });
 
     it("never leaks emails, phones or internals", () => {

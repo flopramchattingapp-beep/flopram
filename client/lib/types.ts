@@ -177,6 +177,29 @@ export interface CustomerOrder {
   customer: OrderParty | null;
   items: OrderLine[];
   itemCount: number;
+  /** Latest payment attempt state (safe subset) when the query includes it. */
+  payment?: {
+    status: string;
+    updatedAt: string | null;
+    completedAt: string | null;
+  } | null;
+}
+
+/** Payment attempt state (Stage 12). Server-authoritative; the client
+ *  never decides success — it only renders what the server reports. */
+export interface PaymentAttempt {
+  id: string;
+  orderId: string;
+  amountCents: number;
+  currency: string | null;
+  status: string;
+  provider: string | null;
+  providerReference: string | null;
+  failureCode: string | null;
+  failureMessage: string | null;
+  completedAt: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
 }
 
 /** Minor-units display line. Never implies a charge. */

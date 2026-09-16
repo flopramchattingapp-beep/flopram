@@ -752,3 +752,20 @@ export const businessOrderApi = {
   setStatus: (id: string, status: string) =>
     fetchApi(`/orders/business/orders/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
 };
+
+/**
+ * Order payments (Stage 12). The server derives every amount from the
+ * authoritative Order; the client sends no money values — only an
+ * idempotency key header for safe retries.
+ */
+export const orderPaymentApi = {
+  create: (orderId: string, idempotencyKey: string) =>
+    fetchApi(`/orders/${orderId}/payment`, {
+      method: "POST",
+      body: JSON.stringify({}),
+      headers: { "X-Idempotency-Key": idempotencyKey },
+    }),
+  get: (orderId: string) => fetchApi(`/orders/${orderId}/payment`),
+  verify: (orderId: string, attemptId: string) =>
+    fetchApi(`/orders/${orderId}/payment/${attemptId}/verify`, { method: "POST" }),
+};

@@ -15,6 +15,7 @@ import {
   toPublicCategory,
   toPublicItem,
   isUniqueConflict,
+  priceInputToCents,
 } from "../lib/catalog";
 
 const router = Router();
@@ -32,6 +33,7 @@ const ITEM_PUBLIC_SELECT = {
   name: true,
   description: true,
   price: true,
+  priceCents: true,
   currency: true,
   imageUrl: true,
   updatedAt: true,
@@ -167,8 +169,9 @@ router.post("/manage/items", authenticate, async (req: AuthRequest, res: Respons
     if (count >= CATALOG_LIMITS.maxItemsPerOwner) {
       return res.status(400).json({ error: "Item limit reached" });
     }
+    // Dual-write: canonical priceCents alongside the legacy Float mirror.
     const row = await prisma.catalogItem.create({
-      data: { ownerId: req.userId!, ...value },
+      data: { ownerId: req.userId!, ...value, priceCents: priceInputToCents((value as any).price) },
       select: ITEM_MANAGE_SELECT,
     });
     return res.status(201).json(row);
@@ -191,7 +194,7 @@ router.patch("/manage/items/:id", authenticate, async (req: AuthRequest, res: Re
     }
     const row = await prisma.catalogItem.update({
       where: { id: req.params.id },
-      data: { ...value },
+      data: { ...value, priceCents: priceInputToCents((value as any).price) },
       select: ITEM_MANAGE_SELECT,
     });
     return res.json(row);

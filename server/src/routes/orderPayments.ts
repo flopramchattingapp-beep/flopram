@@ -1,0 +1,219 @@
+import { Router, Response } from "express";
+import { PrismaClient } from "@prisma/client";
+import { authenticate, AuthRequest } from "../middleware/auth";
+import {
+  getConfiguredProvider,
+  isOrderPayable,
+  reconcileAttempt,
+} from "../lib/payments";
+import { cleanClientKey } from "../lib/order";
+
+const router = Router();
+const prisma: any = new PrismaClient();
+
+// Customer-safe attempt shape. Never includes keys, secrets, raw
+// provider payloads, or internal auth material.
+const ATTEMPT_SAFE_SELECT = {
+  id: true,
+  orderId: true,
+  amountCents: true,
+  currency: true,
+  status: true,
+  provider: true,
+  providerReference: true,
+  failureCode: true,
+  failureMessage: true,
+  completedAt: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+function safeAttempt(row: any) {
+  if (!row) return null;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(ATTEMPT_SAFE_SELECT)) out[key] = row[key] ?? null;
+  return out;
+}
+
+async function ownedOrder(orderId: string, customerId: string) {
+  return prisma.order.findFirst({
+    where: { id: orderId, customerId },
+    select: {
+      id: true,
+      orderNumber: true,
+      status: true,
+      totalCents: true,
+      currency: true,
+      businessOwnerId: true,
+    },
+  });
+}
+
+// ─── Create (or replay) a payment attempt ───
+
+router.post("/:orderId/payment", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const customerId = req.userId!;
+    const headerKey = req.headers["x-idempotency-key"];
+    const clientKey = cleanClientKey(typeof headerKey === "string" ? headerKey : null);
+    if (!clientKey) {
+      return res.status(400).json({ error: "A request key is required. Please try again." });
+    }
+    const order = await ownedOrder(req.params.orderId, customerId);
+    if (!order) return res.status(404).json({ error: "Order not found" });
+    if (!isOrderPayable(order)) {
+      return res.status(400).json({ error: "This order can't be paid in its current state." });
+    }
+
+    // Same key → same attempt (double-tap / retry / resume safe).
+    const prior = await prisma.paymentAttempt.findFirst({
+      where: { orderId: order.id, idempotencyKey: clientKey },
+      select: ATTEMPT_SAFE_SELECT,
+    });
+    if (prior) return res.json({ attempt: safeAttempt(prior), replayed: true });
+
+    const configured = getConfiguredProvider();
+    if (!configured.ok) {
+      // Fail fast with NO row: there is nothing to verify against, so
+      // recording an attempt would only manufacture failure history.
+      return res.status(503).json({ error: configured.error, code: "provider_unconfigured" });
+    }
+
+    let attempt;
+    try {
+      attempt = await prisma.paymentAttempt.create({
+        data: {
+          orderId: order.id,
+          customerId,
+          businessOwnerId: order.businessOwnerId,
+          amountCents: order.totalCents,
+          currency: order.currency,
+          status: "INITIATED",
+          provider: configured.provider.key,
+          idempotencyKey: clientKey,
+        },
+        select: ATTEMPT_SAFE_SELECT,
+      });
+    } catch (e: any) {
+      if (e?.code === "P2002") {
+        // Concurrent winner already created it — return theirs.
+        const winner = await prisma.paymentAttempt.findFirst({
+          where: { orderId: order.id, idempotencyKey: clientKey },
+          select: ATTEMPT_SAFE_SELECT,
+        });
+        if (winner) return res.json({ attempt: safeAttempt(winner), replayed: true });
+      }
+      throw e;
+    }
+
+    // Hand the server-derived amount to the provider. Any provider-side
+    // failure leaves the attempt INITIATED (never sent) so the same key
+    // retries cleanly; only verified results move it.
+    try {
+      const created = await configured.provider.createPayment({
+        attemptId: attempt.id,
+        orderNumber: order.orderNumber,
+        amountCents: order.totalCents,
+        currency: order.currency,
+      });
+      attempt = await prisma.paymentAttempt.update({
+        where: { id: attempt.id },
+        data: { status: "PENDING", providerReference: created.providerReference },
+        select: ATTEMPT_SAFE_SELECT,
+      });
+      return res.status(201).json({ attempt: safeAttempt(attempt), nextAction: created.nextAction || { type: "none" } });
+    } catch (e: any) {
+      console.error("Payment provider create failed:", {
+        attemptId: attempt.id,
+        orderId: order.id,
+        provider: configured.provider.key,
+        message: e?.message || "unknown",
+      });
+      return res.status(502).json({
+        error: "Payment provider unavailable. Try again.",
+        code: "provider_unavailable",
+        attempt: safeAttempt(attempt),
+      });
+    }
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ─── Read latest attempt state (owner only) ───
+
+router.get("/:orderId/payment", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const order = await ownedOrder(req.params.orderId, req.userId!);
+    if (!order) return res.status(404).json({ error: "Order not found" });
+    const attempt = await prisma.paymentAttempt.findFirst({
+      where: { orderId: order.id },
+      orderBy: { createdAt: "desc" },
+      select: ATTEMPT_SAFE_SELECT,
+    });
+    return res.json({ attempt: safeAttempt(attempt), payable: isOrderPayable(order) });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ─── Manual server-side verification (owner only) ───
+
+router.post("/:orderId/payment/:attemptId/verify", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const order = await ownedOrder(req.params.orderId, req.userId!);
+    if (!order) return res.status(404).json({ error: "Order not found" });
+    const attempt = await prisma.paymentAttempt.findFirst({
+      where: { id: req.params.attemptId, orderId: order.id },
+    });
+    if (!attempt) return res.status(404).json({ error: "Payment not found" });
+    if (!attempt.providerReference) {
+      return res.status(400).json({ error: "Nothing to verify yet." });
+    }
+    const configured = getConfiguredProvider();
+    if (!configured.ok) {
+      return res.status(503).json({ error: configured.error, code: "provider_unconfigured" });
+    }
+    let verification;
+    try {
+      verification = await configured.provider.verifyPayment(attempt.providerReference);
+    } catch (e: any) {
+      console.error("Payment verification failed:", {
+        attemptId: attempt.id,
+        orderId: order.id,
+        provider: configured.provider.key,
+        message: e?.message || "unknown",
+      });
+      return res.status(502).json({ error: "Could not verify with the provider. Try again." });
+    }
+    const decision = reconcileAttempt(
+      {
+        status: attempt.status,
+        providerReference: attempt.providerReference,
+        amountCents: attempt.amountCents,
+        currency: attempt.currency,
+        orderId: attempt.orderId,
+      },
+      verification
+    );
+    if (decision.action === "ignore") {
+      return res.json({ attempt: safeAttempt(attempt), note: decision.note });
+    }
+    const data: any =
+      decision.action === "succeed"
+        ? { status: "SUCCEEDED", completedAt: new Date() }
+        : decision.action === "expire"
+          ? { status: "EXPIRED" }
+          : { status: "FAILED", failureCode: decision.failureCode, failureMessage: decision.failureMessage };
+    const updated = await prisma.paymentAttempt.update({
+      where: { id: attempt.id },
+      data,
+      select: ATTEMPT_SAFE_SELECT,
+    });
+    return res.json({ attempt: safeAttempt(updated) });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+export default router;
