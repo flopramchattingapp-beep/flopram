@@ -74,6 +74,10 @@ const BOOKING_LIST_SELECT = {
   },
 } as const;
 
+// Exported for the read-only activity feed (Stage 14): same bounded,
+// allowlisted shape, no second source of truth for "what a list row is".
+export { BOOKING_LIST_SELECT };
+
 const SERVICE_SELECT = {
   id: true,
   kind: true,

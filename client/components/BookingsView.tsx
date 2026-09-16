@@ -19,6 +19,8 @@ interface BookingsViewProps {
   onBack?: () => void;
   /** Open a DM with the business. Absent hides chat actions. */
   onChat?: (owner: { id: string; username: string; avatar: string | null }) => void;
+  /** Open one booking's detail immediately (hub deep-link). */
+  initialSelectedId?: string | null;
 }
 
 /**
@@ -26,11 +28,11 @@ interface BookingsViewProps {
  * Times render in each booking's own timezone. No payment state is
  * shown — a booking is a reservation, never a charge.
  */
-export default function BookingsView({ layout, onBack, onChat }: BookingsViewProps) {
+export default function BookingsView({ layout, onBack, onChat, initialSelectedId }: BookingsViewProps) {
   const [bookings, setBookings] = useState<Booking[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId ?? null);
   const [detail, setDetail] = useState<Booking | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [cancelling, setCancelling] = useState(false);

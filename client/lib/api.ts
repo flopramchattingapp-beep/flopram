@@ -809,3 +809,13 @@ export const businessBookingApi = {
   saveHours: (hours: { dayOfWeek: number; openMinutes: number; closeMinutes: number; isClosed: boolean }[]) =>
     fetchApi("/bookings/business/hours", { method: "PUT", body: JSON.stringify({ hours }) }),
 };
+
+/**
+ * Operations hub (Stage 14). Strictly read-only projections — one
+ * bounded fetch replaces the orders+bookings list fetches on hub
+ * surfaces. Mutations still go through the domain endpoints above.
+ */
+export const activityApi = {
+  get: () => fetchApi("/activity"),
+  business: () => fetchApi("/activity/business"),
+};

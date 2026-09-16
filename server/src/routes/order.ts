@@ -80,6 +80,10 @@ const ORDER_LIST_SELECT = {
   items: { select: { id: true, quantity: true } },
 } as const;
 
+// Exported for the read-only activity feed (Stage 14): same bounded,
+// allowlisted shape, no second source of truth for "what a list row is".
+export { ORDER_LIST_SELECT };
+
 // ─── Business reads/writes FIRST so "business" never matches :id ───
 
 router.get("/business/orders", authenticate, async (req: AuthRequest, res: Response) => {

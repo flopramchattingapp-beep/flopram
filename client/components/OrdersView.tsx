@@ -19,6 +19,8 @@ interface OrdersViewProps {
   onBack?: () => void;
   /** Open a DM with the business. Absent hides chat actions. */
   onChat?: (owner: { id: string; username: string; avatar: string | null }) => void;
+  /** Open one order's detail immediately (hub deep-link). */
+  initialSelectedId?: string | null;
 }
 
 /**
@@ -26,12 +28,12 @@ interface OrdersViewProps {
  * explicit no-payment note. Embedded in Settings on desktop, overlay
  * on phones.
  */
-export default function OrdersView({ layout, onBack, onChat }: OrdersViewProps) {
+export default function OrdersView({ layout, onBack, onChat, initialSelectedId }: OrdersViewProps) {
   const { isMobile } = useDeviceContext();
   const [orders, setOrders] = useState<CustomerOrder[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId ?? null);
   const [detail, setDetail] = useState<CustomerOrder | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [cancelling, setCancelling] = useState(false);

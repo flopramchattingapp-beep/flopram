@@ -308,6 +308,37 @@ export function formatDuration(minutes: number | null): string | null {
   return m === 0 ? `${h} hr` : `${h} hr ${m} min`;
 }
 
+/**
+ * Operations hub (Stage 14). Read-only presentation projection over the
+ * existing Order/Booking domains — the server stays authoritative and
+ * no combined entity is persisted anywhere.
+ */
+export type ActivityKind = "order" | "booking";
+
+export interface ActivityCounts {
+  /** Orders not in a terminal state (real COUNT). */
+  activeOrders: number;
+  /** Non-cancelled bookings starting now or later (real COUNT). */
+  upcomingBookings: number;
+  /** PENDING orders + REQUESTED bookings (real COUNTs). */
+  awaitingBusiness: number;
+}
+
+export interface ActivityFeedItem {
+  kind: ActivityKind;
+  /** Customer-cancelable right now (server re-checks on action). */
+  cancelable: boolean;
+  /** Legal next business statuses (server re-checks on action). */
+  businessNext: string[];
+  /** The domain's own public DTO. */
+  item: CustomerOrder | Booking;
+}
+
+export interface ActivityResponse {
+  counts: ActivityCounts;
+  feed: ActivityFeedItem[];
+}
+
 export interface Chat {
   id: string;
   name: string | null;
