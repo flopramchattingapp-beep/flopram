@@ -54,6 +54,44 @@ export interface BusinessPublic {
   updatedAt: string | null;
 }
 
+/**
+ * Business catalog (Stage 9). Public shapes returned by /api/catalog —
+ * display-only until later stages (no cart/order/payment state).
+ */
+export interface CatalogCategory {
+  id: string;
+  name: string;
+  description: string | null;
+}
+
+export interface CatalogItem {
+  id: string;
+  kind: "PRODUCT" | "SERVICE";
+  name: string;
+  description: string | null;
+  price: number | null;
+  currency: string | null;
+  imageUrl: string | null;
+  category: { id: string; name: string } | null;
+  updatedAt: string | null;
+  /** Management responses only; never present publicly. */
+  isPublished?: boolean;
+  position?: number;
+}
+
+export interface CatalogBundle {
+  business: BusinessPublic;
+  categories: CatalogCategory[];
+  items: CatalogItem[];
+}
+
+/** Human price line or honest fallback. Never implies purchasing. */
+export function formatCatalogPrice(item: Pick<CatalogItem, "price" | "currency">): string | null {
+  if (typeof item.price !== "number" || !Number.isFinite(item.price)) return null;
+  const amount = item.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return item.currency ? `${item.currency} ${amount}` : amount;
+}
+
 export interface Chat {
   id: string;
   name: string | null;

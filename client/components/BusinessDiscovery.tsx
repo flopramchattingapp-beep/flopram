@@ -22,6 +22,8 @@ interface BusinessDiscoveryProps {
   viewerId?: string | null;
   /** Open the authenticated management surface for the viewer's business. */
   onManage?: () => void;
+  /** Open the business DM prefilled with an editable inquiry about an item. */
+  onChatWithItem?: (owner: { id: string; username: string; avatar: string | null }, itemName: string) => void;
 }
 
 /**
@@ -29,7 +31,7 @@ interface BusinessDiscoveryProps {
  * Only persisted businesses appear; empty/error states are honest.
  * Rendered full-screen on phones, centered modal on desktop.
  */
-export default function BusinessDiscovery({ onClose, onChat, viewerId, onManage }: BusinessDiscoveryProps) {
+export default function BusinessDiscovery({ onClose, onChat, viewerId, onManage, onChatWithItem }: BusinessDiscoveryProps) {
   const { isMobile } = useDeviceContext();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string | null>(null);
@@ -196,6 +198,7 @@ export default function BusinessDiscovery({ onClose, onChat, viewerId, onManage 
     <BusinessProfileView
       business={selected}
       onChat={!viewerId || selected.userId !== viewerId ? handleChat : undefined}
+      onChatWithItem={onChatWithItem}
       onBack={() => setSelected(null)}
       chatting={chatting}
       isOwner={!!viewerId && selected.userId === viewerId}

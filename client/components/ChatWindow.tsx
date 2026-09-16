@@ -106,6 +106,9 @@ interface ChatWindowProps {
     preview?: string
   ) => void;
   onStatusesViewed?: () => void;
+  /** One-shot editable inquiry draft (e.g. from a catalog item). Applied
+   *  to the composer once; ordinary typing/sending afterwards is untouched. */
+  inquiryDraft?: string | null;
 }
 
 export default function ChatWindow({
@@ -128,6 +131,7 @@ export default function ChatWindow({
   statusGroups = [],
   onStatusReply,
   onStatusesViewed,
+  inquiryDraft,
 }: ChatWindowProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -1700,7 +1704,7 @@ export default function ChatWindow({
           onStopTyping={() => emitStopTyping(chat.id)}
           replyTo={editingMessage ? null : replyTo}
           onCancelReply={() => setReplyTo(null)}
-          initialText={editingMessage?.text || undefined}
+          initialText={editingMessage?.text || inquiryDraft || undefined}
           editing={!!editingMessage}
           onCancelEdit={() => setEditingMessage(null)}
           currentUserId={user?.id}

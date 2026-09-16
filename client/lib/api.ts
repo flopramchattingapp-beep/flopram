@@ -684,6 +684,27 @@ export const launchApi = {
   },
   getBusinessCategories: () => fetchApi("/launch/businesses/categories"),
   getBusiness: (userId: string) => fetchApi(`/launch/businesses/${userId}`),
+  getCatalog: (userId: string) => fetchApi(`/catalog/${userId}`),
+  getCatalogItem: (userId: string, itemId: string) => fetchApi(`/catalog/${userId}/items/${itemId}`),
+  listCatalogCategories: () => fetchApi("/catalog/manage/categories"),
+  createCatalogCategory: (data: { name: string; description?: string }) =>
+    fetchApi("/catalog/manage/categories", { method: "POST", body: JSON.stringify(data) }),
+  updateCatalogCategory: (id: string, data: { name: string; description?: string | null }) =>
+    fetchApi(`/catalog/manage/categories/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteCatalogCategory: (id: string) =>
+    fetchApi(`/catalog/manage/categories/${id}`, { method: "DELETE" }),
+  listCatalogItems: () => fetchApi("/catalog/manage/items"),
+  createCatalogItem: (data: object) =>
+    fetchApi("/catalog/manage/items", { method: "POST", body: JSON.stringify(data) }),
+  updateCatalogItem: (id: string, data: object) =>
+    fetchApi(`/catalog/manage/items/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteCatalogItem: (id: string) =>
+    fetchApi(`/catalog/manage/items/${id}`, { method: "DELETE" }),
+  uploadCatalogItemImage: (id: string, file: File) => {
+    const form = new FormData();
+    form.append("image", file);
+    return fetchApi(`/catalog/manage/items/${id}/image`, { method: "POST", body: form });
+  },
   translate: (text: string, targetLang?: string) => fetchApi("/launch/translate", { method: "POST", body: JSON.stringify({ text, targetLang }) }),
   setSelfDestruct: (messageId: string, hours: number) => fetchApi(`/launch/messages/${messageId}/self-destruct`, { method: "PUT", body: JSON.stringify({ hours }) }),
   sendFeedback: (message: string) => fetchApi("/launch/feedback", { method: "POST", body: JSON.stringify({ message }) }),

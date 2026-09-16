@@ -89,6 +89,8 @@ model User {
   subscription          Subscription?
   businessProfile       BusinessProfile?
   apiTokens             BusinessApiToken[]
+  catalogCategories     CatalogCategory[]
+  catalogItems          CatalogItem[]
   joinRequests          JoinRequest[]
   feedback              Feedback[]
   referralCode          String?   @unique
@@ -714,6 +716,47 @@ model BusinessApiToken {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+// Stage 9 — business catalog foundation. Ownership is the existing
+// 1:1 business identity: ownerId is the BusinessProfile owner's user id.
+// No products/orders/payments here; items are display-only until later
+// stages. Unpublished items never leave owner-scoped endpoints.
+
+model CatalogCategory {
+  id          String   @id @default(uuid())
+  ownerId     String
+  name        String
+  description String?
+  position    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  items       CatalogItem[]
+
+  @@unique([ownerId, name])
+  @@index([ownerId])
+}
+
+model CatalogItem {
+  id          String   @id @default(uuid())
+  ownerId     String
+  categoryId  String?
+  category    CatalogCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  kind        String   @default("PRODUCT")
+  name        String
+  description String?
+  price       Float?
+  currency    String?
+  imageUrl    String?
+  isPublished Boolean  @default(false)
+  position    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
+  @@index([categoryId])
 }
 
 // E2E Encryption Models

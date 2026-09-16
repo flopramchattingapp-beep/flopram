@@ -136,6 +136,8 @@ const [showGhost, setShowGhost] = useState(false);
   const [showDiscover, setShowDiscover] = useState(false);
   /** Owner deep-link into Settings → Business (from your own public profile). */
   const [manageSignal, setManageSignal] = useState<{ view: "business"; nonce: number } | null>(null);
+  /** One-shot editable inquiry draft for a freshly opened business chat. */
+  const [inquiryDraft, setInquiryDraft] = useState<{ chatId: string; text: string } | null>(null);
   const [showFolderModal, setShowFolderModal] = useState(false);
   const [folders, setFolders] = useState<any[]>([]);
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
@@ -384,6 +386,29 @@ const [showGhost, setShowGhost] = useState(false);
     setShowNewChat(false);
     setActiveNav("chats");
   }, [createChat, selectChat]);
+
+  // Catalog item → business DM with an editable inquiry draft. Reuses the
+  // existing DM flow (server returns the existing 1:1 when present); the
+  // draft is ordinary composer text the user reviews and sends normally.
+  const openChatWithItem = useCallback(async (
+    owner: { id: string; username: string; avatar: string | null },
+    itemName: string
+  ) => {
+    try {
+      const chat = await createChat(owner.id);
+      selectChat(chat);
+      setShowDiscover(false);
+      setActiveNav("chats");
+      setInquiryDraft({ chatId: (chat as any).id, text: `Hi, I'm interested in ${itemName}.` });
+    } catch {
+      handleSelectUser(owner as User);
+    }
+  }, [createChat, selectChat, handleSelectUser]);
+
+  // Drafts belong to the chat they were opened for; switching away drops them.
+  useEffect(() => {
+    if (inquiryDraft && activeChat?.id !== inquiryDraft.chatId) setInquiryDraft(null);
+  }, [activeChat?.id, inquiryDraft]);
 
   const handleCreateGroup = useCallback(async (name: string, userIds: string[]) => {
     const chat = await createGroup(name, userIds);
@@ -655,6 +680,7 @@ const [showGhost, setShowGhost] = useState(false);
       onChatUpdate={(chat) => selectChat(chat)}
       onBack={handleBack}
       onClose={() => setActiveChat(null)}
+      inquiryDraft={inquiryDraft && activeChat && inquiryDraft.chatId === activeChat.id ? inquiryDraft.text : null}
     />
   ) : null;
 
@@ -793,6 +819,7 @@ const [showGhost, setShowGhost] = useState(false);
         <BusinessDiscovery
           onClose={() => setShowDiscover(false)}
           onChat={(owner) => { setShowDiscover(false); handleSelectUser(owner as User); }}
+          onChatWithItem={(owner, itemName) => openChatWithItem(owner, itemName)}
           viewerId={user?.id}
           onManage={openManageBusiness}
         />
