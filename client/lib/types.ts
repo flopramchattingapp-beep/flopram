@@ -92,6 +92,44 @@ export function formatCatalogPrice(item: Pick<CatalogItem, "price" | "currency">
   return item.currency ? `${item.currency} ${amount}` : amount;
 }
 
+/**
+ * Cart (Stage 10). Server-authoritative DTO from /api/cart — lines of
+ * intent only, grouped by business for display. Totals are display-only
+ * estimates; nothing here reserves, orders, or charges.
+ */
+export interface CartLine {
+  id: string;
+  catalogItemId: string;
+  name: string;
+  kind: "PRODUCT" | "SERVICE";
+  quantity: number;
+  price: number | null;
+  currency: string | null;
+  imageUrl: string | null;
+  category: { id: string; name: string } | null;
+  available: boolean;
+}
+
+export interface CartGroup {
+  owner: {
+    userId: string;
+    businessName: string | null;
+    username: string | null;
+    avatar: string | null;
+    isVerified: boolean;
+  };
+  lines: CartLine[];
+  groupSubtotal: number;
+}
+
+export interface CartDto {
+  id: string | null;
+  itemCount: number;
+  lineCount: number;
+  subtotal: number;
+  groups: CartGroup[];
+}
+
 export interface Chat {
   id: string;
   name: string | null;

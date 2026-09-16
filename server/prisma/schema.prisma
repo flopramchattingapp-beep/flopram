@@ -91,6 +91,7 @@ model User {
   apiTokens             BusinessApiToken[]
   catalogCategories     CatalogCategory[]
   catalogItems          CatalogItem[]
+  cart                  Cart?
   joinRequests          JoinRequest[]
   feedback              Feedback[]
   referralCode          String?   @unique
@@ -754,9 +755,38 @@ model CatalogItem {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  cartItems   CartItem[]
 
   @@index([ownerId])
   @@index([categoryId])
+}
+
+// Stage 10 — cart foundation. One cart per user (multi-business lines,
+// grouped in the UI); a line is intent only — no reservation, no order,
+// no payment. Deleting a catalog item removes its lines (Cascade);
+// unpublished items keep their lines but read as unavailable.
+
+model Cart {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+}
+
+model CartItem {
+  id            String      @id @default(uuid())
+  cartId        String
+  catalogItemId String
+  quantity      Int         @default(1)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  cart          Cart        @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  catalogItem   CatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, catalogItemId])
+  @@index([cartId])
 }
 
 // E2E Encryption Models

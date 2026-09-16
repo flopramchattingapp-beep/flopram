@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Package, Briefcase, ChevronLeft, Store } from "lucide-react";
+import { Package, Briefcase, ChevronLeft, Store, ShoppingBag } from "lucide-react";
 import type { CatalogBundle, CatalogItem } from "@/lib/types";
 import { formatCatalogPrice } from "@/lib/types";
 import { useDeviceContext } from "@/context/DeviceContext";
@@ -61,13 +61,14 @@ interface CatalogViewProps {
   bundle: CatalogBundle;
   onBack: () => void;
   onSelectItem: (item: CatalogItem) => void;
+  onOpenCart: () => void;
 }
 
 /**
  * Public catalog: category filter + calm item list. Display-only —
  * every action leads to conversation, never to purchase.
  */
-export default function CatalogView({ bundle, onBack, onSelectItem }: CatalogViewProps) {
+export default function CatalogView({ bundle, onBack, onSelectItem, onOpenCart }: CatalogViewProps) {
   const { isMobile } = useDeviceContext();
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const name = bundle.business.businessName || bundle.business.username || "Business";
@@ -151,6 +152,16 @@ export default function CatalogView({ bundle, onBack, onSelectItem }: CatalogVie
     </div>
   );
 
+  const cartButton = (
+    <button
+      onClick={onOpenCart}
+      aria-label="Open your cart"
+      className="w-10 h-10 rounded-full bg-surface border border-line-subtle flex items-center justify-center text-ink-secondary hover:text-ink-primary active:scale-95 transition-all flex-shrink-0"
+    >
+      <ShoppingBag className="w-5 h-5" />
+    </button>
+  );
+
   if (isMobile) {
     return (
       <div className="fixed inset-0 z-50 bg-background-primary flex flex-col animate-slide-in-right">
@@ -163,7 +174,8 @@ export default function CatalogView({ bundle, onBack, onSelectItem }: CatalogVie
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <span className="text-body font-semibold text-ink-primary truncate">Catalog</span>
+          <span className="flex-1 min-w-0 text-body font-semibold text-ink-primary truncate">Catalog</span>
+          {cartButton}
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">{body}</div>
         <div className="safe-area-bottom flex-shrink-0" />
@@ -174,10 +186,13 @@ export default function CatalogView({ bundle, onBack, onSelectItem }: CatalogVie
   return (
     <Modal title="Catalog" subtitle={name} onClose={onBack} size="md">
       <div className="max-h-[60vh] overflow-y-auto overscroll-contain">{body}</div>
-      <div className="px-5 pb-5">
-        <FlopramButton variant="secondary" fullWidth onClick={onBack}>
-          Back to profile
-        </FlopramButton>
+      <div className="px-5 pb-5 flex items-center gap-2">
+        <div className="flex-1">
+          <FlopramButton variant="secondary" fullWidth onClick={onBack}>
+            Back to profile
+          </FlopramButton>
+        </div>
+        {cartButton}
       </div>
     </Modal>
   );

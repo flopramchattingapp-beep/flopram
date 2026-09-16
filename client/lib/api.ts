@@ -711,3 +711,20 @@ export const launchApi = {
   getInviteCode: () => fetchApi("/launch/invite-code"),
   redeemInvite: (code: string) => fetchApi(`/launch/redeem-invite/${code}`, { method: "POST" }),
 };
+
+/**
+ * Cart (Stage 10). Server-authoritative: every mutation returns the full
+ * cart DTO, so UI applies responses directly instead of merging state.
+ * Only catalogItemId + quantity are ever sent; price/ownership resolve
+ * server-side.
+ */
+export const cartApi = {
+  get: () => fetchApi("/cart"),
+  add: (catalogItemId: string, quantity: number = 1) =>
+    fetchApi("/cart/items", { method: "POST", body: JSON.stringify({ catalogItemId, quantity }) }),
+  update: (lineId: string, quantity: number) =>
+    fetchApi(`/cart/items/${lineId}`, { method: "PATCH", body: JSON.stringify({ quantity }) }),
+  remove: (lineId: string) =>
+    fetchApi(`/cart/items/${lineId}`, { method: "DELETE" }),
+  clear: () => fetchApi("/cart", { method: "DELETE" }),
+};

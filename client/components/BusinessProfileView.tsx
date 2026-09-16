@@ -11,6 +11,7 @@ import Modal from "@/components/ui/Modal";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import CatalogView, { ItemImage, PriceLine } from "@/components/CatalogView";
 import CatalogItemDetail from "@/components/CatalogItemDetail";
+import CartView from "@/components/CartView";
 import type { CatalogItem } from "@/lib/types";
 
 interface BusinessProfileViewProps {
@@ -54,6 +55,7 @@ export default function BusinessProfileView({ business, onChat, onChatWithItem, 
   const [catalog, setCatalog] = useState<CatalogBundle | null>(null);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<CatalogItem | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -74,7 +76,17 @@ export default function BusinessProfileView({ business, onChat, onChatWithItem, 
     avatar: business.avatar,
   };
 
-  // Sibling shells (never nested): catalog list ⇄ item detail ⇄ profile.
+  // Sibling shells (never nested): cart ⇄ catalog list ⇄ item detail ⇄ profile.
+  if (cartOpen) {
+    return (
+      <CartView
+        onBack={() => setCartOpen(false)}
+        onBrowse={() => setCartOpen(false)}
+        onChat={onChat}
+      />
+    );
+  }
+
   if (selectedItem && catalog) {
     return (
       <CatalogItemDetail
@@ -96,6 +108,7 @@ export default function BusinessProfileView({ business, onChat, onChatWithItem, 
         bundle={catalog}
         onBack={() => setCatalogOpen(false)}
         onSelectItem={setSelectedItem}
+        onOpenCart={() => setCartOpen(true)}
       />
     );
   }

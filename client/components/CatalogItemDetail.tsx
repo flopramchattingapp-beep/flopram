@@ -1,7 +1,9 @@
 "use client";
 
-import { ChevronLeft, MessageCircle } from "lucide-react";
+import { useState } from "react";
+import { ChevronLeft, MessageCircle, ShoppingBag, Check } from "lucide-react";
 import type { BusinessPublic, CatalogItem } from "@/lib/types";
+import { cartApi } from "@/lib/api";
 import { useDeviceContext } from "@/context/DeviceContext";
 import FlopramAvatar from "@/components/ui/FlopramAvatar";
 import FlopramButton from "@/components/ui/FlopramButton";
@@ -26,6 +28,24 @@ interface CatalogItemDetailProps {
 export default function CatalogItemDetail({ business, item, onBack, onChatWithItem, onChat }: CatalogItemDetailProps) {
   const { isMobile } = useDeviceContext();
   const name = business.businessName || business.username || "Business";
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+
+  const handleAdd = async () => {
+    if (adding) return;
+    setAdding(true);
+    setAddError(null);
+    try {
+      await cartApi.add(item.id, 1);
+      setAdded(true);
+      window.setTimeout(() => setAdded(false), 2500);
+    } catch (err: any) {
+      setAddError(err?.message || "Could not add to cart. Try again.");
+    } finally {
+      setAdding(false);
+    }
+  };
 
   const body = (
     <div className="flex flex-col">
@@ -62,7 +82,14 @@ export default function CatalogItemDetail({ business, item, onBack, onChatWithIt
       </div>
 
       <div className="px-6 py-5 flex flex-col gap-2.5">
-        <FlopramButton variant="primary" fullWidth onClick={() => onChatWithItem(item.name)}>
+        <FlopramButton variant="primary" fullWidth disabled={adding} onClick={handleAdd}>
+          {added ? <Check className="w-4 h-4" /> : <ShoppingBag className="w-4 h-4" />}
+          {adding ? "Adding…" : added ? "Added to cart" : "Add to cart"}
+        </FlopramButton>
+        {addError && (
+          <p className="text-center text-caption text-red-400" role="alert">{addError}</p>
+        )}
+        <FlopramButton variant="secondary" fullWidth onClick={() => onChatWithItem(item.name)}>
           <MessageCircle className="w-4 h-4" />
           Chat about this {item.kind === "SERVICE" ? "service" : "product"}
         </FlopramButton>
