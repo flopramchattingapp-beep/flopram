@@ -28,12 +28,13 @@ import {
 } from "@/lib/crypto";
 
 /**
- * DARK CHAMBERS — Flopram's ultra-private conversation area.
+ * DARK CHAMBERS — Flopram's sealed conversation area.
  *
- * Every chamber, regardless of template, sends exclusively over the
- * dark-web path: onion-routed transport with end-to-end encrypted
- * payloads. The server only ever stores ciphertext — it cannot read
- * chamber messages. Templates differ by lifetime and character:
+ * Chambers are alias-masked rooms with passcode-gated entry and short
+ * lifetimes; messages auto-purge on expiry. This is an application
+ * privacy feature, not end-to-end encryption and not onion routing:
+ * treat it as such in any user-facing copy. Templates differ by
+ * lifetime and character:
  * Personal (24h trusted circle), Secure (1h maximum), Temporary (15m).
  */
 
