@@ -84,55 +84,71 @@ router.post("/:orderId/payment", authenticate, async (req: AuthRequest, res: Res
     });
     if (prior) return res.json({ attempt: safeAttempt(prior), replayed: true });
 
-    // Server-side duplicate guard (Stage 16): a fresh key must not mint
-    // money behind settled or in-flight attempts. Settles against the
-    // latest attempt only — FAILED/CANCELLED/EXPIRED still fall through
-    // to Stage 12's retry path below.
-    const latest = await prisma.paymentAttempt.findFirst({
-      where: { orderId: order.id },
-      orderBy: { createdAt: "desc" },
-      select: ATTEMPT_SAFE_SELECT,
-    });
-    const guard = evaluatePaymentCreation(latest?.status ?? null, !!latest?.providerReference);
-    // NOTE: explicit `=== false` (not `!guard.allowed`): this project
-    // compiles without strictNullChecks, where falsy-narrowing does not
-    // discriminate the union.
-    if (guard.allowed === false) {
-      if (guard.code === "already_paid") {
-        return res.status(guard.status).json({
-          error: "This order is already paid.",
-          code: guard.code,
-          attempt: safeAttempt(latest),
-        });
-      }
-      return res.json({ attempt: safeAttempt(latest), inProgress: true });
-    }
-
     const configured = getConfiguredProvider();
     if (!configured.ok) {
-      // Fail fast with NO row: there is nothing to verify against, so
-      // recording an attempt would only manufacture failure history.
+      // Fail fast with NO row and NO lock: there is nothing to verify
+      // against, so recording an attempt would only manufacture failure
+      // history.
       return res.status(503).json({ error: configured.error, code: "provider_unconfigured" });
     }
 
+    // Mint exactly one live attempt per order (Stage 20). The guard MUST
+    // be re-checked inside the same locked transaction that creates the
+    // row: without serialization, two simultaneous fresh-key requests
+    // could both pass an unlocked check and mint duplicate live attempts
+    // (duplicate provider charges). pg_advisory_xact_lock is per-order,
+    // auto-released at commit/rollback, leaf-only (no nesting → no
+    // deadlock), and needs no schema change. FAILED/CANCELLED/EXPIRED
+    // still fall through to Stage 12's retry path below.
     let attempt;
     try {
-      attempt = await prisma.paymentAttempt.create({
-        data: {
-          orderId: order.id,
-          customerId,
-          businessOwnerId: order.businessOwnerId,
-          amountCents: order.totalCents,
-          currency: order.currency,
-          status: "INITIATED",
-          provider: configured.provider.key,
-          idempotencyKey: clientKey,
+      const minted: any = await prisma.$transaction(
+        async (tx: any) => {
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${"payment:" + order.id}))`;
+          const latestTx = await tx.paymentAttempt.findFirst({
+            where: { orderId: order.id },
+            orderBy: { createdAt: "desc" },
+            select: ATTEMPT_SAFE_SELECT,
+          });
+          const inner = evaluatePaymentCreation(latestTx?.status ?? null, !!latestTx?.providerReference);
+          // NOTE: explicit `=== false` (not `!inner.allowed`): this
+          // project compiles without strictNullChecks, where
+          // falsy-narrowing does not discriminate the union.
+          if (inner.allowed === false) {
+            return { blocked: inner, latest: latestTx };
+          }
+          const row = await tx.paymentAttempt.create({
+            data: {
+              orderId: order.id,
+              customerId,
+              businessOwnerId: order.businessOwnerId,
+              amountCents: order.totalCents,
+              currency: order.currency,
+              status: "INITIATED",
+              provider: configured.provider.key,
+              idempotencyKey: clientKey,
+            },
+            select: ATTEMPT_SAFE_SELECT,
+          });
+          return { blocked: null, latest: row };
         },
-        select: ATTEMPT_SAFE_SELECT,
-      });
+        { timeout: 15000 }
+      );
+      if (minted.blocked) {
+        const g = minted.blocked;
+        if (g.code === "already_paid") {
+          return res.status(g.status).json({
+            error: "This order is already paid.",
+            code: g.code,
+            attempt: safeAttempt(minted.latest),
+          });
+        }
+        return res.json({ attempt: safeAttempt(minted.latest), inProgress: true });
+      }
+      attempt = minted.latest;
     } catch (e: any) {
       if (e?.code === "P2002") {
-        // Concurrent winner already created it — return theirs.
+        // Concurrent same-key winner already created it — return theirs.
         const winner = await prisma.paymentAttempt.findFirst({
           where: { orderId: order.id, idempotencyKey: clientKey },
           select: ATTEMPT_SAFE_SELECT,

@@ -14,6 +14,7 @@ import {
   paymentFailedCopy,
   toPublicTxEvent,
   recordTransactionEvent,
+  parseListLimit,
 } from "../src/lib/transactionEvents";
 
 /**
@@ -269,5 +270,49 @@ describe("recordTransactionEvent guardrails", () => {
     });
     expect(rows[0].title.length).toBeLessThanOrEqual(120);
     expect(rows[0].body.length).toBeLessThanOrEqual(300);
+  });
+
+  it("propagates non-conflict persistence failures (callers decide)", async () => {
+    // recordTransactionEvent must never swallow real transaction
+    // failures: callers log them while keeping their authoritative
+    // response. Only unique-conflict redeliveries converge silently.
+    const failingDb = {
+      transactionEvent: {
+        create: async () => {
+          throw new Error("connection lost");
+        },
+        findUnique: async () => null,
+      },
+    };
+    await expect(
+      recordTransactionEvent(failingDb, {
+        kind: "ORDER_CREATED",
+        entityType: "order",
+        entityId: "o1",
+        recipientId: "u1",
+        title: "New order received",
+        body: null,
+      })
+    ).rejects.toThrow("connection lost");
+  });
+});
+
+describe("parseListLimit (bounded reads)", () => {
+  it("defaults garbage to the standard take", () => {
+    expect(parseListLimit(undefined)).toBe(20);
+    expect(parseListLimit(null)).toBe(20);
+    expect(parseListLimit("")).toBe(20);
+    expect(parseListLimit("abc")).toBe(20);
+    expect(parseListLimit({})).toBe(20);
+  });
+
+  it("clamps to [1, 50] so histories stay bounded", () => {
+    expect(parseListLimit("5")).toBe(5);
+    expect(parseListLimit("20abc")).toBe(20);
+    expect(parseListLimit("0")).toBe(1);
+    expect(parseListLimit("-3")).toBe(1);
+    expect(parseListLimit("51")).toBe(50);
+    expect(parseListLimit("999999")).toBe(50);
+    expect(parseListLimit(["7"])).toBe(7);
   });
 });

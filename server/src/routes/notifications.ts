@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authenticate, AuthRequest } from "../middleware/auth";
-import { TX_EVENT_LIMITS, toPublicTxEvent } from "../lib/transactionEvents";
+import { parseListLimit, toPublicTxEvent } from "../lib/transactionEvents";
 
 const router = Router();
 const prisma: any = new PrismaClient();
@@ -17,11 +17,7 @@ const prisma: any = new PrismaClient();
 
 router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const rawLimit = Array.isArray(req.query.limit) ? req.query.limit[0] : req.query.limit;
-    const parsed = typeof rawLimit === "string" ? parseInt(rawLimit, 10) : NaN;
-    const take = Number.isFinite(parsed)
-      ? Math.max(1, Math.min(TX_EVENT_LIMITS.listMax, Math.floor(parsed as number)))
-      : TX_EVENT_LIMITS.listTake;
+    const take = parseListLimit(req.query.limit);
     const rows = await prisma.transactionEvent.findMany({
       where: { recipientId: req.userId! },
       orderBy: { createdAt: "desc" },

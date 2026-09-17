@@ -37,6 +37,18 @@ export const TX_EVENT_LIMITS = {
   listMax: 50,
 } as const;
 
+/**
+ * Bounded list take for notification reads (Stage 20). Garbage in →
+ * default out; values clamp to [1, listMax]. Pure, so the bound itself
+ * is unit-testable and no caller can fetch an unbounded history.
+ */
+export function parseListLimit(value: unknown): number {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const parsed = typeof raw === "string" ? parseInt(raw, 10) : NaN;
+  if (!Number.isFinite(parsed)) return TX_EVENT_LIMITS.listTake;
+  return Math.max(1, Math.min(TX_EVENT_LIMITS.listMax, Math.floor(parsed as number)));
+}
+
 /** "CONFIRMED" → "Confirmed", "NO_SHOW" → "No show". Never throws. */
 export function humanizeStatus(status: unknown): string {
   if (typeof status !== "string" || status.trim().length === 0) return "updated";
