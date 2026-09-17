@@ -6,6 +6,8 @@ import {
   isOrderPayable,
   reconcileAttempt,
   evaluatePaymentCreation,
+  withProviderTimeout,
+  PROVIDER_CALL_TIMEOUT_MS,
 } from "../lib/payments";
 import {
   recordTransactionEvent,
@@ -142,14 +144,20 @@ router.post("/:orderId/payment", authenticate, async (req: AuthRequest, res: Res
 
     // Hand the server-derived amount to the provider. Any provider-side
     // failure leaves the attempt INITIATED (never sent) so the same key
-    // retries cleanly; only verified results move it.
+    // retries cleanly; only verified results move it. The call is bounded
+    // so a hung provider cannot hold the request (or the customer) forever;
+    // a timeout rejects into the 502 path below, never into success.
     try {
-      const created = await configured.provider.createPayment({
-        attemptId: attempt.id,
-        orderNumber: order.orderNumber,
-        amountCents: order.totalCents,
-        currency: order.currency,
-      });
+      const created = await withProviderTimeout(
+        configured.provider.createPayment({
+          attemptId: attempt.id,
+          orderNumber: order.orderNumber,
+          amountCents: order.totalCents,
+          currency: order.currency,
+        }),
+        PROVIDER_CALL_TIMEOUT_MS,
+        "createPayment"
+      );
       attempt = await prisma.paymentAttempt.update({
         where: { id: attempt.id },
         data: { status: "PENDING", providerReference: created.providerReference },
@@ -210,7 +218,11 @@ router.post("/:orderId/payment/:attemptId/verify", authenticate, async (req: Aut
     }
     let verification;
     try {
-      verification = await configured.provider.verifyPayment(attempt.providerReference);
+      verification = await withProviderTimeout(
+        configured.provider.verifyPayment(attempt.providerReference),
+        PROVIDER_CALL_TIMEOUT_MS,
+        "verifyPayment"
+      );
     } catch (e: any) {
       console.error("Payment verification failed:", {
         attemptId: attempt.id,

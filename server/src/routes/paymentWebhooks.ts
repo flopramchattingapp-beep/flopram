@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import express from "express";
 import { PrismaClient } from "@prisma/client";
-import { getProvider } from "../lib/payments";
+import { getProvider, normalizeProviderKey, getConfiguredProvider } from "../lib/payments";
 import { reconcileAttempt } from "../lib/payments";
 import {
   recordTransactionEvent,
@@ -27,8 +27,17 @@ router.post(
   express.raw({ type: "application/json", limit: "100kb" }),
   async (req: any, res: Response) => {
     try {
-      const provider = getProvider(req.params.provider);
+      const provider = getProvider(normalizeProviderKey(req.params.provider));
       if (!provider) return res.status(404).json({ error: "Unknown provider" });
+      // Only the configured provider's callbacks are honored (Stage 19):
+      // with no provider configured nothing can legitimately call back,
+      // and after a provider switch the old adapter's late callbacks must
+      // not move money. Same 404 either way — no configuration oracle.
+      // (Mirrors the verify route, which already requires configuration.)
+      const configured = getConfiguredProvider();
+      if (!configured.ok || !configured.provider || configured.provider.key !== provider.key) {
+        return res.status(404).json({ error: "Unknown provider" });
+      }
 
       const raw: Buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body || {}));
       let authed = false;

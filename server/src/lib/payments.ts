@@ -42,6 +42,15 @@ export interface ProviderCreateInput {
   currency: string;
   customerEmail?: string | null;
   customerName?: string | null;
+  /**
+   * Provider-level idempotency identity (Stage 19). Adapters that talk to
+   * a provider supporting idempotency keys MUST send `attemptId`: it is a
+   * server-generated UUID, unique per attempt and stable across retries of
+   * the same attempt. Never use the client's X-Idempotency-Key header as
+   * the sole provider-side protection — it is caller-chosen, while
+   * attemptId is authority-generated. Flopram's own database guard
+   * (unique order+key, creation guard) always applies regardless.
+   */
 }
 
 export interface ProviderCreateResult {
@@ -100,8 +109,13 @@ export interface ProviderResolution {
   error?: string;
 }
 
+/** Canonical adapter key form: trimmed + lowercase. Never throws. */
+export function normalizeProviderKey(value: unknown): string {
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
+}
+
 export function getConfiguredProvider(): ProviderResolution {
-  const key = (process.env.PAYMENTS_PROVIDER || "").trim().toLowerCase();
+  const key = normalizeProviderKey(process.env.PAYMENTS_PROVIDER);
   if (!key) {
     return { ok: false, error: "Payments are not enabled yet." };
   }
@@ -110,6 +124,41 @@ export function getConfiguredProvider(): ProviderResolution {
     return { ok: false, error: `Payment provider "${key}" is not available.` };
   }
   return { ok: true, provider };
+}
+
+/**
+ * Bound for one outbound provider call (Stage 19). Matches the existing
+ * 15s transaction timeout used by order/booking creation paths.
+ */
+export const PROVIDER_CALL_TIMEOUT_MS = 15_000;
+
+/**
+ * Race a provider promise against a timeout. A timeout REJECTS — it can
+ * never resolve as success, so it flows into the existing 502 paths and
+ * `reconcileAttempt` never sees it. Note this abandons the wait, not the
+ * provider-side effect: a timed-out charge may still settle remotely,
+ * which is exactly why adapters must send `attemptId` as the provider
+ * idempotency key and why verification/webhooks (not creation responses)
+ * remain the only proof of success.
+ */
+export function withProviderTimeout<T>(
+  promise: Promise<T>,
+  ms: number = PROVIDER_CALL_TIMEOUT_MS,
+  label = "provider"
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
 }
 
 /** Orders that may still take money: live fulfillment, positive total. */
