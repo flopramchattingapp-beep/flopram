@@ -12,6 +12,7 @@ import ToneShifter from "./ToneShifter";
 import StickerPicker from "./StickerPicker";
 import SchedulePicker from "./SchedulePicker";
 import AttachSheet from "./mobile/AttachSheet";
+import { pushHardwareBackHandler } from "@/lib/hardwareBack";
 import { useDeviceContext } from "@/context/DeviceContext";
 import { useToast } from "./ToastProvider";
 
@@ -94,6 +95,12 @@ export default function MessageInput({
   const [payNote, setPayNote] = useState("");
   const [paySaving, setPaySaving] = useState(false);
   const [viewOnce, setViewOnce] = useState(false);
+
+  // Native back closes the attachment sheet first (shell dispatcher).
+  useEffect(() => {
+    if (!showSheet) return;
+    return pushHardwareBackHandler(() => setShowSheet(false));
+  }, [showSheet]);
 
   useEffect(() => {
     const composer = composerRef.current;
@@ -629,8 +636,10 @@ export default function MessageInput({
         />
       )}
 
-      {/* Business inquiry starters: editable drafts, sent as normal messages */}
-      {businessName && !disabled && !isRecording && (
+      {/* Business inquiry starters: editable drafts, sent as normal messages.
+          Hidden while the emoji/sticker panel is open so the two never
+          compete for the same space above the composer. */}
+      {businessName && !disabled && !isRecording && !showEmoji && (
         <div
           className="flex gap-1.5 overflow-x-auto pb-2 -mx-1 px-1"
           role="group"

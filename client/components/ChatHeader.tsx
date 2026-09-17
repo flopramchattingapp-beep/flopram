@@ -3,6 +3,7 @@
 import { ReactNode } from "react";
 import { ArrowLeft, Lock } from "lucide-react";
 import { resolveMediaUrl } from "@/lib/media";
+import SafeImage from "@/components/ui/SafeImage";
 
 interface ChatHeaderProps {
   title: string;
@@ -48,7 +49,13 @@ export default function ChatHeader({
         className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold text-white overflow-hidden border border-white/15 ${avatarGradient} ${avatarRing ? "ring-2 ring-emerald-400/80 ring-offset-2 ring-offset-[#05070d]" : ""}`}
       >
         {avatarUrl ? (
-          <img src={resolveMediaUrl(avatarUrl)} alt="" className="w-full h-full object-cover" />
+          <SafeImage
+            src={resolveMediaUrl(avatarUrl)}
+            alt=""
+            className="w-full h-full"
+            imgClassName="w-full h-full object-cover"
+            fallback={<span className="text-sm font-bold text-white">{avatarFallback}</span>}
+          />
         ) : (
           avatarFallback
         )}

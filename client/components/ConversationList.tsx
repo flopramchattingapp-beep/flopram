@@ -28,6 +28,7 @@ import {
 import { Chat, User, StatusGroup } from "@/lib/types";
 import { businessNameOf } from "@/lib/business";
 import { resolveMediaUrl } from "@/lib/media";
+import { pushHardwareBackHandler } from "@/lib/hardwareBack";
 import { launchApi } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import ChatActionSheet, { ChatListAction } from "./mobile/ChatActionSheet";
@@ -200,6 +201,12 @@ export default function ConversationList({
       live = false;
     };
   }, []);
+
+  // Native back closes the chat action sheet first (shell dispatcher).
+  useEffect(() => {
+    if (!sheetChat) return;
+    return pushHardwareBackHandler(() => setSheetChat(null));
+  }, [sheetChat]);
 
   const clearLongPress = () => {
     if (longPressTimer.current) clearTimeout(longPressTimer.current);
@@ -713,9 +720,9 @@ export default function ConversationList({
             {view === "all" && !isSearching && onOpenSaved && (
               <div className="px-4 pt-2">
                 <button onClick={onOpenSaved} className="group w-full text-left active:scale-[0.99] transition-transform duration-200" aria-label="Open Private Vault, saved messages">
-                  <div className="relative overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#04070f]/80 backdrop-blur-xl p-3.5 flex items-center gap-3 shadow-[0_14px_36px_-16px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.05)]">
+                  <div className="relative overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#04070f]/80 backdrop-blur-xl p-3.5 flex items-center gap-3">
                     <span className="absolute inset-0 bg-gradient-to-r from-transparent via-sky-300/[0.07] to-transparent -translate-x-full group-active:translate-x-full transition-transform duration-500 pointer-events-none" aria-hidden />
-                    <span className="w-11 h-11 rounded-2xl bg-white/[0.05] border border-white/10 flex items-center justify-center flex-shrink-0 shadow-[0_0_18px_-4px_rgba(56,189,248,0.5),inset_0_1px_0_rgba(255,255,255,0.08)]">
+                    <span className="w-11 h-11 rounded-2xl bg-white/[0.05] border border-white/10 flex items-center justify-center flex-shrink-0">
                       <Lock className="w-5 h-5 text-sky-300" />
                     </span>
                     <span className="flex-1 min-w-0">

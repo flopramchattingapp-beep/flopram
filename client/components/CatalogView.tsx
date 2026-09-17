@@ -10,6 +10,7 @@ import FlopramButton from "@/components/ui/FlopramButton";
 import FilterChip from "@/components/ui/FilterChip";
 import Modal from "@/components/ui/Modal";
 import { resolveMediaUrl } from "@/lib/media";
+import SafeImage from "@/components/ui/SafeImage";
 
 export function ItemImage({
   item,
@@ -20,23 +21,27 @@ export function ItemImage({
 }) {
   const src = item.imageUrl ? resolveMediaUrl(item.imageUrl) : null;
   const cls = size === "lg" ? "w-full aspect-[16/10]" : "w-16 h-16";
+  const Icon = item.kind === "SERVICE" ? Briefcase : Package;
+  const iconFallback = (
+    <Icon className={size === "lg" ? "w-10 h-10 text-ink-faint" : "w-6 h-6 text-ink-faint"} />
+  );
   if (src) {
     return (
-      <img
+      <SafeImage
         src={src}
         alt={item.name}
-        loading="lazy"
-        className={`${cls} rounded-2xl object-cover border border-line-subtle bg-surface flex-shrink-0`}
+        className={`${cls} rounded-2xl border border-line-subtle bg-surface flex-shrink-0`}
+        imgClassName="w-full h-full object-cover rounded-2xl"
+        fallback={iconFallback}
       />
     );
   }
-  const Icon = item.kind === "SERVICE" ? Briefcase : Package;
   return (
     <span
       aria-hidden
       className={`${cls} rounded-2xl bg-surface border border-line-subtle flex items-center justify-center flex-shrink-0`}
     >
-      <Icon className={size === "lg" ? "w-10 h-10 text-ink-faint" : "w-6 h-6 text-ink-faint"} />
+      {iconFallback}
     </span>
   );
 }

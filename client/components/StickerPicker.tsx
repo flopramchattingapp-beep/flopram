@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { launchApi } from "@/lib/api";
 import { Crown, X, Lock } from "lucide-react";
+import SafeImage from "@/components/ui/SafeImage";
 
 interface Sticker { id: string; imageUrl: string; emoji?: string; }
 interface Pack { id: string; name: string; stickers: Sticker[]; premium: boolean; }
@@ -49,7 +50,7 @@ export default function StickerPicker({ onSelect, onClose }: StickerPickerProps)
              </span>
            </button>
          ) :
-         <div className="grid grid-cols-4 gap-2">{active.stickers.map(s => <button key={s.id} onClick={() => onSelect(s.imageUrl)} className="aspect-square bg-gray-800 rounded-lg p-1 hover:bg-gray-700 transition-colors"><img src={s.imageUrl} alt="" className="w-full h-full object-contain" /></button>)}</div>}
+          <div className="grid grid-cols-4 gap-2">{active.stickers.map(s => <button key={s.id} onClick={() => onSelect(s.imageUrl)} aria-label="Send sticker" className="aspect-square bg-gray-800 rounded-lg p-1 hover:bg-gray-700 transition-colors overflow-hidden"><SafeImage src={s.imageUrl} alt="" className="w-full h-full" imgClassName="w-full h-full object-contain" fallback={<span className="w-full h-full block" />} /></button>)}</div>}
       </div>
     </div>
   );

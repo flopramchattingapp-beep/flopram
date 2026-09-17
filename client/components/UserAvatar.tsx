@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { resolveMediaUrl } from "@/lib/media";
 
 interface UserAvatarProps {
@@ -39,13 +40,20 @@ export default function UserAvatar({
   ring = false,
   showStatus = true,
 }: UserAvatarProps) {
+  const [broken, setBroken] = useState(false);
   return (
     <span className="relative inline-flex flex-shrink-0">
       <span
         className={`${SIZES[size]} rounded-full flex items-center justify-center font-bold text-white overflow-hidden bg-gradient-to-br from-brand-500 to-accent-violet border border-white/10 ${ring ? "ring-2 ring-emerald-500 ring-offset-2 ring-offset-ink-950" : ""}`}
       >
-        {avatar ? (
-          <img src={resolveMediaUrl(avatar)} alt="" className="w-full h-full object-cover" />
+        {avatar && !broken ? (
+          <img
+            src={resolveMediaUrl(avatar)}
+            alt=""
+            className="w-full h-full object-cover"
+            loading="lazy"
+            onError={() => setBroken(true)}
+          />
         ) : (
           (username || "?").charAt(0).toUpperCase()
         )}

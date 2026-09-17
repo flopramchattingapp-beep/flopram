@@ -453,7 +453,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
   if (active) {
     const tpl = TEMPLATES.find((t) => t.kind === active.kind)!;
     return (
-      <div className="flex flex-col flex-1 min-h-0 h-full bg-[#020409] relative overflow-hidden">
+      <div className="flex flex-col flex-1 min-h-0 h-full bg-[#050508] relative overflow-hidden">
         <div className="absolute inset-0 pointer-events-none" aria-hidden>
           <div className="absolute inset-0" style={{ background: "radial-gradient(90% 45% at 50% -10%, rgba(124,78,255,0.13), transparent 60%), radial-gradient(60% 35% at 50% 110%, rgba(47,123,255,0.08), transparent 60%)" }} />
         </div>
@@ -530,7 +530,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
 
   /* ---------------- vault view ---------------- */
   return (
-    <div className="flex flex-col flex-1 min-h-0 h-full bg-[#020409] relative overflow-hidden">
+    <div className="flex flex-col flex-1 min-h-0 h-full bg-[#050508] relative overflow-hidden">
       <div className="absolute inset-0 pointer-events-none" aria-hidden>
         <div className="absolute inset-0" style={{ background: "radial-gradient(90% 40% at 50% -10%, rgba(124,78,255,0.14), transparent 60%), radial-gradient(55% 30% at 50% 115%, rgba(47,123,255,0.07), transparent 60%)" }} />
       </div>

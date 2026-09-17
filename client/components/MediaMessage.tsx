@@ -6,6 +6,7 @@ import {
   MapPin, User, File, FileText, FileImage, FileVideo, FileAudio, FileArchive, ExternalLink,
 } from "lucide-react";
 import VoiceMessageBubble from "./VoiceMessageBubble";
+import SafeImage from "./ui/SafeImage";
 
 interface MediaMessageProps {
   message: Message;
@@ -98,11 +99,11 @@ export default function MediaMessage({ message, onImageClick }: MediaMessageProp
             aria-label={`Open image ${message.fileName || ""}`}
             onKeyDown={(e) => { if (e.key === "Enter") onImageClick?.(resolveMediaUrl(message.fileUrl)); }}
           >
-            <img
+            <SafeImage
               src={resolveMediaUrl(message.fileUrl)}
               alt={message.fileName || "Image"}
-              loading="lazy"
-              className="w-full h-full max-w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+              className="w-full min-h-24 bg-black/30"
+              imgClassName="w-full h-full max-w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
           </div>

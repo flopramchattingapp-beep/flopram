@@ -18,6 +18,7 @@ import {
   House,
 } from "lucide-react";
 import type { Chat, User, Channel, StatusGroup } from "@/lib/types";
+import { popHardwareBackHandler } from "@/lib/hardwareBack";
 import {
   DESTINATION_TITLES,
   SECONDARY_TITLES,
@@ -233,6 +234,32 @@ export default function FlopramShell(props: FlopramShellProps) {
     setSecondary(null);
     props.onOpenSaved();
   };
+
+  // Native Android back: dismiss the topmost sheet/panel first (LIFO),
+  // exit only when nothing temporary is open. Web/PWA never registers —
+  // system back there stays untouched. Listener is shell-singleton.
+  useEffect(() => {
+    let handle: { remove: () => void } | null = null;
+    let cancelled = false;
+    (async () => {
+      try {
+        const w = window as any;
+        const isNative = !!w?.Capacitor?.isNativePlatform?.();
+        if (!isNative) return;
+        const { App } = await import("@capacitor/app");
+        if (cancelled) return;
+        handle = await App.addListener("backButton", () => {
+          if (!popHardwareBackHandler()) void App.exitApp();
+        });
+      } catch {
+        /* non-native shell: no hardware back to handle */
+      }
+    })();
+    return () => {
+      cancelled = true;
+      handle?.remove();
+    };
+  }, []);
 
   // ---- Full-screen conversation (slide-in, no chrome: back is the
   // left-edge swipe / Android system back) ----
