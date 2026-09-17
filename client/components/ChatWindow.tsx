@@ -1374,7 +1374,7 @@ export default function ChatWindow({
             <p className="text-white/30 text-xs mt-1 max-w-[260px]">
               {searchQuery
                 ? `No messages match "${searchQuery}"`
-                : "Messages are end-to-end encrypted. Send a message to start."}
+                : "Messages are private to this chat. Send a message to start."}
             </p>
           </div>
         ) : (

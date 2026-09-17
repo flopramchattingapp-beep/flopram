@@ -53,8 +53,8 @@ export function resetGuidesForUpdate() {
 }
 
 export const FEATURE_GUIDES: Record<string, { title: string; body: string }> = {
-  ghost: { title: "Ghost Mode", body: "Chat anonymously with random aliases. Only you decide when to reveal your identity. Tap Ghost in the header to start a private room." },
-  dark: { title: "Dark Chambers", body: "Onion-routed, E2EE chambers with 3 hops (Guard → Middle → Exit). No logs, no metadata — messages vanish on purge." },
+  ghost: { title: "Ghost Mode", body: "Chat under a random alias. Only you decide when to reveal your identity. Tap Ghost in the header to start a private room." },
+  dark: { title: "Dark Chambers", body: "Sealed chambers with expiring messages. Alias-masked identity — messages auto-purge on expiry." },
   communities: { title: "Communities", body: "Organize chats into communities with announcement channels. Create, join, and manage members from one place." },
   channels: { title: "Channels", body: "Broadcast to thousands. Follow channels, react to posts, and never miss an update." },
   status: { title: "Status", body: "Share photos, videos, or text that disappear in 24h. Tap any avatar ring to view." },

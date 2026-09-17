@@ -485,7 +485,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
           <p className="text-white/35 text-[11px] truncate">
             {active.path === "base"
               ? `Alias only · ${myAlias || "sealed identity"}`
-              : `Onion-routed · end-to-end encrypted · ${myAlias || "sealed identity"}`}
+              : `Sealed · expiring · ${myAlias || "sealed identity"}`}
             {active.expiresAt ? ` · ends ${endsIn(active.expiresAt, now)}` : ""}
           </p>
         </div>
@@ -572,7 +572,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
                 </div>
                 <div className="flex items-center gap-2 mt-3">
                   <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/30 border border-white/10 text-violet-100/80 text-[10px] font-semibold tracking-wide">
-                    <Lock className="w-2.5 h-2.5" /> {level} · E2EE
+                    <Lock className="w-2.5 h-2.5" /> {level} · Sealed
                   </span>
                   <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/30 border border-white/10 text-white/45 text-[10px]">
                     <Timer className="w-2.5 h-2.5" /> {expiry}
@@ -600,7 +600,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
                     >
                       {busy ? "Sealing…" : `Open ${title}`}
                     </button>
-                    <p className="text-white/30 text-[11px] mt-2 text-center">Onion-routed · end-to-end encrypted from the first message.</p>
+                    <p className="text-white/30 text-[11px] mt-2 text-center">Sealed from the first message · auto-purges on expiry.</p>
                   </div>
                 )}
               </div>
@@ -630,7 +630,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="text-white text-sm font-semibold truncate">{c.name}</p>
-                        <p className="text-violet-200/60 text-[10px] font-semibold tracking-[0.14em] mt-0.5">{tpl.level.toUpperCase()} · E2EE</p>
+                        <p className="text-violet-200/60 text-[10px] font-semibold tracking-[0.14em] mt-0.5">{tpl.level.toUpperCase()} · SEALED</p>
                       </div>
                       {c.gone && <span className="text-[10px] text-white/30 flex-shrink-0">faded</span>}
                     </div>
@@ -669,7 +669,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
 
           {err && <p className="text-red-300/90 text-xs mt-4 text-center">{err}</p>}
           <p className="text-center text-white/20 text-[11px] mt-6 leading-relaxed max-w-[280px] mx-auto">
-            Every message is sealed on your device, onion-routed, and encrypted end to end. The vault shows almost nothing — no names, no photos, no trails.
+            Every message carries an alias, never your name. Chambers auto-purge on expiry — what fades here, stays faded.
           </p>
         </div>
       </div>

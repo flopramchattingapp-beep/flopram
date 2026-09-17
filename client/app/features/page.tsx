@@ -17,7 +17,7 @@ const FEATURES: Record<Audience, { title: string; icon: LucideIcon; items: { t: 
     items: [
       { t: "Private chats", d: "1:1 and groups, disappearing messages, view-once media.", icon: Lock },
       { t: "Status & Stories", d: "Share moments that expire in 24h, with viewers list.", icon: Camera },
-      { t: "Ghost Mode", d: "Anonymous rooms — pick a random alias, reveal only if you want.", icon: Ghost },
+      { t: "Ghost Mode", d: "Alias-masked rooms — pick a random alias, reveal only if you want.", icon: Ghost },
       { t: "Voice & Video", d: "Crystal calls, hide-IP relay for extra privacy.", icon: Phone },
     ],
   },
@@ -35,8 +35,8 @@ const FEATURES: Record<Audience, { title: string; icon: LucideIcon; items: { t: 
     title: "Tech-Savvy",
     icon: FlaskConical,
     items: [
-      { t: "Dark Chambers", d: "Tor-like 3 hops: Guard, Middle, Exit — no logs, E2EE.", icon: EyeOff },
-      { t: "E2E & Integrity", d: "AES-GCM per chat + hash chain for tamper-evident sealing.", icon: ShieldCheck },
+      { t: "Dark Chambers", d: "Sealed chambers, expiring messages, alias-only identity.", icon: EyeOff },
+      { t: "Encryption & Integrity", d: "Per-chat encryption plus a hash chain for tamper-evident history.", icon: ShieldCheck },
       { t: "Honeypot Labs", d: "Safe CTF: SQLi, XSS, SSRF — learn without touching prod.", icon: Bug },
       { t: "Ephemeral & Branch", d: "Self-destruct timers, chat branches, tone shifter.", icon: Zap },
     ],

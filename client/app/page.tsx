@@ -8,7 +8,7 @@ import { useDeviceContext } from "@/context/DeviceContext";
 import { Apple, Smartphone, Monitor, Terminal, Globe, Ghost, ShieldAlert, Lock, Phone, Megaphone, Banknote, MessageSquare, Building2, FlaskConical } from "lucide-react";
 
 const PLATFORM_STRIP = [
-  { id: "ios", label: "iOS", icon: Apple, sub: "iPhone & iPad" },
+  { id: "ios", label: "iOS", icon: Apple, sub: "PWA" },
   { id: "android", label: "Android", icon: Smartphone, sub: "Phone & Tablet" },
   { id: "windows", label: "Windows", icon: Monitor, sub: "10 / 11" },
   { id: "macos", label: "macOS", icon: Apple, sub: "Intel & Silicon" },
@@ -17,9 +17,9 @@ const PLATFORM_STRIP = [
 ];
 
 const BENTO = [
-  { title: "Ghost Mode", desc: "Anonymous rooms with random aliases. Reveal only if you choose.", icon: Ghost, span: "sm:col-span-2", grad: "from-violet-600/20 to-indigo-600/20" },
-  { title: "Dark Chambers", desc: "Onion-routed, E2EE, no logs. 3 hops: Guard → Middle → Exit.", icon: ShieldAlert, span: "", grad: "from-emerald-600/20 to-teal-600/20" },
-  { title: "E2E Encryption", desc: "AES-GCM 256-bit per chat. Keys in localStorage, not server.", icon: Lock, span: "", grad: "from-blue-600/20 to-cyan-600/20" },
+  { title: "Ghost Mode", desc: "Alias-masked rooms with random aliases. Reveal only if you choose.", icon: Ghost, span: "sm:col-span-2", grad: "from-violet-600/20 to-indigo-600/20" },
+  { title: "Dark Chambers", desc: "Sealed chambers with expiring messages and alias-only identity.", icon: ShieldAlert, span: "", grad: "from-emerald-600/20 to-teal-600/20" },
+  { title: "Privacy Controls", desc: "App lock, disappearing messages, and read controls you own.", icon: Lock, span: "", grad: "from-blue-600/20 to-cyan-600/20" },
   { title: "Voice & Video", desc: "WebRTC calls with hide-IP relay option.", icon: Phone, span: "", grad: "from-fuchsia-600/20 to-purple-600/20" },
   { title: "Channels & Communities", desc: "Broadcast to thousands or small groups. Follow, post, react.", icon: Megaphone, span: "sm:col-span-2", grad: "from-amber-600/20 to-orange-600/20" },
   { title: "Payments", desc: "In-chat tips and transfers.", icon: Banknote, span: "", grad: "from-green-600/20 to-emerald-600/20" },
@@ -46,17 +46,17 @@ const AUDIENCES = [
     k: "tech",
     title: "Tech-Savvy",
     icon: FlaskConical,
-    points: ["Ghost Mode & Dark Chambers (Tor-like)", "Integrity chain & honeypot labs", "E2EE, onion routing, no metadata"],
+    points: ["Ghost Mode & sealed chambers", "Integrity chain & honeypot labs", "App lock, expiring media, chat controls"],
     cta: "Explore labs",
     href: "/features#tech",
   },
 ];
 
 const STATS = [
-  { v: "10M+", l: "Messages delivered" },
-  { v: "99.9%", l: "Uptime" },
-  { v: "6", l: "Platforms" },
-  { v: "<50ms", l: "Avg latency" },
+  { v: "3", l: "Platforms — web, mobile, desktop" },
+  { v: "0", l: "Phone numbers required" },
+  { v: "24h", l: "Status & story expiry" },
+  { v: "Free", l: "Core chat, no paywall" },
 ];
 
 const TESTIMONIALS = [
@@ -120,12 +120,12 @@ export default function Home() {
           <div className="grid lg:grid-cols-2 gap-8 items-center">
             <div>
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-xs text-white/60">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> v3.2.1 • E2E by default
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> v3.5.0 • Private by design
               </div>
               <h1 className="text-4xl sm:text-5xl font-bold tracking-tight mt-4 leading-[0.95]">
                 Chat that <span className="bg-gradient-to-r from-violet-400 via-indigo-400 to-blue-400 bg-clip-text text-transparent">respects you</span>
               </h1>
-              <p className="text-white/50 text-base sm:text-lg mt-3 max-w-xl">Private messaging for everyone, teams, and the technically curious. One app, six platforms, zero compromises.</p>
+              <p className="text-white/50 text-base sm:text-lg mt-3 max-w-xl">Private messaging for everyone, teams, and the technically curious. One app on web, mobile, and desktop.</p>
               <div className="flex flex-wrap gap-3 mt-6">
                 <Link href="/chat" className="px-6 py-2.5 rounded-full bg-white text-black text-sm font-medium hover:bg-white/90 transition-all hover:scale-[1.02] active:scale-[0.98]">Open Web App →</Link>
                 <Link href="/download" className="px-6 py-2.5 rounded-full bg-white/[0.06] border border-white/10 text-white text-sm font-medium hover:bg-white/10 hover:scale-[1.02] transition-all">Download ↓</Link>
@@ -142,8 +142,8 @@ export default function Home() {
                   <div className="p-4 space-y-3">
                     <div className="flex gap-2"><div className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-600 to-indigo-600" /><div className="flex-1"><div className="h-3 w-24 bg-white/10 rounded-full" /><div className="h-2 w-40 bg-white/[0.06] rounded-full mt-1.5" /></div></div>
                     <div className="bg-white text-black rounded-2xl rounded-br-md px-3 py-2 text-sm ml-8">Hey, Ghost Mode tonight?</div>
-                    <div className="bg-white/[0.06] border border-white/10 rounded-2xl rounded-bl-md px-3 py-2 text-sm mr-8 text-white/90">Onion-routed. No logs. You in?</div>
-                    <div className="flex gap-1.5 ml-8"><span className="px-2 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/20 text-emerald-300 text-[11px]">E2EE ✓</span><span className="px-2 py-1 rounded-full bg-violet-500/15 border border-violet-500/20 text-violet-300 text-[11px]">Ghost</span></div>
+                    <div className="bg-white/[0.06] border border-white/10 rounded-2xl rounded-bl-md px-3 py-2 text-sm mr-8 text-white/90">Sealed. Expiring. You in?</div>
+                    <div className="flex gap-1.5 ml-8"><span className="px-2 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/20 text-emerald-300 text-[11px]">Private ✓</span><span className="px-2 py-1 rounded-full bg-violet-500/15 border border-violet-500/20 text-violet-300 text-[11px]">Ghost</span></div>
                   </div>
                 </div>
               </div>
@@ -229,7 +229,7 @@ export default function Home() {
       {/* Footer CTA */}
       <div className="border-t border-white/[0.06] bg-white/[0.02]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="text-white/60 text-sm">Ready to try Flopram? <span className="text-white">Free • No phone required • v3.2.1</span></p>
+          <p className="text-white/60 text-sm">Ready to try Flopram? <span className="text-white">Free • No phone required • v3.5.0</span></p>
           <div className="flex gap-2">
             <Link href="/download" className="px-5 py-2 rounded-full bg-white text-black text-sm font-medium hover:bg-white/90">Download</Link>
             <Link href="/features" className="px-5 py-2 rounded-full bg-white/[0.06] border border-white/10 text-white text-sm hover:bg-white/10">See features</Link>

@@ -121,23 +121,23 @@ export default function EphemeralZoneOverlay({ chatId, onClose, myAlias }: Props
         <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow shadow-emerald-400/50" />
         <div className="flex-1 min-w-0">
           <h3 className="text-emerald-300 font-mono text-sm font-bold tracking-wider">EPHEMERAL ZONE</h3>
-          <p className="text-emerald-300/40 text-[11px] font-mono truncate">Onion: {hops.map((h) => h.relay).join(" → ") || "Guard → Middle → Exit"} · Expires {expiresAt ? new Date(expiresAt).toLocaleTimeString() : ""}</p>
+          <p className="text-emerald-300/40 text-[11px] font-mono truncate">Sealed session · Expires {expiresAt ? new Date(expiresAt).toLocaleTimeString() : ""}</p>
         </div>
-        <span className="px-2 py-1 rounded-full bg-red-500/15 border border-red-500/20 text-red-300 text-[11px] font-mono">NO TRACE</span>
+        <span className="px-2 py-1 rounded-full bg-red-500/15 border border-red-500/20 text-red-300 text-[11px] font-mono">SEALED</span>
         <button onClick={handleClose} className="ml-2 px-3 py-1.5 rounded-full bg-white text-black text-xs font-bold hover:bg-white/90">✕ Close & Purge</button>
       </div>
 
       <div className="px-4 py-2 bg-amber-500/10 border-b border-amber-500/20 flex items-center gap-2">
         <span className="text-amber-300 text-xs">⚠️</span>
-        <p className="text-amber-200/70 text-[11px]">Messages & media in this zone are memory-only, E2EE, onion-routed. They auto-erase when you close the zone — no traces on device or server.</p>
+        <p className="text-amber-200/70 text-[11px]">Alias-masked messages that auto-erase on expiry.</p>
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2">
-        {messages.length === 0 && <p className="text-center text-white/20 text-xs mt-12 font-mono">No traces yet — ephemeral messages self-destruct on close</p>}
+        {messages.length === 0 &&           <p className="text-center text-white/20 text-xs mt-12 font-mono">Nothing here yet — messages self-destruct on close</p>}
         {messages.map((m) => (
           <div key={m.id} className={`flex ${m.alias === myAlias ? "justify-end" : "justify-start"}`}>
             <div className={`max-w-[75%] px-3 py-2 rounded-2xl text-sm ${m.alias === myAlias ? "bg-emerald-600 text-white" : "bg-white/[0.06] text-white/90 border border-white/10"}`}>
-              <p className="text-[10px] opacity-40 mb-0.5 font-mono inline-flex items-center gap-1">{m.alias}{m.alias === myAlias ? " (you)" : ""} · <Eye className="w-3 h-3" /> onion</p>
+              <p className="text-[10px] opacity-40 mb-0.5 font-mono inline-flex items-center gap-1">{m.alias}{m.alias === myAlias ? " (you)" : ""} · <Eye className="w-3 h-3" /> sealed</p>
               {m.plain && <p>{m.plain}</p>}
               {m.mediaUrl && <img src={resolveMediaUrl(m.mediaUrl)} alt="" className="mt-2 max-w-full rounded-xl border border-white/10" style={{ maxHeight: "200px" }} />}
             </div>
@@ -149,7 +149,7 @@ export default function EphemeralZoneOverlay({ chatId, onClose, myAlias }: Props
       {mediaPreview && (
         <div className="px-4 py-2 border-t border-white/10 bg-white/[0.03] flex items-center gap-3">
           <img src={mediaPreview} alt="preview" className="w-16 h-16 object-cover rounded-xl border border-white/10" />
-          <span className="text-white/40 text-xs font-mono">Encrypted preview — will be purged</span>
+          <span className="text-white/40 text-xs font-mono">Preview — purged on close</span>
           <button onClick={() => { if (mediaPreview.startsWith("blob:")) URL.revokeObjectURL(mediaPreview); setMediaPreview(null); }} className="ml-auto text-red-400 text-xs">Remove</button>
         </div>
       )}
@@ -157,7 +157,7 @@ export default function EphemeralZoneOverlay({ chatId, onClose, myAlias }: Props
       <div className="flex gap-2 px-4 py-3 border-t border-emerald-500/20 bg-black/40">
         <input type="file" ref={fileRef} onChange={handleFile} accept="image/*,video/*,audio/*" className="hidden" />
         <button onClick={() => fileRef.current?.click()} aria-label="Attach media" className="w-10 h-10 rounded-full bg-white/10 border border-white/10 flex items-center justify-center hover:bg-white/15"><Paperclip className="w-4 h-4 text-white/70" /></button>
-        <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleSend(); }} placeholder="Ephemeral message… (E2EE, onion)" className="flex-1 px-4 py-2.5 rounded-full bg-white/[0.06] border border-emerald-500/20 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-emerald-500/40 font-mono" />
+        <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleSend(); }} placeholder="Ephemeral message… (sealed, expiring)" className="flex-1 px-4 py-2.5 rounded-full bg-white/[0.06] border border-emerald-500/20 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-emerald-500/40 font-mono" />
         <button onClick={handleSend} className="px-5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">Send</button>
       </div>
       {err && <p className="text-red-400 text-xs px-4 pb-2 font-mono">{err}</p>}

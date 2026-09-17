@@ -591,7 +591,7 @@ export const ghostApi = {
   messages: (roomId: string) => fetchApi(`/ghost/${roomId}/messages`),
   send: (roomId: string, text: string) => fetchApi(`/ghost/${roomId}/send`, { method: "POST", body: JSON.stringify({ text }) }),
   reveal: (roomId: string) => fetchApi(`/ghost/${roomId}/reveal`, { method: "POST" }),
-  // DarkWeb - completely anonymous, onion-routed, E2EE, no traces
+  // DarkWeb - alias-masked chambers with expiring messages
   darkCreate: (name?: string, expiryMinutes?: number) => fetchApi("/ghost/dark/create", { method: "POST", body: JSON.stringify({ name, expiryMinutes }) }),
   darkJoin: (roomId: string, ghostCode: string) => fetchApi("/ghost/dark/join", { method: "POST", body: JSON.stringify({ roomId, ghostCode }) }),
   darkMessages: (roomId: string) => fetchApi(`/ghost/dark/${roomId}/messages`),
