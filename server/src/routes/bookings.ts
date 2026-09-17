@@ -18,6 +18,11 @@ import {
   toPublicBooking,
 } from "../lib/booking";
 import { cleanClientKey } from "../lib/order";
+import {
+  recordTransactionEvent,
+  bookingCreatedCopy,
+  bookingStatusCopy,
+} from "../lib/transactionEvents";
 
 const router = Router();
 const prisma: any = new PrismaClient();
@@ -162,7 +167,32 @@ router.patch("/business/bookings/:id/status", authenticate, async (req: AuthRequ
       data,
       select: BOOKING_READ_SELECT,
     });
-    return res.json(toPublicBooking(updated));
+    const dto: any = toPublicBooking(updated);
+    // Stage 18: best-effort customer event, post-commit only.
+    try {
+      await recordTransactionEvent(
+        prisma,
+        {
+          kind: "BOOKING_STATUS_CHANGED",
+          entityType: "booking",
+          entityId: dto.id,
+          recipientId: dto.customer?.id,
+          ...bookingStatusCopy({
+            bookingNumber: dto.bookingNumber,
+            status: next,
+            serviceName: dto.serviceName,
+            startAt: dto.startAt,
+            timezone: dto.timezone,
+            businessName: dto.business?.businessName ?? null,
+            customerName: null,
+          }),
+        },
+        { toStatus: next }
+      );
+    } catch (e: any) {
+      console.error("tx event failed:", { kind: "BOOKING_STATUS_CHANGED", bookingId: dto.id });
+    }
+    return res.json(dto);
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -247,7 +277,32 @@ router.post("/:id/cancel", authenticate, async (req: AuthRequest, res: Response)
       data: { status: "CANCELLED", cancelReason: reason },
       select: BOOKING_READ_SELECT,
     });
-    return res.json(toPublicBooking(updated));
+    const cancelled: any = toPublicBooking(updated);
+    // Stage 18: the business must see the customer's cancellation.
+    try {
+      await recordTransactionEvent(
+        prisma,
+        {
+          kind: "BOOKING_STATUS_CHANGED",
+          entityType: "booking",
+          entityId: cancelled.id,
+          recipientId: cancelled.business?.userId,
+          ...bookingStatusCopy({
+            bookingNumber: cancelled.bookingNumber,
+            status: "CANCELLED",
+            serviceName: cancelled.serviceName,
+            startAt: cancelled.startAt,
+            timezone: cancelled.timezone,
+            businessName: null,
+            customerName: cancelled.customer?.username ?? null,
+          }),
+        },
+        { toStatus: "CANCELLED" }
+      );
+    } catch (e: any) {
+      console.error("tx event failed:", { kind: "BOOKING_STATUS_CHANGED", bookingId: cancelled.id });
+    }
+    return res.json(cancelled);
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -487,7 +542,29 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
       where: { id: createdId },
       select: BOOKING_READ_SELECT,
     });
-    return res.status(201).json({ booking: toPublicBooking(row) });
+    const dto: any = toPublicBooking(row);
+    // Stage 18: best-effort business event, post-commit only. Replays
+    // return earlier and never reach here.
+    try {
+      await recordTransactionEvent(prisma, {
+        kind: "BOOKING_CREATED",
+        entityType: "booking",
+        entityId: dto.id,
+        recipientId: dto.business?.userId,
+        ...bookingCreatedCopy({
+          bookingNumber: dto.bookingNumber,
+          status: dto.status,
+          serviceName: dto.serviceName,
+          startAt: dto.startAt,
+          timezone: dto.timezone,
+          businessName: null,
+          customerName: dto.customer?.username ?? null,
+        }),
+      });
+    } catch (e: any) {
+      console.error("tx event failed:", { kind: "BOOKING_CREATED", bookingId: dto?.id });
+    }
+    return res.status(201).json({ booking: dto });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

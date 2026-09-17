@@ -195,6 +195,7 @@ import BusinessSetup from "./BusinessSetup";
 import OrdersView from "./OrdersView";
 import BookingsView from "./BookingsView";
 import ActivityView from "./ActivityView";
+import NotificationsView from "./NotificationsView";
 import SettingsHeader from "./settings/SettingsHeader";
 import Labs from "./Labs";
 
@@ -217,6 +218,7 @@ export type SettingsView =
   | "orders"
   | "bookings"
   | "activity"
+  | "notifications-list"
   | "subscription"
   | "business"
   | "help"
@@ -1807,6 +1809,13 @@ export default function SettingsPanel({
               <ChevronRight className="w-4 h-4 text-gray-500" />
             </button>
             <button
+              onClick={() => goView("notifications-list")}
+              className="w-full py-2.5 flex items-center justify-between text-left"
+            >
+              <span className="text-white text-sm">Notifications</span>
+              <ChevronRight className="w-4 h-4 text-gray-500" />
+            </button>
+            <button
               onClick={() => setView("starred")}
               className="w-full py-2.5 flex items-center justify-between text-left"
             >
@@ -2092,6 +2101,40 @@ export default function SettingsPanel({
           <ActivityView
             layout="embedded"
             onChat={(owner) => onOpenChat?.(owner)}
+            onViewOrder={(id) => {
+              setDeepOrderId(id);
+              setDeepBookingId(null);
+              setView("orders");
+            }}
+            onViewBooking={(id) => {
+              setDeepBookingId(id);
+              setDeepOrderId(null);
+              setView("bookings");
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (view === "notifications-list") {
+    return (
+      <div className="w-full h-full min-h-0 bg-[#050508] border-r border-white/[0.06] flex flex-col">
+        <div className="flex items-center gap-3 px-4 py-3 bg-[#050508]/80 border-b border-white/[0.06] backdrop-blur-xl">
+          <button
+            onClick={() => goView("main")}
+            aria-label="Back to settings"
+            className="w-8 h-8 -ml-1 rounded-full bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-white/60 hover:text-white hover:bg-white/[0.08] active:scale-[0.96] transition-all"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <h2 className="text-[15px] font-semibold text-white">
+            Notifications
+          </h2>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <NotificationsView
+            layout="embedded"
             onViewOrder={(id) => {
               setDeepOrderId(id);
               setDeepBookingId(null);

@@ -99,6 +99,7 @@ model User {
   bookingsMade          Booking[]       @relation("BookingCustomer")
   bookingsOwned         Booking[]       @relation("BookingBusiness")
   businessHours         BusinessHours[]
+  transactionEvents     TransactionEvent[]
   joinRequests          JoinRequest[]
   feedback              Feedback[]
   referralCode          String?   @unique
@@ -963,6 +964,31 @@ model Booking {
   @@index([businessOwnerId, startAt])
   @@index([businessOwnerId, createdAt])
   @@index([status])
+}
+
+// Stage 18 — transaction events (derived delivery/read model). NEVER
+// authoritative: orders/bookings/payments own their state; a missing or
+// failed event row must never alter a transaction. Identity is the
+// deterministic eventKey (unique) so retries, refreshes, double taps,
+// reconnects and webhook redeliveries converge on one row. Recipients
+// are always server-derived from the transaction's ownership — the
+// client can never choose who is notified.
+
+model TransactionEvent {
+  id          String   @id @default(uuid())
+  recipientId String
+  kind        String
+  entityType  String
+  entityId    String
+  eventKey    String   @unique
+  title       String
+  body        String?
+  read        Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  recipient   User     @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, createdAt])
+  @@index([recipientId, read, createdAt])
 }
 
 // E2E Encryption Models

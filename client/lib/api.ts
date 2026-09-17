@@ -829,3 +829,16 @@ export const activityApi = {
   get: () => fetchApi("/activity"),
   business: () => fetchApi("/activity/business"),
 };
+
+/**
+ * Transaction notifications (Stage 18). Read-only list plus a single
+ * mark-read mutation scoped to the caller's own rows. Realtime
+ * (tx-event socket) is additive: this GET is always the authority and
+ * the recovery path after reconnects.
+ */
+export const notificationsApi = {
+  list: (limit?: number) =>
+    fetchApi(`/notifications${typeof limit === "number" ? `?limit=${Math.max(1, Math.min(50, Math.floor(limit)))}` : ""}`),
+  unreadCount: () => fetchApi("/notifications/unread-count"),
+  markRead: (id: string) => fetchApi(`/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH" }),
+};

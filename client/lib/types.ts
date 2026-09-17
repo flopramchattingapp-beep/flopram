@@ -378,6 +378,33 @@ export interface ActivityResponse {
 }
 
 /**
+ * Transaction notifications (Stage 18). Read-only derived delivery
+ * model: the server stays authoritative for orders/bookings/payments,
+ * and these rows only say what happened. No combined entity is
+ * persisted anywhere; deep links reuse existing detail screens.
+ */
+export type TxNotificationKind =
+  | "ORDER_CREATED"
+  | "ORDER_STATUS_CHANGED"
+  | "BOOKING_CREATED"
+  | "BOOKING_STATUS_CHANGED"
+  | "PAYMENT_SUCCEEDED"
+  | "PAYMENT_FAILED";
+
+export type TxNotificationEntity = "order" | "booking" | "payment";
+
+export interface TxNotification {
+  id: string;
+  kind: TxNotificationKind;
+  title: string;
+  body: string | null;
+  entityType: TxNotificationEntity;
+  entityId: string;
+  read: boolean;
+  createdAt: string | null;
+}
+
+/**
  * Transaction → chat context (Stage 15). A live server-derived projection
  * over one Order or Booking, held per open conversation and replaced when
  * another transaction is explicitly opened. Never stored, never trusted

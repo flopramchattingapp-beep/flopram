@@ -3,6 +3,11 @@ import express from "express";
 import { PrismaClient } from "@prisma/client";
 import { getProvider } from "../lib/payments";
 import { reconcileAttempt } from "../lib/payments";
+import {
+  recordTransactionEvent,
+  paymentSucceededCopy,
+  paymentFailedCopy,
+} from "../lib/transactionEvents";
 
 const router = Router();
 const prisma: any = new PrismaClient();
@@ -89,6 +94,48 @@ router.post(
           await tx.paymentAttempt.update({ where: { id: attempt.id }, data });
           return { changed: true, action: decision.action };
         });
+        // Stage 18: outcome events post-commit only, and only when the
+        // transition actually applied (redeliveries converge on "ignore"
+        // inside the transaction and emit nothing here).
+        if (out && out.changed && (out.action === "succeed" || out.action === "fail")) {
+          try {
+            const done = await prisma.paymentAttempt.findUnique({ where: { id: attempt.id } });
+            const forNumber = done
+              ? await prisma.order.findUnique({ where: { id: done.orderId }, select: { orderNumber: true } })
+              : null;
+            if (done) {
+              const outcome = out.action === "succeed" ? "succeeded" : "failed";
+              const copy =
+                outcome === "succeeded"
+                  ? paymentSucceededCopy({
+                      amountCents: done.amountCents,
+                      currency: done.currency,
+                      orderNumber: forNumber?.orderNumber ?? null,
+                      failureMessage: null,
+                    })
+                  : paymentFailedCopy({
+                      amountCents: done.amountCents,
+                      currency: done.currency,
+                      orderNumber: forNumber?.orderNumber ?? null,
+                      failureMessage: done.failureMessage ?? null,
+                    });
+              await recordTransactionEvent(
+                prisma,
+                {
+                  kind: outcome === "succeeded" ? "PAYMENT_SUCCEEDED" : "PAYMENT_FAILED",
+                  entityType: "order",
+                  entityId: done.orderId,
+                  dedupId: done.id,
+                  recipientId: done.customerId,
+                  ...copy,
+                },
+                { outcome }
+              );
+            }
+          } catch (e: any) {
+            console.error("tx event failed:", { kind: "PAYMENT", attemptId: attempt.id });
+          }
+        }
         return res.json({ ok: true, ...out });
       } catch (e: any) {
         if (e?.code === "P2002") {

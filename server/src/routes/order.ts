@@ -11,6 +11,11 @@ import {
   toPublicOrder,
   ORDER_LIMITS,
 } from "../lib/order";
+import {
+  recordTransactionEvent,
+  orderCreatedCopy,
+  orderStatusCopy,
+} from "../lib/transactionEvents";
 
 const router = Router();
 const prisma: any = new PrismaClient();
@@ -129,7 +134,33 @@ router.patch("/business/orders/:id", authenticate, async (req: AuthRequest, res:
       data: { status: next },
       select: ORDER_READ_SELECT,
     });
-    return res.json(toPublicOrder(updated));
+    const dto: any = toPublicOrder(updated);
+    // Stage 18: best-effort customer event. The status write above is
+    // authoritative; a failed event row must never fail this response.
+    try {
+      await recordTransactionEvent(
+        prisma,
+        {
+          kind: "ORDER_STATUS_CHANGED",
+          entityType: "order",
+          entityId: dto.id,
+          recipientId: dto.customer?.id,
+          ...orderStatusCopy({
+            orderNumber: dto.orderNumber,
+            status: next,
+            totalCents: dto.totalCents,
+            currency: dto.currency,
+            itemCount: dto.itemCount,
+            businessName: dto.business?.businessName ?? null,
+            customerName: null,
+          }),
+        },
+        { toStatus: next }
+      );
+    } catch (e: any) {
+      console.error("tx event failed:", { kind: "ORDER_STATUS_CHANGED", orderId: dto.id });
+    }
+    return res.json(dto);
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -179,7 +210,32 @@ router.post("/:id/cancel", authenticate, async (req: AuthRequest, res: Response)
       data: { status: "CANCELLED" },
       select: ORDER_READ_SELECT,
     });
-    return res.json(toPublicOrder(updated));
+    const cancelled: any = toPublicOrder(updated);
+    // Stage 18: the business must see the customer's cancellation.
+    try {
+      await recordTransactionEvent(
+        prisma,
+        {
+          kind: "ORDER_STATUS_CHANGED",
+          entityType: "order",
+          entityId: cancelled.id,
+          recipientId: cancelled.business?.userId,
+          ...orderStatusCopy({
+            orderNumber: cancelled.orderNumber,
+            status: "CANCELLED",
+            totalCents: cancelled.totalCents,
+            currency: cancelled.currency,
+            itemCount: cancelled.itemCount,
+            businessName: null,
+            customerName: cancelled.customer?.username ?? null,
+          }),
+        },
+        { toStatus: "CANCELLED" }
+      );
+    } catch (e: any) {
+      console.error("tx event failed:", { kind: "ORDER_STATUS_CHANGED", orderId: cancelled.id });
+    }
+    return res.json(cancelled);
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -367,7 +423,32 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
       select: ORDER_READ_SELECT,
       orderBy: { createdAt: "asc" },
     });
-    return res.status(201).json({ orders: rows.map(toPublicOrder) });
+    const created = rows.map(toPublicOrder);
+    // Stage 18: one event per new order for its business owner, AFTER the
+    // authoritative write committed. Replayed (idempotent) conversions
+    // return earlier and never reach here, so no duplicate events.
+    for (const o of created as any[]) {
+      try {
+        await recordTransactionEvent(prisma, {
+          kind: "ORDER_CREATED",
+          entityType: "order",
+          entityId: o.id,
+          recipientId: o.business?.userId,
+          ...orderCreatedCopy({
+            orderNumber: o.orderNumber,
+            status: o.status,
+            totalCents: o.totalCents,
+            currency: o.currency,
+            itemCount: o.itemCount,
+            businessName: null,
+            customerName: o.customer?.username ?? null,
+          }),
+        });
+      } catch (e: any) {
+        console.error("tx event failed:", { kind: "ORDER_CREATED", orderId: o?.id });
+      }
+    }
+    return res.status(201).json({ orders: created });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

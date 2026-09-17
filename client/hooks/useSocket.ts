@@ -38,6 +38,9 @@ interface UseSocketOptions {
   onGroupAnswer?: (data: { chatId: string; fromUserId: string; signalData: any }) => void;
   onGroupIce?: (data: { chatId: string; fromUserId: string; candidate: any }) => void;
   onIncomingGroupCall?: (data: { chatId: string; type: "voice" | "video"; startedBy: string; username?: string }) => void;
+  /** Transaction event pushed to its recipient (Stage 18). Additive:
+   *  receivers must still refetch GET /notifications as authority. */
+  onTxEvent?: (data: { id: string; kind: string; title: string }) => void;
 }
 
 export function useSocket(options: UseSocketOptions = {}) {
@@ -87,6 +90,7 @@ export function useSocket(options: UseSocketOptions = {}) {
     if (options.onGroupAnswer) register("group-answer", options.onGroupAnswer);
     if (options.onGroupIce) register("group-ice", options.onGroupIce);
     if (options.onIncomingGroupCall) register("incoming-group-call", options.onIncomingGroupCall);
+    if (options.onTxEvent) register("tx-event", options.onTxEvent);
 
     return () => {
       for (const { event, handler } of handlersRef.current) {

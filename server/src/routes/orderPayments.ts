@@ -7,6 +7,11 @@ import {
   reconcileAttempt,
   evaluatePaymentCreation,
 } from "../lib/payments";
+import {
+  recordTransactionEvent,
+  paymentSucceededCopy,
+  paymentFailedCopy,
+} from "../lib/transactionEvents";
 import { cleanClientKey } from "../lib/order";
 
 const router = Router();
@@ -239,6 +244,47 @@ router.post("/:orderId/payment/:attemptId/verify", authenticate, async (req: Aut
       data,
       select: ATTEMPT_SAFE_SELECT,
     });
+    // Stage 18: payment outcome events for the customer, post-commit only
+    // and only when the transition actually applied (ignore → no event).
+    // Only persisted SUCCEEDED/FAILED outcomes ever produce events.
+    if (decision.action === "succeed" || decision.action === "fail") {
+      try {
+        const forNumber = await prisma.order.findUnique({
+          where: { id: attempt.orderId },
+          select: { orderNumber: true },
+        });
+        const outcome = decision.action === "succeed" ? "succeeded" : "failed";
+        const copy =
+          outcome === "succeeded"
+            ? paymentSucceededCopy({
+                amountCents: attempt.amountCents,
+                currency: attempt.currency,
+                orderNumber: forNumber?.orderNumber ?? null,
+                failureMessage: null,
+              })
+            : paymentFailedCopy({
+                amountCents: attempt.amountCents,
+                currency: attempt.currency,
+                orderNumber: forNumber?.orderNumber ?? null,
+                failureMessage:
+                  decision.action === "fail" ? (decision.failureMessage ?? null) : null,
+              });
+        await recordTransactionEvent(
+          prisma,
+          {
+            kind: outcome === "succeeded" ? "PAYMENT_SUCCEEDED" : "PAYMENT_FAILED",
+            entityType: "order",
+            entityId: attempt.orderId,
+            dedupId: attempt.id,
+            recipientId: attempt.customerId,
+            ...copy,
+          },
+          { outcome }
+        );
+      } catch (e: any) {
+        console.error("tx event failed:", { kind: "PAYMENT", attemptId: attempt.id });
+      }
+    }
     return res.json({ attempt: safeAttempt(updated) });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
