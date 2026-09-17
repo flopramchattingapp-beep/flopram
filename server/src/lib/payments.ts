@@ -199,3 +199,36 @@ export function reconcileAttempt(
       return { action: "ignore", note: "still-pending" };
   }
 }
+
+export type CreationGuard =
+  | { allowed: true }
+  | { allowed: false; code: "already_paid" | "payment_in_progress"; status: number };
+
+/**
+ * Server-side duplicate guard for POST /:orderId/payment (Stage 16).
+ * Pure + deterministic. The idempotency key stops same-key replays one
+ * layer up; this stops fresh-key duplicates against live money:
+ * - SUCCEEDED closes the order to new attempts (never charge twice).
+ * - PENDING, or INITIATED that actually reached the provider (has a
+ *   reference), returns the in-flight attempt instead of stacking.
+ * - INITIATED WITHOUT a reference never reached the provider
+ *   (creation-time failure), so a fresh attempt may still proceed —
+ *   otherwise 502-victims would strand on an un-progressable row.
+ * - FAILED/CANCELLED/EXPIRED fall through: Stage 12's retry model
+ *   explicitly permits a new attempt there.
+ * - Unknown statuses allow: only enumerated live states block, so a
+ *   future status ships with its own rule instead of a silent freeze.
+ */
+export function evaluatePaymentCreation(
+  latestStatus: string | null | undefined,
+  hasReference: boolean
+): CreationGuard {
+  if (latestStatus == null) return { allowed: true };
+  if (latestStatus === "SUCCEEDED") {
+    return { allowed: false, code: "already_paid", status: 409 };
+  }
+  if (latestStatus === "PENDING" || (latestStatus === "INITIATED" && hasReference)) {
+    return { allowed: false, code: "payment_in_progress", status: 409 };
+  }
+  return { allowed: true };
+}

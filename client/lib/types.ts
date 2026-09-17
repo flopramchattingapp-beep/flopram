@@ -218,6 +218,30 @@ export function formatCents(cents: number, currency: string | null): string {
 }
 
 /**
+ * Short payment label from an authoritative attempt status (Stage 16).
+ * Returns null when there is no attempt — callers render "Not started".
+ * Labels only; success is claimed only for real SUCCEEDED state.
+ */
+export function paymentStatusLabel(status: string | null | undefined): string | null {
+  switch (status) {
+    case "SUCCEEDED":
+      return "Succeeded";
+    case "PENDING":
+      return "Pending";
+    case "INITIATED":
+      return "Started";
+    case "FAILED":
+      return "Failed";
+    case "CANCELLED":
+      return "Cancelled";
+    case "EXPIRED":
+      return "Expired";
+    default:
+      return null;
+  }
+}
+
+/**
  * Bookings (Stage 13). Server-authoritative scheduling record — the
  * client renders times from UTC ISO strings in the booking's timezone
  * and never declares availability itself. No payment state here.

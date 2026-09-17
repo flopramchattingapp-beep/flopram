@@ -12,6 +12,7 @@ import Modal from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import { StatusPill, OrderTimeline, OrderLines } from "@/components/OrderBits";
+import OrderPaymentSection from "@/components/OrderPaymentSection";
 
 interface OrdersViewProps {
   /** Full-screen shell on phones, inline content when embedded. */
@@ -27,8 +28,9 @@ interface OrdersViewProps {
 }
 
 /**
- * Customer order history: list ⇄ detail. Snapshot-based record with an
- * explicit no-payment note. Embedded in Settings on desktop, overlay
+ * Customer order history: list → detail. Snapshot-based record with a
+ * live payment section (authoritative PaymentAttempt state only).
+ * Embedded in Settings on desktop, overlay
  * on phones.
  */
 export default function OrdersView({ layout, onBack, onChat, initialSelectedId }: OrdersViewProps) {
@@ -169,8 +171,14 @@ export default function OrdersView({ layout, onBack, onChat, initialSelectedId }
             {formatCents(detail.totalCents, detail.currency)}
           </span>
         </div>
-        <p className="text-caption text-ink-faint mt-1">Record total. Payment is not included yet.</p>
+        <p className="text-caption text-ink-faint mt-1">Record total. Payment state below is authoritative.</p>
       </div>
+      <OrderPaymentSection
+        orderId={detail.id}
+        orderStatus={detail.status}
+        totalCents={detail.totalCents}
+        currency={detail.currency}
+      />
       {detail.customerNote && (
         <div className="rounded-2xl bg-surface border border-line-subtle px-4 py-3">
           <p className="text-micro font-semibold tracking-[0.14em] uppercase text-ink-faint mb-1">Your note</p>
@@ -234,7 +242,7 @@ export default function OrdersView({ layout, onBack, onChat, initialSelectedId }
   return (
     <Modal
       title={selectedId && detail ? detail.orderNumber : "Your orders"}
-      subtitle="Snapshot record · payment comes later"
+      subtitle="Snapshot record · live payment state"
       onClose={() => (selectedId ? setSelectedId(null) : onBack?.())}
       size="md"
     >

@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { ClipboardList } from "lucide-react";
 import type { CustomerOrder, OrderStatus } from "@/lib/types";
-import { formatCents } from "@/lib/types";
+import { formatCents, paymentStatusLabel } from "@/lib/types";
 import { businessOrderApi } from "@/lib/api";
 import FlopramAvatar from "@/components/ui/FlopramAvatar";
 import FlopramButton from "@/components/ui/FlopramButton";
@@ -156,6 +156,9 @@ export default function BusinessOrdersView({ onChat }: BusinessOrdersViewProps) 
             </span>
           </div>
           <p className="text-caption text-ink-faint mt-1">Record total. No payment attached.</p>
+          <p className="text-caption text-ink-tertiary mt-1" aria-label={`Payment state: ${paymentStatusLabel(detail.payment?.status) ?? "Not started"}`}>
+            Payment: {paymentStatusLabel(detail.payment?.status) ?? "Not started"}
+          </p>
         </div>
         {detail.customerNote && (
           <div className="rounded-2xl bg-surface border border-line-subtle px-4 py-3">

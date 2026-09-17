@@ -5,6 +5,7 @@ import {
   getConfiguredProvider,
   isOrderPayable,
   reconcileAttempt,
+  evaluatePaymentCreation,
 } from "../lib/payments";
 import { cleanClientKey } from "../lib/order";
 
@@ -34,6 +35,10 @@ function safeAttempt(row: any) {
   for (const key of Object.keys(ATTEMPT_SAFE_SELECT)) out[key] = row[key] ?? null;
   return out;
 }
+
+// Exported for contract tests (Stage 16): locks the allowlist so no
+// secret, key, or internal field can ever reach the client DTO.
+export { safeAttempt };
 
 async function ownedOrder(orderId: string, customerId: string) {
   return prisma.order.findFirst({
@@ -71,6 +76,30 @@ router.post("/:orderId/payment", authenticate, async (req: AuthRequest, res: Res
       select: ATTEMPT_SAFE_SELECT,
     });
     if (prior) return res.json({ attempt: safeAttempt(prior), replayed: true });
+
+    // Server-side duplicate guard (Stage 16): a fresh key must not mint
+    // money behind settled or in-flight attempts. Settles against the
+    // latest attempt only — FAILED/CANCELLED/EXPIRED still fall through
+    // to Stage 12's retry path below.
+    const latest = await prisma.paymentAttempt.findFirst({
+      where: { orderId: order.id },
+      orderBy: { createdAt: "desc" },
+      select: ATTEMPT_SAFE_SELECT,
+    });
+    const guard = evaluatePaymentCreation(latest?.status ?? null, !!latest?.providerReference);
+    // NOTE: explicit `=== false` (not `!guard.allowed`): this project
+    // compiles without strictNullChecks, where falsy-narrowing does not
+    // discriminate the union.
+    if (guard.allowed === false) {
+      if (guard.code === "already_paid") {
+        return res.status(guard.status).json({
+          error: "This order is already paid.",
+          code: guard.code,
+          attempt: safeAttempt(latest),
+        });
+      }
+      return res.json({ attempt: safeAttempt(latest), inProgress: true });
+    }
 
     const configured = getConfiguredProvider();
     if (!configured.ok) {

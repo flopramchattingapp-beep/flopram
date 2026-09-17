@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import OrdersView from "../components/OrdersView";
 import BusinessOrdersView from "../components/BusinessOrdersView";
 import CartView from "../components/CartView";
-import { orderApi, businessOrderApi, cartApi } from "../lib/api";
+import { orderApi, businessOrderApi, cartApi, orderPaymentApi } from "../lib/api";
 
 vi.mock("../context/DeviceContext", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../context/DeviceContext")>();
@@ -57,16 +57,18 @@ describe("OrdersView (customer)", () => {
     expect(await screen.findByText("No orders yet.")).toBeInTheDocument();
   });
 
-  it("opens detail with snapshots, timeline and cancel", async () => {
+  it("opens detail with snapshots, timeline, live payment section and cancel", async () => {
     vi.spyOn(orderApi, "list").mockResolvedValue([order]);
     vi.spyOn(orderApi, "get").mockResolvedValue(order);
+    vi.spyOn(orderPaymentApi, "get").mockResolvedValue({ attempt: null, payable: true });
     const cancel = vi.spyOn(orderApi, "cancel").mockResolvedValue({ ...order, status: "CANCELLED" });
     vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<OrdersView layout="embedded" onChat={() => {}} />);
     fireEvent.click(await screen.findByRole("button", { name: /Open order FP-ABCDEFGH/ }));
     expect(await screen.findByText("Call when ready.")).toBeInTheDocument();
-    expect(screen.getByText(/Payment is not included yet/)).toBeInTheDocument();
-    expect(screen.queryByText(/Paid/i)).toBeNull();
+    // Live payment section backed by the payment domain (not started here).
+    expect(await screen.findByRole("button", { name: /Pay USD 50.00/ })).toBeInTheDocument();
+    expect(screen.queryByText("Payment succeeded")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cancel this order" }));
     expect(cancel).toHaveBeenCalledWith("o1");
     expect(await screen.findByText("Cancelled")).toBeInTheDocument();

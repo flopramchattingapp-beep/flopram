@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { Activity, ChevronLeft, MessageCircle, Receipt, CalendarClock } from "lucide-react";
 import type { ActivityFeedItem, ActivityResponse, Booking, CustomerOrder } from "@/lib/types";
-import { formatBookingWhen, formatCents } from "@/lib/types";
+import { formatBookingWhen, formatCents, paymentStatusLabel } from "@/lib/types";
 import { activityApi } from "@/lib/api";
 import FlopramAvatar from "@/components/ui/FlopramAvatar";
 import FlopramButton from "@/components/ui/FlopramButton";
@@ -113,7 +113,9 @@ export default function ActivityView({ layout, onBack, onChat, onViewOrder, onVi
       f.kind === "order"
         ? (() => {
             const o = f.item as CustomerOrder;
-            return `${o.orderNumber} · ${formatCents(o.totalCents, o.currency)}`;
+            const base = `${o.orderNumber} · ${formatCents(o.totalCents, o.currency)}`;
+            const pay = paymentStatusLabel(o.payment?.status);
+            return pay ? `${base} · Payment: ${pay}` : base;
           })()
         : (() => {
             const b = f.item as Booking;
