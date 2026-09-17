@@ -115,6 +115,29 @@ describe("BusinessOrdersView (owner)", () => {
     render(<BusinessOrdersView onChat={() => {}} />);
     expect(await screen.findByText("No orders yet.")).toBeInTheDocument();
   });
+
+  it("shows authoritative payment state without payment actions", async () => {
+    const paid = {
+      ...order,
+      payment: { status: "SUCCEEDED", updatedAt: "2026-01-03T00:00:00.000Z", completedAt: "2026-01-03T00:00:00.000Z" },
+    };
+    vi.spyOn(businessOrderApi, "list").mockResolvedValue([paid]);
+    vi.spyOn(businessOrderApi, "get").mockResolvedValue(paid);
+    render(<BusinessOrdersView onChat={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Open order FP-ABCDEFGH/ }));
+    // State + persisted timestamp from the DTO, read-only: no Pay, no
+    // verify, no retry controls exist on the business side.
+    expect(await screen.findByLabelText("Payment state: Succeeded")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Pay|Try again|Check for updates/ })).toBeNull();
+  });
+
+  it("shows Not started when the DTO carries no payment", async () => {
+    vi.spyOn(businessOrderApi, "list").mockResolvedValue([{ ...order, payment: null }]);
+    vi.spyOn(businessOrderApi, "get").mockResolvedValue({ ...order, payment: null });
+    render(<BusinessOrdersView onChat={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Open order FP-ABCDEFGH/ }));
+    expect(await screen.findByLabelText("Payment state: Not started")).toBeInTheDocument();
+  });
 });
 
 describe("CartView place order", () => {

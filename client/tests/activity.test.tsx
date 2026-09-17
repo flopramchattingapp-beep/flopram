@@ -67,6 +67,23 @@ describe("ActivityView (customer hub)", () => {
     expect(screen.getByText(/awaiting a business response/)).toBeInTheDocument();
   });
 
+  it("derives the order payment label from the actual attempt state", async () => {
+    const paidOrder = {
+      ...order,
+      payment: { status: "SUCCEEDED", updatedAt: "2026-01-03T00:00:00.000Z", completedAt: "2026-01-03T00:00:00.000Z" },
+    };
+    vi.spyOn(activityApi, "get").mockResolvedValue({
+      counts: { activeOrders: 1, upcomingBookings: 0, awaitingBusiness: 0 },
+      feed: [{ kind: "order", sortKey: 2, cancelable: false, businessNext: [], item: paidOrder }],
+    });
+    render(<ActivityView layout="embedded" />);
+    expect(await screen.findByText("FP-ABCDEFGH · USD 50.00 · Payment: Succeeded")).toBeInTheDocument();
+    // No payment tab/type is introduced: still order + booking only.
+    expect(screen.getByRole("tab", { name: "Orders" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Bookings" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /payment/i })).toBeNull();
+  });
+
   it("filters by segment without refetching", async () => {
     const get = vi.spyOn(activityApi, "get").mockResolvedValue(payload);
     render(<ActivityView layout="embedded" />);

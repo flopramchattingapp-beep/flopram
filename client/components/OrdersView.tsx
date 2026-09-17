@@ -178,6 +178,8 @@ export default function OrdersView({ layout, onBack, onChat, initialSelectedId }
         orderStatus={detail.status}
         totalCents={detail.totalCents}
         currency={detail.currency}
+        orderNumber={detail.orderNumber}
+        businessName={detail.business?.businessName || detail.business?.username || null}
       />
       {detail.customerNote && (
         <div className="rounded-2xl bg-surface border border-line-subtle px-4 py-3">

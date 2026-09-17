@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { formatCents } from "@/lib/types";
+import { formatCents, formatDateTime } from "@/lib/types";
 import { orderPaymentApi } from "@/lib/api";
 import FlopramButton from "@/components/ui/FlopramButton";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -26,6 +26,9 @@ interface OrderPaymentSectionProps {
   orderStatus: string;
   totalCents: number;
   currency: string | null;
+  /** Shown for context only (server-derived by the caller, never trusted). */
+  orderNumber?: string | null;
+  businessName?: string | null;
 }
 
 const TERMINAL_FAILED = ["FAILED", "CANCELLED", "EXPIRED"] as const;
@@ -64,7 +67,7 @@ function statusLabel(status: string): string {
  * only on SUCCEEDED, and the Pay action never appears on SUCCEEDED or
  * PENDING (no duplicate payments from this UI).
  */
-export default function OrderPaymentSection({ orderId, orderStatus, totalCents, currency }: OrderPaymentSectionProps) {
+export default function OrderPaymentSection({ orderId, orderStatus, totalCents, currency, orderNumber, businessName }: OrderPaymentSectionProps) {
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [payable, setPayable] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
@@ -185,6 +188,38 @@ export default function OrderPaymentSection({ orderId, orderStatus, totalCents, 
     return formatCents(totalCents, currency);
   };
 
+  /**
+   * Audit trail lines from persisted attempt timestamps (Stage 17). Every
+   * value comes from the authoritative DTO — missing values render
+   * nothing, never a fabricated time. Provider/reference render only
+   * because the safe DTO already exposes them; secrets never exist here.
+   */
+  const auditLines = (a: Attempt) => {
+    const lines: { label: string; value: string; breakAll?: boolean }[] = [];
+    const started = formatDateTime(a.createdAt);
+    if (started) lines.push({ label: "Started", value: started });
+    const updated = formatDateTime(a.updatedAt);
+    if (updated && updated !== started) lines.push({ label: "Updated", value: updated });
+    if (a.provider && a.provider !== "none") lines.push({ label: "Via", value: a.provider });
+    if (a.providerReference) lines.push({ label: "Reference", value: a.providerReference, breakAll: true });
+    return lines;
+  };
+
+  const renderAudit = (a: Attempt) => {
+    const lines = auditLines(a);
+    if (lines.length === 0) return null;
+    return (
+      <dl className="mt-2 space-y-1">
+        {lines.map((l) => (
+          <div key={l.label} className="flex items-baseline gap-2 text-caption">
+            <dt className="text-ink-faint flex-shrink-0 w-20">{l.label}</dt>
+            <dd className={`text-ink-tertiary tabular-nums min-w-0 ${l.breakAll ? "break-all" : "truncate"}`}>{l.value}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  };
+
   const orderLive = orderStatus === "PENDING" || orderStatus === "CONFIRMED";
   const orderTerminal = ORDER_TERMINAL.includes(orderStatus as (typeof ORDER_TERMINAL)[number]);
 
@@ -198,12 +233,14 @@ export default function OrderPaymentSection({ orderId, orderStatus, totalCents, 
       );
     }
     if (attempt?.status === "SUCCEEDED") {
+      const completed = formatDateTime(attempt.completedAt);
       return (
         <div>
           <p className="text-body font-bold text-emerald-400 tabular-nums">Paid · {amountLine(attempt)}</p>
           <p className="text-caption text-ink-faint mt-1">
-            Payment succeeded{attempt.completedAt ? ` on ${new Date(attempt.completedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}` : ""}. This order is paid — no further payment is needed.
+            Payment succeeded{completed ? ` on ${completed}` : ""}. This order is paid — no further payment is needed.
           </p>
+          {renderAudit(attempt)}
         </div>
       );
     }
@@ -216,6 +253,7 @@ export default function OrderPaymentSection({ orderId, orderStatus, totalCents, 
           <p className="text-caption text-ink-faint mt-1">
             Waiting on the payment provider. No money moves until it confirms.
           </p>
+          {renderAudit(attempt)}
           <FlopramButton variant="secondary" size="sm" className="mt-3 min-h-[44px]" disabled={busy} onClick={checkForUpdates}>
             {busy ? "Checking…" : "Check for updates"}
           </FlopramButton>
@@ -231,6 +269,7 @@ export default function OrderPaymentSection({ orderId, orderStatus, totalCents, 
           {attempt.failureMessage && (
             <p className="text-caption text-ink-tertiary mt-1">{attempt.failureMessage}</p>
           )}
+          {renderAudit(attempt)}
           {orderLive ? (
             <FlopramButton variant="accent" size="sm" className="mt-3 min-h-[44px]" disabled={busy} onClick={initiate}>
               {busy ? "Starting…" : "Try again"}
@@ -283,6 +322,11 @@ export default function OrderPaymentSection({ orderId, orderStatus, totalCents, 
   return (
     <section aria-label="Payment" className="rounded-2xl bg-surface-elevated border border-line-strong p-4">
       <h3 className="text-micro font-semibold tracking-[0.14em] uppercase text-ink-faint mb-2">Payment</h3>
+      {(orderNumber || businessName) && (
+        <p className="text-caption text-ink-faint tabular-nums truncate mb-2">
+          {[orderNumber, businessName].filter(Boolean).join(" · ")}
+        </p>
+      )}
       {body}
       {nextActionUrl && (
         <a

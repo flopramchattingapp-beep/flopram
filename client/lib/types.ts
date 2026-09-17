@@ -242,6 +242,20 @@ export function paymentStatusLabel(status: string | null | undefined): string | 
 }
 
 /**
+ * Date + time line following Flopram's existing display convention
+ * (short month/day/year + hour/minute in the viewer's locale).
+ * Returns "" for missing/invalid input — never throws, never fabricates.
+ */
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const date = d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return `${date} · ${time}`;
+}
+
+/**
  * Bookings (Stage 13). Server-authoritative scheduling record — the
  * client renders times from UTC ISO strings in the booking's timezone
  * and never declares availability itself. No payment state here.

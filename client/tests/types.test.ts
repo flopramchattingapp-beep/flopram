@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { formatDateTime, paymentStatusLabel } from "../lib/types";
 import type {
   User,
   Chat,
@@ -305,5 +306,34 @@ describe("Type definitions", () => {
     };
     expect(member.role).toBe("admin");
     expect(member.isMuted).toBe(false);
+  });
+});
+
+describe("formatDateTime", () => {
+  it("formats persisted timestamps without fabricating", () => {
+    const out = formatDateTime("2026-01-02T10:30:00.000Z");
+    expect(out).toContain("2026");
+    expect(out).toContain("Jan");
+  });
+
+  it("returns empty for missing or malformed input, never throws", () => {
+    expect(formatDateTime(null)).toBe("");
+    expect(formatDateTime(undefined)).toBe("");
+    expect(formatDateTime("")).toBe("");
+    expect(formatDateTime("not-a-date")).toBe("");
+  });
+});
+
+describe("paymentStatusLabel", () => {
+  it("labels authoritative states and nulls everything else", () => {
+    expect(paymentStatusLabel("SUCCEEDED")).toBe("Succeeded");
+    expect(paymentStatusLabel("PENDING")).toBe("Pending");
+    expect(paymentStatusLabel("INITIATED")).toBe("Started");
+    expect(paymentStatusLabel("FAILED")).toBe("Failed");
+    expect(paymentStatusLabel("CANCELLED")).toBe("Cancelled");
+    expect(paymentStatusLabel("EXPIRED")).toBe("Expired");
+    expect(paymentStatusLabel(null)).toBeNull();
+    expect(paymentStatusLabel("PAID")).toBeNull();
+    expect(paymentStatusLabel("REFUNDED")).toBeNull();
   });
 });

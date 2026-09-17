@@ -173,4 +173,97 @@ describe("OrderPaymentSection", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("button", { name: /Pay / })).toBeNull();
   });
+
+  it("renders INITIATED as unresolved with a refresh action, never retry", async () => {
+    vi.spyOn(orderPaymentApi, "get").mockResolvedValue({
+      attempt: attempt({ status: "INITIATED", providerReference: null }),
+      payable: true,
+    });
+    render(<OrderPaymentSection {...base} />);
+    expect(await screen.findByText(/Payment started/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Check for updates" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Pay / })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull();
+    expect(screen.queryByText(/succe/i)).toBeNull();
+  });
+
+  it("renders CANCELLED and EXPIRED as retryable with fresh keys", async () => {
+    for (const status of ["CANCELLED", "EXPIRED"] as const) {
+      vi.restoreAllMocks();
+      const create = vi.spyOn(orderPaymentApi, "create").mockResolvedValue({ attempt: attempt() });
+      vi.spyOn(orderPaymentApi, "get").mockResolvedValue({ attempt: attempt({ status }), payable: true });
+      const { unmount } = render(<OrderPaymentSection {...base} />);
+      expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await screen.findByText(/pending/i);
+      expect(create).toHaveBeenCalledTimes(1);
+      unmount();
+    }
+  });
+
+  it("renders the attempt amount, never the order total, when they differ", async () => {
+    vi.spyOn(orderPaymentApi, "get").mockResolvedValue({
+      attempt: attempt({ status: "PENDING", amountCents: 40000, currency: "UGX" }),
+      payable: true,
+    });
+    render(<OrderPaymentSection {...base} totalCents={99999} />);
+    // Attempt (400.00) wins over the order-total prop (999.99).
+    expect(await screen.findByText(/UGX 400.00/)).toBeInTheDocument();
+    expect(screen.queryByText(/999.99/)).toBeNull();
+  });
+
+  it("never renders unsafe provider/internal fields", async () => {
+    vi.spyOn(orderPaymentApi, "get").mockResolvedValue({
+      attempt: {
+        ...attempt({ status: "FAILED", failureMessage: "Declined." }),
+        webhookSecret: "whsec-x",
+        apiKey: "sk_live_x",
+        rawPayload: { card: "4111111111111111" },
+        internalNote: "do not leak",
+      },
+      payable: true,
+    });
+    render(<OrderPaymentSection {...base} />);
+    expect(await screen.findByText("Declined.")).toBeInTheDocument();
+    const text = document.body.textContent || "";
+    expect(text).not.toContain("whsec-x");
+    expect(text).not.toContain("sk_live_x");
+    expect(text).not.toContain("4111111111111111");
+    expect(text).not.toContain("do not leak");
+  });
+
+  it("shows persisted timestamps, reference, provider, and order context", async () => {
+    vi.spyOn(orderPaymentApi, "get").mockResolvedValue({
+      attempt: attempt({
+        status: "SUCCEEDED",
+        completedAt: "2026-01-02T10:30:00.000Z",
+        createdAt: "2026-01-02T10:00:00.000Z",
+        updatedAt: "2026-01-02T10:30:00.000Z",
+        provider: "flutterwave",
+        providerReference: "flw-tx-123",
+      }),
+      payable: true,
+    });
+    render(<OrderPaymentSection {...base} orderNumber="FP-ABCDEFGH" businessName="Ada Salon" />);
+    expect(await screen.findByText("FP-ABCDEFGH · Ada Salon")).toBeInTheDocument();
+    expect(screen.getByText("Started")).toBeInTheDocument();
+    expect(screen.getByText("Updated")).toBeInTheDocument();
+    expect(screen.getByText("Via")).toBeInTheDocument();
+    expect(screen.getByText("flutterwave")).toBeInTheDocument();
+    expect(screen.getByText("Reference")).toBeInTheDocument();
+    expect(screen.getByText("flw-tx-123")).toBeInTheDocument();
+    // Completed date renders from the persisted timestamp.
+    expect(screen.getByText(/on 2 Jan 2026 · 13:30/)).toBeInTheDocument();
+  });
+
+  it("omits provider and reference lines when the DTO has none", async () => {
+    vi.spyOn(orderPaymentApi, "get").mockResolvedValue({
+      attempt: attempt({ status: "SUCCEEDED", provider: "none", providerReference: null }),
+      payable: true,
+    });
+    render(<OrderPaymentSection {...base} />);
+    expect(await screen.findByText(/Paid ·/)).toBeInTheDocument();
+    expect(screen.queryByText("Via")).toBeNull();
+    expect(screen.queryByText("Reference")).toBeNull();
+  });
 });
