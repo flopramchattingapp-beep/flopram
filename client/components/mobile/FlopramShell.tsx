@@ -36,11 +36,11 @@ import FilesView from "@/components/mobile/FilesView";
 import PaymentsView from "@/components/mobile/PaymentsView";
 import YouPanel from "@/components/mobile/YouPanel";
 import HomeView from "@/components/HomeView";
-import SpacesView from "@/components/SpacesView";
 
 const StatusPanel = lazy(() => import("@/components/StatusPanel"));
 const CallsPanel = lazy(() => import("@/components/CallsPanel"));
 const ChannelsPanel = lazy(() => import("@/components/ChannelsPanel"));
+const CommunitiesPanel = lazy(() => import("@/components/CommunitiesPanel"));
 const SettingsPanel = lazy(() => import("@/components/SettingsPanel"));
 const AIPanel = lazy(() => import("@/components/AIPanel"));
 const AIChatWindow = lazy(() => import("@/components/AIChatWindow"));
@@ -116,8 +116,6 @@ const TITLES: Record<Destination | SecondaryView, string> = {
 const SECONDARY: { id: SecondaryView; label: string; Icon: typeof Megaphone; hint: string }[] = [
   { id: "calls", label: "Calls", Icon: Phone, hint: "History & callbacks" },
   { id: "assistant", label: "Assistant", Icon: Sparkles, hint: "Ask Flopram AI" },
-  { id: "channels", label: "Channels", Icon: Megaphone, hint: "Broadcasts you follow" },
-  { id: "status", label: "Updates", Icon: CircleDot, hint: "Moments from people" },
   { id: "files", label: "Files", Icon: FolderOpen, hint: "Everything shared" },
   { id: "payments", label: "Payments", Icon: Wallet, hint: "Balance & activity" },
   { id: "settings", label: "Settings", Icon: Settings, hint: "Privacy & devices" },
@@ -439,14 +437,19 @@ export default function FlopramShell(props: FlopramShellProps) {
               )
             )}
             {secondary === null && tab === "spaces" && (
-              <SpacesView
-                users={users}
-                chats={chats}
-                activeChannel={activeChannel}
-                onSelectChat={props.onSelectChat}
-                onSelectChannel={props.onSelectChannel}
-                onReplyToStatus={props.onReplyToStatus}
-              />
+              <Suspense fallback={<PanelFallback />}>
+                <CommunitiesPanel users={users} onSelectChat={props.onSelectChat} />
+              </Suspense>
+            )}
+            {secondary === null && tab === "channels" && (
+              <Suspense fallback={<PanelFallback />}>
+                <ChannelsPanel users={users} onSelectChannel={props.onSelectChannel} />
+              </Suspense>
+            )}
+            {secondary === null && tab === "updates" && (
+              <Suspense fallback={<PanelFallback />}>
+                <StatusPanel chats={chats} onReplyToStatus={props.onReplyToStatus} />
+              </Suspense>
             )}
             {secondary === null && tab === "you" && (
               <YouPanel
@@ -472,16 +475,6 @@ export default function FlopramShell(props: FlopramShellProps) {
                   currentUserId={user?.id}
                   onOpenChat={(c) => props.onSelectChat(c)}
                 />
-              </Suspense>
-            )}
-            {secondary === "channels" && !activeChannel && (
-              <Suspense fallback={<PanelFallback />}>
-                <ChannelsPanel users={users} onSelectChannel={props.onSelectChannel} />
-              </Suspense>
-            )}
-            {secondary === "status" && (
-              <Suspense fallback={<PanelFallback />}>
-                <StatusPanel chats={chats} onReplyToStatus={props.onReplyToStatus} />
               </Suspense>
             )}
             {secondary === "files" && (
@@ -518,7 +511,9 @@ export default function FlopramShell(props: FlopramShellProps) {
                 Icon: MessageCircle,
                 badge: totalUnread > 0 ? (totalUnread > 99 ? "99+" : `${totalUnread}`) : null,
               },
-              { id: "spaces", label: "Spaces", Icon: Users },
+              { id: "spaces", label: "Communities", Icon: Users },
+              { id: "channels", label: "Channels", Icon: Megaphone },
+              { id: "updates", label: "Updates", Icon: CircleDot, dot: hasUnviewedStatus },
               { id: "you", label: "You", Icon: YouAvatarIcon },
             ]}
           />
@@ -536,9 +531,6 @@ export default function FlopramShell(props: FlopramShellProps) {
                 >
                   <span className="relative w-12 h-12 rounded-2xl bg-gradient-to-br from-brand-500/25 to-accent-violet/25 border border-white/10 flex items-center justify-center">
                     <Icon className="w-5 h-5 text-white" />
-                    {id === "status" && hasUnviewedStatus && (
-                      <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-emerald-400 border-2 border-ink-900" />
-                    )}
                   </span>
                   <span>
                     <span className="block text-[13px] font-medium text-ink-primary">{label}</span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { House, MessageCircle, Users, Sun, Moon } from "lucide-react";
+import { House, MessageCircle, Users, Sun, Moon, Megaphone, CircleDot } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "./ThemeContext";
 import Logo from "./Logo";
@@ -13,6 +13,8 @@ const ICONS: Record<Exclude<Destination, "you">, JSX.Element> = {
   home: <House className="w-6 h-6" />,
   chats: <MessageCircle className="w-6 h-6" />,
   spaces: <Users className="w-6 h-6" />,
+  channels: <Megaphone className="w-6 h-6" />,
+  updates: <CircleDot className="w-6 h-6" />,
 };
 
 interface NavigationSidebarProps {
@@ -21,7 +23,7 @@ interface NavigationSidebarProps {
 }
 
 /**
- * Desktop rail. Renders the same four permanent destinations as the
+ * Desktop rail. Renders the same permanent destinations as the
  * mobile dock (see components/nav.ts); AI and Calls stay contextual.
  * The legacy mobile bottom bar was removed: phones use FloatingDock.
  */
@@ -33,7 +35,7 @@ export default function NavigationSidebar({ activeTab, onTabChange }: Navigation
   );
 
   return (
-    <div className="hidden md:flex w-[68px] h-full bg-gray-900 flex-col items-center border-r border-gray-800">
+    <div className="hidden md:flex w-[68px] h-full bg-background-secondary flex-col items-center border-r border-line-subtle">
       <div className="pt-3 pb-2">
         <Logo variant="icon" size="sm" />
       </div>
@@ -46,7 +48,7 @@ export default function NavigationSidebar({ activeTab, onTabChange }: Navigation
               className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all hover:scale-[1.02] active:scale-[0.97] ${
                 activeTab === tab.id
                   ? "bg-green-600/20 text-green-500"
-                  : "text-gray-400 hover:text-white hover:bg-gray-800"
+                  : "text-ink-tertiary hover:text-ink-primary hover:bg-surface"
               }`}
             >
               {ICONS[tab.id]}
@@ -60,7 +62,7 @@ export default function NavigationSidebar({ activeTab, onTabChange }: Navigation
           <button
             onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             aria-label="Toggle theme"
-            className="w-12 h-12 rounded-xl flex items-center justify-center transition-all hover:scale-[1.02] active:scale-[0.97] text-gray-400 hover:text-white hover:bg-gray-800"
+            className="w-12 h-12 rounded-xl flex items-center justify-center transition-all hover:scale-[1.02] active:scale-[0.97] text-ink-tertiary hover:text-ink-primary hover:bg-surface"
           >
           {theme === "dark" ? (
             <Sun className="w-6 h-6" />
@@ -76,13 +78,13 @@ export default function NavigationSidebar({ activeTab, onTabChange }: Navigation
             className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all overflow-hidden hover:scale-[1.02] active:scale-[0.97] ${
               activeTab === "you"
                 ? "bg-green-600/20 ring-2 ring-green-500"
-                : "hover:bg-gray-800"
+                : "hover:bg-surface"
             }`}
           >
           <div className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-all ${
             activeTab === "you"
               ? "border-green-500 bg-green-600 text-white"
-              : "border-gray-600 bg-green-600 text-white hover:border-green-500"
+              : "border-line-strong bg-green-600 text-white hover:border-green-500"
           }`}>
             {user?.avatar ? (
               <img src={user.avatar} alt="" className="w-full h-full rounded-full object-cover" />

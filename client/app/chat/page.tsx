@@ -18,7 +18,6 @@ import { isOnboardingComplete, shouldShowGuide, markGuideSeen } from "@/lib/onbo
 import { getNotifPrefs, bumpTaskbarBadge, clearTaskbarBadge, startRingtone } from "@/lib/notifPrefs";
 import NavigationSidebar from "@/components/NavigationSidebar";
 import HomeView from "@/components/HomeView";
-import SpacesView from "@/components/SpacesView";
 import type { Destination } from "@/components/nav";
 import ConversationList from "@/components/ConversationList";
 import ChatWindow from "@/components/ChatWindow";
@@ -187,10 +186,9 @@ const [showGhost, setShowGhost] = useState(false);
     if (showOnboardingWizard) return;
     const map: Record<string, string> = {
       chats: "ghost",
-      status: "status",
-      calls: "calls",
       communities: "communities",
       channels: "channels",
+      updates: "status",
       ai: "ai",
       settings: "business",
     };
@@ -292,6 +290,15 @@ const [showGhost, setShowGhost] = useState(false);
     },
     onUserOnline: () => { loadChats(); },
     onUserOffline: () => { loadChats(); },
+    onMessagesRead: (data) => {
+      // Server "messages-read" broadcast (sockets/index.ts): fired after a
+      // reader's read-messages write persists userId into each message's
+      // readBy. This is the sender-side live-update path — previously no
+      // client subscribed, so blue ticks only appeared after reopening the
+      // chat. data.userId is the authentic reader id from the authed socket
+      // session; appending is idempotent in updateMessageRead.
+      updateMessageRead(data.chatId, data.messageIds, data.userId);
+    },
     onGroupUpdated: (data) => {
       updateChatFromSocket(data.chatId, data.chat);
       loadChats();
@@ -1067,7 +1074,9 @@ const [showGhost, setShowGhost] = useState(false);
           </div>
         )}
         <Suspense fallback={<PanelLoader />}>
-          {activeNav === "spaces" && <div className="flex-1 min-h-0"><SpacesView users={users} chats={chats} activeChannel={activeChannel} onSelectChat={handleSelectChat} onSelectChannel={(ch) => setActiveChannel(ch)} onReplyToStatus={handleStatusReply} /></div>}
+          {activeNav === "spaces" && <div className="flex-1 min-h-0"><CommunitiesPanel users={users} onSelectChat={handleSelectChat} /></div>}
+          {activeNav === "channels" && <div className="flex-1 min-h-0"><ChannelsPanel users={users} onSelectChannel={(ch) => setActiveChannel(ch)} /></div>}
+          {activeNav === "updates" && <div className="flex-1 min-h-0"><StatusPanel chats={chats} onReplyToStatus={handleStatusReply} /></div>}
           {activeNav === "you" && <div className="flex-1 min-h-0"><SettingsPanel initialView={manageSignal?.view} txSignal={txViewSignal} onOpenChat={(u) => handleSelectUser(u as User)} /></div>}
         </Suspense>
       </div>
