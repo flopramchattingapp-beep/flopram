@@ -90,7 +90,7 @@ interface ChatWindowProps {
   onUpdateMessage: (message: Message) => void;
   onUpdateReaction: (message: Message) => void;
   onOpenCall: (type: "voice" | "video") => void;
-  onUpdateRead: (chatId: string, messageIds: string[]) => void;
+  onUpdateRead: (chatId: string, messageIds: string[], userId?: string) => void;
   onOpenGroupInfo: () => void;
   onOpenProfile?: (user: User) => void;
   onForward?: (message: Message) => void;
@@ -342,8 +342,11 @@ export default function ChatWindow({
       })
       .map((m) => m.id);
     if (unreadIds.length > 0) {
+      // Real authenticated reader id: after this local append the unread
+      // filter above no longer matches, so re-opening the chat does not
+      // re-emit "read-messages" for messages already marked.
       emitReadMessages(chat.id, unreadIds);
-      onUpdateRead(chat.id, unreadIds);
+      onUpdateRead(chat.id, unreadIds, user?.id);
     }
     messagesApi
       .list(chat.id)

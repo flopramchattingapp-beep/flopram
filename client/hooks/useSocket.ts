@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useCallback } from "react";
 import { Socket } from "socket.io-client";
-import { getSocket, disconnectSocket } from "@/lib/socket";
+import { getSocket } from "@/lib/socket";
 import { Message } from "@/lib/types";
 import { useAuth } from "./useAuth";
 
@@ -43,66 +43,169 @@ interface UseSocketOptions {
   onTxEvent?: (data: { id: string; kind: string; title: string }) => void;
 }
 
+type SocketHandler = (...args: any[]) => void;
+
+/**
+ * One socket, many consumers.
+ *
+ * Every component that calls useSocket subscribes to its events on the same
+ * Socket.IO singleton (the /chat shell, ChatWindow, calls, polls, ...). The
+ * old implementation registered a *new* native listener per consumer inside
+ * an effect keyed only on [token], which meant:
+ *   1. handlers kept the closures from the render that registered them, so
+ *      `chat.id` / `activeChat` were frozen at the first render (messages
+ *      silently stopped arriving after the first conversation), and
+ *   2. a second consumer added a second native listener for the same event.
+ *
+ * This module keeps a single listener per event on the bound socket and fans
+ * each event out to the currently subscribed handlers. The component-level
+ * dispatcher reads the handler from a ref, so it always sees the latest
+ * render's state and callbacks.
+ */
+const handlers = new Map<string, Set<SocketHandler>>();
+const boundListeners = new Map<string, SocketHandler>();
+let boundSocket: Socket | null = null;
+let boundToken: string | null = null;
+
+function dispatch(event: string, args: any[]) {
+  const subscribers = handlers.get(event);
+  if (!subscribers || subscribers.size === 0) return;
+  // Snapshot: a handler may unsubscribe while the event is being delivered.
+  for (const handler of Array.from(subscribers)) {
+    try {
+      handler(...args);
+    } catch (err) {
+      // One broken consumer must not stop the others from receiving.
+      console.error(`[socket] "${event}" handler failed`, err);
+    }
+  }
+}
+
+function attachListener(event: string, socket: Socket) {
+  if (boundListeners.has(event)) return;
+  const listener: SocketHandler = (...args) => dispatch(event, args);
+  boundListeners.set(event, listener);
+  socket.on(event, listener);
+}
+
+function detachListener(event: string, socket: Socket) {
+  const listener = boundListeners.get(event);
+  if (!listener) return;
+  socket.off(event, listener);
+  boundListeners.delete(event);
+}
+
+/** Point the registry at the singleton for this token, rebinding if the
+ *  account/token changed (getSocket() hands back a new socket in that case). */
+function bindSocket(token: string): Socket {
+  const socket = getSocket(token);
+  if (boundSocket !== socket || boundToken !== token) {
+    if (boundSocket) {
+      for (const [event, listener] of boundListeners) {
+        boundSocket.off(event, listener);
+      }
+    }
+    boundListeners.clear();
+    boundSocket = socket;
+    boundToken = token;
+    for (const event of handlers.keys()) attachListener(event, socket);
+  }
+  return socket;
+}
+
+function subscribe(socket: Socket, event: string, handler: SocketHandler): () => void {
+  let subscribers = handlers.get(event);
+  if (!subscribers) {
+    subscribers = new Set();
+    handlers.set(event, subscribers);
+  }
+  subscribers.add(handler);
+  attachListener(event, socket);
+
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    const set = handlers.get(event);
+    if (set) {
+      set.delete(handler);
+      // Someone else still cares about this event: keep the listener.
+      if (set.size > 0) return;
+      handlers.delete(event);
+    }
+    if (boundSocket) detachListener(event, boundSocket);
+  };
+}
+
+/** Handler option → Socket.IO event name. Keep in sync with UseSocketOptions. */
+const EVENTS: ReadonlyArray<[keyof UseSocketOptions, string]> = [
+  ["onMessage", "receive-message"],
+  ["onTyping", "typing:start"],
+  ["onStopTyping", "typing:stop"],
+  ["onUserOnline", "user-online"],
+  ["onUserOffline", "user-offline"],
+  ["onMessagesRead", "messages-read"],
+  ["onIncomingCall", "incoming-call"],
+  ["onCallAccepted", "call-accepted"],
+  ["onIceCandidate", "ice-candidate"],
+  ["onCallEnded", "call-ended"],
+  ["onGroupUpdated", "group-updated"],
+  ["onAddedToGroup", "added-to-group"],
+  ["onRemovedFromGroup", "removed-from-group"],
+  ["onGroupDeleted", "group-deleted"],
+  ["onMessageDeleted", "message-deleted"],
+  ["onMessagePinned", "message-pinned"],
+  ["onMessageEdited", "message:edited"],
+  ["onPollCreated", "poll-created"],
+  ["onPollVoted", "poll-voted"],
+  ["onSecurityAlert", "security-alert"],
+  ["onNudge", "nudge-received"],
+  ["onMessageError", "message-error"],
+  ["onCallUnavailable", "call-unavailable"],
+  ["onCallError", "call-error"],
+  ["onGroupCallPeers", "group-call-peers"],
+  ["onGroupCallPeerJoined", "group-call-peer-joined"],
+  ["onGroupCallPeerLeft", "group-call-peer-left"],
+  ["onGroupOffer", "group-offer"],
+  ["onGroupAnswer", "group-answer"],
+  ["onGroupIce", "group-ice"],
+  ["onIncomingGroupCall", "incoming-group-call"],
+  ["onTxEvent", "tx-event"],
+];
+
 export function useSocket(options: UseSocketOptions = {}) {
   const { token } = useAuth();
   const socketRef = useRef<Socket | null>(null);
-  const handlersRef = useRef<{ event: string; handler: (...args: any[]) => void }[]>([]);
+
+  // Latest callbacks/state, read at dispatch time instead of at subscription
+  // time. Assigning during render is intentional: a socket event can arrive
+  // between render and effect flush, and it must use the newest closure.
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
 
   useEffect(() => {
     if (!token) return;
 
-    const socket = getSocket(token);
+    const socket = bindSocket(token);
     socketRef.current = socket;
 
-    const register = (event: string, handler: (...args: any[]) => void) => {
-      socket.on(event, handler);
-      handlersRef.current.push({ event, handler });
-    };
+    const unsubscribers = EVENTS.map(([key, event]) =>
+      subscribe(socket, event, (...args: any[]) => {
+        const handler = optionsRef.current[key] as SocketHandler | undefined;
+        // Subscribe to every registered event, even if this consumer has no
+        // handler for it right now — a later render that adds one must not
+        // require re-binding the socket.
+        if (handler) handler(...args);
+      }),
+    );
 
-    if (options.onMessage) register("receive-message", options.onMessage);
-    if (options.onTyping) register("typing:start", options.onTyping);
-    if (options.onStopTyping) register("typing:stop", options.onStopTyping);
-    if (options.onUserOnline) register("user-online", options.onUserOnline);
-    if (options.onUserOffline) register("user-offline", options.onUserOffline);
-    if (options.onMessagesRead) register("messages-read", options.onMessagesRead);
-    if (options.onIncomingCall) register("incoming-call", options.onIncomingCall);
-    if (options.onCallAccepted) register("call-accepted", options.onCallAccepted);
-    if (options.onIceCandidate) register("ice-candidate", options.onIceCandidate);
-    if (options.onCallEnded) register("call-ended", options.onCallEnded);
-    if (options.onGroupUpdated) register("group-updated", options.onGroupUpdated);
-    if (options.onAddedToGroup) register("added-to-group", options.onAddedToGroup);
-    if (options.onRemovedFromGroup) register("removed-from-group", options.onRemovedFromGroup);
-    if (options.onGroupDeleted) register("group-deleted", options.onGroupDeleted);
-    if (options.onMessageDeleted) register("message-deleted", options.onMessageDeleted);
-    if (options.onMessagePinned) register("message-pinned", options.onMessagePinned);
-    if (options.onMessageEdited) register("message:edited", options.onMessageEdited);
-    if (options.onPollCreated) register("poll-created", options.onPollCreated);
-    if (options.onPollVoted) register("poll-voted", options.onPollVoted);
-    if (options.onSecurityAlert) register("security-alert", options.onSecurityAlert);
-    if (options.onNudge) register("nudge-received", options.onNudge);
-    if (options.onMessageError) register("message-error", options.onMessageError);
-    if (options.onCallUnavailable) register("call-unavailable", options.onCallUnavailable);
-    if (options.onCallError) register("call-error", options.onCallError);
-    if (options.onGroupCallPeers) register("group-call-peers", options.onGroupCallPeers);
-    if (options.onGroupCallPeerJoined) register("group-call-peer-joined", options.onGroupCallPeerJoined);
-    if (options.onGroupCallPeerLeft) register("group-call-peer-left", options.onGroupCallPeerLeft);
-    if (options.onGroupOffer) register("group-offer", options.onGroupOffer);
-    if (options.onGroupAnswer) register("group-answer", options.onGroupAnswer);
-    if (options.onGroupIce) register("group-ice", options.onGroupIce);
-    if (options.onIncomingGroupCall) register("incoming-group-call", options.onIncomingGroupCall);
-    if (options.onTxEvent) register("tx-event", options.onTxEvent);
-
+    // Only drop this consumer's handlers. The socket itself is a shared
+    // singleton and is disconnected on logout (see useAuth), not whenever a
+    // panel unmounts — ChatWindow unmounting used to kill the whole socket.
     return () => {
-      for (const { event, handler } of handlersRef.current) {
-        socket.off(event, handler);
-      }
-      handlersRef.current = [];
+      for (const unsubscribe of unsubscribers) unsubscribe();
     };
   }, [token]);
-
-  useEffect(() => {
-    return () => { disconnectSocket(); };
-  }, []);
 
   const joinChat = useCallback((chatId: string) => {
     socketRef.current?.emit("join-chat", chatId);

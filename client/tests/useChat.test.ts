@@ -134,7 +134,7 @@ describe("useChat hook", () => {
     expect(result.current.messages[0].text).toBe("Updated");
   });
 
-  it("updateMessageRead should update readBy", async () => {
+  it("updateMessageRead appends the real reader userId, idempotently", async () => {
     const { result } = renderHook(() => useChat());
 
     const msg = {
@@ -151,12 +151,64 @@ describe("useChat hook", () => {
       result.current.addMessage(msg as any);
     });
 
+    // Same event delivered twice (socket broadcast echoes the reader's own
+    // sockets too) must not duplicate the reader id in readBy.
     act(() => {
-      result.current.updateMessageRead("c1", ["m1"]);
+      result.current.updateMessageRead("c1", ["m1"], "u2");
+    });
+    act(() => {
+      result.current.updateMessageRead("c1", ["m1"], "u2");
     });
 
     const readBy = JSON.parse(result.current.messages[0].readBy);
-    expect(readBy).toContain("read");
+    expect(readBy).toEqual(["u2"]);
+  });
+
+  it("updateMessageRead leaves messages in other chats and unlisted ids untouched", async () => {
+    const { result } = renderHook(() => useChat());
+
+    const mine = { id: "m1", text: "Mine", chatId: "c1", senderId: "u1", sender: { id: "u1", username: "test", avatar: null }, readBy: "[]", createdAt: new Date().toISOString() };
+    const theirs = { id: "m2", text: "Theirs", chatId: "c1", senderId: "u2", sender: { id: "u2", username: "other", avatar: null }, readBy: "[]", createdAt: new Date().toISOString() };
+
+    act(() => {
+      result.current.addMessage(mine as any);
+      result.current.addMessage(theirs as any);
+    });
+
+    // m2 is not in messageIds -> unchanged; no "read" placeholder may appear anywhere.
+    act(() => {
+      result.current.updateMessageRead("c1", ["m1"], "u2");
+    });
+
+    expect(JSON.parse(result.current.messages[1].readBy)).toEqual([]);
+    expect(result.current.messages.map((m) => JSON.parse(m.readBy))).not.toContain(["read"]);
+  });
+
+  it("opening a chat again does not re-mark messages already read", async () => {
+    const { result } = renderHook(() => useChat());
+
+    // Incoming message from another user, already marked by me (u9).
+    const incoming = { id: "m1", text: "Hi", chatId: "c1", senderId: "u2", sender: { id: "u2", username: "other", avatar: null }, readBy: "[]", createdAt: new Date().toISOString() };
+
+    act(() => {
+      result.current.addMessage(incoming as any);
+    });
+
+    act(() => {
+      result.current.updateMessageRead("c1", ["m1"], "u9");
+    });
+
+    // This is exactly ChatWindow's open-time unread predicate
+    // (ChatWindow.tsx): with the real reader id appended it must now match
+    // nothing, so no second "read-messages" emit/reread happens on reopen.
+    const unreadIds = result.current.messages
+      .filter((m) => {
+        const readBy = JSON.parse(m.readBy || "[]");
+        return m.senderId !== "u9" && !readBy.includes("u9");
+      })
+      .map((m) => m.id);
+
+    expect(unreadIds).toEqual([]);
   });
 
   it("updateMessageReaction should replace message", async () => {

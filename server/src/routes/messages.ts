@@ -6,6 +6,7 @@ import { AuthRequest } from "../types/express";
 import { upload } from "../middleware/upload";
 import { assertStorageQuota, getEffectiveTier, tierAtLeast } from "../middleware/subscription";
 import { messageLimiter } from "../middleware/rateLimit";
+import { emitToUser } from "../sockets";
 import { z } from "zod";
 
 const router = Router();
@@ -299,6 +300,21 @@ router.post(
       });
 
       await prisma.chat.update({ where: { id: chatId }, data: { updatedAt: new Date() } });
+
+      // Realtime fan-out for REST sends. Attachments, voice notes, view-once
+      // media and socket-failure fallbacks all travel this route, so without
+      // this the recipient only saw them after a reload. Membership was
+      // verified above; otherMembers is the already-loaded recipient list.
+      //
+      // The sender is included on purpose: the socket path emits to the whole
+      // chat room (sockets/index.ts), which includes the sender's sockets, so
+      // a second device signed into the same account must see REST-sent media
+      // live as well. No duplicate row appears on the originating device —
+      // useChat.addMessage folds the echo into the row it already has by id.
+      emitToUser(req.userId!, "receive-message", message);
+      for (const recipient of otherMembers) {
+        emitToUser(recipient.userId, "receive-message", message);
+      }
 
       return res.status(201).json(message);
     } catch {

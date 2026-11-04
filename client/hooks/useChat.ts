@@ -178,13 +178,26 @@ export function useChat() {
     );
   }, []);
 
-  const updateMessageRead = useCallback((chatId: string, messageIds: string[]) => {
+  const updateMessageRead = useCallback((chatId: string, messageIds: string[], userId?: string) => {
+    // userId is the authenticated reader's real id — either the local user
+    // (marking messages read when opening a chat) or the reader named in the
+    // server "messages-read" broadcast (sockets/index.ts). Appending a literal
+    // placeholder broke read-state detection on reopen; ids make the check
+    // truthy afterwards. Idempotent: a reader is never appended twice.
+    if (!userId) return;
     setMessages((prev) =>
-      prev.map((m) =>
-        messageIds.includes(m.id)
-          ? { ...m, readBy: JSON.stringify([...JSON.parse(m.readBy || "[]"), "read"]) }
-          : m
-      )
+      prev.map((m) => {
+        if (!messageIds.includes(m.id)) return m;
+        let readers: string[];
+        try {
+          const parsed = JSON.parse(m.readBy || "[]");
+          readers = Array.isArray(parsed) ? parsed : [];
+        } catch {
+          readers = [];
+        }
+        if (readers.includes(userId)) return m;
+        return { ...m, readBy: JSON.stringify([...readers, userId]) };
+      })
     );
   }, []);
 
