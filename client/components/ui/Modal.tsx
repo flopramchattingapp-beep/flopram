@@ -50,19 +50,19 @@ export default function Modal({
         aria-modal="true"
         aria-label={title || "Dialog"}
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${SIZES[size]} max-h-[90vh] overflow-y-auto rounded-2xl bg-ink-900 border border-white/10 shadow-glow-soft ${"shadow-glass"}`}
+        className={`w-full ${SIZES[size]} max-h-[90vh] overflow-y-auto rounded-2xl bg-surface-elevated border border-line-strong shadow-glow-soft ${"shadow-glass"}`}
       >
         {(title || dismissible) && (
           <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-1">
             <div className="min-w-0">
-              {title && <h2 className="text-white font-semibold text-base">{title}</h2>}
+              {title && <h2 className="text-ink-primary font-semibold text-base">{title}</h2>}
               {subtitle && <p className="text-white/40 text-xs mt-0.5">{subtitle}</p>}
             </div>
             {dismissible && (
               <button
                 onClick={onClose}
                 aria-label="Close dialog"
-                className="p-1.5 rounded-full bg-white/[0.06] text-white/60 hover:text-white hover:bg-white/10 transition-colors flex-shrink-0"
+                className="p-1.5 rounded-full bg-white/[0.06] text-white/60 hover:text-ink-primary hover:bg-white/10 transition-colors flex-shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>

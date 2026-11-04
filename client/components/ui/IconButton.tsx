@@ -22,10 +22,10 @@ const SIZES: Record<Size, string> = {
 
 const VARIANTS: Record<Variant, string> = {
   ghost:
-    "bg-white/[0.06] border border-white/10 text-white/60 hover:text-white hover:bg-white/10",
+    "bg-white/[0.06] border border-white/10 text-white/60 hover:text-ink-primary hover:bg-white/10",
   solid: "bg-white text-black border border-white hover:bg-white/90 shadow-sm",
   outline:
-    "bg-transparent border border-white/10 text-white/60 hover:text-white hover:bg-white/[0.06]",
+    "bg-transparent border border-white/10 text-white/60 hover:text-ink-primary hover:bg-white/[0.06]",
   "danger-ghost":
     "bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/15",
   accent:

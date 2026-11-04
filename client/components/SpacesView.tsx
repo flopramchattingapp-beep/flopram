@@ -59,7 +59,7 @@ export default function SpacesView({
         <div
           role="tablist"
           aria-label="Spaces sections"
-          className="flex rounded-full bg-white/[0.05] border border-white/[0.07] p-1 gap-1"
+          className="flex rounded-full bg-surface border border-line-subtle p-1 gap-1"
         >
           {SEGMENTS.map((s) => (
             <button
@@ -70,7 +70,7 @@ export default function SpacesView({
               className={`flex-1 min-h-[36px] rounded-full text-[13px] font-semibold transition-all active:scale-[0.98] ${
                 segment === s.id
                   ? "bg-white text-black shadow"
-                  : "text-white/55 hover:text-white"
+                  : "text-white/55 hover:text-ink-primary"
               }`}
             >
               {s.label}

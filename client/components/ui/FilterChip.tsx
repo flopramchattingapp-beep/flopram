@@ -20,7 +20,7 @@ export default function FilterChip({ selected = false, dot = false, className = 
       className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-medium whitespace-nowrap transition-all active:scale-[0.98] flopram-focus ${
         selected
           ? "bg-white text-black border-white shadow-sm"
-          : "bg-white/[0.04] border-white/[0.06] text-white/55 hover:bg-white/[0.08] hover:text-white"
+          : "bg-white/[0.04] border-white/[0.06] text-white/55 hover:bg-white/[0.08] hover:text-ink-primary"
       } ${className}`}
       {...rest}
     >

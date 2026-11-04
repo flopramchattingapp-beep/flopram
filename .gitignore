@@ -22,3 +22,7 @@ server/uploads/
 client/out/
 client/android/
 client/ios/
+
+# Raw marketing screenshots (may contain account data); only the cropped,
+# optimised derivatives in client/public/landing are committed.
+client/landing-source/

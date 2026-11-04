@@ -2,27 +2,11 @@
 
 import { forwardRef } from "react";
 import {
-  Image as ImageIcon,
-  Video,
-  FileText,
-  MapPin,
-  Contact,
-  BarChart3,
-  CircleDollarSign,
-  Eye,
-  CalendarClock,
-} from "lucide-react";
+  type AttachmentKind,
+  getAttachmentItems,
+} from "./attachments";
 
-export type AttachmentKind =
-  | "photo"
-  | "video"
-  | "file"
-  | "location"
-  | "contact"
-  | "poll"
-  | "payment"
-  | "viewonce"
-  | "schedule";
+export type { AttachmentKind } from "./attachments";
 
 interface AttachmentMenuProps {
   viewOnceActive?: boolean;
@@ -58,17 +42,7 @@ const AttachmentMenu = forwardRef<HTMLDivElement, AttachmentMenuProps>(function 
     onSelect(kind);
   };
 
-  const items: { kind: AttachmentKind; label: string; hint: string; Icon: typeof FileText; tint: string; active?: boolean }[] = [
-    { kind: "photo", label: "Photo", hint: "Gallery", Icon: ImageIcon, tint: "from-emerald-500 to-teal-600" },
-    { kind: "video", label: "Video", hint: "Clips", Icon: Video, tint: "from-violet-500 to-indigo-600" },
-    { kind: "file", label: "File", hint: "Docs", Icon: FileText, tint: "from-[#2f7bff] to-[#1a4fb4]" },
-    { kind: "location", label: "Location", hint: "Share", Icon: MapPin, tint: "from-sky-500 to-blue-600" },
-    { kind: "contact", label: "Contact", hint: "Share", Icon: Contact, tint: "from-rose-500 to-pink-600" },
-    { kind: "poll", label: "Poll", hint: "Vote", Icon: BarChart3, tint: "from-amber-500 to-orange-600" },
-    { kind: "payment", label: "Payment", hint: "Send", Icon: CircleDollarSign, tint: "from-yellow-500 to-amber-600" },
-    { kind: "viewonce", label: viewOnceActive ? "View-once on" : "View-once", hint: "Once", Icon: Eye, tint: "from-teal-500 to-emerald-600", active: viewOnceActive },
-    { kind: "schedule", label: "Schedule", hint: "Later", Icon: CalendarClock, tint: "from-slate-500 to-slate-700" },
-  ];
+  const items = getAttachmentItems(!!viewOnceActive);
 
   return (
     <div

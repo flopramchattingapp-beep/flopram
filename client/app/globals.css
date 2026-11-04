@@ -476,6 +476,9 @@ input, button, textarea {
   .animate-float,
   .animate-slideIn,
   .animate-slide-in-right,
+  .animate-blink,
+  .animate-plane,
+  .animate-z-rise,
   .skeleton-shimmer {
     animation: none !important;
   }

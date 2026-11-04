@@ -25,7 +25,7 @@ export default function SearchField({ value, onChange, onClear, className = "", 
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="flex-1 min-w-0 bg-transparent text-white text-sm placeholder:text-white/30 focus:outline-none"
+        className="flex-1 min-w-0 bg-transparent text-ink-primary text-sm placeholder:text-white/30 focus:outline-none"
         {...rest}
       />
       {value && (
@@ -37,7 +37,7 @@ export default function SearchField({ value, onChange, onClear, className = "", 
             inputRef.current?.focus();
           }}
           aria-label="Clear search"
-          className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center text-white/60 hover:text-white active:scale-95 transition-all flex-shrink-0"
+          className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center text-white/60 hover:text-ink-primary active:scale-95 transition-all flex-shrink-0"
         >
           <X className="w-3.5 h-3.5" />
         </button>

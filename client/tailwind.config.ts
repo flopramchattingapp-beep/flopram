@@ -175,6 +175,12 @@ const config: Config = {
           "0%, 100%": { transform: "translate(0, 0)" },
           "50%": { transform: "translate(6px, -10px)" },
         },
+        // Landing page (P3): idle "z" drift while the mascot dozes.
+        "z-rise": {
+          "0%": { opacity: "0", transform: "translate(0, 0) scale(0.8)" },
+          "35%": { opacity: "0.75" },
+          "100%": { opacity: "0", transform: "translate(12px, -30px) scale(1.15)" },
+        },
       },
       animation: {
         "fade-in": "fade-in 0.25s ease-out both",
@@ -187,6 +193,8 @@ const config: Config = {
         "ghost-enter": "ghost-enter 0.5s cubic-bezier(0.22, 0.68, 0, 1) both",
         "arrival-fade": "arrival-fade 0.28s cubic-bezier(0.22, 0.68, 0, 1) both",
         "ghost-drift": "ghost-drift 14s ease-in-out infinite",
+        // Landing page (P3): idle "z" drift while the mascot dozes.
+        "z-rise": "z-rise 2.6s ease-out infinite",
       },
     },
   },

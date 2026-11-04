@@ -2,10 +2,11 @@
 
 import { useState, type ReactNode } from "react";
 import {
+  House,
   MessageCircle,
-  CircleDot,
+  Users,
+  User,
   Phone,
-  Settings,
   Plus,
   Search,
   Smile,
@@ -56,10 +57,10 @@ const SWATCHES: { name: string; cls: string }[] = [
 ];
 
 const DOCK_ITEMS = [
+  { id: "home", label: "Home", Icon: House },
   { id: "chats", label: "Chats", Icon: MessageCircle, badge: "3" },
-  { id: "status", label: "Status", Icon: CircleDot, dot: true },
-  { id: "calls", label: "Calls", Icon: Phone },
-  { id: "settings", label: "Settings", Icon: Settings },
+  { id: "spaces", label: "Spaces", Icon: Users },
+  { id: "you", label: "You", Icon: User },
 ];
 
 export default function DesignShowcasePage() {
@@ -267,10 +268,21 @@ export default function DesignShowcasePage() {
               </div>
             </Section>
 
-            <Section index="19" title="Floating navigation dock" hint="Glass pill nav for phone shells. Try it:">
+            <Section index="19" title="Floating navigation dock" hint="Glass pill nav for phone shells. Four permanent destinations from components/nav.ts — Home / Chats / Spaces / You. Try it:">
               <div className="flex justify-center py-2">
                 <FloatingDock items={DOCK_ITEMS} activeId={dockTab} onSelect={setDockTab} />
               </div>
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2" aria-label="Contextual actions example">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] border border-white/10 px-3 py-1.5 text-caption text-white/60">
+                  <Sparkles className="w-3.5 h-3.5" /> Assistant · contextual
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] border border-white/10 px-3 py-1.5 text-caption text-white/60">
+                  <Phone className="w-3.5 h-3.5" /> Calls · contextual
+                </span>
+              </div>
+              <p className="mt-2 text-center text-body-sm text-white/40">
+                AI and Calls open from Home, Explore, or conversation chrome — never as dock tabs.
+              </p>
             </Section>
 
             <Section index="20" title="Page transitions" hint="One motion language, keyed remounts, reduced-motion safe.">

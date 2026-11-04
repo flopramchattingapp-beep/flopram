@@ -25,8 +25,8 @@ const VARIANTS: Record<Variant, string> = {
   accent:
     "bg-gradient-to-br from-emerald-400 to-emerald-600 text-white font-semibold shadow-glow-emerald-soft hover:brightness-110 active:scale-[0.98]",
   secondary:
-    "bg-white/[0.06] border border-white/10 text-white hover:bg-white/10 active:scale-[0.98]",
-  ghost: "bg-transparent text-white/70 hover:text-white hover:bg-white/[0.06] active:scale-[0.98]",
+    "bg-white/[0.06] border border-white/10 text-ink-primary hover:bg-white/10 active:scale-[0.98]",
+  ghost: "bg-transparent text-white/70 hover:text-ink-primary hover:bg-white/[0.06] active:scale-[0.98]",
   danger:
     "bg-red-500/15 border border-red-500/25 text-red-400 hover:bg-red-500/25 active:scale-[0.98]",
   success:
