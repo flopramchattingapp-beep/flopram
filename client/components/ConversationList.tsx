@@ -569,43 +569,43 @@ export default function ConversationList({
   return (
     <div className="relative w-full h-full min-h-0 flex flex-col animate-enter">
       <div className="flex-shrink-0 px-4 pt-2">
-        <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <h2 className="text-ink-primary font-bold tracking-tight leading-none text-[28px]">Chats</h2>
-            <p className="text-xs text-white/40 mt-0.5 truncate">
-              Your private conversations
-              {unreadChats.length > 0 && (
-                <span className="text-sky-300/90 font-medium"> · {unreadChats.length} unread</span>
-              )}
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="min-w-0 text-ink-primary font-bold tracking-tight leading-none text-[28px]">Chats</h2>
+          <button
+            onClick={onNewChat}
+            aria-label="New conversation"
+            title="New conversation"
+            className="h-9 px-2.5 rounded-full bg-white/[0.05] border border-white/10 flex items-center gap-1.5 text-white/70 hover:text-ink-primary hover:bg-white/10 active:scale-95 transition-all flopram-focus flex-shrink-0"
+          >
+            <Plus className="w-4 h-4" strokeWidth={2.2} aria-hidden />
+            <span className="text-xs font-medium whitespace-nowrap">New chat</span>
+          </button>
+        </div>
+        <div className="mt-1 flex min-w-0 items-center gap-2">
+          <p className="min-w-0 flex-1 truncate text-xs text-white/40">
+            Your private conversations
+            {unreadChats.length > 0 && (
+              <span className="text-sky-300/90 font-medium"> · {unreadChats.length} unread</span>
+            )}
+          </p>
           <div className="flex flex-shrink-0 items-center gap-1">
             {onOpenSaved && (
               <button
                 onClick={onOpenSaved}
                 aria-label="Open Private Vault"
                 title="Private Vault"
-                className="h-9 px-2.5 rounded-full bg-white/[0.05] border border-white/10 flex items-center gap-1.5 text-white/70 hover:text-ink-primary hover:bg-white/10 active:scale-95 transition-all flopram-focus"
+                className="h-8 px-2 rounded-full bg-white/[0.05] border border-white/10 flex items-center gap-1 text-white/70 hover:text-ink-primary hover:bg-white/10 active:scale-95 transition-all flopram-focus"
               >
-                <Lock className="w-4 h-4 text-sky-300" aria-hidden />
-                <span className="text-xs font-medium whitespace-nowrap">Private Vault</span>
+                <Lock className="w-3.5 h-3.5 text-sky-300" aria-hidden />
+                <span className="text-[11px] font-medium whitespace-nowrap">Private Vault</span>
               </button>
             )}
-            <button
-              onClick={onNewChat}
-              aria-label="New conversation"
-              title="New conversation"
-              className="h-9 px-2.5 rounded-full bg-white/[0.05] border border-white/10 flex items-center gap-1.5 text-white/70 hover:text-ink-primary hover:bg-white/10 active:scale-95 transition-all flopram-focus"
-            >
-              <Plus className="w-4 h-4" strokeWidth={2.2} aria-hidden />
-              <span className="text-xs font-medium whitespace-nowrap">New chat</span>
-            </button>
             <button
               onClick={() => setShowComposeMenu((v) => !v)}
               aria-label={showComposeMenu ? "Close more chat actions" : "More chat actions"}
               aria-expanded={showComposeMenu}
               title="More chat actions"
-              className="w-9 h-9 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 active:scale-95 transition-all flopram-focus"
+              className="w-8 h-8 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 active:scale-95 transition-all flopram-focus"
             >
               <MoreHorizontal className="w-4 h-4" aria-hidden />
             </button>

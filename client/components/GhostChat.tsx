@@ -252,7 +252,7 @@ export default function GhostChat({ initialRoomId, initialCode, initialView, onC
   };
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 h-full flopram-ghost-bg flopram-noise relative overflow-hidden">
+    <div className="fixed inset-0 z-[60] flex flex-col min-h-0 flopram-ghost-bg flopram-noise relative overflow-hidden">
       {showChambers ? (
         <div className="relative flex-1 min-h-0 flex flex-col">
           <DarkChambers onClose={() => {

@@ -585,6 +585,7 @@ const [showGhost, setShowGhost] = useState(false);
     setActiveNav(tab);
     setContextView(null);
     setActiveChannel(null);
+    if (tab !== "chats") setActiveChat(null);
   }, []);
 
   const openManageBusiness = useCallback(() => {
@@ -1024,7 +1025,7 @@ const [showGhost, setShowGhost] = useState(false);
       {/* Desktop: show both side by side */}
 
       {/* Panels (hidden on mobile when chat is active) */}
-      <div className={`${activeChat ? "hidden md:flex" : "flex"} flex-col flex-1 md:flex-none md:w-auto min-w-0 min-h-0`}>
+      <div className={`${activeChat || activeNav === "home" ? "hidden md:flex" : "flex"} flex-col flex-1 md:flex-none md:w-auto min-w-0 min-h-0`}>
         {contextView ? (
           <div className="w-full md:w-[320px] h-full flex flex-col min-h-0">
             <div className="flex-shrink-0 px-3 pt-3">
@@ -1089,7 +1090,7 @@ const [showGhost, setShowGhost] = useState(false);
       </div>
 
       {/* Chat/Channel/AI content (hidden on mobile when no chat is active) */}
-      <div className={`${activeChat || activeChannel || (contextView === "assistant" && showAIChat) ? "flex items-stretch" : "hidden md:flex md:items-stretch"} flex-1 h-full min-h-0 min-w-0 flex-col overflow-hidden`}>
+      <div className={`${activeChat || activeChannel || (contextView === "assistant" && showAIChat) || activeNav === "home" ? "flex items-stretch" : "hidden md:flex md:items-stretch"} flex-1 h-full min-h-0 min-w-0 flex-col overflow-hidden`}>
         {activeChannel ? (
           <div className="flex-1 h-full">
             <Suspense fallback={<PanelLoader />}>
