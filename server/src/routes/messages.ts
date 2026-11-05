@@ -6,7 +6,7 @@ import { AuthRequest } from "../types/express";
 import { upload } from "../middleware/upload";
 import { assertStorageQuota, getEffectiveTier, tierAtLeast } from "../middleware/subscription";
 import { messageLimiter } from "../middleware/rateLimit";
-import { emitToUser } from "../sockets";
+import { emitToUser, getIO } from "../sockets";
 import { z } from "zod";
 
 const router = Router();
@@ -43,6 +43,7 @@ router.get("/search", authenticate, async (req: AuthRequest, res: Response) => {
     const filters: any[] = [
       { deletedForEveryone: false },
       { chat: { members: { some: { userId: req.userId } } } },
+      { hiddenFor: { none: { userId: req.userId } } },
     ];
 
     if (term) filters.push({ text: { contains: term, mode: "insensitive" } });
@@ -94,6 +95,9 @@ router.get("/:chatId", authenticate, async (req: AuthRequest, res: Response) => 
       { chatId: req.params.chatId },
       { chat: { members: { some: { userId: req.userId } } } },
       { deletedForEveryone: false },
+      // Per-user hides must not surface in this user's message list even
+      // after a full refetch.
+      { hiddenFor: { none: { userId: req.userId } } },
     ];
 
     if (q) filters.push({ text: { contains: q, mode: "insensitive" } });
@@ -122,7 +126,13 @@ router.get("/:chatId", authenticate, async (req: AuthRequest, res: Response) => 
 router.get("/starred/:userId", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const starred = await prisma.starredMessage.findMany({
-      where: { userId: req.params.userId },
+      where: {
+        userId: req.params.userId,
+        message: {
+          deletedForEveryone: false,
+          hiddenFor: { none: { userId: req.userId } },
+        },
+      },
       include: {
         message: {
           include: {
@@ -147,6 +157,7 @@ router.get("/media/:chatId", authenticate, async (req: AuthRequest, res: Respons
         chat: { members: { some: { userId: req.userId } } },
         type: { in: ["image", "video", "audio"] },
         deletedForEveryone: false,
+        hiddenFor: { none: { userId: req.userId } },
       },
       include: {
         sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
@@ -167,6 +178,7 @@ router.get("/export/:chatId", authenticate, async (req: AuthRequest, res: Respon
         chatId: req.params.chatId,
         chat: { members: { some: { userId: req.userId } } },
         deletedForEveryone: false,
+        hiddenFor: { none: { userId: req.userId } },
       },
       include: {
         sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
@@ -409,7 +421,14 @@ router.get("/:id/edit-history", authenticate, async (req: AuthRequest, res: Resp
 router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const { mode } = req.query;
-    const message = await prisma.message.findUnique({ where: { id: req.params.id } });
+    if (mode !== "everyone" && mode !== "me") {
+      return res.status(400).json({ error: "mode must be 'everyone' or 'me'" });
+    }
+
+    const message = await prisma.message.findUnique({
+      where: { id: req.params.id },
+      include: { sender: { select: { id: true, username: true, avatar: true, isVerified: true } } },
+    });
     if (!message) return res.status(404).json({ error: "Message not found" });
 
     if (mode === "everyone") {
@@ -418,21 +437,40 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
       }
       const updated = await prisma.message.update({
         where: { id: req.params.id },
-        data: { deletedForEveryone: true, text: "This message was deleted", fileUrl: null, fileName: null, type: "text" },
+        data: { deletedForEveryone: true, text: "This message was deleted", fileUrl: null, fileName: null, fileSize: null, type: "text" },
         include: {
           sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
         },
+      });
+      getIO()?.to(message.chatId).emit("message-deleted", {
+        chatId: message.chatId,
+        messageId: message.id,
+        message: updated,
       });
       return res.json(updated);
     } else {
-      const updated = await prisma.message.update({
-        where: { id: req.params.id },
-        data: { deletedForEveryone: true, text: "This message was deleted", fileUrl: null, fileName: null, type: "text" },
-        include: {
-          sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
-        },
+      // Per-user hide ("Delete for me"): records this user's intent only and
+      // never mutates the message itself, so other members still see it.
+      // Idempotent via the MessageHide (userId, messageId) unique constraint.
+      const member = await prisma.chatMember.findFirst({
+        where: { chatId: message.chatId, userId: req.userId },
       });
-      return res.json(updated);
+      if (!member) {
+        return res.status(403).json({ error: "You are not a member of this conversation" });
+      }
+      await prisma.messageHide.upsert({
+        where: { userId_messageId: { userId: req.userId!, messageId: message.id } },
+        update: {},
+        create: { userId: req.userId!, messageId: message.id },
+      });
+      const hiddenMessage = { ...message, hiddenForMe: true };
+      emitToUser(req.userId!, "message-deleted", {
+        chatId: message.chatId,
+        messageId: message.id,
+        message: hiddenMessage,
+        hiddenForMe: true,
+      });
+      return res.json({ ok: true, hiddenForMe: true, id: message.id });
     }
   } catch {
     return res.status(500).json({ error: "Server error" });

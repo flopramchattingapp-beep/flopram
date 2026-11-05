@@ -44,9 +44,9 @@ export default function FloatingDock({ items, activeId, onSelect, tone = "blue" 
   return (
     <nav
       aria-label="Primary"
-      className="pointer-events-auto mx-auto mb-4 safe-area-bottom w-fit max-w-[calc(100vw-2rem)] rounded-[24px] bg-[#04070f]/85 backdrop-blur-2xl border border-white/[0.09] shadow-[0_18px_44px_-12px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.06)] px-2 py-2"
+      className="pointer-events-auto mx-auto mb-4 safe-area-bottom w-[calc(100vw-1rem)] max-w-[calc(100vw-1rem)] sm:w-fit rounded-[24px] bg-[#04070f]/85 backdrop-blur-2xl border border-white/[0.09] shadow-[0_18px_44px_-12px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.06)] px-2 py-2"
     >
-      <div className="flex items-center gap-0.5">
+      <div className="flex items-center gap-0.5 overflow-x-auto [&::-webkit-scrollbar]:hidden" style={{ scrollbarWidth: "none" }}>
         {items.map(({ id, label, Icon, badge, dot }) => {
           const active = id === activeId;
           return (
@@ -55,7 +55,7 @@ export default function FloatingDock({ items, activeId, onSelect, tone = "blue" 
               onClick={() => onSelect(id)}
               aria-label={label}
               aria-current={active ? "page" : undefined}
-              className={`relative flex flex-col items-center gap-1 px-3.5 py-1.5 rounded-2xl min-w-[56px] min-h-[52px] active:scale-95 transition-all duration-200 flopram-focus ${
+              className={`relative flex flex-col items-center gap-1 px-1.5 py-1.5 rounded-2xl min-w-[48px] min-h-[50px] flex-shrink-0 active:scale-95 transition-all duration-200 flopram-focus ${
                 active ? t.text : "text-white/35 hover:text-white/65"
               }`}
             >
@@ -72,7 +72,7 @@ export default function FloatingDock({ items, activeId, onSelect, tone = "blue" 
                   <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-ink-900" />
                 )}
               </span>
-              <span className={`relative text-[10px] leading-none ${active ? "font-semibold" : "font-medium"}`}>
+              <span className={`relative text-[9px] leading-none whitespace-nowrap ${active ? "font-semibold" : "font-medium"}`}>
                 {label}
               </span>
               <span

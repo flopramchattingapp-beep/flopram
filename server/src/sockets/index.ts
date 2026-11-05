@@ -445,9 +445,52 @@ export const setupSocket = (httpServer: HttpServer) => {
     });
 
     socket.on("delete-message", async (data: { chatId: string; messageId: string; mode: "everyone" | "me" }) => {
+      const reject = (error: string) => {
+        socket.emit("message-error", { error, chatId: data?.chatId });
+      };
       try {
-        const message = await prisma.message.findUnique({ where: { id: data.messageId } });
-        if (!message) return;
+        if (
+          !data ||
+          typeof data.chatId !== "string" || !data.chatId ||
+          typeof data.messageId !== "string" || !data.messageId ||
+          (data.mode !== "everyone" && data.mode !== "me")
+        ) {
+          return reject("Invalid delete request");
+        }
+        const message = await prisma.message.findUnique({
+          where: { id: data.messageId },
+          include: { sender: { select: { id: true, username: true, avatar: true, isVerified: true } } },
+        });
+        if (!message) return reject("Message not found");
+        // A messageId from another chat must never be mutated through this
+        // chat's scope (chat/message mismatch = not found here).
+        if (message.chatId !== data.chatId) return reject("Message not found");
+
+        // Authorization mirrors the REST rules, using the JWT-backed socket
+        // identity — client-supplied sender IDs are never trusted.
+        if (data.mode === "everyone") {
+          // REST DELETE ?mode=everyone: only the sender may delete for everyone.
+          if (message.senderId !== userId) {
+            return reject("Only the sender can delete this message for everyone");
+          }
+        } else {
+          // Per-user deletion: the acting user must belong to the conversation.
+          if (!(await isChatMember(prisma, data.chatId, userId))) {
+            return reject("You are not a member of this conversation");
+          }
+          await prisma.messageHide.upsert({
+            where: { userId_messageId: { userId, messageId: message.id } },
+            update: {},
+            create: { userId, messageId: message.id },
+          });
+          emitToUser(userId, "message-deleted", {
+            chatId: data.chatId,
+            messageId: data.messageId,
+            message: { ...message, hiddenForMe: true },
+            hiddenForMe: true,
+          });
+          return;
+        }
 
         const updated = await prisma.message.update({
           where: { id: data.messageId },
@@ -460,7 +503,7 @@ export const setupSocket = (httpServer: HttpServer) => {
             type: "text",
           },
           include: {
-            sender: { select: { id: true, username: true, avatar: true } },
+            sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
           },
         });
 
@@ -469,11 +512,35 @@ export const setupSocket = (httpServer: HttpServer) => {
           messageId: data.messageId,
           message: updated,
         });
-      } catch {}
+      } catch {
+        reject("Failed to delete message");
+      }
     });
 
     socket.on("pin-message", async (data: { chatId: string; messageId: string | null }) => {
+      const reject = (error: string) => {
+        socket.emit("message-error", { error, chatId: data?.chatId });
+      };
       try {
+        // Mirrors REST PUT /messages/pin/:chatId/:messageId: admin-only, and
+        // the pinned message must belong to the chat being pinned for.
+        if (
+          !data ||
+          typeof data.chatId !== "string" || !data.chatId ||
+          !(data.messageId === null || (typeof data.messageId === "string" && data.messageId))
+        ) {
+          return reject("Invalid pin request");
+        }
+        const member = await prisma.chatMember.findFirst({ where: { chatId: data.chatId, userId } });
+        if (!member || member.role !== "admin") {
+          return reject("Only admins can pin messages");
+        }
+        if (data.messageId) {
+          // Unpin (null) targets the chat itself and needs no message lookup.
+          const message = await prisma.message.findUnique({ where: { id: data.messageId } });
+          if (!message || message.chatId !== data.chatId) return reject("Message not found");
+        }
+
         await prisma.chat.update({
           where: { id: data.chatId },
           data: { pinnedMessageId: data.messageId },

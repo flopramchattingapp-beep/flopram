@@ -8,6 +8,7 @@ export { prisma };
 export async function cleanupDb() {
   await prisma.pollVote.deleteMany();
   await prisma.poll.deleteMany();
+  await prisma.messageHide.deleteMany();
   await prisma.starredMessage.deleteMany();
   await prisma.statusView.deleteMany();
   await prisma.status.deleteMany();

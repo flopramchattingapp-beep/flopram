@@ -32,6 +32,8 @@ import FloatingDock from "@/components/ui/FloatingDock";
 import BottomSheet from "@/components/ui/BottomSheet";
 import PageTransition from "@/components/ui/PageTransition";
 import Logo from "@/components/Logo";
+import GhostModeButton from "@/components/GhostModeButton";
+import GlobalSearch from "@/components/GlobalSearch";
 import FilesView from "@/components/mobile/FilesView";
 import PaymentsView from "@/components/mobile/PaymentsView";
 import YouPanel from "@/components/mobile/YouPanel";
@@ -335,10 +337,17 @@ export default function FlopramShell(props: FlopramShellProps) {
   return (
     <FlopramBackground fill variant="universe">
       <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
-        {/* Branded header — the chats destination owns its own compact
-            header, so the shell renders only safe-area spacing there. */}
+        {/* Chats gets a compact branded row with global search and Ghost Mode. */}
         {chatsOwnsHeader ? (
-          <div className="safe-area-top flex-shrink-0" />
+          <div className="safe-area-top flex-shrink-0">
+            <div className="flex items-center gap-2 px-4 pt-3 pb-2">
+              <Logo variant="icon" size="sm" />
+              <span className="text-sm font-semibold text-ink-primary">Flopram</span>
+              <div className="flex-1 min-w-0" />
+              <GhostModeButton onOpen={props.onOpenGhost} />
+              <GlobalSearch onSelectChat={props.onSelectChat} chats={chats} />
+            </div>
+          </div>
         ) : (
         <div className="safe-area-top flex-shrink-0">
           <div className="flex items-center gap-3 px-5 pt-4 pb-3">
@@ -502,7 +511,6 @@ export default function FlopramShell(props: FlopramShellProps) {
           <FloatingDock
             tone="blue"
             activeId={tab}
-            onSelect={(id) => goTab(id as Destination)}
             items={[
               { id: "home", label: "Home", Icon: House },
               {
@@ -515,7 +523,9 @@ export default function FlopramShell(props: FlopramShellProps) {
               { id: "channels", label: "Channels", Icon: Megaphone },
               { id: "updates", label: "Updates", Icon: CircleDot, dot: hasUnviewedStatus },
               { id: "you", label: "You", Icon: YouAvatarIcon },
+              { id: "assistant", label: "AI", Icon: Sparkles },
             ]}
+            onSelect={(id) => id === "assistant" ? openSecondary("assistant") : goTab(id as Destination)}
           />
         )}
 

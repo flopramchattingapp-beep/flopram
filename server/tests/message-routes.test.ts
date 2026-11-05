@@ -199,7 +199,7 @@ describe("DELETE /api/messages/:id", () => {
     expect(res.status).toBe(403);
   });
 
-  it("should delete for me", async () => {
+  it("should hide for me", async () => {
     const msg = await request(app)
       .post(`/api/messages/${chatId}`)
       .set("Authorization", `Bearer ${token1}`)
@@ -210,7 +210,95 @@ describe("DELETE /api/messages/:id", () => {
       .set("Authorization", `Bearer ${token2}`);
 
     expect(res.status).toBe(200);
-    expect(res.body.deletedForEveryone).toBe(true);
+    expect(res.body.hiddenForMe).toBe(true);
+  });
+
+  it("should hide only for me across message results and the chat preview", async () => {
+    const previous = await request(app)
+      .post(`/api/messages/${chatId}`)
+      .set("Authorization", `Bearer ${token1}`)
+      .send({ text: "Previous visible message" });
+    const msg = await request(app)
+      .post(`/api/messages/${chatId}`)
+      .set("Authorization", `Bearer ${token1}`)
+      .send({ text: "Secret hidden image" });
+    await prisma.message.update({
+      where: { id: msg.body.id },
+      data: { type: "image", fileUrl: "/uploads/hidden.png", createdAt: new Date(Date.now() + 1000) },
+    });
+
+    const deletion = await request(app)
+      .delete(`/api/messages/${msg.body.id}?mode=me`)
+      .set("Authorization", `Bearer ${token1}`);
+
+    expect(deletion.status).toBe(200);
+    expect(deletion.body).toMatchObject({ ok: true, hiddenForMe: true, id: msg.body.id });
+    const stored = await prisma.message.findUnique({ where: { id: msg.body.id } });
+    expect(stored).toMatchObject({ text: "Secret hidden image", deletedForEveryone: false, type: "image" });
+    expect(await prisma.messageHide.count({ where: { userId: userId1, messageId: msg.body.id } })).toBe(1);
+
+    const historyForMe = await request(app)
+      .get(`/api/messages/${chatId}`)
+      .set("Authorization", `Bearer ${token1}`);
+    expect(historyForMe.body.map((message: any) => message.id)).toEqual([previous.body.id]);
+
+    const historyForOther = await request(app)
+      .get(`/api/messages/${chatId}`)
+      .set("Authorization", `Bearer ${token2}`);
+    expect(historyForOther.body.map((message: any) => message.id)).toContain(msg.body.id);
+
+    const searchForMe = await request(app)
+      .get("/api/messages/search?q=Secret")
+      .set("Authorization", `Bearer ${token1}`);
+    expect(searchForMe.body).toHaveLength(0);
+    const searchForOther = await request(app)
+      .get("/api/messages/search?q=Secret")
+      .set("Authorization", `Bearer ${token2}`);
+    expect(searchForOther.body.map((message: any) => message.id)).toContain(msg.body.id);
+
+    const mediaForMe = await request(app)
+      .get(`/api/messages/media/${chatId}`)
+      .set("Authorization", `Bearer ${token1}`);
+    expect(mediaForMe.body).toHaveLength(0);
+    const mediaForOther = await request(app)
+      .get(`/api/messages/media/${chatId}`)
+      .set("Authorization", `Bearer ${token2}`);
+    expect(mediaForOther.body.map((message: any) => message.id)).toContain(msg.body.id);
+
+    const exportForMe = await request(app)
+      .get(`/api/messages/export/${chatId}`)
+      .set("Authorization", `Bearer ${token1}`);
+    expect(exportForMe.body.messages.map((message: any) => message.id)).not.toContain(msg.body.id);
+    const exportForOther = await request(app)
+      .get(`/api/messages/export/${chatId}`)
+      .set("Authorization", `Bearer ${token2}`);
+    expect(exportForOther.body.messages.map((message: any) => message.id)).toContain(msg.body.id);
+
+    const chatsForMe = await request(app)
+      .get("/api/chats")
+      .set("Authorization", `Bearer ${token1}`);
+    expect(chatsForMe.body.find((chat: any) => chat.id === chatId).lastMessage.id).toBe(previous.body.id);
+    const chatsForOther = await request(app)
+      .get("/api/chats")
+      .set("Authorization", `Bearer ${token2}`);
+    expect(chatsForOther.body.find((chat: any) => chat.id === chatId).lastMessage.id).toBe(msg.body.id);
+  });
+
+  it("should reject per-user hiding by a non-member", async () => {
+    const msg = await request(app)
+      .post(`/api/messages/${chatId}`)
+      .set("Authorization", `Bearer ${token1}`)
+      .send({ text: "Member-only hide" });
+    const outsider = await request(app)
+      .post("/api/auth/register")
+      .send({ username: "hideoutsider", email: "hideoutsider@example.com", password: "password123" });
+
+    const res = await request(app)
+      .delete(`/api/messages/${msg.body.id}?mode=me`)
+      .set("Authorization", `Bearer ${outsider.body.token}`);
+
+    expect(res.status).toBe(403);
+    expect(await prisma.messageHide.count({ where: { messageId: msg.body.id } })).toBe(0);
   });
 
   it("should return 404 for non-existent message", async () => {

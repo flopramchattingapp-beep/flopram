@@ -1,6 +1,6 @@
 "use client";
 
-import { House, MessageCircle, Users, Sun, Moon, Megaphone, CircleDot } from "lucide-react";
+import { House, MessageCircle, Users, Sun, Moon, Megaphone, CircleDot, Sparkles } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "./ThemeContext";
 import Logo from "./Logo";
@@ -20,14 +20,15 @@ const ICONS: Record<Exclude<Destination, "you">, JSX.Element> = {
 interface NavigationSidebarProps {
   activeTab: Destination;
   onTabChange: (navTab: Destination) => void;
+  onOpenAssistant: () => void;
+  assistantActive: boolean;
 }
 
 /**
- * Desktop rail. Renders the same permanent destinations as the
- * mobile dock (see components/nav.ts); AI and Calls stay contextual.
- * The legacy mobile bottom bar was removed: phones use FloatingDock.
+ * Desktop rail. Renders the same destinations as the mobile dock;
+ * AI remains a contextual view but is also directly accessible here.
  */
-export default function NavigationSidebar({ activeTab, onTabChange }: NavigationSidebarProps) {
+export default function NavigationSidebar({ activeTab, onTabChange, onOpenAssistant, assistantActive }: NavigationSidebarProps) {
   const { user } = useAuth();
   const { theme, setTheme } = useTheme();
   const railItems = DESTINATIONS.filter(
@@ -35,7 +36,7 @@ export default function NavigationSidebar({ activeTab, onTabChange }: Navigation
   );
 
   return (
-    <div className="hidden md:flex w-[68px] h-full bg-background-secondary flex-col items-center border-r border-line-subtle">
+    <div className="flex w-[56px] md:w-[68px] h-full flex-shrink-0 bg-background-secondary flex-col items-center border-r border-line-subtle">
       <div className="pt-3 pb-2">
         <Logo variant="icon" size="sm" />
       </div>
@@ -55,6 +56,19 @@ export default function NavigationSidebar({ activeTab, onTabChange }: Navigation
             </button>
           </Tooltip>
         ))}
+        <Tooltip content="AI" side="right">
+          <button
+            onClick={onOpenAssistant}
+            aria-label="AI"
+            className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all hover:scale-[1.02] active:scale-[0.97] ${
+              assistantActive
+                ? "bg-green-600/20 text-green-500"
+                : "text-ink-tertiary hover:text-ink-primary hover:bg-surface"
+            }`}
+          >
+            <Sparkles className="w-6 h-6" />
+          </button>
+        </Tooltip>
       </div>
 
       <div className="flex flex-col items-center gap-2 pb-4">

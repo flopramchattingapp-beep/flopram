@@ -27,6 +27,7 @@ import GroupCallScreen from "@/components/GroupCallScreen";
 import NewChatModal from "@/components/NewChatModal";
 import GhostChat from "@/components/GhostChat";
 import Logo from "@/components/Logo";
+import GhostModeButton from "@/components/GhostModeButton";
 import NewBroadcastModal from "@/components/NewBroadcastModal";
 import UserProfileModal from "@/components/UserProfileModal";
 import ForwardModal from "@/components/ForwardModal";
@@ -995,15 +996,21 @@ const [showGhost, setShowGhost] = useState(false);
 
   return (
     <div className="h-full flex flex-col bg-gray-950">
-      <div className={`${activeChat ? "hidden md:flex" : "flex"} items-center gap-2.5 px-4 py-2 bg-gray-900 border-b border-gray-800 flex-shrink-0 sticky top-0 z-20`}>
+      <div className={`${activeChat ? "hidden md:flex" : "flex"} items-center gap-2.5 px-3 md:px-4 py-2 bg-gray-900 border-b border-gray-800 flex-shrink-0 sticky top-0 z-20`}>
         <Logo size="sm" />
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <GhostModeButton onOpen={(roomId, code) => { setGhostRoom(roomId ? { roomId, code } : null); setGhostInitialView("ghost"); setShowGhost(true); }} />
           <GlobalSearch onSelectChat={handleSelectChat} chats={chats} />
         </div>
       </div>
 
       <div className="flex flex-1 min-h-0 relative">
-      <NavigationSidebar activeTab={activeNav} onTabChange={handleNavChange} />
+      <NavigationSidebar
+        activeTab={activeNav}
+        onTabChange={handleNavChange}
+        onOpenAssistant={() => setContextView("assistant")}
+        assistantActive={contextView === "assistant"}
+      />
 
       {showAdmin && adminVerified ? (
         <div className="flex-1 h-full">

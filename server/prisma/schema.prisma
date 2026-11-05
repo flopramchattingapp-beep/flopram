@@ -69,6 +69,7 @@ model User {
   deviceSessions        DeviceSession[]
   pollVotes             PollVote[]
   starredMessages       StarredMessage[]
+  hiddenMessages        MessageHide[]
   broadcastLists        BroadcastList[]
   broadcastListMembers  BroadcastListMember[]
   sentPayments          Payment[]         @relation("PaymentSender")
@@ -186,6 +187,7 @@ model Message {
 
   deletedForEveryone Boolean @default(false)
   starredBy          StarredMessage[]
+  hiddenFor          MessageHide[]
 
   replyToId String?
   replyTo   Message? @relation("ReplyTo", fields: [replyToId], references: [id], onDelete: SetNull)
@@ -246,6 +248,18 @@ model StarredMessage {
   createdAt DateTime @default(now())
 
   @@unique([userId, messageId])
+}
+
+model MessageHide {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+  userId    String
+  messageId String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, messageId])
+  @@index([messageId])
 }
 
 model Poll {

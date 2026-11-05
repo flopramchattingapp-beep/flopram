@@ -11,7 +11,7 @@ import {
 const router = Router();
 const prisma = new PrismaClient();
 
-const chatInclude = {
+const chatInclude = (userId: string) => ({
   members: {
     include: {
       user: { select: { id: true, username: true, avatar: true, online: true, lastSeen: true, isAdmin: true, isBanned: true } },
@@ -20,6 +20,8 @@ const chatInclude = {
   messages: {
     orderBy: { createdAt: "desc" as const },
     take: 1,
+    // A per-user hidden message must not surface as this user's preview.
+    where: { hiddenFor: { none: { userId } } },
     include: {
       sender: { select: { id: true, username: true } },
     },
@@ -29,7 +31,7 @@ const chatInclude = {
       sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
     },
   },
-};
+});
 
 const fullChatInclude = {
   members: {
@@ -85,7 +87,7 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const chats = await prisma.chat.findMany({
       where: { members: { some: { userId: req.userId } } },
-      include: chatInclude,
+      include: chatInclude(req.userId!),
       orderBy: { updatedAt: "desc" },
     });
 
@@ -168,7 +170,7 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
           { members: { some: { userId: participantId } } },
         ],
       },
-      include: chatInclude,
+      include: chatInclude(req.userId!),
     });
 
     if (existing) {
@@ -187,7 +189,7 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
           create: [{ userId: req.userId! }, { userId: participantId }],
         },
       },
-      include: chatInclude,
+      include: chatInclude(req.userId!),
     });
 
     const formatted = {

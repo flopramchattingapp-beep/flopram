@@ -114,7 +114,8 @@ export default function GlobalSearch({ onSelectChat, chats }: GlobalSearchProps)
     return (
       <button
         onClick={() => setOpen(true)}
-        className="p-2 text-gray-400 hover:text-white hover:bg-gray-800 rounded-lg transition-colors"
+        aria-label="Search messages across all chats"
+        className="w-10 h-10 flex items-center justify-center text-gray-400 hover:text-white hover:bg-gray-800 rounded-lg transition-colors"
         title="Search all messages"
       >
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -2,7 +2,7 @@
 
 import { Message } from "@/lib/types";
 import { useState, useRef, useEffect } from "react";
-import { MapPin, GitBranch, Bell, Bookmark, Languages, Timer, Pin, Pencil, Repeat, Reply, Forward, MoreVertical, Check, CheckCheck, Star, SmilePlus, AlertCircle, Trash2 } from "lucide-react";
+import { MapPin, GitBranch, Bell, Bookmark, Languages, Timer, Pin, Pencil, Repeat, Reply, Forward, MoreVertical, Check, CheckCheck, Star, SmilePlus, AlertCircle, Trash2, Copy } from "lucide-react";
 import { useDeviceContext } from "@/context/DeviceContext";
 import ArchiveFog from "./ArchiveFog";
 import ContextAnchor from "./ContextAnchor";
@@ -76,6 +76,8 @@ export default function MessageBubble({
   const [showReactions, setShowReactions] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [showActions, setShowActions] = useState(false);
+  /** Viewport coords for the desktop popup menu; null while closed. */
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const longPressTimer = useRef<NodeJS.Timeout | null>(null);
@@ -105,6 +107,93 @@ export default function MessageBubble({
       document.removeEventListener("touchstart", handleInteraction);
     };
   }, []);
+
+  /**
+   * Viewport-safe menu positioning. Desktop uses a fixed popup, mobile a
+   * full-screen sheet, so the popup path only needs anchored coordinates
+   * that are clamped inside the window regardless of bubble position.
+   */
+  const openMenuAt = (
+    anchor: { left: number; right: number; top: number; bottom: number },
+    forceRightSide = false,
+  ) => {
+    const estW = 200;
+    const items = menuItems.filter((i) => i.show).length || 1;
+    const estH = Math.min(items, 10) * 40 + 14;
+    const px = window.innerWidth;
+    const py = window.innerHeight;
+    let left = forceRightSide
+      ? anchor.right + 8
+      : isOwn
+      ? anchor.left - estW - 8
+      : anchor.right + 8;
+    if (left + estW > px - 8) left = px - estW - 8;
+    if (left < 8) left = 8;
+    const top = Math.max(8, Math.min(anchor.top, py - estH - 8));
+    setMenuPos({ top, left });
+    setShowMenu(true);
+  };
+
+  const handleCopy = async () => {
+    const text = decryptedText || message.text || "";
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Fallback for insecure contexts / permissions that deny clipboard API.
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch { /* give up silently */ }
+      document.body.removeChild(ta);
+    }
+  };
+
+  const focusMenuItem = (index: number) => {
+    const buttons = menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
+    buttons?.[index]?.focus();
+  };
+
+  const handleMenuKeyDown = (e: React.KeyboardEvent) => {
+    const buttons = menuRef.current
+      ? Array.from(menuRef.current.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+      : [];
+    const count = buttons.length;
+    const currentIndex = buttons.findIndex((b) => b === document.activeElement);
+    switch (e.key) {
+      case "Escape":
+        e.stopPropagation();
+        setShowMenu(false);
+        setShowActions(false);
+        break;
+      case "ArrowDown":
+        e.preventDefault();
+        if (count > 0) focusMenuItem(currentIndex < 0 ? 0 : (currentIndex + 1) % count);
+        break;
+      case "ArrowUp":
+        e.preventDefault();
+        if (count > 0) focusMenuItem(currentIndex < 0 ? count - 1 : (currentIndex - 1 + count) % count);
+        break;
+      case "Home":
+        e.preventDefault();
+        if (count > 0) focusMenuItem(0);
+        break;
+      case "End":
+        e.preventDefault();
+        if (count > 0) focusMenuItem(count - 1);
+        break;
+    }
+  };
+
+  // Focus the first action when the menu opens so keyboard users land inside.
+  useEffect(() => {
+    if (!showMenu) return;
+    focusMenuItem(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showMenu]);
 
   const reactions = message.reactions ? Object.values(JSON.parse(message.reactions)) : [];
   const reactionCounts = reactions.reduce<Record<string, number>>((acc, emoji) => {
@@ -317,7 +406,10 @@ export default function MessageBubble({
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     touchStartX.current = e.touches[0]?.clientX ?? null;
     touchStartY.current = e.touches[0]?.clientY ?? null;
-    longPressTimer.current = setTimeout(() => setShowActions(true), 400);
+    // Long-press opens the full action menu (bottom sheet on mobile).
+    // Anchor to the bubble row's rect, captured synchronously.
+    const rect = e.currentTarget.getBoundingClientRect();
+    longPressTimer.current = setTimeout(() => openMenuAt(rect), 400);
   };
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -343,6 +435,7 @@ export default function MessageBubble({
     key: string; label: string; danger?: boolean; icon?: React.ReactNode; show: boolean; onTap: () => void;
   }[] = [
     ...(onReply ? [{ key: "reply", label: "Reply", icon: <Reply className="w-4 h-4" />, show: true, onTap: () => onReply(message) }] : []),
+    ...(message.text ? [{ key: "copy", label: "Copy", icon: <Copy className="w-4 h-4" />, show: true, onTap: () => handleCopy() }] : []),
     ...(onForward ? [{ key: "forward", label: "Forward", icon: <Forward className="w-4 h-4" />, show: true, onTap: () => onForward(message) }] : []),
     ...(onBranch ? [{ key: "branch", label: "Branch", icon: <GitBranch className="w-4 h-4" />, show: true, onTap: () => onBranch(message.id) }] : []),
     ...(onNudge && !isOwn ? [{ key: "nudge", label: "Nudge", icon: <Bell className="w-4 h-4" />, show: true, onTap: () => onNudge(message.senderId) }] : []),
@@ -361,6 +454,14 @@ export default function MessageBubble({
     <div className={`relative flex ${isOwn ? "justify-end" : "justify-start"} ${isLastInGroup ? "mb-3" : "mb-1.5"} group ${isHighlighted ? "animate-pulse" : ""} animate-arrival-fade`}
       style={{ ...(isHighlighted ? { backgroundColor: "rgba(47,123,255,0.10)", borderRadius: "14px", padding: "4px", margin: "2px 0" } : {}), transform: swipeOffset ? `translateX(${swipeOffset}px)` : undefined, transition: swipeOffset ? "none" : "transform 160ms ease" }}
       data-message-id={message.id}
+      onContextMenu={(e) => {
+        // Claim the context menu on every platform: desktop right-click and
+        // mobile long-press (which fires contextmenu) both open our menu
+        // instead of the browser's native one / the text-selection popup.
+        e.preventDefault();
+        e.stopPropagation();
+        openMenuAt({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }, true);
+      }}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
@@ -399,7 +500,9 @@ export default function MessageBubble({
           {/* Subtle top sheen for depth without glow overuse */}
           <span aria-hidden className={`pointer-events-none absolute inset-x-0 top-0 h-px ${isOwn ? "bg-white/25" : "bg-white/[0.08]"}`} />
           <div className="px-3.5 py-2.5">
-            {!isOwn && showSender && (
+            {/* Sender identification: header only on the first bubble of a
+                group — continuation bubbles of the same sender stay uncluttered. */}
+            {!isOwn && showSender && isFirstInGroup && (
               <button
                 onClick={(e) => { e.stopPropagation(); onSenderTap?.(message.sender); }}
                 className="text-xs text-[#8db4ff] font-semibold mb-1 hover:underline text-left flex items-center gap-1"
@@ -445,7 +548,12 @@ export default function MessageBubble({
                 <Star className="w-3 h-3 text-amber-300" fill="currentColor" aria-label="Starred" />
               )}
               {message.edited && <span className={`text-[11px] mr-0.5 ${isOwn ? "text-white/60" : "text-white/35"}`}>(edited)</span>}
-              <span className={`text-[11px] tabular-nums ${isOwn ? "text-white/70" : "text-white/40"}`}>{time}</span>
+              <span
+                title={new Date(message.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
+                className={`text-[11px] tabular-nums ${isOwn ? "text-white/70" : "text-white/40"}`}
+              >
+                {time}
+              </span>
               {message._failed && onRetry && (
                 <button
                   onClick={(e) => { e.stopPropagation(); onRetry(message); }}
@@ -506,7 +614,17 @@ export default function MessageBubble({
               <SmilePlus className="w-3.5 h-3.5" />
             </button>
             <button
-              onClick={() => setShowMenu(!showMenu)}
+              onClick={(e) => {
+                if (showMenu) {
+                  setShowMenu(false);
+                } else {
+                  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  openMenuAt(r);
+                }
+              }}
+              aria-label="More actions"
+              aria-haspopup="menu"
+              aria-expanded={showMenu}
               className="bg-[#141a2e]/90 rounded-full border border-white/10 hover:border-white/20 hover:bg-white/10 flex items-center justify-center shadow-md backdrop-blur-md active:scale-95 transition-all text-white/70 hover:text-white w-6 h-6"
               title="More"
             >
@@ -570,17 +688,24 @@ export default function MessageBubble({
           />
         )}
 
-        {/* Desktop: popup menu. Mobile: bottom sheet (a side popup would clip off-screen). */}
-        {showMenu && !isMobile && (
+        {/* Desktop: fixed popup clamped inside the viewport (no flip bugs at
+            screen edges). Keyboard: arrow keys + Home/End + Escape. */}
+        {showMenu && !isMobile && menuPos && (
           <div
             ref={menuRef}
-            className={`absolute top-0 ${isOwn ? "right-full mr-2" : "left-full ml-2"} -translate-y-0 bg-[#0d1324]/95 rounded-2xl shadow-2xl border border-white/10 backdrop-blur-xl z-20 py-1.5 min-w-[180px]`}
+            role="menu"
+            aria-label="Message actions"
+            onKeyDown={handleMenuKeyDown}
+            style={{ top: menuPos.top, left: menuPos.left }}
+            className="fixed bg-[#0d1324]/95 rounded-2xl shadow-2xl border border-white/10 backdrop-blur-xl z-50 py-1.5 min-w-[180px]"
           >
             {menuItems.filter((i) => i.show).map((item) => (
               <button
                 key={item.key}
+                role="menuitem"
+                tabIndex={-1}
                 onClick={() => { item.onTap(); setShowMenu(false); }}
-                className={`w-full px-3 py-2 text-left text-sm hover:bg-white/[0.06] flex items-center gap-2 ${item.danger ? "text-red-400" : "text-white/85"}`}
+                className={`w-full px-3 py-2 text-left text-sm hover:bg-white/[0.06] focus:bg-white/[0.08] focus:outline-none flex items-center gap-2 ${item.danger ? "text-red-400" : "text-white/85"}`}
               >
                 {item.icon}
                 {item.label}
@@ -590,7 +715,7 @@ export default function MessageBubble({
         )}
 
         {showMenu && isMobile && (
-          <div className="fixed inset-0 z-50 flex items-end justify-center" onClick={() => setShowMenu(false)} role="dialog" aria-label="Message actions">
+          <div className="fixed inset-0 z-50 flex items-end justify-center" onClick={() => setShowMenu(false)} role="dialog" aria-label="Message actions" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setShowMenu(false); setShowActions(false); } }}>
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
             <div
               ref={menuRef}
@@ -601,6 +726,7 @@ export default function MessageBubble({
               {menuItems.filter((i) => i.show).map((item) => (
                 <button
                   key={item.key}
+                  role="menuitem"
                   onClick={() => { item.onTap(); setShowMenu(false); setShowActions(false); }}
                   className={`w-full px-4 py-3 text-left text-[15px] rounded-xl active:bg-white/10 flex items-center gap-3 ${item.danger ? "text-red-400" : "text-white"}`}
                 >
