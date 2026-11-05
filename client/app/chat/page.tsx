@@ -1009,8 +1009,9 @@ const [showGhost, setShowGhost] = useState(false);
       <NavigationSidebar
         activeTab={activeNav}
         onTabChange={handleNavChange}
+        onOpenCalls={() => setContextView("calls")}
         onOpenAssistant={() => setContextView("assistant")}
-        assistantActive={contextView === "assistant"}
+        activeContext={contextView}
       />
 
       {showAdmin && adminVerified ? (
@@ -1119,13 +1120,11 @@ const [showGhost, setShowGhost] = useState(false);
             <HomeView
               user={user}
               chats={displayChats}
-              hasUnviewedStatus={statusGroups.some((g) => !g.allViewed)}
               onSelectChat={handleSelectChat}
               onNewChat={() => setShowNewChat(true)}
               onOpenAssistant={() => setContextView("assistant")}
               onOpenCalls={() => setContextView("calls")}
               onOpenSaved={() => { setActiveNav("chats"); setShowSaved(true); }}
-              onOpenSpaces={() => setActiveNav("spaces")}
               onOpenDiscover={() => setShowDiscover(true)}
             />
           </div>

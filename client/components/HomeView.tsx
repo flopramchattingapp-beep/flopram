@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   Plus,
   Sparkles,
@@ -8,23 +8,18 @@ import {
   Bookmark,
   Compass,
   Receipt,
-  ChevronRight,
-  CircleDot,
 } from "lucide-react";
-import type { Chat, Community, User } from "@/lib/types";
-import { communityApi } from "@/lib/api";
+import type { Chat, User } from "@/lib/types";
 import FlopramAvatar from "@/components/ui/FlopramAvatar";
 
 interface HomeViewProps {
   user: User | null;
   chats: Chat[];
-  hasUnviewedStatus: boolean;
   onSelectChat: (chat: any) => void;
   onNewChat: () => void;
   onOpenAssistant: () => void;
   onOpenCalls: () => void;
   onOpenSaved: () => void;
-  onOpenSpaces: () => void;
   /** When provided, the Discover card opens business discovery. */
   onOpenDiscover?: () => void;
 }
@@ -49,52 +44,30 @@ function chatAvatar(chat: Chat, userId?: string | null): string | null {
   return other?.avatar || null;
 }
 
-function SectionTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
+function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between">
-      <h2 className="text-caption font-semibold tracking-[0.14em] uppercase text-white/40">
-        {children}
-      </h2>
-      {action}
-    </div>
+    <h2 className="text-caption font-semibold tracking-[0.14em] uppercase text-white/40">
+      {children}
+    </h2>
   );
 }
 
 /**
  * Home — the Flopram command center. Calm by design: greeting, one-tap
- * actions, conversations worth continuing, spaces highlights, and
+ * actions, conversations worth continuing, and
  * clearly-marked architectural placeholders for later phases.
  * Only real data is shown; placeholders are labelled, never faked.
  */
 export default function HomeView({
   user,
   chats,
-  hasUnviewedStatus,
   onSelectChat,
   onNewChat,
   onOpenAssistant,
   onOpenCalls,
   onOpenSaved,
-  onOpenSpaces,
   onOpenDiscover,
 }: HomeViewProps) {
-  const [communities, setCommunities] = useState<Community[] | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    communityApi
-      .list()
-      .then((list: Community[]) => {
-        if (live) setCommunities(Array.isArray(list) ? list.slice(0, 3) : []);
-      })
-      .catch(() => {
-        if (live) setCommunities([]);
-      });
-    return () => {
-      live = false;
-    };
-  }, []);
-
   const firstName = (user?.username || "there").split(" ")[0];
   const totalUnread = useMemo(
     () => chats.reduce((n, c) => n + (c.unreadCount || 0), 0),
@@ -195,54 +168,6 @@ export default function HomeView({
                       {chat.unreadCount > 99 ? "99+" : chat.unreadCount}
                     </span>
                   )}
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* Spaces highlights */}
-        <section aria-label="Spaces highlights" className="flex flex-col gap-2.5">
-          <SectionTitle
-            action={
-              <button
-                onClick={onOpenSpaces}
-                className="flex items-center gap-1 text-body-sm font-semibold text-sky-300 active:opacity-70 min-h-[32px]"
-              >
-                View all <ChevronRight className="w-4 h-4" />
-              </button>
-            }
-          >
-            Spaces
-          </SectionTitle>
-          {hasUnviewedStatus && (
-            <button
-              onClick={onOpenSpaces}
-              className="flex items-center gap-3 rounded-2xl bg-surface border border-line-subtle px-4 py-3 text-left active:scale-[0.99] transition-transform"
-            >
-              <CircleDot className="w-5 h-5 text-emerald-300 flex-shrink-0" />
-              <span className="text-body-sm font-medium text-white/80">New updates from people</span>
-            </button>
-          )}
-          {communities !== null && communities.length > 0 && (
-            <div className="rounded-2xl bg-surface border border-line-subtle overflow-hidden">
-              {communities.map((c, i) => (
-                <button
-                  key={c.id}
-                  onClick={onOpenSpaces}
-                  aria-label={`Open ${c.name} in Spaces`}
-                  className={`w-full flex items-center gap-3 px-4 py-3 text-left active:bg-white/[0.05] transition-colors ${
-                    i > 0 ? "border-t border-white/[0.05]" : ""
-                  }`}
-                >
-                  <FlopramAvatar username={c.name} src={c.avatar} size="md" showStatus={false} />
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-body font-semibold text-ink-primary truncate">{c.name}</span>
-                    <span className="block text-body-sm text-white/45 truncate">
-                      {(c._count?.members ?? c.members.length) || 0} members
-                      {c.description ? ` · ${c.description}` : ""}
-                    </span>
-                  </span>
                 </button>
               ))}
             </div>

@@ -1,9 +1,8 @@
 /**
  * FLOPRAM information architecture — the single shared navigation model
  * for the mobile shell (FlopramShell + FloatingDock) and the desktop
- * rail (NavigationSidebar). Six permanent destinations; AI and Calls
- * are contextual (opened from Home, Explore, or conversation chrome),
- * never bottom-navigation tabs.
+ * rail (NavigationSidebar). Shared destinations are ordered consistently;
+ * Calls and AI remain contextual views that shells expose as direct actions.
  */
 
 export type Destination =
@@ -27,12 +26,12 @@ export type SecondaryView =
 export const DESTINATIONS: { id: Destination; label: string }[] = [
   { id: "home", label: "Home" },
   { id: "chats", label: "Chats" },
+  { id: "updates", label: "Updates" },
+  { id: "channels", label: "Channels" },
   // The "spaces" key opens CommunitiesPanel directly (Channels and Updates
   // are their own destinations in DESTINATIONS above; the protected
   // SpacesView segmented container is no longer routed to).
   { id: "spaces", label: "Communities" },
-  { id: "channels", label: "Channels" },
-  { id: "updates", label: "Updates" },
   { id: "you", label: "You" },
 ];
 

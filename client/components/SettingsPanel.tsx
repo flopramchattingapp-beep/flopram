@@ -2617,35 +2617,36 @@ export default function SettingsPanel({
         <ProfileCard user={user} />
 
         <p className="text-[11px] font-bold tracking-[0.16em] text-white/30 pt-5 pb-2.5">SECTIONS</p>
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.025]">
           {(
             [
-              { id: "account", title: "Account", body: "Profile, name, phone", Icon: UserIcon, tint: "from-[#2f7bff] to-[#0ea5e9]", action: () => setView("account") },
-              { id: "privacy", title: "Privacy & Security", body: "Visibility and locks", Icon: Shield, tint: "from-[#7c3aed] to-[#4c1d95]", action: () => setView("privacy") },
-              { id: "notifications", title: "Notifications", body: "Banners and sounds", Icon: Bell, tint: "from-[#f59e0b] to-[#f97316]", action: () => setView("notifications") },
-              { id: "appearance", title: "Appearance", body: "Theme and style", Icon: Palette, tint: "from-[#ec4899] to-[#8b5cf6]", action: () => setView("appearance") },
-              { id: "storage", title: "Data & Storage", body: "Usage and space", Icon: Database, tint: "from-[#06b6d4] to-[#2f7bff]", action: () => setView("storage") },
-              { id: "calls", title: "Calls", body: "Ringtone and IP", Icon: Phone, tint: "from-[#10b981] to-[#0ea5e9]", action: () => setView("calls") },
-              { id: "ai", title: "AI", body: "Smart replies, translate", Icon: Sparkles, tint: "from-[#22d3ee] to-[#2f7bff]", action: () => setView("ai") },
-              { id: "payments", title: "Payments", body: "Balance and history", Icon: CreditCard, tint: "from-[#eab308] to-[#f97316]", action: () => { setView("payments"); loadPayments(); } },
-              { id: "help", title: "Help & Support", body: "Help and feedback", Icon: HelpCircle, tint: "from-[#64748b] to-[#334155]", action: () => setView("help") },
+              { id: "account", title: "Account", body: "Profile, name, phone", Icon: UserIcon, color: "text-sky-300", action: () => setView("account") },
+              { id: "privacy", title: "Privacy & Security", body: "Visibility and locks", Icon: Shield, color: "text-violet-300", action: () => setView("privacy") },
+              { id: "notifications", title: "Notifications", body: "Banners and sounds", Icon: Bell, color: "text-amber-300", action: () => setView("notifications") },
+              { id: "appearance", title: "Appearance", body: "Theme and style", Icon: Palette, color: "text-pink-300", action: () => setView("appearance") },
+              { id: "storage", title: "Data & Storage", body: "Usage and space", Icon: Database, color: "text-cyan-300", action: () => setView("storage") },
+              { id: "calls", title: "Calls", body: "Ringtone and IP", Icon: Phone, color: "text-emerald-300", action: () => setView("calls") },
+              { id: "ai", title: "AI", body: "Smart replies, translate", Icon: Sparkles, color: "text-sky-300", action: () => setView("ai") },
+              { id: "payments", title: "Payments", body: "Balance and history", Icon: CreditCard, color: "text-yellow-300", action: () => { setView("payments"); loadPayments(); } },
+              { id: "help", title: "Help & Support", body: "Help and feedback", Icon: HelpCircle, color: "text-slate-300", action: () => setView("help") },
             ] as const
           )
             .filter((s) => {
               const q = settingsSearch.trim().toLowerCase();
               return !q || s.title.toLowerCase().includes(q) || s.body.toLowerCase().includes(q);
             })
-            .map(({ id, title, body, Icon, tint, action }) => (
+            .map(({ id, title, body, Icon, color, action }) => (
               <button
                 key={id}
                 onClick={action}
-                className="text-left rounded-3xl p-3.5 border border-white/[0.07] bg-white/[0.03] hover:border-cyan-300/25 hover:bg-white/[0.05] active:scale-[0.98] transition-all animate-rise"
+                className="flex min-h-[62px] w-full items-center gap-3 border-b border-white/[0.07] px-3 py-2.5 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.07] last:border-b-0 animate-rise"
               >
-                <span className={`w-9 h-9 rounded-2xl bg-gradient-to-br ${tint} flex items-center justify-center shadow-md`}>
-                  <Icon className="w-[18px] h-[18px] text-white" />
+                <Icon className={`h-5 w-5 flex-shrink-0 ${color || "text-sky-300"}`} strokeWidth={1.8} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[14px] font-medium leading-tight text-white">{title}</span>
+                  <span className="mt-0.5 block truncate text-[11px] leading-snug text-white/40">{body}</span>
                 </span>
-                <span className="block text-white text-[13px] font-semibold mt-2.5 leading-tight">{title}</span>
-                <span className="block text-white/40 text-[11px] leading-snug mt-0.5">{body}</span>
+                <ChevronRight className="h-4 w-4 flex-shrink-0 text-white/35" />
               </button>
             ))}
         </div>

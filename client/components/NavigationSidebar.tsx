@@ -1,6 +1,16 @@
 "use client";
 
-import { House, MessageCircle, Users, Sun, Moon, Megaphone, CircleDot, Sparkles } from "lucide-react";
+import {
+  House,
+  MessageCircle,
+  UsersRound,
+  Sun,
+  Moon,
+  PanelsTopLeft,
+  CircleDot,
+  Sparkles,
+  Phone,
+} from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "./ThemeContext";
 import Logo from "./Logo";
@@ -9,30 +19,39 @@ import { DESTINATIONS, type Destination } from "./nav";
 
 export type NavTab = Destination;
 
-const ICONS: Record<Exclude<Destination, "you">, JSX.Element> = {
+const ICONS: Record<"home" | "chats" | "spaces" | "channels" | "updates" | "calls" | "assistant", JSX.Element> = {
   home: <House className="w-6 h-6" />,
   chats: <MessageCircle className="w-6 h-6" />,
-  spaces: <Users className="w-6 h-6" />,
-  channels: <Megaphone className="w-6 h-6" />,
+  spaces: <UsersRound className="w-6 h-6" />,
+  channels: <PanelsTopLeft className="w-6 h-6" />,
   updates: <CircleDot className="w-6 h-6" />,
+  calls: <Phone className="w-6 h-6" />,
+  assistant: <Sparkles className="w-6 h-6" />,
 };
 
 interface NavigationSidebarProps {
   activeTab: Destination;
   onTabChange: (navTab: Destination) => void;
+  onOpenCalls: () => void;
   onOpenAssistant: () => void;
-  assistantActive: boolean;
+  activeContext: "calls" | "assistant" | null;
 }
 
 /**
  * Desktop rail. Renders the same destinations as the mobile dock;
  * AI remains a contextual view but is also directly accessible here.
  */
-export default function NavigationSidebar({ activeTab, onTabChange, onOpenAssistant, assistantActive }: NavigationSidebarProps) {
+export default function NavigationSidebar({
+  activeTab,
+  onTabChange,
+  onOpenCalls,
+  onOpenAssistant,
+  activeContext,
+}: NavigationSidebarProps) {
   const { user } = useAuth();
   const { theme, setTheme } = useTheme();
   const railItems = DESTINATIONS.filter(
-    (d): d is { id: Exclude<Destination, "you">; label: string } => d.id !== "you"
+    (d): d is { id: Exclude<Destination, "you" | "spaces">; label: string } => d.id !== "you" && d.id !== "spaces"
   );
 
   return (
@@ -47,7 +66,7 @@ export default function NavigationSidebar({ activeTab, onTabChange, onOpenAssist
               onClick={() => onTabChange(tab.id)}
               aria-label={tab.label}
               className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all hover:scale-[1.02] active:scale-[0.97] ${
-                activeTab === tab.id
+                activeTab === tab.id && !activeContext
                   ? "bg-green-600/20 text-green-500"
                   : "text-ink-tertiary hover:text-ink-primary hover:bg-surface"
               }`}
@@ -56,19 +75,25 @@ export default function NavigationSidebar({ activeTab, onTabChange, onOpenAssist
             </button>
           </Tooltip>
         ))}
-        <Tooltip content="AI" side="right">
-          <button
-            onClick={onOpenAssistant}
-            aria-label="AI"
-            className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all hover:scale-[1.02] active:scale-[0.97] ${
-              assistantActive
-                ? "bg-green-600/20 text-green-500"
-                : "text-ink-tertiary hover:text-ink-primary hover:bg-surface"
-            }`}
-          >
-            <Sparkles className="w-6 h-6" />
-          </button>
-        </Tooltip>
+        {([
+          { id: "calls", label: "Calls", onClick: onOpenCalls },
+          { id: "spaces", label: "Communities", onClick: () => onTabChange("spaces") },
+          { id: "assistant", label: "AI", onClick: onOpenAssistant },
+        ] as const).map(({ id, label, onClick }) => (
+          <Tooltip key={id} content={label} side="right">
+            <button
+              onClick={onClick}
+              aria-label={label}
+              className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all hover:scale-[1.02] active:scale-[0.97] ${
+                (id === "spaces" ? activeTab === "spaces" && !activeContext : activeContext === id)
+                  ? "bg-green-600/20 text-green-500"
+                  : "text-ink-tertiary hover:text-ink-primary hover:bg-surface"
+              }`}
+            >
+              {ICONS[id]}
+            </button>
+          </Tooltip>
+        ))}
       </div>
 
       <div className="flex flex-col items-center gap-2 pb-4">

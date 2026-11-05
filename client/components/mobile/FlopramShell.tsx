@@ -3,19 +3,18 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   MessageCircle,
-  Users,
+  UsersRound,
   Phone,
   Sparkles,
   User as UserIcon,
   LayoutGrid,
-  Megaphone,
+  PanelsTopLeft,
   CircleDot,
   FolderOpen,
   Ghost,
   Wallet,
   Settings,
   ChevronLeft,
-  House,
 } from "lucide-react";
 import type { Chat, User, Channel, StatusGroup } from "@/lib/types";
 import { popHardwareBackHandler } from "@/lib/hardwareBack";
@@ -115,7 +114,7 @@ const TITLES: Record<Destination | SecondaryView, string> = {
   ...SECONDARY_TITLES,
 };
 
-const SECONDARY: { id: SecondaryView; label: string; Icon: typeof Megaphone; hint: string }[] = [
+const SECONDARY: { id: SecondaryView; label: string; Icon: typeof Phone; hint: string }[] = [
   { id: "calls", label: "Calls", Icon: Phone, hint: "History & callbacks" },
   { id: "assistant", label: "Assistant", Icon: Sparkles, hint: "Ask Flopram AI" },
   { id: "files", label: "Files", Icon: FolderOpen, hint: "Everything shared" },
@@ -341,7 +340,14 @@ export default function FlopramShell(props: FlopramShellProps) {
         {chatsOwnsHeader ? (
           <div className="safe-area-top flex-shrink-0">
             <div className="flex items-center gap-2 px-4 pt-3 pb-2">
-              <Logo variant="icon" size="sm" />
+              <button
+                onClick={() => goTab("home")}
+                aria-label="Home"
+                title="Home"
+                className="flex-shrink-0 rounded-full active:scale-95 transition-transform"
+              >
+                <Logo variant="icon" size="sm" />
+              </button>
               <span className="text-sm font-semibold text-ink-primary">Flopram</span>
               <div className="flex-1 min-w-0" />
               <GhostModeButton onOpen={props.onOpenGhost} />
@@ -356,7 +362,14 @@ export default function FlopramShell(props: FlopramShellProps) {
                 <ChevronLeft className="w-5 h-5" />
               </HeaderActionButton>
             ) : (
-              <Logo variant="icon" size="sm" />
+              <button
+                onClick={() => goTab("home")}
+                aria-label="Home"
+                title="Home"
+                className="flex-shrink-0 rounded-full active:scale-95 transition-transform"
+              >
+                <Logo variant="icon" size="sm" />
+              </button>
             )}
             <div className="flex-1 min-w-0">
               {!secondary && (
@@ -403,13 +416,11 @@ export default function FlopramShell(props: FlopramShellProps) {
               <HomeView
                 user={user}
                 chats={chats}
-                hasUnviewedStatus={hasUnviewedStatus}
                 onSelectChat={props.onSelectChat}
                 onNewChat={props.onNewChat}
                 onOpenAssistant={() => openSecondary("assistant")}
                 onOpenCalls={() => openSecondary("calls")}
                 onOpenSaved={openSavedFromAnywhere}
-                onOpenSpaces={() => goTab("spaces")}
                 onOpenDiscover={props.onOpenDiscover}
               />
             )}
@@ -510,22 +521,25 @@ export default function FlopramShell(props: FlopramShellProps) {
         {!secondary && (
           <FloatingDock
             tone="blue"
-            activeId={tab}
+            activeId={secondary || tab}
             items={[
-              { id: "home", label: "Home", Icon: House },
               {
                 id: "chats",
                 label: "Chats",
                 Icon: MessageCircle,
                 badge: totalUnread > 0 ? (totalUnread > 99 ? "99+" : `${totalUnread}`) : null,
               },
-              { id: "spaces", label: "Communities", Icon: Users },
-              { id: "channels", label: "Channels", Icon: Megaphone },
               { id: "updates", label: "Updates", Icon: CircleDot, dot: hasUnviewedStatus },
-              { id: "you", label: "You", Icon: YouAvatarIcon },
+              { id: "channels", label: "Channels", Icon: PanelsTopLeft },
+              { id: "calls", label: "Calls", Icon: Phone },
+              { id: "spaces", label: "Communities", Icon: UsersRound },
               { id: "assistant", label: "AI", Icon: Sparkles },
+              { id: "you", label: "You", Icon: YouAvatarIcon },
             ]}
-            onSelect={(id) => id === "assistant" ? openSecondary("assistant") : goTab(id as Destination)}
+            onSelect={(id) => {
+              if (id === "calls" || id === "assistant") openSecondary(id);
+              else goTab(id as Destination);
+            }}
           />
         )}
 
