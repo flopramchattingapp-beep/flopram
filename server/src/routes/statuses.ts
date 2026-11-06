@@ -2,7 +2,7 @@ import { Router, Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authenticate } from "../middleware/auth";
 import { AuthRequest } from "../types/express";
-import { upload } from "../middleware/upload";
+import { getUploadedFileUrl, upload } from "../middleware/upload";
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -88,7 +88,7 @@ router.post(
       };
 
       if (req.file) {
-        data.mediaUrl = `/uploads/${req.file.filename}`;
+        data.mediaUrl = getUploadedFileUrl(req.file);
         data.mediaType = req.file.mimetype.startsWith("image/")
           ? "image"
           : req.file.mimetype.startsWith("video/")

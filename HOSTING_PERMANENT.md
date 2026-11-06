@@ -41,7 +41,8 @@ cd server; npx prisma db push; cd ..
    - `DATABASE_URL` = your Neon URL
    - `CLIENT_URL` = `https://<your-vercel>.vercel.app` (you'll get this in next step, can update later)
    - `JWT_SECRET` → Generate
-   - `GEMINI_API_KEY`, `DISCORD_*`, `CLOUDINARY_*` (leave empty if not using)
+   - `GEMINI_API_KEY`, `DISCORD_*`
+   - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` are required for persistent production media uploads. Without them, the API rejects production uploads instead of saving files that will disappear on redeploy.
 4. Deploy → note `https://flopram-api-xxxx.onrender.com` → check `https://.../api/health` → `{"status":"ok"}`
 
 ### D. Web on Vercel (2 min)

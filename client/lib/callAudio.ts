@@ -48,6 +48,9 @@ export function resumeRemoteLoud(): void {
   try {
     if (outCtx?.state === "suspended") void outCtx.resume().catch(() => {});
   } catch {}
+  try {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("flopram:resume-remote-audio"));
+  } catch {}
 }
 
 /**
@@ -58,6 +61,7 @@ export function resumeRemoteLoud(): void {
  */
 export function playRemoteLoud(stream: MediaStream, key: string, gainValue = 1.7): boolean {
   try {
+    if (!stream.getAudioTracks().some((track) => track.readyState === "live")) return false;
     if (boosted.has(key)) return true;
     const ctx = getCtx();
     if (!ctx) return false;

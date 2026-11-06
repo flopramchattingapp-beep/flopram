@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authenticate, AuthRequest } from "../middleware/auth";
-import { upload } from "../middleware/upload";
+import { getUploadedFileUrl, upload } from "../middleware/upload";
 import {
   toPublicBusiness,
   selectBusinessForChat,
@@ -253,7 +253,7 @@ router.put("/:id/group", authenticate, upload.single("avatar"), async (req: Auth
     if (disappearingMessagesDuration !== undefined) data.disappearingMessagesDuration = disappearingMessagesDuration ? parseInt(disappearingMessagesDuration) : null;
     if (onlyAdminsSend !== undefined) data.onlyAdminsSend = onlyAdminsSend;
     if (onlyAdminsEdit !== undefined) data.onlyAdminsEdit = onlyAdminsEdit;
-    if (req.file) data.avatar = `/uploads/${req.file.filename}`;
+    if (req.file) data.avatar = getUploadedFileUrl(req.file);
     else if (req.body.avatar !== undefined) data.avatar = req.body.avatar;
 
     const chat = await prisma.chat.update({

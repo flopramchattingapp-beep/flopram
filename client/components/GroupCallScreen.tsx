@@ -41,6 +41,7 @@ function PeerTile({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const showVideo = !!stream && !videoOff && stream.getVideoTracks().some((track) => track.enabled);
   useEffect(() => {
     if (!stream) return;
     // Local tile: show own camera, muted to avoid feedback, no gain boost.
@@ -60,15 +61,23 @@ function PeerTile({
       el.muted = mute;
       void el.play().catch(() => {});
     };
-    attachAndPlay(videoRef.current, stream, loud);
+    attachAndPlay(videoRef.current, stream, loud || !showVideo);
     if (loud) {
       try { audioRef.current?.pause(); } catch {}
       if (audioRef.current) audioRef.current.srcObject = null;
     } else {
       attachAndPlay(audioRef.current, stream, false);
     }
-  }, [stream, isLocal]);
-  const showVideo = stream && !videoOff && stream.getVideoTracks().some((t) => t.enabled);
+  }, [stream, isLocal, showVideo]);
+  useEffect(() => {
+    if (isLocal) return;
+    const resumePlayback = () => {
+      if (audioRef.current?.srcObject) void audioRef.current.play().catch(() => {});
+      if (videoRef.current?.srcObject) void videoRef.current.play().catch(() => {});
+    };
+    window.addEventListener("flopram:resume-remote-audio", resumePlayback);
+    return () => window.removeEventListener("flopram:resume-remote-audio", resumePlayback);
+  }, [isLocal]);
   const avatar = resolveMediaUrl(avatarUrl);
   return (
     <div className="relative rounded-2xl overflow-hidden bg-white/[0.04] border border-white/10 aspect-video flex items-center justify-center">

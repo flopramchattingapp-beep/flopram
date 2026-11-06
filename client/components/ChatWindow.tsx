@@ -78,6 +78,7 @@ import Tooltip from "./ui/Tooltip";
 import UserProfileModal from "./UserProfileModal";
 import ChatHeader from "./ChatHeader";
 import TransactionContextCard from "./TransactionContextCard";
+import MediaViewer from "./MediaViewer";
 import type { TransactionContext } from "@/lib/types";
 import StatusViewer from "./StatusViewer";
 import { useToast } from "./ToastProvider";
@@ -163,6 +164,7 @@ export default function ChatWindow({
   const [showChatMenu, setShowChatMenu] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [mediaViewer, setMediaViewer] = useState<{ src: string; type: "image" | "video"; alt?: string } | null>(null);
   const [searchResultIndex, setSearchResultIndex] = useState(-1);
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const [contactMuted, setContactMuted] = useState(false);
@@ -946,6 +948,7 @@ export default function ChatWindow({
         avatarGradient={chat.isGroup ? "bg-gradient-to-br from-violet-500 to-indigo-600" : "bg-gradient-to-br from-emerald-500 to-teal-600"}
         avatarRing={chat.isGroup ? groupMemberHasUnviewed : !!(otherStatusUser && unviewedStatusIds.has(otherStatusUser.id))}
         onAvatarTap={handleAvatarTap}
+        onAvatarImageTap={(src) => setMediaViewer({ src, type: "image", alt: `${getChatName()} profile picture` })}
         online={chat.isGroup ? null : (chat.members.find((m) => m.id !== user?.id)?.online ?? null)}
         status={typingText ? (
           <span className="text-emerald-400 font-medium">
@@ -1475,6 +1478,8 @@ export default function ChatWindow({
                       message={msg}
                       isOwn={msg.senderId === user?.id}
                       onReact={handleReact}
+                      onImageClick={(src) => setMediaViewer({ src, type: "image" })}
+                      onVideoClick={(src) => setMediaViewer({ src, type: "video" })}
                       onDelete={handleDelete}
                       onForward={onForward}
                       onStar={handleStar}
@@ -1609,6 +1614,7 @@ export default function ChatWindow({
             <UserProfileModal
               user={other}
               onClose={() => setShowProfile(false)}
+              onAvatarClick={(src) => setMediaViewer({ src, type: "image", alt: `${other.username}'s profile picture` })}
               onMessage={(u) => {
                 setShowProfile(false); /* Handled by changing chat */
               }}
@@ -1773,6 +1779,14 @@ export default function ChatWindow({
           businessName={businessNameOf(chat)}
         />
       </div>
+      {mediaViewer && (
+        <MediaViewer
+          src={mediaViewer.src}
+          type={mediaViewer.type}
+          alt={mediaViewer.alt}
+          onClose={() => setMediaViewer(null)}
+        />
+      )}
     </div>
   );
 }

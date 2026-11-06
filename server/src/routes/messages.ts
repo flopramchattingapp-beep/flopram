@@ -3,7 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import fs from "fs";
 import { authenticate } from "../middleware/auth";
 import { AuthRequest } from "../types/express";
-import { upload } from "../middleware/upload";
+import { getUploadedFileUrl, upload } from "../middleware/upload";
 import { assertStorageQuota, getEffectiveTier, tierAtLeast } from "../middleware/subscription";
 import { messageLimiter } from "../middleware/rateLimit";
 import { emitToUser, getIO } from "../sockets";
@@ -269,7 +269,7 @@ router.post(
       if (ciphertext) messageData.ciphertext = ciphertext;
 
       if (req.file) {
-        messageData.fileUrl = `/uploads/${req.file.filename}`;
+        messageData.fileUrl = getUploadedFileUrl(req.file);
         messageData.fileName = req.file.originalname;
         messageData.fileSize = req.file.size;
         messageData.type = req.file.mimetype.startsWith("image/")

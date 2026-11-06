@@ -30,6 +30,7 @@ gh repo create flopram --private --source=. --push   # auto-creates & pushes
 - https://dashboard.render.com → **New + → Blueprint** → connect the `flopram` repo.
 - Render reads `render.yaml` and creates the `flopram-api` web service.
 - Fill the prompted env vars: `DATABASE_URL`, `CLIENT_URL` (your Vercel URL once step 4 is done), `JWT_SECRET` (auto-generated), `GEMINI_API_KEY`, `DISCORD_*`, `CLOUDINARY_*`.
+- Set all three `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` values before enabling uploads. The API now stores production uploads in Cloudinary so avatars, chat photos/videos, audio, statuses, and business images survive Render redeploys. Production uploads return an explicit error if persistent media storage is not configured. Existing files from Render's temporary local disk are not migrated automatically.
 - Deploy → note the URL `https://flopram-api-xxxx.onrender.com` → `/api/health` should return `{"status":"ok"}`.
 
 ## 4. Deploy the client (Vercel — fastest)

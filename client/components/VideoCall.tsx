@@ -62,6 +62,7 @@ export default function VideoCall({
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const peerConnection = useRef<RTCPeerConnection | null>(null);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
   const localStream = useRef<MediaStream | null>(null);
   const screenStream = useRef<MediaStream | null>(null);
 
@@ -72,7 +73,10 @@ export default function VideoCall({
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isSpeakerOn, setIsSpeakerOn] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
-  const [hasRemoteVideo, setHasRemoteVideo] = useState(type === "video");
+  const [hasRemoteVideo, setHasRemoteVideo] = useState(false);
+  const [remoteMediaStream, setRemoteMediaStream] = useState<MediaStream | null>(null);
+  const [remoteMediaRevision, setRemoteMediaRevision] = useState(0);
+  const [remoteAudioBoosted, setRemoteAudioBoosted] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [localStreamReady, setLocalStreamReady] = useState<MediaStream | null>(null);
@@ -147,6 +151,43 @@ export default function VideoCall({
     if (localVideoRef.current) localVideoRef.current.srcObject = null;
     if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
     if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null;
+    remoteStreamRef.current = null;
+    setRemoteMediaStream(null);
+    setRemoteAudioBoosted(false);
+    setHasRemoteVideo(false);
+  }, []);
+
+  useEffect(() => {
+    const stream = remoteMediaStream;
+    if (!stream) return;
+
+    const video = remoteVideoRef.current;
+    if (video) {
+      video.srcObject = stream;
+      video.muted = true;
+      void video.play().catch(() => {});
+    }
+
+    const audio = remoteAudioRef.current;
+    if (audio) {
+      if (remoteAudioBoosted) {
+        audio.pause();
+        audio.srcObject = null;
+      } else {
+        audio.srcObject = stream;
+        audio.muted = false;
+        void audio.play().catch(() => {});
+      }
+    }
+  }, [remoteMediaStream, remoteMediaRevision, remoteAudioBoosted, isMinimized, callStatus]);
+
+  useEffect(() => {
+    const resumePlayback = () => {
+      if (remoteAudioRef.current?.srcObject) void remoteAudioRef.current.play().catch(() => {});
+      if (remoteVideoRef.current?.srcObject) void remoteVideoRef.current.play().catch(() => {});
+    };
+    window.addEventListener("flopram:resume-remote-audio", resumePlayback);
+    return () => window.removeEventListener("flopram:resume-remote-audio", resumePlayback);
   }, []);
 
   const createPeerConnection = useCallback(
@@ -178,33 +219,18 @@ export default function VideoCall({
       };
 
       pc.ontrack = (event) => {
-        const s = event.streams[0];
-        if (!s) return;
-        const hasVideo = s.getVideoTracks().length > 0 && s.getVideoTracks().some((t) => t.enabled);
+        const s = event.streams[0] || remoteStreamRef.current || new MediaStream();
+        if (!event.streams[0] && !s.getTracks().includes(event.track)) s.addTrack(event.track);
+        remoteStreamRef.current = s;
+        setRemoteMediaStream(s);
+        setRemoteMediaRevision((revision) => revision + 1);
+        const hasVideo = s.getVideoTracks().some((track) => track.readyState === "live" && track.enabled && !track.muted);
         setHasRemoteVideo(hasVideo);
-        // Primary path: WebAudio gain boost for loudness. If the context is
-        // suspended we fall back to element playback and resume on the next
-        // user gesture (toggleMute/toggleSpeaker/toggleVideo).
         const loud = playRemoteLoud(s, s.id);
-        const attachAndPlay = (el: HTMLMediaElement | null, stream: MediaStream, muted: boolean) => {
-          if (!el) return;
-          el.srcObject = stream;
-          el.muted = muted;
-          void el.play().catch(() => {});
-        };
-        attachAndPlay(remoteVideoRef.current, s, loud);
-        if (remoteAudioRef.current) {
-          if (loud) {
-            // Gain path owns audio — keep the hidden <audio> silent to avoid doubling.
-            try { remoteAudioRef.current.pause(); } catch {}
-            remoteAudioRef.current.srcObject = null;
-          } else {
-            attachAndPlay(remoteAudioRef.current, s, false);
-          }
-        }
-        // If the boost failed because the context was suspended, the
-        // elements are already playing, so the user hears audio. The next
-        // tap will migrate to the loud path via resumeRemoteLoud().
+        setRemoteAudioBoosted(loud);
+        event.track.addEventListener("unmute", () => {
+          if (event.track.kind === "video") setHasRemoteVideo(true);
+        }, { once: true });
       };
 
       pc.onconnectionstatechange = () => {
@@ -475,7 +501,7 @@ export default function VideoCall({
       <div className="fixed bottom-4 right-4 z-[100] w-[min(300px,calc(100vw-2rem))] bg-[#0a0f1c]/95 rounded-[20px] shadow-2xl border border-white/10 overflow-hidden backdrop-blur-xl">
         <div className="relative bg-black">
           {type === "video" && hasRemoteVideo ? (
-            <video ref={remoteVideoRef} autoPlay playsInline className="w-full h-44 object-cover" />
+            <video ref={remoteVideoRef} autoPlay playsInline muted className="w-full h-44 object-cover" />
           ) : (
             <div className="h-32 flex flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#0d1830] to-black">
               <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#2f7bff] to-[#0ea5e9] flex items-center justify-center text-white font-bold overflow-hidden">
@@ -613,12 +639,11 @@ export default function VideoCall({
       <div className="absolute inset-0">
         {isVideo ? (
           <>
-            <video ref={remoteVideoRef} autoPlay playsInline className="w-full h-full object-cover" />
+            <video ref={remoteVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
             {/* cinematic grade: vignette + legibility gradients + cool tone */}
-            <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-[#020409]/70 via-transparent to-[#020409]/80" />
-            <div className="absolute inset-0 pointer-events-none" style={{ boxShadow: "inset 0 0 140px 40px rgba(2,4,9,0.75)" }} />
-            <div className="absolute inset-0 pointer-events-none bg-[#2f7bff]/[0.05]" />
-            {!hasRemoteVideo && callStatus !== "connected" && (
+            <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-[#020409]/20 via-transparent to-[#020409]/35" />
+            <div className="absolute inset-0 pointer-events-none" style={{ boxShadow: "inset 0 0 70px 20px rgba(2,4,9,0.35)" }} />
+            {(!hasRemoteVideo || !remoteMediaStream) && (
               <div className="absolute inset-0 flex flex-col items-center justify-center p-6 bg-gradient-to-b from-[#060b16] via-[#040810] to-black">
                 <div className="absolute inset-0 pointer-events-none" style={{ background: "radial-gradient(70% 45% at 50% 30%, rgba(47,123,255,0.15), transparent 70%)" }} />
                 <div className="relative mb-6">

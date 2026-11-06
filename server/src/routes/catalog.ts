@@ -2,7 +2,7 @@ import { Router, Response } from "express";
 import fs from "fs";
 import { PrismaClient } from "@prisma/client";
 import { authenticate, AuthRequest } from "../middleware/auth";
-import { upload } from "../middleware/upload";
+import { getUploadedFileUrl, upload } from "../middleware/upload";
 import { toPublicBusiness } from "../lib/business";
 import {
   CATALOG_LIMITS,
@@ -236,7 +236,7 @@ router.post("/manage/items/:id/image", authenticate, upload.single("image"), asy
     }
     const row = await prisma.catalogItem.update({
       where: { id: req.params.id },
-      data: { imageUrl: `/uploads/${req.file.filename}` },
+      data: { imageUrl: getUploadedFileUrl(req.file) },
       select: ITEM_MANAGE_SELECT,
     });
     return res.json(row);

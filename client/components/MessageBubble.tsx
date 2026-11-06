@@ -24,6 +24,7 @@ interface MessageBubbleProps {
   isOwn: boolean;
   onReact: (messageId: string, emoji: string) => void;
   onImageClick?: (url: string) => void;
+  onVideoClick?: (url: string) => void;
   onSenderTap?: (sender: { id: string; username: string; avatar: string | null }) => void;
   showSender?: boolean;
   onEdit?: (message: Message) => void;
@@ -67,7 +68,7 @@ function tryParsePayment(text: string | null): { amount: number; note?: string |
 }
 
 export default function MessageBubble({
-  message, isOwn, onReact, onImageClick, onSenderTap, showSender,
+  message, isOwn, onReact, onImageClick, onVideoClick, onSenderTap, showSender,
   onEdit, onDelete, onForward, onStar, onReply, onPin, searchHighlight, isPinned, isStarred, decryptedText, isHighlighted,
   temporalZone, onBranch, onNudge, onSaved, onTranslate, onSelfDestruct, isSaved,
   isFirstInGroup = true, isLastInGroup = true, translatedText, onClearTranslation, onRetry,
@@ -314,7 +315,7 @@ export default function MessageBubble({
       case "video":
       case "audio":
       case "file":
-        return <MediaMessage message={message} onImageClick={onImageClick} />;
+        return <MediaMessage message={message} onImageClick={onImageClick} onVideoClick={onVideoClick} />;
       default:
         const displayText = decryptedText || message.text || "";
         const content = searchHighlight ? highlightText(displayText) : renderFormattedText(displayText);

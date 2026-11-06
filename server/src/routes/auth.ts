@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import crypto from "crypto";
 import { generateToken, authenticate, AuthRequest } from "../middleware/auth";
-import { upload } from "../middleware/upload";
+import { getUploadedFileUrl, upload } from "../middleware/upload";
 import { authLimiter } from "../middleware/rateLimit";
 import { throttlePin, clearPinAttempts } from "../middleware/bruteForce";
 import { emitToUser } from "../sockets";
@@ -187,7 +187,7 @@ router.put("/avatar", authenticate, upload.single("avatar"), async (req: AuthReq
   try {
     if (!req.file) return res.status(400).json({ error: "No file uploaded" });
 
-    const avatarUrl = `/uploads/${req.file.filename}`;
+    const avatarUrl = getUploadedFileUrl(req.file);
     const user = await prisma.user.update({
       where: { id: req.userId },
       data: { avatar: avatarUrl },

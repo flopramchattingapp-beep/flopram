@@ -12,6 +12,7 @@ import TipModal from "./TipModal";
 import { useDeviceContext } from "@/context/DeviceContext";
 import { resolveMediaUrl } from "@/lib/media";
 import VerifiedBadge from "./VerifiedBadge";
+import MediaViewer from "./MediaViewer";
 
 interface UserProfileModalProps {
   user: User;
@@ -19,6 +20,7 @@ interface UserProfileModalProps {
   onMessage?: (user: User) => void;
   onAudioCall?: () => void;
   onVideoCall?: () => void;
+  onAvatarClick?: (url: string) => void;
   onViewChannel?: (channel: any) => void;
   /** DM chat id with this user — enables shared media + mute. */
   chatId?: string | null;
@@ -46,7 +48,7 @@ function formatLastSeen(dateStr?: string) {
 }
 
 export default function UserProfileModal({
-  user, onClose, onMessage, onAudioCall, onVideoCall, onViewChannel,
+  user, onClose, onMessage, onAudioCall, onVideoCall, onAvatarClick, onViewChannel,
   chatId = null, muted = false, onMutedChange, onBlockedChange,
 }: UserProfileModalProps) {
   const { isMobile } = useDeviceContext();
@@ -66,6 +68,7 @@ export default function UserProfileModal({
   const [showTip, setShowTip] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [avatarBroken, setAvatarBroken] = useState(false);
+  const [avatarViewerOpen, setAvatarViewerOpen] = useState(false);
   useEffect(() => { setAvatarBroken(false); }, [user.id, user.avatar]);
 
   const myBlockedIds = useMemo(() => {
@@ -199,13 +202,23 @@ export default function UserProfileModal({
         )}
 
         <div className={`${isMobile ? "px-4 pb-8 pt-4" : "px-4 pb-4 pt-4"} ${isMobile ? "" : "overflow-y-auto flex-1"}`}>
-          <div className={`${isMobile ? "w-36 h-36 text-5xl border-[6px]" : "w-24 h-24 text-3xl border-4"} rounded-full bg-green-600 border-gray-900 flex items-center justify-center font-bold text-white overflow-hidden mx-auto shadow-xl`}>
+          <button
+            type="button"
+            onClick={() => {
+              if (!user.avatar || avatarBroken) return;
+              if (onAvatarClick) onAvatarClick(resolveMediaUrl(user.avatar));
+              else setAvatarViewerOpen(true);
+            }}
+            disabled={!user.avatar || avatarBroken}
+            aria-label="View profile picture"
+            className={`${isMobile ? "w-36 h-36 text-5xl border-[6px]" : "w-24 h-24 text-3xl border-4"} rounded-full bg-green-600 border-gray-900 flex items-center justify-center font-bold text-white overflow-hidden mx-auto shadow-xl disabled:cursor-default`}
+          >
             {user.avatar && !avatarBroken ? (
               <img src={resolveMediaUrl(user.avatar)} alt="" onError={() => setAvatarBroken(true)} className="w-full h-full object-cover" />
             ) : (
               displayName.charAt(0).toUpperCase()
             )}
-          </div>
+          </button>
 
           <div className="text-center mt-3">
             <h2 className="text-white font-bold text-lg inline-flex items-center gap-1.5 justify-center">
@@ -434,6 +447,14 @@ export default function UserProfileModal({
           </div>
         </div>
       </div>
+      {avatarViewerOpen && user.avatar && !onAvatarClick && (
+        <MediaViewer
+          src={resolveMediaUrl(user.avatar)}
+          type="image"
+          alt={`${displayName}'s profile picture`}
+          onClose={() => setAvatarViewerOpen(false)}
+        />
+      )}
     </div>
   );
 }

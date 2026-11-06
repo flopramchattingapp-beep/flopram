@@ -3,7 +3,7 @@
 import { Message } from "@/lib/types";
 import { resolveMediaUrl } from "@/lib/media";
 import {
-  MapPin, User, File, FileText, FileImage, FileVideo, FileAudio, FileArchive, ExternalLink,
+  MapPin, User, File, FileText, FileImage, FileVideo, FileAudio, FileArchive, ExternalLink, Maximize2,
 } from "lucide-react";
 import VoiceMessageBubble from "./VoiceMessageBubble";
 import SafeImage from "./ui/SafeImage";
@@ -11,6 +11,7 @@ import SafeImage from "./ui/SafeImage";
 interface MediaMessageProps {
   message: Message;
   onImageClick?: (url: string) => void;
+  onVideoClick?: (url: string) => void;
 }
 
 export function formatBytes(bytes: number | null | undefined) {
@@ -35,7 +36,7 @@ function fileIcon(name: string | null | undefined) {
  * Reusable renderer for image, video, audio, file, location and
  * contact messages: rich cards with previews, sizes and actions.
  */
-export default function MediaMessage({ message, onImageClick }: MediaMessageProps) {
+export default function MediaMessage({ message, onImageClick, onVideoClick }: MediaMessageProps) {
   switch (message.type) {
     case "location":
       try {
@@ -116,10 +117,23 @@ export default function MediaMessage({ message, onImageClick }: MediaMessageProp
       );
     case "video":
       return (
-        <div className="w-full max-w-60 overflow-hidden rounded-xl border border-white/10 bg-black/30">
-          <video controls playsInline preload="metadata" className="w-full max-w-full max-h-64 object-cover">
+        <div className="relative w-full max-w-60 overflow-hidden rounded-xl border border-white/10 bg-black/30">
+          <video controls playsInline preload="metadata" className="w-full max-w-full max-h-64 object-contain">
             <source src={resolveMediaUrl(message.fileUrl)} />
           </video>
+          {onVideoClick && (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onVideoClick(resolveMediaUrl(message.fileUrl));
+              }}
+              aria-label={`View video ${message.fileName || ""} in full screen`}
+              className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black"
+            >
+              <Maximize2 className="h-4 w-4" />
+            </button>
+          )}
           {(message.fileName || message.fileSize != null || message.duration != null) && (
             <div className="px-2.5 py-1.5 text-[11px] text-white/50 truncate">
               {message.fileName || "Video"}{message.fileSize != null && ` • ${formatBytes(message.fileSize)}`}

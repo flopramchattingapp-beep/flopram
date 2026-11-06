@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authenticate, AuthRequest } from "../middleware/auth";
-import { upload } from "../middleware/upload";
+import { getUploadedFileUrl, upload } from "../middleware/upload";
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -150,7 +150,7 @@ router.post("/", authenticate, upload.single("avatar"), async (req: AuthRequest,
       data: {
         name: name.trim(),
         description: description?.trim() || null,
-        avatar: req.file ? `/uploads/${req.file.filename}` : null,
+        avatar: req.file ? getUploadedFileUrl(req.file) : null,
         creatorId: req.userId!,
         followers: { create: { userId: req.userId! } },
       },
@@ -177,7 +177,7 @@ router.put("/:id", authenticate, upload.single("avatar"), async (req: AuthReques
     const data: any = {};
     if (req.body.name) data.name = req.body.name.trim();
     if (req.body.description !== undefined) data.description = req.body.description?.trim() || null;
-    if (req.file) data.avatar = `/uploads/${req.file.filename}`;
+    if (req.file) data.avatar = getUploadedFileUrl(req.file);
 
     const updated = await prisma.channel.update({
       where: { id: req.params.id },
@@ -253,7 +253,7 @@ router.post("/:id/messages", authenticate, upload.single("file"), async (req: Au
     }
 
     const { text, type } = req.body;
-    const fileUrl = req.file ? `/uploads/${req.file.filename}` : null;
+    const fileUrl = req.file ? getUploadedFileUrl(req.file) : null;
 
     const message = await prisma.channelMessage.create({
       data: {

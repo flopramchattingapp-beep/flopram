@@ -18,6 +18,7 @@ interface ChatHeaderProps {
   onTitleTap: () => void;
   /** When set, the avatar becomes its own button (e.g. tap to view status). */
   onAvatarTap?: () => void;
+  onAvatarImageTap?: (url: string) => void;
   avatarRing?: boolean;
   /** Action buttons / menus rendered on the right (calls, search, overflow…). */
   children?: ReactNode;
@@ -40,6 +41,7 @@ export default function ChatHeader({
   onBack,
   onTitleTap,
   onAvatarTap,
+  onAvatarImageTap,
   avatarRing = false,
   children,
 }: ChatHeaderProps) {
@@ -90,23 +92,38 @@ export default function ChatHeader({
           )}
           {onAvatarTap ? (
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <button
-                type="button"
-                onClick={onAvatarTap}
-                aria-label={avatarRing ? "View status updates" : "View profile"}
-                className="cursor-pointer bg-transparent border-none p-0 outline-none flex-shrink-0 rounded-full"
-              >
-                {avatar}
-              </button>
+              <span className="relative flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (avatarUrl && onAvatarImageTap) onAvatarImageTap(resolveMediaUrl(avatarUrl));
+                    else onAvatarTap();
+                  }}
+                  aria-label={avatarUrl && onAvatarImageTap ? "View profile picture" : avatarRing ? "View status updates" : "View profile"}
+                  className="cursor-pointer bg-transparent border-none p-0 outline-none flex-shrink-0 rounded-full"
+                >
+                  {avatar}
+                </button>
+                {avatarRing && onAvatarImageTap && (
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onAvatarTap();
+                    }}
+                    aria-label="View status updates"
+                    className="absolute -bottom-1 -right-1 z-10 h-5 w-5 rounded-full border-2 border-[#05070d] bg-emerald-400"
+                  />
+                )}
+              </span>
               <button
                 type="button"
                 className="min-w-0 flex-1 cursor-pointer group text-left bg-transparent border-none p-0 outline-none"
                 onClick={onTitleTap}
                 aria-label="Conversation details"
               >
-                <h2 className="text-white font-semibold text-[15px] leading-tight truncate transition-colors">
-                  <span className="md:hidden">{title.slice(0, 2)}</span>
-                  <span className="hidden md:inline">{title}</span>
+                <h2 className="text-white font-semibold text-[15px] leading-tight whitespace-normal break-words transition-colors">
+                  {title}
                 </h2>
                 <div className="hidden md:flex text-xs mt-0.5 truncate items-center gap-1.5 min-w-0">
                   <span className="text-white/55 truncate">{status}</span>
@@ -126,9 +143,8 @@ export default function ChatHeader({
             >
               {avatar}
               <div className="min-w-0 flex-1">
-                <h2 className="text-white font-semibold text-[15px] leading-tight truncate transition-colors">
-                  <span className="md:hidden">{title.slice(0, 2)}</span>
-                  <span className="hidden md:inline">{title}</span>
+                <h2 className="text-white font-semibold text-[15px] leading-tight whitespace-normal break-words transition-colors">
+                  {title}
                 </h2>
                 <div className="hidden md:flex text-xs mt-0.5 truncate items-center gap-1.5 min-w-0">
                   <span className="text-white/55 truncate">{status}</span>
