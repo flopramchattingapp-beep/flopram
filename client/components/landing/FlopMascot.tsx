@@ -123,9 +123,10 @@ export default function FlopMascot({ className = "" }: { className?: string }) {
 
   // Rotate the speech line.
   useEffect(() => {
+    if (reduced) return;
     const id = window.setInterval(() => setLine((n) => (n + 1) % LINES.length), LINE_MS);
     return () => window.clearInterval(id);
-  }, []);
+  }, [reduced]);
 
   useEffect(() => {
     return () => {
@@ -145,6 +146,8 @@ export default function FlopMascot({ className = "" }: { className?: string }) {
   const closed = blinking || dozing;
   const gazeX = reduced ? 0 : gaze.x;
   const gazeY = reduced ? 0 : gaze.y;
+  const tiltX = -gazeY * 0.7;
+  const tiltY = gazeX * 0.7;
 
   return (
     <div className={`relative flex flex-col items-center ${className}`}>
@@ -162,8 +165,10 @@ export default function FlopMascot({ className = "" }: { className?: string }) {
         onClick={poke}
         aria-label="Flop, the Flopram mascot. Activate for another line."
         aria-describedby={BUBBLE_ID}
-        className="relative block w-[220px] cursor-pointer rounded-full outline-none transition-transform duration-200 ease-out focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-4 focus-visible:ring-offset-[#05060a] sm:w-[264px]"
-        style={{ transform: squash ? "scale(1.05, 0.92)" : "scale(1)" }}
+        className="flopram-mascot-button relative block w-[220px] cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-4 focus-visible:ring-offset-[#05060a] sm:w-[264px]"
+        style={{
+          transform: `perspective(900px) rotateX(${tiltX}deg) rotateY(${tiltY}deg) scaleX(${squash ? 1.05 : 1}) scaleY(${squash ? 0.92 : 1})`,
+        }}
       >
         <svg
           id="flop-mascot"

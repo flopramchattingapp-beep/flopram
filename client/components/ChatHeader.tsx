@@ -93,7 +93,7 @@ export default function ChatHeader({
               <button
                 type="button"
                 onClick={onAvatarTap}
-                aria-label={avatarRing ? `View ${title} status updates` : `Open details for ${title}`}
+                aria-label={avatarRing ? "View status updates" : "View profile"}
                 className="cursor-pointer bg-transparent border-none p-0 outline-none flex-shrink-0 rounded-full"
               >
                 {avatar}
@@ -102,12 +102,13 @@ export default function ChatHeader({
                 type="button"
                 className="min-w-0 flex-1 cursor-pointer group text-left bg-transparent border-none p-0 outline-none"
                 onClick={onTitleTap}
-                aria-label={`Open details for ${title}`}
+                aria-label="Conversation details"
               >
                 <h2 className="text-white font-semibold text-[15px] leading-tight truncate transition-colors">
-                  {title}
+                  <span className="md:hidden">{title.slice(0, 2)}</span>
+                  <span className="hidden md:inline">{title}</span>
                 </h2>
-                <div className="text-xs mt-0.5 truncate flex items-center gap-1.5 min-w-0">
+                <div className="hidden md:flex text-xs mt-0.5 truncate items-center gap-1.5 min-w-0">
                   <span className="text-white/55 truncate">{status}</span>
                   <span className="inline-flex items-center gap-1 text-[10px] text-white/35 bg-white/[0.04] border border-white/[0.07] rounded-full px-2 py-px flex-shrink-0">
                     <Lock className="w-2.5 h-2.5 text-emerald-400/70" aria-hidden />
@@ -121,14 +122,15 @@ export default function ChatHeader({
               type="button"
               className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer group text-left bg-transparent border-none p-0 outline-none"
               onClick={onTitleTap}
-              aria-label={`Open details for ${title}`}
+              aria-label="Conversation details"
             >
               {avatar}
               <div className="min-w-0 flex-1">
                 <h2 className="text-white font-semibold text-[15px] leading-tight truncate transition-colors">
-                  {title}
+                  <span className="md:hidden">{title.slice(0, 2)}</span>
+                  <span className="hidden md:inline">{title}</span>
                 </h2>
-                <div className="text-xs mt-0.5 truncate flex items-center gap-1.5 min-w-0">
+                <div className="hidden md:flex text-xs mt-0.5 truncate items-center gap-1.5 min-w-0">
                   <span className="text-white/55 truncate">{status}</span>
                   <span className="inline-flex items-center gap-1 text-[10px] text-white/35 bg-white/[0.04] border border-white/[0.07] rounded-full px-2 py-px flex-shrink-0">
                     <Lock className="w-2.5 h-2.5 text-emerald-400/70" aria-hidden />

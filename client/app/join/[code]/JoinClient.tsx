@@ -28,7 +28,7 @@ export default function JoinClient({ code: initialCode }: { code?: string }) {
   }, [initialCode, router]);
 
   return (
-    <div className="h-full flex items-center justify-center bg-[#07070c] p-6">
+    <div className="h-full min-h-full overflow-y-auto flex items-center justify-center bg-transparent p-6">
       <div className="w-full max-w-sm bg-white/[0.06] border border-white/10 rounded-2xl p-6 text-center">
         <h1 className="text-white font-medium">Group Invite</h1>
         <p className="text-white/50 text-sm mt-1 font-mono break-all">/join/{initialCode}</p>

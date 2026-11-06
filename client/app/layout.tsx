@@ -7,6 +7,7 @@ import { ToastProvider } from "@/components/ToastProvider";
 import { DeviceProvider } from "@/context/DeviceContext";
 import AppLockGate from "@/components/AppLockGate";
 import OfflineBanner from "@/components/OfflineBanner";
+import WebsiteExperience from "@/components/landing/WebsiteExperience";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -48,7 +49,9 @@ export default function RootLayout({
               <ToastProvider>
                 <AppLockGate>
                   <OfflineBanner />
-                  <div id="app-root" className="fixed inset-0 w-full h-full overflow-hidden">{children}</div>
+                  <div id="app-root" className="fixed inset-0 w-full h-full overflow-hidden">
+                    <WebsiteExperience>{children}</WebsiteExperience>
+                  </div>
                 </AppLockGate>
               </ToastProvider>
             </Providers>

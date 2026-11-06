@@ -15,6 +15,7 @@ import {
   Wallet,
   Settings,
   ChevronLeft,
+  Plus,
 } from "lucide-react";
 import type { Chat, User, Channel, StatusGroup } from "@/lib/types";
 import { popHardwareBackHandler } from "@/lib/hardwareBack";
@@ -326,6 +327,7 @@ export default function FlopramShell(props: FlopramShellProps) {
   // The chats page owns its rich identity header + floating compose action,
   // so the shell stays slim there (logo rail only, no duplicate titles).
   const chatsOwnsHeader = tab === "chats" && !secondary;
+  const callsOwnsHeader = secondary === "calls";
   const defaultActions: Partial<Record<Destination, ReactNode>> = {};
   const actions = headerActions?.[tab] ?? defaultActions[tab] ?? null;
 
@@ -352,9 +354,12 @@ export default function FlopramShell(props: FlopramShellProps) {
               <div className="flex-1 min-w-0" />
               <GhostModeButton onOpen={props.onOpenGhost} />
               <GlobalSearch onSelectChat={props.onSelectChat} chats={chats} />
+              <HeaderActionButton onClick={props.onNewChat} label="New conversation">
+                <Plus className="w-5 h-5" />
+              </HeaderActionButton>
             </div>
           </div>
-        ) : (
+        ) : callsOwnsHeader ? null : (
         <div className="safe-area-top flex-shrink-0">
           <div className="flex items-center gap-3 px-5 pt-4 pb-3">
             {secondary ? (
@@ -518,11 +523,14 @@ export default function FlopramShell(props: FlopramShellProps) {
         </div>
 
         {/* Floating dock */}
-        {!secondary && (
-          <FloatingDock
-            tone="blue"
-            activeId={secondary || tab}
-            items={[
+        <FloatingDock
+          tone="blue"
+          activeId={
+            secondary === "settings" || secondary === "files" || secondary === "payments"
+              ? "you"
+              : secondary || tab
+          }
+          items={[
               {
                 id: "chats",
                 label: "Chats",
@@ -540,8 +548,7 @@ export default function FlopramShell(props: FlopramShellProps) {
               if (id === "calls" || id === "assistant") openSecondary(id);
               else goTab(id as Destination);
             }}
-          />
-        )}
+        />
 
         {/* Secondary destinations */}
         {gridOpen && (

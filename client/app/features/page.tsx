@@ -47,7 +47,7 @@ export default function FeaturesPage() {
   const [active, setActive] = useState<Audience>("everyday");
 
   return (
-    <div className="min-h-screen bg-[#050508] text-white flex flex-col">
+    <div className="min-h-screen bg-transparent text-white flex flex-col">
       <div className="sticky top-0 z-20 bg-[#050508]/70 backdrop-blur-xl border-b border-white/[0.06]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">

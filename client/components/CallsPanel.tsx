@@ -307,18 +307,17 @@ export default function CallsPanel({ refreshKey, onCallback, onStartCall }: Call
         />
       </div>
 
-      {/* header */}
-      <div className="relative px-4 sm:px-5 pt-5 pb-3 flex-shrink-0">
-        <div className="flex items-start gap-3">
-          <div className="flex-1 min-w-0">
-            <p className="text-[10px] font-bold tracking-[0.28em] text-cyan-300/80">FLOPRAM</p>
-            <h2 className="text-[22px] font-bold tracking-tight text-white leading-tight mt-1">Calls</h2>
-            <p className="text-[13px] text-white/45 mt-0.5">
-              {calls.length ? `${calls.length} recent${missedCount ? ` · ${missedCount} missed` : ""}` : "Crystal-clear voice and video"}
-            </p>
-          </div>
+      <div className="relative px-4 sm:px-5 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 flex-shrink-0">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => { setSheetQuery(""); setShowStartCall(true); }}
+            className="flex-1 min-w-0 h-11 rounded-full bg-gradient-to-r from-[#2f7bff] via-[#0ea5e9] to-[#22d3ee] text-white text-[14px] font-semibold flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.99] transition-all shadow-[0_14px_36px_-10px_rgba(47,123,255,0.5)]"
+          >
+            <PhoneCall className="w-4 h-4" />
+            Start Call
+          </button>
           <div className="relative flex-shrink-0" ref={menuRef}>
-            <button onClick={() => setShowMenu(!showMenu)} aria-label="Call options" className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 active:scale-95 transition-all">
+            <button onClick={() => setShowMenu(!showMenu)} aria-label="Call options" className="w-11 h-11 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 active:scale-95 transition-all">
               <Settings2 className="w-[18px] h-[18px]" />
             </button>
             {showMenu && (
@@ -336,26 +335,15 @@ export default function CallsPanel({ refreshKey, onCallback, onStartCall }: Call
           </div>
         </div>
 
-        {/* distinctive Start Call action */}
-        <button
-          onClick={() => { setSheetQuery(""); setShowStartCall(true); }}
-          className="mt-4 w-full py-3.5 rounded-full bg-gradient-to-r from-[#2f7bff] via-[#0ea5e9] to-[#22d3ee] text-white text-[15px] font-semibold flex items-center justify-center gap-2.5 hover:brightness-110 active:scale-[0.99] transition-all shadow-[0_14px_36px_-10px_rgba(47,123,255,0.65)]"
-        >
-          <span className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center">
-            <PhoneCall className="w-4 h-4" />
-          </span>
-          Start Call
-        </button>
-
         {/* top tabs */}
-        <div className="mt-3.5 flex gap-1 p-1 rounded-full bg-white/[0.04] border border-white/[0.07]">
+        <div className="mt-2 flex gap-1 p-1 rounded-full bg-white/[0.04] border border-white/[0.07]">
           {tabs.map((t) => (
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
               className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-full text-[13px] font-semibold transition-all active:scale-[0.98] ${
                 tab === t.id
-                  ? "bg-gradient-to-r from-[#2f7bff]/35 to-[#22d3ee]/25 border border-cyan-300/25 text-white shadow-[0_6px_18px_-8px_rgba(47,123,255,0.7)]"
+                  ? "bg-white/[0.1] border border-white/10 text-white shadow-[0_6px_18px_-8px_rgba(47,123,255,0.35)]"
                   : "text-white/45 hover:text-white/75 border border-transparent"
               }`}
             >
@@ -369,7 +357,7 @@ export default function CallsPanel({ refreshKey, onCallback, onStartCall }: Call
           ))}
         </div>
 
-        <div className="relative mt-3">
+        <div className="relative mt-2">
           <Search className="w-4 h-4 text-white/30 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"

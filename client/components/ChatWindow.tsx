@@ -982,12 +982,12 @@ export default function ChatWindow({
             </button>
           </Tooltip>
           {!chat.isGroup ? (
-            <>
+            <span className="hidden md:flex items-center gap-1">
               <Tooltip content="Voice call" side="bottom">
                 <button
                   onClick={() => onOpenCall("voice")}
                   aria-label="Voice call"
-                  className="w-9 h-9 md:w-8 md:h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-all hover:scale-[1.03] active:scale-[0.96]"
+                  className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-all hover:scale-[1.03] active:scale-[0.96]"
                 >
                   <Phone className="w-4 h-4" />
                 </button>
@@ -996,40 +996,44 @@ export default function ChatWindow({
                 <button
                   onClick={() => onOpenCall("video")}
                   aria-label="Video call"
-                  className="w-9 h-9 md:w-8 md:h-8 rounded-full bg-gradient-to-br from-[#3b86ff] to-[#0ea5e9] text-white flex items-center justify-center hover:brightness-110 shadow-[0_8px_20px_-8px_rgba(47,123,255,0.7)] transition-all hover:scale-[1.03] active:scale-[0.96]"
+                  className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 text-white/60 flex items-center justify-center hover:text-white hover:bg-white/10 transition-all hover:scale-[1.03] active:scale-[0.96]"
                 >
                   <Video className="w-4 h-4" />
                 </button>
               </Tooltip>
-            </>
+            </span>
           ) : (
-            <Tooltip content="Group info" side="bottom">
+            <span className="hidden md:block">
+              <Tooltip content="Group info" side="bottom">
+                <button
+                  onClick={onOpenGroupInfo}
+                  aria-label="Group info"
+                  className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/60 hover:text-white hover:scale-[1.03] active:scale-[0.96] transition-all"
+                >
+                  <Info className="w-4 h-4" />
+                </button>
+              </Tooltip>
+            </span>
+          )}
+          <span className="hidden md:block">
+            <Tooltip
+              content={
+                encryptionOn ? "End-to-end encrypted" : "Enable encryption"
+              }
+              side="bottom"
+            >
               <button
-                onClick={onOpenGroupInfo}
-                aria-label="Group info"
-                className="w-9 h-9 md:w-8 md:h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/60 hover:text-white hover:scale-[1.03] active:scale-[0.96] transition-all"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleEncryption();
+                }}
+                className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${encryptionOn ? "bg-emerald-500/15 border-emerald-500/20 text-emerald-400" : "bg-white/[0.06] border-white/10 text-white/30 hover:text-white/60"}`}
+                title={encryptionOn ? "Encrypted" : "Enable encryption"}
               >
-                <Info className="w-4 h-4" />
+                {encryptionOn ? <Lock className="w-4 h-4" /> : <LockOpen className="w-4 h-4" />}
               </button>
             </Tooltip>
-          )}
-          <Tooltip
-            content={
-              encryptionOn ? "End-to-end encrypted" : "Enable encryption"
-            }
-            side="bottom"
-          >
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleEncryption();
-              }}
-              className={`w-9 h-9 md:w-8 md:h-8 rounded-full border flex items-center justify-center transition-colors ${encryptionOn ? "bg-emerald-500/15 border-emerald-500/20 text-emerald-400" : "bg-white/[0.06] border-white/10 text-white/30 hover:text-white/60"}`}
-              title={encryptionOn ? "Encrypted" : "Enable encryption"}
-            >
-              {encryptionOn ? <Lock className="w-4 h-4" /> : <LockOpen className="w-4 h-4" />}
-            </button>
-          </Tooltip>
+          </span>
           <div className="relative" ref={chatMenuRef}>
             <button
               onClick={(e) => {
@@ -1067,6 +1071,42 @@ export default function ChatWindow({
                   <Search className="w-4 h-4" />
                   Search
                 </button>
+                {!chat.isGroup && (
+                  <>
+                    <button
+                      onClick={() => {
+                        setShowChatMenu(false);
+                        onOpenCall("voice");
+                      }}
+                      className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-white/[0.06] text-sm text-white/80 text-left"
+                    >
+                      <Phone className="w-4 h-4" />
+                      Voice call
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowChatMenu(false);
+                        onOpenCall("video");
+                      }}
+                      className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-white/[0.06] text-sm text-white/80 text-left"
+                    >
+                      <Video className="w-4 h-4" />
+                      Video call
+                    </button>
+                  </>
+                )}
+                <button
+                  onClick={() => {
+                    setShowChatMenu(false);
+                    toggleEncryption();
+                  }}
+                  className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-white/[0.06] text-sm text-white/80 text-left"
+                >
+                  {encryptionOn ? <Lock className="w-4 h-4 text-emerald-300" /> : <LockOpen className="w-4 h-4" />}
+                  End-to-end encryption
+                  <span className="ml-auto text-xs text-white/35">{encryptionOn ? "On" : "Off"}</span>
+                </button>
+                <div className="h-px bg-white/[0.06] my-1" />
                 <button
                   onClick={() => {
                     setShowChatMenu(false);

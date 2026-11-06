@@ -211,9 +211,29 @@ export default function ConversationList({
   const [statusQueue, setStatusQueue] = useState<{ groups: StatusGroup[]; start: number } | null>(null);
   const [sheetChat, setSheetChat] = useState<Chat | null>(null);
   const [showComposeMenu, setShowComposeMenu] = useState(false);
+  const [searchVisible, setSearchVisible] = useState(true);
+  const [isNarrowViewport, setIsNarrowViewport] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const listScrollRef = useRef<HTMLDivElement>(null);
   const longPressTimer = useRef<NodeJS.Timeout | null>(null);
   const longPressFired = useRef(false);
   const touchOrigin = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(max-width: 767px)");
+    const updateViewport = () => setIsNarrowViewport(media.matches);
+    updateViewport();
+    media.addEventListener("change", updateViewport);
+    return () => media.removeEventListener("change", updateViewport);
+  }, []);
+
+  const handleListScroll = () => {
+    if (!isNarrowViewport) return;
+    const atTop = (listScrollRef.current?.scrollTop ?? 0) <= 8;
+    const searchFocused = document.activeElement === searchInputRef.current;
+    setSearchVisible(atTop || searchFocused || search.trim().length > 0);
+  };
 
   // Native back closes the chat action sheet first (shell dispatcher).
   useEffect(() => {
@@ -411,10 +431,10 @@ export default function ConversationList({
         onTouchEnd={clearLongPress}
         onTouchCancel={clearLongPress}
         onKeyDown={(e) => { if (e.key === "Enter") onSelectChat(chat); }}
-        className="px-4 py-[3px] cursor-pointer select-none"
+        className="px-3 py-[2px] md:px-4 md:py-[3px] cursor-pointer select-none"
       >
         <div
-          className={`relative overflow-hidden flex gap-3 p-3 rounded-[20px] border transition-all duration-200 active:scale-[0.98] ${
+          className={`relative overflow-hidden flex gap-2.5 md:gap-3 p-2.5 md:p-3 rounded-[18px] md:rounded-[20px] border transition-all duration-200 active:scale-[0.98] ${
             isActive || hasUnread
               ? "bg-gradient-to-br from-sky-500/[0.10] via-white/[0.03] to-transparent border-sky-300/20 shadow-[0_10px_28px_-14px_rgba(56,189,248,0.4)]"
               : "bg-white/[0.025] border-white/[0.06] active:bg-white/[0.05]"
@@ -568,20 +588,20 @@ export default function ConversationList({
 
   return (
     <div className="relative w-full h-full min-h-0 flex flex-col animate-enter">
-      <div className="flex-shrink-0 px-4 pt-2">
+      <div className="relative z-10 flex-shrink-0 px-3 md:px-4 pt-1.5 md:pt-2">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="min-w-0 text-ink-primary font-bold tracking-tight leading-none text-[28px]">Chats</h2>
+          <h2 className="hidden md:block min-w-0 text-ink-primary font-bold tracking-tight leading-none text-[28px]">Chats</h2>
           <button
             onClick={onNewChat}
             aria-label="New conversation"
             title="New conversation"
-            className="h-9 px-2.5 rounded-full bg-white/[0.05] border border-white/10 flex items-center gap-1.5 text-white/70 hover:text-ink-primary hover:bg-white/10 active:scale-95 transition-all flopram-focus flex-shrink-0"
+            className="hidden md:flex h-9 px-2.5 rounded-full bg-white/[0.05] border border-white/10 items-center gap-1.5 text-white/70 hover:text-ink-primary hover:bg-white/10 active:scale-95 transition-all flopram-focus flex-shrink-0"
           >
             <Plus className="w-4 h-4" strokeWidth={2.2} aria-hidden />
             <span className="text-xs font-medium whitespace-nowrap">New chat</span>
           </button>
         </div>
-        <div className="mt-1 flex min-w-0 items-center gap-2">
+        <div className="hidden md:flex mt-1 min-w-0 items-center gap-2">
           <p className="min-w-0 flex-1 truncate text-xs text-white/40">
             Your private conversations
             {unreadChats.length > 0 && (
@@ -600,41 +620,54 @@ export default function ConversationList({
                 <span className="text-[11px] font-medium whitespace-nowrap">Private Vault</span>
               </button>
             )}
+          </div>
+        </div>
+        <div
+          aria-hidden={!searchVisible && isNarrowViewport}
+          className={`overflow-hidden transition-[max-height,opacity,margin] duration-200 md:mt-2.5 ${
+            searchVisible || !isNarrowViewport
+              ? "mt-1.5 max-h-[52px] opacity-100"
+              : "mt-0 max-h-0 opacity-0 pointer-events-none"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="w-4 h-4 text-white/30 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
+              <input
+                ref={searchInputRef}
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onFocus={() => setSearchVisible(true)}
+                placeholder="Search anything..."
+                aria-label="Search conversations, people, channels"
+                tabIndex={searchVisible || !isNarrowViewport ? 0 : -1}
+                className="w-full h-[46px] pl-11 pr-10 rounded-[16px] bg-white/[0.04] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] text-ink-primary text-[14px] placeholder:text-white/30 focus:outline-none focus:border-cyan-300/30 focus:bg-white/[0.06] transition-colors"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  aria-label="Clear search"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-white/60 hover:text-ink-primary active:scale-95 transition-all"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
             <button
               onClick={() => setShowComposeMenu((v) => !v)}
               aria-label={showComposeMenu ? "Close more chat actions" : "More chat actions"}
               aria-expanded={showComposeMenu}
               title="More chat actions"
-              className="w-8 h-8 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 active:scale-95 transition-all flopram-focus"
+              className="w-[46px] h-[46px] rounded-[16px] bg-white/[0.05] border border-white/10 flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 active:scale-95 transition-all flopram-focus flex-shrink-0"
             >
-              <MoreHorizontal className="w-4 h-4" aria-hidden />
+              <MoreHorizontal className="w-5 h-5" aria-hidden />
             </button>
           </div>
         </div>
-        {/* Search portal */}
-        <div className="relative mt-2.5">
-          <Search className="w-4 h-4 text-white/30 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search anything..."
-            aria-label="Search conversations, people, channels"
-            className="w-full h-[48px] pl-11 pr-10 rounded-[18px] bg-white/[0.04] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] text-ink-primary text-[15px] placeholder:text-white/30 focus:outline-none focus:border-cyan-300/30 focus:bg-white/[0.06] transition-colors"
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch("")}
-              aria-label="Clear search"
-              className="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-white/60 hover:text-ink-primary active:scale-95 transition-all"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
         {/* Filters and folders share one scroll rail; All stays pinned as it scrolls. */}
-        <div className="mt-2 flex min-w-0 max-w-full gap-1 overflow-x-auto overscroll-x-contain pb-1 -mx-1 px-1" role="group" aria-label="Conversation filters and folders">
+        <div className="mt-1.5 md:mt-2 flex min-w-0 max-w-full gap-1 overflow-x-auto overscroll-x-contain pb-1 -mx-1 px-1" role="group" aria-label="Conversation filters and folders">
           {rail.map((f, index) => {
             const selected = view === f.id;
             return (
@@ -682,7 +715,7 @@ export default function ConversationList({
       </div>
 
       {/* Scrollable tiles */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-28">
+      <div ref={listScrollRef} onScroll={handleListScroll} className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-28">
         {loading ? (
           <CardSkeletons count={6} />
         ) : view === "contacts" ? (
@@ -813,7 +846,22 @@ export default function ConversationList({
         />
       )}
       {showComposeMenu && (
-        <div className="absolute top-[76px] right-4 z-20 w-56 rounded-3xl border border-white/10 bg-[#060b16]/95 backdrop-blur-2xl shadow-[0_24px_60px_-16px_rgba(0,0,0,0.85)] p-1.5 animate-pop-in" role="menu" aria-label="More chat actions">
+        <div className="absolute top-[68px] md:top-[148px] right-3 md:right-4 z-20 w-56 rounded-3xl border border-white/10 bg-[#060b16]/95 backdrop-blur-2xl shadow-[0_24px_60px_-16px_rgba(0,0,0,0.85)] p-1.5 animate-pop-in" role="menu" aria-label="More chat actions">
+          {onOpenSaved && (
+            <button
+              role="menuitem"
+              onClick={() => { setShowComposeMenu(false); onOpenSaved(); }}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] active:scale-[0.99] transition-all text-left"
+            >
+              <span className="w-9 h-9 rounded-2xl bg-sky-500/15 border border-sky-300/15 flex items-center justify-center flex-shrink-0">
+                <Lock className="w-4 h-4 text-sky-200" />
+              </span>
+              <span>
+                <span className="block text-sm font-medium text-ink-primary">Private Vault</span>
+                <span className="block text-[11px] text-white/40">Saved messages</span>
+              </span>
+            </button>
+          )}
           <button
             role="menuitem"
             onClick={() => { setShowComposeMenu(false); onNewChat(); }}

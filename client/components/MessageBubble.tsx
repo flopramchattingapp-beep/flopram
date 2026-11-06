@@ -2,6 +2,7 @@
 
 import { Message } from "@/lib/types";
 import { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { MapPin, GitBranch, Bell, Bookmark, Languages, Timer, Pin, Pencil, Repeat, Reply, Forward, MoreVertical, Check, CheckCheck, Star, SmilePlus, AlertCircle, Trash2, Copy } from "lucide-react";
 import { useDeviceContext } from "@/context/DeviceContext";
 import ArchiveFog from "./ArchiveFog";
@@ -572,18 +573,18 @@ export default function MessageBubble({
 
                 if (isSending) {
                   return (
-                    <Check className="w-4 h-4 text-white/60 animate-pulse" aria-label="Sending" />
+                    <Check className="w-4 h-4 text-white drop-shadow-[0_1px_2px_rgba(2,8,24,0.9)] animate-pulse" aria-label="Sending" strokeWidth={2.8} />
                   );
                 }
 
                 if (othersRead) {
                   return (
-                    <CheckCheck className="w-[17px] h-[17px] text-white" aria-label="Read" />
+                    <CheckCheck className="w-[17px] h-[17px] text-white drop-shadow-[0_1px_2px_rgba(2,8,24,0.9)]" aria-label="Read" strokeWidth={2.8} />
                   );
                 }
 
                 return (
-                  <CheckCheck className="w-[17px] h-[17px] text-white/55" aria-label="Sent" />
+                  <CheckCheck className="w-[17px] h-[17px] text-[#d9eaff] drop-shadow-[0_1px_2px_rgba(2,8,24,0.9)]" aria-label="Sent" strokeWidth={2.8} />
                 );
               })()}
             </div>
@@ -714,12 +715,16 @@ export default function MessageBubble({
           </div>
         )}
 
-        {showMenu && isMobile && (
-          <div className="fixed inset-0 z-50 flex items-end justify-center" onClick={() => setShowMenu(false)} role="dialog" aria-label="Message actions" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setShowMenu(false); setShowActions(false); } }}>
+        {showMenu && isMobile && typeof document !== "undefined" && createPortal(
+          <div className="fixed inset-0 z-[100] flex items-end justify-center" onClick={() => setShowMenu(false)} role="dialog" aria-modal="true" aria-label="Message actions" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setShowMenu(false); setShowActions(false); } }}>
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
             <div
               ref={menuRef}
-              className="relative w-full bg-[#0d1324] border-t border-white/10 rounded-t-3xl p-3 pb-8 animate-sheet-up max-h-[70vh] overflow-y-auto"
+              className="relative w-full sm:max-w-md bg-[#0d1324] border-t border-white/10 rounded-t-3xl p-3 animate-sheet-up overflow-y-auto overscroll-contain"
+              style={{
+                maxHeight: "min(80dvh, calc(100dvh - env(safe-area-inset-top, 0px) - 1rem))",
+                paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 1rem)",
+              }}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="w-12 h-1.5 bg-white/15 rounded-full mx-auto mb-2" />
@@ -737,7 +742,8 @@ export default function MessageBubble({
                 </button>
               ))}
             </div>
-          </div>
+          </div>,
+          document.body,
         )}
       </div>
     </div>

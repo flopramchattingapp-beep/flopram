@@ -2589,13 +2589,13 @@ export default function SettingsPanel({
           }}
         />
       </div>
-      <div className="relative px-4 sm:px-5 pt-5 pb-3 flex-shrink-0">
-        <p className="text-[10px] font-bold tracking-[0.28em] text-cyan-300/80">FLOPRAM</p>
-        <h2 className="text-[22px] font-bold tracking-tight text-white leading-tight mt-1">
+      <div className="relative px-3 sm:px-5 pt-2 md:pt-5 pb-2 md:pb-3 flex-shrink-0">
+        <p className="hidden md:block text-[10px] font-bold tracking-[0.28em] text-cyan-300/80">FLOPRAM</p>
+        <h2 className="hidden md:block text-[22px] font-bold tracking-tight text-white leading-tight mt-1">
           Settings
         </h2>
-        <p className="text-[13px] text-white/45 mt-0.5">Make Flopram yours.</p>
-        <div className="relative mt-3">
+        <p className="hidden md:block text-[13px] text-white/45 mt-0.5">Make Flopram yours.</p>
+        <div className="relative mt-0 md:mt-3">
           <svg className="w-4 h-4 text-white/30 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
           <input
             type="text"

@@ -28,13 +28,13 @@ function webviewInfo(): string {
 /** Cosmic auth shell: nebula, stars, wordmark, glass card. Scrolls on short screens. */
 function AuthShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="h-full overflow-y-auto bg-[#04060d] relative">
+    <div className="h-full overflow-y-auto bg-transparent relative">
       <div className="absolute inset-0 pointer-events-none" aria-hidden>
         <div
           className="absolute inset-0"
           style={{
             background:
-              "radial-gradient(110% 55% at 50% -10%, rgba(47,123,255,0.22), transparent 60%), radial-gradient(80% 45% at 85% 110%, rgba(139,92,246,0.14), transparent 60%), radial-gradient(60% 35% at 10% 100%, rgba(34,211,238,0.1), transparent 60%), linear-gradient(180deg, #070b16 0%, #04060d 55%, #020409 100%)",
+              "radial-gradient(110% 55% at 50% -10%, rgba(47,123,255,0.16), transparent 60%), radial-gradient(80% 45% at 85% 110%, rgba(139,92,246,0.12), transparent 60%), radial-gradient(60% 35% at 10% 100%, rgba(34,211,238,0.08), transparent 60%), linear-gradient(180deg, rgba(7,11,22,.86) 0%, rgba(4,6,13,.83) 55%, rgba(2,4,9,.78) 100%)",
           }}
         />
         <div
