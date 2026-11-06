@@ -10,6 +10,12 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
 function base64ToArrayBuffer(base64: string): ArrayBuffer {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
@@ -19,9 +25,38 @@ function base64ToArrayBuffer(base64: string): ArrayBuffer {
   return bytes.buffer;
 }
 
-async function importKey(rawKey: string): Promise<CryptoKey> {
-  const keyData = base64ToArrayBuffer(rawKey);
-  return crypto.subtle.importKey("raw", keyData, { name: ALGORITHM }, false, ["encrypt", "decrypt"]);
+function base64ToBytes(base64: string): Uint8Array {
+  return new Uint8Array(base64ToArrayBuffer(base64));
+}
+
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
+
+function toUint8Array(value: Uint8Array | ArrayBuffer | string | null | undefined): Uint8Array {
+  if (value == null) return new Uint8Array();
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return new Uint8Array();
+    try {
+      const binary = atob(trimmed);
+      const out = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+      return out;
+    } catch {
+      return new TextEncoder().encode(trimmed);
+    }
+  }
+  return new Uint8Array(value as any);
+}
+
+async function importKey(rawKey: string | Uint8Array): Promise<CryptoKey> {
+  const keyData = toUint8Array(rawKey);
+  return crypto.subtle.importKey("raw", toArrayBuffer(keyData), { name: ALGORITHM }, false, ["encrypt", "decrypt"]);
 }
 
 export async function generateChatKey(): Promise<string> {
@@ -34,21 +69,20 @@ export async function encryptMessage(plaintext: string, chatKey: string): Promis
   const key = await importKey(chatKey);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encoded = new TextEncoder().encode(plaintext);
-  const ciphertext = await crypto.subtle.encrypt({ name: ALGORITHM, iv }, key, encoded);
+  const ciphertext = await crypto.subtle.encrypt({ name: ALGORITHM, iv: toArrayBuffer(iv) }, key, toArrayBuffer(encoded));
   const combined = new Uint8Array(iv.length + new Uint8Array(ciphertext).length);
   combined.set(iv, 0);
   combined.set(new Uint8Array(ciphertext), iv.length);
-  return arrayBufferToBase64(combined.buffer);
+  return bytesToBase64(combined);
 }
 
 export async function decryptMessage(ciphertext: string, chatKey: string): Promise<string> {
   try {
     const key = await importKey(chatKey);
-    const data = base64ToArrayBuffer(ciphertext);
-    const combined = new Uint8Array(data);
-    const iv = combined.slice(0, 12);
-    const encrypted = combined.slice(12);
-    const decrypted = await crypto.subtle.decrypt({ name: ALGORITHM, iv }, key, encrypted);
+    const data = base64ToBytes(ciphertext);
+    const iv = data.slice(0, 12);
+    const encrypted = data.slice(12);
+    const decrypted = await crypto.subtle.decrypt({ name: ALGORITHM, iv: toArrayBuffer(iv) }, key, toArrayBuffer(encrypted));
     return new TextDecoder().decode(decrypted);
   } catch {
     return "[encrypted message]";
@@ -87,20 +121,21 @@ export function setEncryptionEnabled(chatId: string, enabled: boolean): void {
 }
 
 // DarkWeb & Ephemeral - memory-only keys, no localStorage, auto-wipe
-const ephemeralKeys = new Map<string, string>(); // chatId/roomId -> key (memory only)
-const onionKeys = new Map<string, string>();
+const ephemeralKeys = new Map<string, Uint8Array>();
+const onionKeys = new Map<string, Uint8Array>();
 
-export function setEphemeralKey(id: string, key: string): void {
-  ephemeralKeys.set(id, key);
+export function setEphemeralKey(id: string, key: Uint8Array | string): void {
+  ephemeralKeys.set(id, toUint8Array(key));
 }
-export function getEphemeralKey(id: string): string | null {
+export function getEphemeralKey(id: string): Uint8Array | null {
   return ephemeralKeys.get(id) || null;
 }
 export function wipeEphemeralKey(id: string): void {
-  const k = ephemeralKeys.get(id);
-  if (k) {
-    // Overwrite memory
-    ephemeralKeys.set(id, crypto.getRandomValues(new Uint8Array(32)).toString());
+  const key = ephemeralKeys.get(id);
+  if (key) {
+    // Overwrite memory before dropping the key.
+    const scrub = crypto.getRandomValues(new Uint8Array(32));
+    for (let i = 0; i < Math.min(key.length, scrub.length); i++) key[i] = scrub[i];
     ephemeralKeys.delete(id);
   }
   onionKeys.delete(id);
@@ -110,32 +145,74 @@ export function wipeAllEphemeral(): void {
   onionKeys.clear();
 }
 
-export async function generateEphemeralKey(): Promise<string> {
-  return generateChatKey(); // 256-bit
+export function generateEphemeralKey(): Uint8Array {
+  return crypto.getRandomValues(new Uint8Array(32));
 }
 
-export async function deriveDarkKey(code: string, onion?: string | null): Promise<string> {
-  const data = new TextEncoder().encode((code || "") + (onion || ""));
-  const hash = await crypto.subtle.digest("SHA-256", data);
-  return arrayBufferToBase64(hash);
+export async function deriveDarkKey(code: string, salt?: Uint8Array | string | null): Promise<Uint8Array> {
+  const seed = new TextEncoder().encode(`${code || ""}:${bytesToBase64(toUint8Array(salt ?? new Uint8Array()))}`);
+  const hash = await crypto.subtle.digest("SHA-256", toArrayBuffer(seed));
+  return new Uint8Array(hash);
 }
 
-export async function encryptEphemeral(plaintext: string, ephemeralKey: string): Promise<string> {
-  // Same as encryptMessage but uses ephemeral key from memory
-  return encryptMessage(plaintext, ephemeralKey);
+export type EphemeralPayload = { ciphertext: Uint8Array; iv: Uint8Array; tag: Uint8Array };
+
+export async function encryptEphemeral(plaintext: string, ephemeralKey: Uint8Array | string): Promise<EphemeralPayload> {
+  const key = await importKey(ephemeralKey);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encoded = new TextEncoder().encode(plaintext);
+  const sealed = new Uint8Array(await crypto.subtle.encrypt(
+    { name: ALGORITHM, iv: toArrayBuffer(iv) },
+    key,
+    toArrayBuffer(encoded)
+  ));
+  const ciphertext = sealed.slice(0, sealed.length - 16);
+  const tag = sealed.slice(sealed.length - 16);
+  return { ciphertext, iv, tag };
 }
-export async function decryptEphemeral(ciphertext: string, ephemeralKey: string): Promise<string> {
-  return decryptMessage(ciphertext, ephemeralKey);
+
+export function serializeEphemeral(payload: EphemeralPayload): string {
+  const combined = new Uint8Array(payload.iv.length + payload.ciphertext.length + payload.tag.length);
+  combined.set(payload.iv, 0);
+  combined.set(payload.ciphertext, payload.iv.length);
+  combined.set(payload.tag, payload.iv.length + payload.ciphertext.length);
+  return bytesToBase64(combined);
+}
+
+export async function decryptEphemeral(payload: string | String | { ciphertext: Uint8Array | string; iv: Uint8Array | string; tag: Uint8Array | string }, ephemeralKey: Uint8Array | string): Promise<string> {
+  const key = await importKey(ephemeralKey);
+
+  let iv: Uint8Array;
+  let ciphertext: Uint8Array;
+  let tag: Uint8Array;
+
+  if (payload && typeof payload === "object" && ("ciphertext" in payload || "iv" in payload || "tag" in payload)) {
+    iv = toUint8Array((payload as any).iv ?? new Uint8Array(12));
+    ciphertext = toUint8Array((payload as any).ciphertext ?? new Uint8Array());
+    tag = toUint8Array((payload as any).tag ?? new Uint8Array());
+  } else {
+    const raw = toUint8Array(typeof payload === "string" ? payload : String(payload ?? ""));
+    if (raw.length < 28) throw new Error("Invalid ephemeral payload");
+    iv = raw.slice(0, 12);
+    ciphertext = raw.slice(12, raw.length - 16);
+    tag = raw.slice(raw.length - 16);
+  }
+
+  const sealed = new Uint8Array(ciphertext.length + tag.length);
+  sealed.set(ciphertext, 0);
+  sealed.set(tag, ciphertext.length);
+
+  try {
+    const decrypted = await crypto.subtle.decrypt({ name: ALGORITHM, iv: toArrayBuffer(iv) }, key, toArrayBuffer(sealed));
+    return new TextDecoder().decode(decrypted);
+  } catch {
+    throw new Error("Unable to decrypt ephemeral payload");
+  }
 }
 
 // Onion routing simulation: 3-layer encrypt for darkweb (entry -> middle -> exit)
 export async function onionEncrypt(plaintext: string, roomKey: string): Promise<{ ciphertext: string; hops: string[] }> {
-  // For embedded darkweb, we simulate 3 hops by encrypting 3 times with derived keys
-  const hopKeys = [
-    await generateChatKey(),
-    await generateChatKey(),
-    await generateChatKey(),
-  ];
+  const hopKeys = [await generateChatKey(), await generateChatKey(), await generateChatKey()];
   let ct = plaintext;
   for (const hk of hopKeys) {
     ct = await encryptMessage(ct, hk);
@@ -146,7 +223,6 @@ export async function onionEncrypt(plaintext: string, roomKey: string): Promise<
 }
 export async function onionDecrypt(ciphertext: string, roomKey: string): Promise<string> {
   try {
-    // Client decrypts with roomKey, hops are just UI
     return await decryptMessage(ciphertext, roomKey);
   } catch {
     return "[dark message]";

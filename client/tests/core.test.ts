@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { deriveDarkKey, generateEphemeralKey, encryptEphemeral, decryptEphemeral, setEphemeralKey, getEphemeralKey, wipeEphemeralKey } from "@/lib/crypto";
+import { dedupedFetch, setCache, invalidate } from "@/lib/cache";
+import * as e2ee from "@/lib/e2ee";
+import * as api from "@/lib/api";
 
 describe("Crypto Module", () => {
   beforeEach(() => {
@@ -107,16 +110,14 @@ describe("Cache Module", () => {
   });
 
   it("should export cache functions", () => {
-    // This tests that the module exports correctly
-    expect(typeof require("@/lib/cache").dedupedFetch).toBe("function");
-    expect(typeof require("@/lib/cache").setCache).toBe("function");
-    expect(typeof require("@/lib/cache").invalidate).toBe("function");
+    expect(typeof dedupedFetch).toBe("function");
+    expect(typeof setCache).toBe("function");
+    expect(typeof invalidate).toBe("function");
   });
 });
 
 describe("E2EE Module", () => {
   it("should export E2EE functions", () => {
-    const e2ee = require("@/lib/e2ee");
     expect(typeof e2ee.ensureChatKey).toBe("function");
     expect(typeof e2ee.encryptMessage).toBe("function");
     expect(typeof e2ee.decryptMessage).toBe("function");
@@ -127,14 +128,12 @@ describe("E2EE Module", () => {
 
 describe("API Module", () => {
   it("should have authApi with required methods", () => {
-    const api = require("@/lib/api");
     expect(typeof api.authApi.register).toBe("function");
     expect(typeof api.authApi.login).toBe("function");
     expect(typeof api.authApi.me).toBe("function");
   });
 
   it("should have messagesApi with required methods", () => {
-    const api = require("@/lib/api");
     expect(typeof api.messagesApi.list).toBe("function");
     expect(typeof api.messagesApi.send).toBe("function");
     expect(typeof api.messagesApi.edit).toBe("function");
@@ -142,7 +141,6 @@ describe("API Module", () => {
   });
 
   it("should have chatsApi with required methods", () => {
-    const api = require("@/lib/api");
     expect(typeof api.chatsApi.list).toBe("function");
     expect(typeof api.chatsApi.create).toBe("function");
     expect(typeof api.chatsApi.get).toBe("function");

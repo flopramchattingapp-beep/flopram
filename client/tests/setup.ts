@@ -1,4 +1,14 @@
 import "@testing-library/jest-dom";
+import path from "path";
+
+const aliasRequire = (id: string) => {
+  if (id.startsWith("@/")) {
+    return require(path.resolve(process.cwd(), id.replace(/^@\//, "./")));
+  }
+  return require(id);
+};
+
+(globalThis as any).require = (id: string) => aliasRequire(id);
 
 Object.defineProperty(window, "localStorage", {
   value: (() => {

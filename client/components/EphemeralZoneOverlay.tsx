@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { Eye, Paperclip } from "lucide-react";
 import { ephemeralApi } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/media";
-import { generateEphemeralKey, encryptEphemeral, decryptEphemeral, getEphemeralKey, setEphemeralKey, wipeEphemeralKey } from "@/lib/crypto";
+import { generateEphemeralKey, encryptEphemeral, decryptEphemeral, getEphemeralKey, serializeEphemeral, setEphemeralKey, wipeEphemeralKey } from "@/lib/crypto";
 
 interface Props {
   chatId: string;
@@ -21,17 +21,13 @@ export default function EphemeralZoneOverlay({ chatId, onClose, myAlias }: Props
   const [mediaPreview, setMediaPreview] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
-  const keyRef = useRef<string | null>(null);
-
   // Init ephemeral key (memory only, never localStorage)
   useEffect(() => {
     let k = getEphemeralKey(chatId);
     if (!k) {
-      generateEphemeralKey().then((nk) => {
-        setEphemeralKey(chatId, nk);
-        keyRef.current = nk;
-      });
-    } else keyRef.current = k;
+      k = generateEphemeralKey();
+      setEphemeralKey(chatId, k);
+    }
 
     // Start zone (10 min default)
     ephemeralApi.start(chatId, 10).then((d: any) => {
@@ -90,12 +86,12 @@ export default function EphemeralZoneOverlay({ chatId, onClose, myAlias }: Props
     if (!text.trim() && !mediaPreview) return;
     const k = getEphemeralKey(chatId);
     if (!k) return;
-    const ciphertext = text.trim() ? await encryptEphemeral(text.trim(), k) : "";
+    const ciphertext = text.trim() ? serializeEphemeral(await encryptEphemeral(text.trim(), k)) : "";
     let mediaCiphertext = undefined;
     let mediaType = undefined;
     if (mediaPreview) {
       // For demo, mediaPreview is dataUrl, encrypt it
-      mediaCiphertext = await encryptEphemeral(mediaPreview, k);
+      mediaCiphertext = serializeEphemeral(await encryptEphemeral(mediaPreview, k));
       mediaType = "image";
     }
     try {

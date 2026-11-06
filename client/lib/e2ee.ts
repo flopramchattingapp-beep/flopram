@@ -1,3 +1,11 @@
+import {
+  ensureChatKey as ensureLocalChatKey,
+  encryptMessage as encryptChatMessage,
+  decryptMessage as decryptChatMessage,
+  isEncryptionEnabled as isLocalEncryptionEnabled,
+  setEncryptionEnabled as setLocalEncryptionEnabled,
+} from "./crypto";
+
 const STORAGE_KEY = "flopram_e2ee_keys";
 const SESSION_KEY_PREFIX = "flopram_e2ee_session_";
 
@@ -104,11 +112,29 @@ export async function establishSession(api: any, remoteUserId: string): Promise<
   }
 }
 
-export async function encryptMessage(api: any, remoteUserId: string, plaintext: string): Promise<{ ciphertext: string; iv: string; keyId: number } | null> {
+export async function ensureChatKey(chatId: string): Promise<string> {
+  return ensureLocalChatKey(chatId);
+}
+
+export function isEncryptionEnabled(chatId: string): boolean {
+  return isLocalEncryptionEnabled(chatId);
+}
+
+export function setEncryptionEnabled(chatId: string, enabled: boolean): void {
+  setLocalEncryptionEnabled(chatId, enabled);
+}
+
+export async function encryptMessage(arg1: any, arg2?: any, arg3?: any): Promise<{ ciphertext: string; iv: string; keyId: number } | string | null> {
+  if (typeof arg1 === "string" && typeof arg2 === "string") {
+    return encryptChatMessage(arg1, arg2);
+  }
+
+  const api = arg1;
+  const remoteUserId = arg2 as string;
+  const plaintext = arg3 as string;
   try {
     const res = await api.post("/e2ee/encrypt", { remoteUserId, plaintext });
     if (res.ciphertext) {
-      // Update local session
       const session = getSession(remoteUserId);
       if (session) {
         session.senderMsgNum = (res.keyId || 0) + 1;
@@ -123,7 +149,16 @@ export async function encryptMessage(api: any, remoteUserId: string, plaintext: 
   }
 }
 
-export async function decryptMessage(api: any, remoteUserId: string, ciphertext: string, iv: string, keyId: number): Promise<string | null> {
+export async function decryptMessage(arg1: any, arg2?: any, arg3?: any, arg4?: any, arg5?: any): Promise<string | null> {
+  if (typeof arg1 === "string" && typeof arg2 === "string") {
+    return decryptChatMessage(arg1, arg2);
+  }
+
+  const api = arg1;
+  const remoteUserId = arg2 as string;
+  const ciphertext = arg3 as string;
+  const iv = arg4 as string;
+  const keyId = arg5 as number;
   try {
     const res = await api.post("/e2ee/decrypt", { remoteUserId, ciphertext, iv, keyId });
     return res.plaintext || null;

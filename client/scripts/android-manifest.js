@@ -10,15 +10,19 @@ const fs = require("fs");
 const path = require("path");
 
 const PERMISSIONS = [
+  "android.permission.INTERNET",
   "android.permission.CAMERA",
   "android.permission.RECORD_AUDIO",
   "android.permission.MODIFY_AUDIO_SETTINGS",
+  "android.permission.READ_CONTACTS",
+  "android.permission.POST_NOTIFICATIONS",
   "android.permission.VIBRATE",
   "android.permission.BLUETOOTH_CONNECT",
 ];
 
 const FEATURES = [
   '<uses-feature android:name="android.hardware.camera" android:required="false" />',
+  '<uses-feature android:name="android.hardware.camera.any" android:required="false" />',
   '<uses-feature android:name="android.hardware.microphone" android:required="false" />',
 ];
 
@@ -36,7 +40,32 @@ async function main() {
       console.warn("[android-manifest] unexpected manifest shape, skipping");
       return;
     }
+
     let changed = false;
+
+    const shareTarget = `
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>`;
+
+    if (!s.includes("android.intent.action.SEND")) {
+      s = s.replace(
+        "</activity>",
+        `${shareTarget}\n        </activity>`
+      );
+      changed = true;
+    }
+
     for (const p of PERMISSIONS) {
       if (!s.includes(p)) {
         s = s.replace(

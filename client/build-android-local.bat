@@ -1,24 +1,25 @@
 @echo off
 setlocal
 pushd "%~dp0"
-echo === FLOPRAM Android Local Builder (no Gradle, no GitHub billing) ===
+echo === FLOPRAM Android local debug build (no GitHub Actions required) ===
+echo This test APK is debug-signed and must not be published as an update.
 echo.
 
-REM 1) Web build (static export for Capacitor)
 set TAURI=true
 set NEXT_PUBLIC_API_URL=https://flopram.onrender.com
-echo [1/4] Building web...
+if "%ANDROID_HOME%"=="" set ANDROID_HOME=C:\Android
+if "%ANDROID_SDK_ROOT%"=="" set ANDROID_SDK_ROOT=%ANDROID_HOME%
+
+echo [1/4] Building the static web app...
 call npm run build
 if errorlevel 1 (
   echo Web build failed.
   popd
   exit /b 1
 )
-REM Strip previous downloads so they are not bundled into the APK
 if exist out\downloads rmdir /s /q out\downloads
 
-REM 2) Capacitor sync + branding
-echo [2/4] Syncing Capacitor...
+echo [2/4] Preparing Capacitor Android project...
 if not exist android (
   call npx cap add android
   if errorlevel 1 (
@@ -27,27 +28,40 @@ if not exist android (
   )
 )
 call npm run android:icons
+if errorlevel 1 goto failed
 call npm run android:manifest
+if errorlevel 1 goto failed
 call npm run android:colors
+if errorlevel 1 goto failed
 call npx cap sync android
-if errorlevel 1 (
-  echo Capacitor sync failed.
-  popd
-  exit /b 1
-)
+if errorlevel 1 goto failed
 
-REM 3) Assemble + sign + publish (manual pipeline, needs ANDROID_HOME SDK)
-echo [3/4] Assembling APK...
-if "%ANDROID_HOME%"=="" set ANDROID_HOME=C:\Android
-powershell -ExecutionPolicy Bypass -File "scripts\manual-apk\build-all.ps1"
+echo [3/4] Building with the Android Gradle wrapper...
+pushd android
+call gradlew.bat --no-daemon clean assembleDebug
 if errorlevel 1 (
-  echo APK assembly failed. For SDK setup see README notes (sdkmanager platform-tools, platforms;android-34, build-tools;34.0.0).
   popd
-  exit /b 1
+  goto failed
 )
+popd
 
-echo [4/4] Done! Test it, then publish:
-echo   git add public\downloads ^&^& git commit -m "chore: add Flopram Android APK [skip ci]" ^&^& git push
-echo Or run: ..\publish-downloads.bat
+echo [4/4] Verifying the debug APK...
+set APK=android\app\build\outputs\apk\debug\app-debug.apk
+if not exist "%APK%" (
+  echo Gradle completed but the expected APK was not created.
+  goto failed
+)
+if exist "%ANDROID_HOME%\build-tools\34.0.0\apksigner.bat" (
+  call "%ANDROID_HOME%\build-tools\34.0.0\apksigner.bat" verify "%APK%"
+  if errorlevel 1 goto failed
+)
+echo.
+echo Debug APK ready: %CD%\%APK%
+echo It is for device testing only. Release APK signing and publishing remain separate.
 popd
 exit /b 0
+
+:failed
+echo Android build failed. See the first Gradle or Capacitor error above.
+popd
+exit /b 1

@@ -15,9 +15,12 @@ import {
   Globe,
   Laptop,
   Menu,
+  MessageCircle,
   Monitor,
+  Sparkles,
   Smartphone,
   Terminal,
+  UsersRound,
   X,
 } from "lucide-react";
 
@@ -126,19 +129,59 @@ export default function Home() {
   const router = useRouter();
   const { isNative } = useDeviceContext();
 
-  // Installed apps (Tauri desktop, Capacitor mobile) are messaging apps from
-  // first launch — show sign-up first, then onboarding, never the marketing site.
+  // Installed apps open the messaging shell directly after the first visit.
   useEffect(() => {
     if (!isNative) return;
     const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
-    if (!token) router.replace("/register");
-    else router.replace("/chat");
+    if (token) router.replace("/chat");
   }, [isNative, router]);
 
   if (isNative) {
     return (
-      <div className="flex h-full items-center justify-center bg-[#05060a]">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/10 border-t-brand-500" />
+      <div className="relative flex h-full flex-col overflow-y-auto bg-[#05060a] px-6 pb-10 pt-[max(2rem,env(safe-area-inset-top))] text-white">
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(47,123,255,0.22),transparent_52%),radial-gradient(ellipse_at_100%_100%,rgba(34,211,238,0.1),transparent_45%)]" />
+        <main className="relative mx-auto flex w-full max-w-md flex-1 flex-col justify-center">
+          <div className="mb-10 flex flex-col items-center text-center">
+            <div className="mb-6 rounded-[2rem] border border-white/10 bg-white/[0.06] p-4 shadow-[0_20px_70px_-24px_rgba(47,123,255,0.7)]">
+              <Logo size="lg" />
+            </div>
+            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-cyan-200/75">Welcome to</p>
+            <h1 className="mt-2 text-4xl font-semibold tracking-tight">Flopram</h1>
+            <p className="mt-3 max-w-xs text-sm leading-6 text-white/55">
+              A calmer place for conversations, calls, and the moments you share.
+            </p>
+          </div>
+
+          <div className="mb-8 grid grid-cols-3 gap-2 text-center text-[11px] text-white/60">
+            {[
+              { icon: MessageCircle, label: "Private chats" },
+              { icon: UsersRound, label: "Your people" },
+              { icon: Sparkles, label: "Made for mobile" },
+            ].map(({ icon: Icon, label }) => (
+              <div key={label} className="rounded-2xl border border-white/[0.08] bg-white/[0.035] px-2 py-4">
+                <Icon className="mx-auto mb-2 h-5 w-5 text-cyan-200" aria-hidden="true" />
+                {label}
+              </div>
+            ))}
+          </div>
+
+          <Link
+            href="/register"
+            className="flex min-h-14 items-center justify-center rounded-full bg-gradient-to-r from-[#2f7bff] to-[#0ea5e9] px-6 text-sm font-semibold shadow-[0_14px_36px_-10px_rgba(47,123,255,0.65)] transition hover:brightness-110"
+          >
+            Create your account
+            <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
+          </Link>
+          <Link
+            href="/login"
+            className="mt-3 flex min-h-12 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-sm font-medium text-white/80 transition hover:bg-white/[0.08]"
+          >
+            I already have an account
+          </Link>
+          <p className="mt-6 text-center text-xs text-white/35">
+            Start with the essentials. Camera, microphone, and location access are requested only when you use those features.
+          </p>
+        </main>
       </div>
     );
   }

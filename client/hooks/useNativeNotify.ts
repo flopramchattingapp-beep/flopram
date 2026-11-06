@@ -5,6 +5,16 @@ import { Capacitor } from "@capacitor/core";
 
 export const NATIVE_OPEN_CHAT_EVENT = "flopram:open-chat";
 
+export async function requestNativeNotificationPermission(): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return false;
+  const { LocalNotifications } = await import("@capacitor/local-notifications");
+  let permission = await LocalNotifications.checkPermissions();
+  if (permission.display === "prompt") {
+    permission = await LocalNotifications.requestPermissions();
+  }
+  return permission.display === "granted";
+}
+
 /**
  * Real-time alerts on native shells (Capacitor) via local notifications.
  * Fires for incoming messages/calls while the app is hidden or in the
@@ -22,9 +32,6 @@ export function useNativeNotify() {
         if (!Capacitor.isNativePlatform()) return;
         const { LocalNotifications } = await import("@capacitor/local-notifications");
         const perm = await LocalNotifications.checkPermissions();
-        if (perm.display === "prompt") {
-          await LocalNotifications.requestPermissions();
-        }
         await LocalNotifications.createChannel({
           id: "flopram-messages",
           name: "Messages",
@@ -33,7 +40,7 @@ export function useNativeNotify() {
           visibility: 1,
           vibration: true,
         }).catch(() => {});
-        if (!cancelled) readyRef.current = true;
+        if (!cancelled) readyRef.current = perm.display === "granted";
         await LocalNotifications.addListener(
           "localNotificationActionPerformed",
           (action: any) => {
@@ -45,7 +52,9 @@ export function useNativeNotify() {
             }
           }
         ).catch(() => {});
-      } catch {}
+      } catch (error) {
+        console.error("Native notification setup failed:", error);
+      }
     })();
     return () => {
       cancelled = true;

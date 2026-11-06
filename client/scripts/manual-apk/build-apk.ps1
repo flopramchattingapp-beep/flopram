@@ -313,9 +313,12 @@ if (($Stage -eq "all" -or $Stage -eq "sign") -and -not (Stage-Done "sign")) {
   if ($LASTEXITCODE -ne 0) { throw "zipalign failed" }
   $apksigner = Join-Path $BT "apksigner.bat"
   $final = Join-Path $WORK "Flopram-$VERNAME-android.apk"
-  $ksPw = if ($env:KS_PW) { $env:KS_PW } else { "m2fitLQhSYHpcIWXETwj6R5o0ze7C1gl" }
-  $keyPw = if ($env:KEY_PW) { $env:KEY_PW } else { "5H24yaKPb3Ld6wM0o9grUZYvN1nxme8X" }
-  & $apksigner sign --ks "C:\Users\REALTECH\Favorites\FLOPRAM-main\flopram-release-keys\flopram-release.jks" --ks-pass "pass:$ksPw" --key-pass "pass:$keyPw" --out $final $aligned
+  $ksPw = $env:KS_PW
+  $keyPw = $env:KEY_PW
+  if ([string]::IsNullOrWhiteSpace($ksPw) -or [string]::IsNullOrWhiteSpace($keyPw)) { throw "Set KS_PW and KEY_PW in the environment to sign a release APK." }
+  if (-not (Test-Path -LiteralPath $KEYSTORE)) { throw "Release keystore not found: $KEYSTORE" }
+  $keyAlias = if ($env:KEY_ALIAS) { $env:KEY_ALIAS } else { "flopram" }
+  & $apksigner sign --ks $KEYSTORE --ks-pass "pass:$ksPw" --ks-key-alias $keyAlias --key-pass "pass:$keyPw" --out $final $aligned
   if ($LASTEXITCODE -ne 0) { throw "apksigner failed" }
   & $apksigner verify --print-certs $final
   if ($LASTEXITCODE -ne 0) { throw "verify failed" }

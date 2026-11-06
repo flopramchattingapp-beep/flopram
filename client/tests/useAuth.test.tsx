@@ -38,11 +38,20 @@ describe("useAuth hook", () => {
       user: { id: "1", username: "test", email: "test@example.com" },
       token: "new-token",
     };
+    const syncedProfile = {
+      ...mockResponse.user,
+      avatar: "https://res.cloudinary.com/flopram/image/upload/avatar.jpg",
+      phone: "+15551234567",
+    };
 
     (global.fetch as any).mockResolvedValueOnce({
       ok: true,
       status: 200,
       json: async () => mockResponse,
+    }).mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => syncedProfile,
     });
 
     const { result } = renderHook(() => useAuth(), { wrapper });
@@ -53,6 +62,8 @@ describe("useAuth hook", () => {
 
     expect(localStorage.getItem("token")).toBe("new-token");
     expect(result.current.token).toBe("new-token");
+    expect(result.current.user).toEqual(syncedProfile);
+    expect(localStorage.getItem("user")).toBe(JSON.stringify(syncedProfile));
   });
 
   it("register should store token and user", async () => {

@@ -25,6 +25,7 @@ import {
   getEphemeralKey,
   wipeEphemeralKey,
   deriveDarkKey,
+  serializeEphemeral,
 } from "@/lib/crypto";
 
 /**
@@ -240,7 +241,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
   };
 
   /** Room key for the dark-web path — derived identically on create and join. */
-  const chamberKey = async (roomId: string, code: string): Promise<string> => {
+  const chamberKey = async (roomId: string, code: string): Promise<Uint8Array> => {
     let k = getEphemeralKey(roomId);
     if (!k) {
       k = await deriveDarkKey(code, roomId);
@@ -398,7 +399,7 @@ export default function DarkChambers({ onClose }: { onClose: () => void }) {
       // Sealed on-device, routed through the dark-web path — the server
       // only ever stores ciphertext and cannot read chamber messages.
       const k = await chamberKey(active.roomId, active.code);
-      const ct = await encryptEphemeral(body, k);
+      const ct = serializeEphemeral(await encryptEphemeral(body, k));
       const stored = loadVault().find((x) => x.roomId === active.roomId);
       const alias = myAlias || stored?.alias || "Sealed";
       await ghostApi.darkSend(active.roomId, {

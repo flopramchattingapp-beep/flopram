@@ -22,28 +22,6 @@ const config: CapacitorConfig = {
       smallIcon: 'ic_stat_icon',
       iconColor: '#16a34a',
     },
-    PushNotifications: {
-      presentationOptions: ['badge', 'sound', 'alert'],
-    },
-    Contacts: {
-      enabled: true,
-    },
-    BackgroundTask: {
-      enabled: true,
-    },
-    SplashScreen: {
-      launchShowDuration: 2000,
-      backgroundColor: '#050508',
-      showSpinner: false,
-    },
-    StatusBar: {
-      style: 'dark',
-      backgroundColor: '#050508',
-    },
-    Keyboard: {
-      resize: 'body',
-      resizeOnFullScreen: true,
-    },
     App: {
       launchUrl: '/chat',
     },
@@ -68,11 +46,6 @@ const config: CapacitorConfig = {
       'READ_CONTACTS',
       'POST_NOTIFICATIONS',
       'VIBRATE',
-      'WAKE_LOCK',
-      'FOREGROUND_SERVICE',
-      'FOREGROUND_SERVICE_MEDIA_PLAYBACK',
-      'FOREGROUND_SERVICE_CAMERA',
-      'FOREGROUND_SERVICE_MICROPHONE',
     ],
   },
 };

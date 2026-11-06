@@ -29,6 +29,17 @@ interface AuthContextType {
   linkDevice: (token: string, user: User) => void;
 }
 
+async function syncAuthenticatedProfile(fallback: User): Promise<User> {
+  try {
+    const profile = await authApi.me();
+    if (profile?.id === fallback.id) return withResolvedAvatar(profile)!;
+    throw new Error("Profile sync returned a different account.");
+  } catch (error) {
+    console.warn("Could not refresh the signed-in profile; using the account details returned by sign-in.", error);
+    return withResolvedAvatar(fallback)!;
+  }
+}
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -67,11 +78,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (data.requiresTwoFactor) {
           return { requiresTwoFactor: true, userId: data.userId, email: data.email };
         }
-        const normalized = withResolvedAvatar(data.user);
-        setUser(normalized);
         setToken(data.token);
         localStorage.setItem("token", data.token);
-        localStorage.setItem("user", JSON.stringify(data.user));
+        const profile = await syncAuthenticatedProfile(data.user);
+        setUser(profile);
+        localStorage.setItem("user", JSON.stringify(profile));
         return undefined;
       } catch (err: any) {
         lastErr = err;
@@ -88,10 +99,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const completeTwoFactor = async (userId: string, pin: string) => {
     const data = await authApi.verifyTwoFactor(userId, pin);
-    setUser(withResolvedAvatar(data.user));
     setToken(data.token);
     localStorage.setItem("token", data.token);
-    localStorage.setItem("user", JSON.stringify(data.user));
+    const profile = await syncAuthenticatedProfile(data.user);
+    setUser(profile);
+    localStorage.setItem("user", JSON.stringify(profile));
   };
 
   const register = async (username: string, email: string, password: string, phone?: string) => {
