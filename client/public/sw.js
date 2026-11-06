@@ -1,24 +1,15 @@
+self.addEventListener("install", (event) => {
+  event.waitUntil(self.skipWaiting());
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
 self.addEventListener("push", (event) => {
-  if (!event.data) return;
-  const data = event.data.json();
-  const options = {
-    body: data.body,
-    icon: data.icon || "/logo.png",
-    badge: "/logo.png",
-    vibrate: [200, 100, 200],
-    data: {
-      chatId: data.chatId,
-      url: `/chat?chatId=${data.chatId}`,
-    },
-    actions: [
-      { action: "reply", title: "Reply" },
-      { action: "dismiss", title: "Dismiss" },
-    ],
-    requireInteraction: data.priority === "high",
-    tag: data.chatId,
-    renotify: true,
-  };
-  event.waitUntil(self.registration.showNotification(data.title, options));
+  const notification = parseNotification(event.data);
+  if (!notification) return;
+  event.waitUntil(showNotification(notification));
 });
 
 self.addEventListener("notificationclick", (event) => {
@@ -26,23 +17,27 @@ self.addEventListener("notificationclick", (event) => {
   if (event.action === "dismiss") return;
 
   const chatId = event.notification.data?.chatId;
-  const url = chatId ? `/chat?chatId=${chatId}` : "/chat";
+  const targetUrl = getChatUrl(chatId);
 
   event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) {
-        if (client.url.includes(self.location.origin) && "focus" in client) {
-          client.postMessage({ type: "open-chat", chatId });
-          return client.focus();
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (clientList) => {
+      const appClient = clientList.find((client) => {
+        try {
+          return new URL(client.url).origin === self.location.origin;
+        } catch {
+          return false;
         }
+      });
+
+      if (appClient) {
+        if ("navigate" in appClient) await appClient.navigate(targetUrl);
+        appClient.postMessage({ type: "open-chat", chatId });
+        return appClient.focus();
       }
-      return clients.openWindow(url);
+
+      return self.clients.openWindow(targetUrl);
     })
   );
-});
-
-self.addEventListener("notificationclose", (event) => {
-  // Notification dismissed - could track for analytics
 });
 
 self.addEventListener("sync", (event) => {
@@ -51,61 +46,150 @@ self.addEventListener("sync", (event) => {
   }
 });
 
-async function sendPendingMessages() {
-  try {
-    const db = await openDB();
-    const tx = db.transaction("outbox", "readwrite");
-    const store = tx.objectStore("outbox");
-    const messages = await store.getAll();
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SHOW_NOTIFICATION") {
+    event.waitUntil(showNotification(event.data));
+    return;
+  }
 
-    for (const msg of messages) {
-      try {
-        await fetch("/api/messages/" + msg.chatId, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(msg.data),
-        });
-        await store.delete(msg.id);
-      } catch (err) {
-        console.error("Failed to send pending message:", err);
-      }
-    }
-  } catch (err) {
-    console.error("Sync failed:", err);
+  if (event.data?.type === "queue-message") {
+    event.waitUntil(
+      queueMessage(event.data.chatId, event.data.data, event.data.authToken).catch(async (error) => {
+        console.error("Could not queue message:", error);
+        if (event.source && "postMessage" in event.source) {
+          event.source.postMessage({ type: "queue-message-error", message: error.message });
+        }
+      })
+    );
+  }
+});
+
+function parseNotification(pushData) {
+  if (!pushData) return null;
+  try {
+    const data = pushData.json();
+    return data && typeof data === "object" ? data : null;
+  } catch (error) {
+    console.error("Could not parse push notification:", error);
+    return null;
   }
 }
 
-function openDB(): Promise<IDBDatabase> {
+function getChatUrl(chatId) {
+  return chatId
+    ? `/chat?chatId=${encodeURIComponent(String(chatId))}`
+    : "/chat";
+}
+
+function showNotification(data) {
+  const chatId = data.chatId ? String(data.chatId) : null;
+  const options = {
+    body: typeof data.body === "string" ? data.body : "",
+    icon: typeof data.icon === "string" ? data.icon : "/logo.png",
+    badge: "/logo.png",
+    data: {
+      chatId,
+      url: getChatUrl(chatId),
+    },
+    tag: chatId || "flopram-notification",
+    renotify: Boolean(chatId),
+    requireInteraction: data.priority === "high",
+  };
+
+  return self.registration.showNotification(
+    typeof data.title === "string" && data.title ? data.title : "Flopram",
+    options
+  );
+}
+
+async function sendPendingMessages() {
+  const db = await openDB();
+  try {
+    const readTx = db.transaction("outbox", "readonly");
+    const readComplete = transactionDone(readTx);
+    const messages = await requestToPromise(readTx.objectStore("outbox").getAll());
+    await readComplete;
+
+    for (const message of messages) {
+      const headers = { "Content-Type": "application/json" };
+      if (message.authToken) headers.Authorization = `Bearer ${message.authToken}`;
+
+      const response = await fetch(`/api/messages/${encodeURIComponent(message.chatId)}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(message.data),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Sending a queued message failed with status ${response.status}`);
+      }
+
+      const deleteTx = db.transaction("outbox", "readwrite");
+      deleteTx.objectStore("outbox").delete(message.id);
+      await transactionDone(deleteTx);
+    }
+  } finally {
+    db.close();
+  }
+}
+
+function openDB() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open("flopram-outbox", 1);
-    request.onupgradeneeded = (event) => {
-      const db = event.target.result;
+    request.onupgradeneeded = () => {
+      const db = request.result;
       if (!db.objectStoreNames.contains("outbox")) {
         db.createObjectStore("outbox", { keyPath: "id", autoIncrement: true });
       }
     };
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => reject(request.error || new Error("Could not open message outbox"));
+    request.onblocked = () => reject(new Error("Message outbox upgrade is blocked"));
   });
 }
 
-// Queue message for background sync
-self.addEventListener("message", (event) => {
-  if (event.data?.type === "queue-message") {
-    queueMessage(event.data.chatId, event.data.data);
-  }
-});
+function requestToPromise(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("IndexedDB request failed"));
+  });
+}
 
-async function queueMessage(chatId: string, data: any) {
+function transactionDone(transaction) {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error || new Error("IndexedDB transaction aborted"));
+    transaction.onerror = () => reject(transaction.error || new Error("IndexedDB transaction failed"));
+  });
+}
+
+async function queueMessage(chatId, data, authToken) {
+  if (typeof chatId !== "string" || !chatId) {
+    throw new Error("A chat ID is required to queue a message");
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("Message data must be an object");
+  }
+  if (typeof authToken !== "string" || !authToken) {
+    throw new Error("An authentication token is required to queue a message");
+  }
+  if (!self.registration.sync || typeof self.registration.sync.register !== "function") {
+    throw new Error("Background sync is not available in this browser");
+  }
+
   const db = await openDB();
-  const tx = db.transaction("outbox", "readwrite");
-  const store = tx.objectStore("outbox");
-  await store.add({ chatId, data, timestamp: Date.now() });
-
-  // Register for background sync
   try {
-    await self.registration.sync.register("send-messages");
-  } catch (err) {
-    console.warn("Background sync not available:", err);
+    const tx = db.transaction("outbox", "readwrite");
+    tx.objectStore("outbox").add({
+      chatId,
+      data,
+      authToken,
+      timestamp: Date.now(),
+    });
+    await transactionDone(tx);
+  } finally {
+    db.close();
   }
+
+  await self.registration.sync.register("send-messages");
 }
