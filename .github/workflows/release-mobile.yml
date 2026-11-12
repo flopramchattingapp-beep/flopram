@@ -53,6 +53,10 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: android-actions/setup-android@v3
+        with:
+          # The legacy `tools` SDK package has been retired; platform-tools
+          # is all the setup action needs before installing pinned SDK tools.
+          packages: platform-tools
       - run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
       - uses: actions/download-artifact@v4
         with:
