@@ -17,7 +17,7 @@ import {
   Vault,
   ChevronRight,
 } from "lucide-react";
-import { ghostApi } from "@/lib/api";
+import { ghostApi, requestErrorMessage } from "@/lib/api";
 import DarkChambers from "./DarkChambers";
 
 type Phase = "landing" | "entering" | "setup" | "active";
@@ -205,7 +205,7 @@ export default function GhostChat({ initialRoomId, initialCode, initialView, onC
       const ok = await loadMessages(id);
       if (ok) setPhase("active");
     } catch (e: any) {
-      setErr(e.message || "Could not create a room right now.");
+      setErr(requestErrorMessage(e, "Could not create a room right now."));
     } finally {
       setBusy(false);
     }

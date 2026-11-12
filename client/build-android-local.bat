@@ -35,6 +35,8 @@ call npm run android:colors
 if errorlevel 1 goto failed
 call npx cap sync android
 if errorlevel 1 goto failed
+call npm run android:version
+if errorlevel 1 goto failed
 
 echo [3/4] Building with the Android Gradle wrapper...
 pushd android

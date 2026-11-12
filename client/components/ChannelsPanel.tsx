@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Channel, User } from "@/lib/types";
-import { channelApi } from "@/lib/api";
+import { channelApi, requestErrorMessage } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/media";
 
 interface ChannelsPanelProps {
@@ -20,20 +20,42 @@ export default function ChannelsPanel({ users, onSelectChannel }: ChannelsPanelP
   const [createName, setCreateName] = useState("");
   const [createDesc, setCreateDesc] = useState("");
   const [msg, setMsg] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const requestId = useRef(0);
 
   const showMsg = (text: string) => { setMsg(text); setTimeout(() => setMsg(""), 3000); };
 
-  useEffect(() => { loadChannels(); loadMyChannels(); loadPersonal(); }, []);
-  const loadChannels = async (q?: string) => {
-    try { const data = await channelApi.list(q || undefined); setChannels(data.channels || []); } catch {}
+  const loadData = async (q?: string) => {
+    const currentRequest = ++requestId.current;
+    setLoading(true);
+    setLoadError("");
+    const [directory, mine, personal] = await Promise.allSettled([
+      channelApi.list(q || undefined),
+      channelApi.my(),
+      channelApi.myPersonal(),
+    ]);
+    if (currentRequest !== requestId.current) return;
+
+    const errors: unknown[] = [];
+    if (directory.status === "fulfilled") setChannels(directory.value.channels || []);
+    else errors.push(directory.reason);
+    if (mine.status === "fulfilled") setMyChannels(mine.value);
+    else errors.push(mine.reason);
+    if (personal.status === "fulfilled") setPersonalChannel(personal.value);
+    else errors.push(personal.reason);
+
+    if (errors.length) {
+      setLoadError(requestErrorMessage(errors[0], "Could not load channels."));
+    }
     setLoading(false);
   };
-  const loadMyChannels = async () => {
-    try { const data = await channelApi.my(); setMyChannels(data); } catch {}
-  };
-  const loadPersonal = async () => {
-    try { const ch = await channelApi.myPersonal(); setPersonalChannel(ch); } catch {}
-  };
+
+  useEffect(() => {
+    void loadData();
+    return () => { requestId.current += 1; };
+    // Load once when the panel opens. Search changes are handled separately.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const handleCreate = async () => {
     if (!createName.trim()) return;
     try {
@@ -60,7 +82,7 @@ export default function ChannelsPanel({ users, onSelectChannel }: ChannelsPanelP
       showMsg("Unfollowed");
     } catch (err: any) { showMsg(err.message); }
   };
-  const handleSearch = (q: string) => { setSearch(q); loadChannels(q); };
+  const handleSearch = (q: string) => { setSearch(q); void loadData(q); };
 
   return (
     <div className="w-full h-full min-h-0 bg-[#050508] border-r border-white/[0.06] flex flex-col">
@@ -78,6 +100,14 @@ export default function ChannelsPanel({ users, onSelectChannel }: ChannelsPanelP
       </div>
 
       {msg && <div className="mx-3 mt-3 px-3 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs text-center">{msg}</div>}
+      {loadError && (
+        <div role="alert" className="mx-3 mt-3 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-400/20 text-rose-200 text-xs flex items-center justify-between gap-3">
+          <span>{loadError}</span>
+          <button type="button" onClick={() => void loadData(search)} className="font-semibold underline underline-offset-2 flex-shrink-0">
+            Retry
+          </button>
+        </div>
+      )}
 
       {showCreate && (
         <div className="mx-3 mt-3 p-3 rounded-2xl bg-white/[0.04] border border-white/10 backdrop-blur-xl space-y-2">

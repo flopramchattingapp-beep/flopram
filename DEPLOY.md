@@ -41,3 +41,9 @@ gh repo create flopram --private --source=. --push   # auto-creates & pushes
 ## 5. Final wiring
 - In Render, set `CLIENT_URL` and `OAUTH_REDIRECT_BASE` to your Vercel domain and redeploy.
 - In Discord Developer Portal → OAuth2 → Redirects → add `https://flopram-api-xxxx.onrender.com/api/auth/oauth/discord/callback` (replace the temporary `trycloudflare.com` one).
+
+## 6. Staged Android updates
+- The Android app checks `client/public/mobile-updates/staging.json` from **Settings → Advanced → Staging app updates**.
+- The mobile release workflow copies the signed, versioned APK into `client/public/downloads`, generates the staging manifest (including its SHA-256), and publishes both files. To generate the feed locally, place `Flopram-<version>-android.apk` in that downloads directory and run `npm run android:publish-update -- staging` from `client`.
+- Keep Android `versionCode` increasing and sign every update with the existing Flopram release key. The app rejects non-HTTPS, cross-host, malformed, and older/equal updates and verifies the downloaded APK hash before opening Android's package installer.
+- Android still requires the user to approve the install. The app cannot silently replace its own APK; first-time installation of a build without the updater still uses the normal install flow.

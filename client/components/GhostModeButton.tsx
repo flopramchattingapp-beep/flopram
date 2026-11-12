@@ -1,7 +1,7 @@
 "use client";
 
 import { Ghost } from "lucide-react";
-import { ghostApi } from "@/lib/api";
+import { ghostApi, requestErrorMessage } from "@/lib/api";
 
 export default function GhostModeButton({ onOpen }: { onOpen: (roomId: string, code: string) => void }) {
   const createGhostRoom = async () => {
@@ -10,8 +10,8 @@ export default function GhostModeButton({ onOpen }: { onOpen: (roomId: string, c
       if (data.roomId) {
         onOpen(data.roomId, data.ghostToken || data.ghostCode);
       }
-    } catch {
-      alert("Failed to create ghost room");
+    } catch (error) {
+      alert(requestErrorMessage(error, "Could not create a ghost room."));
     }
   };
 

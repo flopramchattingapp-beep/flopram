@@ -10,6 +10,12 @@ on:
   push:
     tags: ["mobile-v*"]
   workflow_dispatch:
+    inputs:
+      publish_staging:
+        description: Publish the signed APK and update feed to the selected branch
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -47,6 +53,10 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: android-actions/setup-android@v3
+        with:
+          # The legacy `tools` SDK package has been retired; platform-tools
+          # is all the setup action needs before installing pinned SDK tools.
+          packages: platform-tools
       - run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
       - uses: actions/download-artifact@v4
         with:
@@ -133,7 +143,7 @@ jobs:
   publish-apk:
     runs-on: ubuntu-latest
     needs: [android]
-    if: always() && (startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch')
+    if: needs.android.result == 'success' && (startsWith(github.ref, 'refs/tags/') || inputs.publish_staging)
     steps:
       - uses: actions/checkout@v4
         with:
@@ -148,11 +158,18 @@ jobs:
           mkdir -p client/public/downloads
           cp ./apk-art/Flopram-*-android.apk client/public/downloads/
           ls -la client/public/downloads/Flopram-*-android.apk
+      - name: Publish staging update feed
+        run: |
+          mkdir -p public/mobile-updates
+          npm run android:publish-update -- staging
+          cat public/mobile-updates/staging.json
+        working-directory: client
       - name: Commit APK to repo
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add client/public/downloads/Flopram-*-android.apk
+          git add client/public/mobile-updates/staging.json
           # Retention: keep only the newest 2 APKs so downloads/ can't regrow.
           cd client/public/downloads
           ls Flopram-*-android.apk 2>/dev/null | sort -V | head -n -2 | xargs -r git rm -q
@@ -162,8 +179,11 @@ jobs:
             exit 0
           fi
           git commit -m "chore: publish APK for ${{ github.ref_name }} [skip ci]"
-          git pull --rebase origin master || true
-          git push origin HEAD:master
+          TARGET_BRANCH="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then TARGET_BRANCH="master"; fi
+          git fetch origin "$TARGET_BRANCH"
+          git pull --rebase origin "$TARGET_BRANCH"
+          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Call, User } from "@/lib/types";
-import { callsApi, chatsApi, authApi } from "@/lib/api";
+import { callsApi, chatsApi, authApi, requestErrorMessage } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { getNotifPrefs, setNotifPref, startRingtone } from "@/lib/notifPrefs";
 import { resolveMediaUrl } from "@/lib/media";
@@ -48,6 +48,7 @@ export default function CallsPanel({ refreshKey, onCallback, onStartCall }: Call
   const { user } = useAuth();
   const [calls, setCalls] = useState<Call[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [view, setView] = useState<View>("main");
   const [tab, setTab] = useState<Tab>("recent");
   const [searchQuery, setSearchQuery] = useState("");
@@ -84,17 +85,24 @@ export default function CallsPanel({ refreshKey, onCallback, onStartCall }: Call
   }, []);
 
   const loadCalls = async () => {
+    setLoading(true);
+    setLoadError("");
     try {
       const data = await callsApi.list();
       setCalls(Array.isArray(data) ? data : []);
-    } catch {}
-    setLoading(false);
+    } catch (error) {
+      setLoadError(requestErrorMessage(error, "Could not load call history."));
+    } finally {
+      setLoading(false);
+    }
   };
   const loadUsers = async () => {
     try {
       const data = await chatsApi.users();
       setUsers((Array.isArray(data) ? data : []).filter((u: User) => u.id !== user?.id));
-    } catch {}
+    } catch (error) {
+      setLoadError(requestErrorMessage(error, "Could not load contacts."));
+    }
   };
 
   const formatDuration = (sec: number | null) => {
@@ -146,8 +154,10 @@ export default function CallsPanel({ refreshKey, onCallback, onStartCall }: Call
     try {
       await callsApi.clear();
       setCalls([]);
-    } catch {}
-    setShowClearConfirm(false);
+      setShowClearConfirm(false);
+    } catch (error) {
+      setLoadError(requestErrorMessage(error, "Could not clear call history."));
+    }
   };
 
   /* ---------- elegant direction indicator ---------- */
@@ -371,6 +381,14 @@ export default function CallsPanel({ refreshKey, onCallback, onStartCall }: Call
 
       {/* body */}
       <div className="relative flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 pb-8">
+        {loadError && (
+          <div role="alert" className="mt-3 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-400/20 text-rose-200 text-xs flex items-center justify-between gap-3">
+            <span>{loadError}</span>
+            <button type="button" onClick={() => { void loadCalls(); void loadUsers(); }} className="font-semibold underline underline-offset-2 flex-shrink-0">
+              Retry
+            </button>
+          </div>
+        )}
         {loading ? (
           <div className="space-y-2.5 pt-2">
             {[0, 1, 2, 3].map((i) => (

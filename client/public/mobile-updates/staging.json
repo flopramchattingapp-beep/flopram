@@ -1,0 +1,9 @@
+{
+  "channel": "staging",
+  "version": "3.5.1",
+  "versionCode": 30501,
+  "apkUrl": "https://flopram.vercel.app/downloads/Flopram-3.5.1-android.apk",
+  "sha256": "a1dafe1cf9b04f2efe58f9627b885489f8d7e572d704203c47e6a413872ceded",
+  "notes": "Staging mobile release. Android will ask you to confirm installation.",
+  "publishedAt": "2026-11-12T01:33:14.878Z"
+}

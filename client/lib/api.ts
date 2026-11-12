@@ -32,10 +32,32 @@ export function quietAuthError(err: any, verb: "sign in" | "create account" = "s
   return msg || `Couldn't ${verb}. Try again.`;
 }
 
+export function requestErrorMessage(err: unknown, fallback: string): string {
+  const message = err instanceof Error ? err.message : String(err || "");
+  if (
+    err instanceof TypeError ||
+    /failed to fetch|networkerror|network request failed|unable to resolve host|no address associated|timeout|timed out|abort|load failed|xhr poll error/i.test(
+      message,
+    )
+  ) {
+    return "Could not reach Flopram. Check your connection and try again.";
+  }
+  return message || fallback;
+}
+
 /** Last host that answered, for diagnostics ("which route works"). */
 let lastWorkingHost: string | null = null;
 export function getLastWorkingHost(): string | null {
   return lastWorkingHost;
+}
+
+export function getApiHost(): string {
+  if (lastWorkingHost) return lastWorkingHost;
+  try {
+    return new URL(API_BASE || window.location.origin).host;
+  } catch {
+    return "same-origin";
+  }
 }
 function noteWorkingHost(url: string) {
   try {
@@ -289,6 +311,10 @@ export const authApi = {
     fetchApi("/devices/pair/deny", { method: "POST", body: JSON.stringify({ code }) }),
   syncContacts: (phones: string[]) =>
     fetchApi("/auth/contacts", { method: "POST", body: JSON.stringify({ phones }) }),
+};
+
+export const diagnosticsApi = {
+  health: () => fetchApi("/health"),
 };
 
 export const chatsApi = {

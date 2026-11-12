@@ -7,7 +7,8 @@ import {
   Phone,
   Bookmark,
   Compass,
-  Receipt,
+  CircleDot,
+  PanelsTopLeft,
 } from "lucide-react";
 import type { Chat, User } from "@/lib/types";
 import FlopramAvatar from "@/components/ui/FlopramAvatar";
@@ -20,6 +21,8 @@ interface HomeViewProps {
   onOpenAssistant: () => void;
   onOpenCalls: () => void;
   onOpenSaved: () => void;
+  onOpenChannels: () => void;
+  onOpenUpdates: () => void;
   /** When provided, the Discover card opens business discovery. */
   onOpenDiscover?: () => void;
 }
@@ -54,9 +57,8 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 
 /**
  * Home — the Flopram command center. Calm by design: greeting, one-tap
- * actions, conversations worth continuing, and
- * clearly-marked architectural placeholders for later phases.
- * Only real data is shown; placeholders are labelled, never faked.
+ * actions, conversations worth continuing, and useful destinations.
+ * Only real data is shown; features without an implementation are omitted.
  */
 export default function HomeView({
   user,
@@ -66,6 +68,8 @@ export default function HomeView({
   onOpenAssistant,
   onOpenCalls,
   onOpenSaved,
+  onOpenChannels,
+  onOpenUpdates,
   onOpenDiscover,
 }: HomeViewProps) {
   const firstName = (user?.username || "there").split(" ")[0];
@@ -174,44 +178,44 @@ export default function HomeView({
           )}
         </section>
 
-        {/* Architectural placeholders for later phases — labelled, inert. */}
-        <section aria-label="Planned areas" className="flex flex-col gap-2.5">
-          <SectionTitle>On the horizon</SectionTitle>
+        <section aria-label="Explore Flopram" className="flex flex-col gap-2.5">
+          <SectionTitle>Explore Flopram</SectionTitle>
           <div className="grid grid-cols-2 gap-2.5">
-            {onOpenDiscover ? (
+            <button
+              onClick={onOpenChannels}
+              aria-label="Open channels"
+              className="rounded-2xl bg-surface border border-line-subtle px-4 py-4 text-left active:scale-[0.99] transition-transform"
+            >
+              <PanelsTopLeft className="w-5 h-5 text-ink-tertiary" />
+              <p className="text-body font-semibold text-ink-primary mt-2">Channels</p>
+              <p className="text-body-sm text-ink-tertiary mt-0.5 leading-snug">
+                Follow creators and discover posts.
+              </p>
+            </button>
+            <button
+              onClick={onOpenUpdates}
+              aria-label="Open updates"
+              className="rounded-2xl bg-surface border border-line-subtle px-4 py-4 text-left active:scale-[0.99] transition-transform"
+            >
+              <CircleDot className="w-5 h-5 text-ink-tertiary" />
+              <p className="text-body font-semibold text-ink-primary mt-2">Updates</p>
+              <p className="text-body-sm text-ink-tertiary mt-0.5 leading-snug">
+                See recent status updates.
+              </p>
+            </button>
+            {onOpenDiscover && (
               <button
                 onClick={onOpenDiscover}
                 aria-label="Discover businesses"
-                className="rounded-2xl bg-surface border border-line-subtle px-4 py-4 text-left active:scale-[0.99] transition-transform"
+                className="rounded-2xl bg-surface border border-line-subtle px-4 py-4 text-left active:scale-[0.99] transition-transform col-span-2"
               >
                 <Compass className="w-5 h-5 text-ink-tertiary" />
                 <p className="text-body font-semibold text-ink-primary mt-2">Discover</p>
                 <p className="text-body-sm text-ink-tertiary mt-0.5 leading-snug">
-                  Find businesses and start a conversation.
+                  Find businesses, products and services.
                 </p>
               </button>
-            ) : (
-              <div className="rounded-2xl bg-white/[0.02] border border-dashed border-white/10 px-4 py-4">
-                <Compass className="w-5 h-5 text-white/35" />
-                <p className="text-body font-semibold text-white/70 mt-2">Discover</p>
-                <p className="text-body-sm text-white/35 mt-0.5 leading-snug">
-                  Businesses, products and services will live here.
-                </p>
-                <span className="inline-block mt-2 text-micro font-semibold tracking-[0.14em] uppercase text-white/30 border border-white/10 rounded-full px-2 py-0.5">
-                  Planned
-                </span>
-              </div>
             )}
-            <div className="rounded-2xl bg-white/[0.02] border border-dashed border-white/10 px-4 py-4">
-              <Receipt className="w-5 h-5 text-white/35" />
-              <p className="text-body font-semibold text-ink-secondary mt-2">Activity</p>
-              <p className="text-body-sm text-white/35 mt-0.5 leading-snug">
-                Orders, bookings and transactions will land here.
-              </p>
-              <span className="inline-block mt-2 text-micro font-semibold tracking-[0.14em] uppercase text-white/30 border border-white/10 rounded-full px-2 py-0.5">
-                Planned
-              </span>
-            </div>
           </div>
         </section>
       </div>

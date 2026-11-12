@@ -426,6 +426,8 @@ export default function FlopramShell(props: FlopramShellProps) {
                 onOpenAssistant={() => openSecondary("assistant")}
                 onOpenCalls={() => openSecondary("calls")}
                 onOpenSaved={openSavedFromAnywhere}
+                onOpenChannels={() => goTab("channels")}
+                onOpenUpdates={() => goTab("updates")}
                 onOpenDiscover={props.onOpenDiscover}
               />
             )}

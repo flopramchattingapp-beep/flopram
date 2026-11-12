@@ -24,7 +24,7 @@ import {
   X,
 } from "lucide-react";
 
-const VERSION = "v3.5.0";
+const VERSION = "v3.5.1";
 
 const PLATFORMS = [
   { id: "android", label: "Android", sub: "Phone & tablet", icon: Smartphone },

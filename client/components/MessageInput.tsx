@@ -82,6 +82,7 @@ export default function MessageInput({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordingInterval = useRef<NodeJS.Timeout | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const recordingCancelledRef = useRef(false);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [showMentions, setShowMentions] = useState(false);
   const [showTone, setShowTone] = useState(false);
@@ -287,11 +288,13 @@ export default function MessageInput({
         : "";
       const options: MediaRecorderOptions = mimeType ? { mimeType } : {};
       const mr = new MediaRecorder(stream, options);
+      recordingCancelledRef.current = false;
       chunksRef.current = [];
       mr.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
       mr.onstop = () => {
         const blob = new Blob(chunksRef.current, { type: mimeType || "audio/webm" });
-        onSendVoice?.(blob);
+        if (!recordingCancelledRef.current && blob.size > 0) onSendVoice?.(blob);
+        chunksRef.current = [];
         stream.getTracks().forEach((t) => t.stop());
       };
       mr.start();
@@ -322,6 +325,7 @@ export default function MessageInput({
   };
 
   const cancelRecording = () => {
+    recordingCancelledRef.current = true;
     try { mediaRecorderRef.current?.stop(); } catch {}
     setIsRecording(false);
     chunksRef.current = [];
