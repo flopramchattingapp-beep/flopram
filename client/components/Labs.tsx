@@ -2,7 +2,14 @@
 
 import { useState, useEffect, useRef } from "react";
 import { Trophy, Ghost, Hexagon, Satellite, Link2, Globe2, Flame, Gift, Check, X } from "lucide-react";
-import { honeypotApi, integrityApi, insightsApi, localeApi, gamificationApi } from "@/lib/api";
+import {
+  honeypotApi,
+  integrityApi,
+  insightsApi,
+  localeApi,
+  gamificationApi,
+  requestErrorMessage,
+} from "@/lib/api";
 import GhostChat from "./GhostChat";
 
 type LabsView = "menu" | "ghost" | "honeypot" | "insights" | "integrity" | "locale" | "game";
@@ -27,13 +34,23 @@ function GamificationPanel() {
   const [me, setMe] = useState<any>(null);
   const [board, setBoard] = useState<any[]>([]);
   const [msg, setMsg] = useState("");
-  const load = () => {
-    gamificationApi.me().then(setMe).catch(() => {});
-    gamificationApi.leaderboard().then((d: any) => setBoard(d.leaderboard || [])).catch(() => {});
+  const [error, setError] = useState("");
+  const load = async () => {
+    setError("");
+    const [profile, leaderboard] = await Promise.allSettled([
+      gamificationApi.me(),
+      gamificationApi.leaderboard(),
+    ]);
+    if (profile.status === "fulfilled") setMe(profile.value);
+    if (leaderboard.status === "fulfilled") setBoard(leaderboard.value.leaderboard || []);
+    const failure = profile.status === "rejected" ? profile.reason :
+      leaderboard.status === "rejected" ? leaderboard.reason : null;
+    if (failure) setError(requestErrorMessage(failure, "Could not load rewards."));
   };
-  useEffect(load, []);
+  useEffect(() => { void load(); }, []);
   return (
     <div className="p-4 space-y-3">
+      {error && <LabFailure message={error} onRetry={() => void load()} />}
       {me && (
         <>
           <div className="p-4 rounded-2xl bg-gradient-to-br from-violet-600/20 to-indigo-600/10 border border-violet-500/20">
@@ -46,7 +63,7 @@ function GamificationPanel() {
             </div>
             <p className="text-white/40 text-[11px] mt-1">{me.xp} XP · {me.xpToNextLevel} to next level</p>
           </div>
-          <button onClick={async () => { try { const d: any = await gamificationApi.checkIn(); setMsg(d.alreadyCheckedIn ? "Already checked in today" : `+${d.xpGained} XP! Streak ${d.streak}`); load(); } catch {} }} disabled={me.checkedInToday}
+          <button onClick={async () => { try { const d: any = await gamificationApi.checkIn(); setMsg(d.alreadyCheckedIn ? "Already checked in today" : `+${d.xpGained} XP! Streak ${d.streak}`); await load(); } catch (error) { setMsg(requestErrorMessage(error, "Check-in failed.")); } }} disabled={me.checkedInToday}
             className={`w-full py-2.5 rounded-xl text-sm font-medium ${me.checkedInToday ? "bg-white/[0.06] text-white/30" : "bg-amber-500 hover:bg-amber-400 text-black"}`}>
             {me.checkedInToday ? <span className="inline-flex items-center gap-1.5 justify-center"><Check className="w-4 h-4" /> Checked in today</span> : <span className="inline-flex items-center gap-1.5 justify-center"><Gift className="w-4 h-4" /> Daily check-in</span>}
           </button>
@@ -106,7 +123,11 @@ function HoneypotPanel() {
   const [board, setBoard] = useState<any[]>([]);
   const [msg, setMsg] = useState("");
 
-  useEffect(() => { honeypotApi.leaderboard().then((d: any) => setBoard(d.leaderboard || [])).catch(() => {}); }, []);
+  useEffect(() => {
+    honeypotApi.leaderboard()
+      .then((d: any) => setBoard(d.leaderboard || []))
+      .catch((error) => setMsg(requestErrorMessage(error, "Could not load the leaderboard.")));
+  }, []);
 
   return (
     <div className="p-4 space-y-4">
@@ -114,7 +135,7 @@ function HoneypotPanel() {
         <>
           <div className="flex gap-2">
             {["easy", "medium", "hard"].map((lv) => (
-              <button key={lv} onClick={async () => { try { const d: any = await honeypotApi.start(lv); setSession(d); setChallenges(d.challenges); } catch (e: any) { setMsg(e.message); } }} className={`flex-1 py-2.5 rounded-xl text-sm font-medium capitalize ${lv === "easy" ? "bg-emerald-600" : lv === "medium" ? "bg-amber-600" : "bg-red-600"} text-white`}>{lv}</button>
+              <button key={lv} onClick={async () => { try { const d: any = await honeypotApi.start(lv); setSession(d); setChallenges(d.challenges); } catch (error) { setMsg(requestErrorMessage(error, "Could not start the challenge.")); } }} className={`flex-1 py-2.5 rounded-xl text-sm font-medium capitalize ${lv === "easy" ? "bg-emerald-600" : lv === "medium" ? "bg-amber-600" : "bg-red-600"} text-white`}>{lv}</button>
             ))}
           </div>
           <p className="text-white/30 text-xs">100% sandbox — payloads are pattern-checked, nothing touches real systems.</p>
@@ -126,7 +147,7 @@ function HoneypotPanel() {
             const done = flags.some((f) => f.vulnerabilityId === c.id);
             return (
               <div key={c.id} className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06]">
-                <div className="flex items-center justify-between"><p className="text-white text-sm font-medium">{c.name} <span className="text-amber-400 text-xs">+{c.points}</span></p>{done ? <span className="inline-flex items-center gap-1 text-emerald-400 text-xs"><Check className="w-3.5 h-3.5" /> Captured</span> : <button onClick={() => { const payload = window.prompt(`Payload for ${c.name}:`); if (payload) honeypotApi.flag(session.honeypotId, c.id, payload).then((d: any) => { setMsg(d.message); if (d.success) setFlags((p) => [...p, d.flag]); }); }} className="px-3 py-1 rounded-full bg-blue-500/15 border border-blue-500/20 text-blue-400 text-xs">Attempt</button>}</div>
+              <div className="flex items-center justify-between"><p className="text-white text-sm font-medium">{c.name} <span className="text-amber-400 text-xs">+{c.points}</span></p>{done ? <span className="inline-flex items-center gap-1 text-emerald-400 text-xs"><Check className="w-3.5 h-3.5" /> Captured</span> : <button onClick={() => { const payload = window.prompt(`Payload for ${c.name}:`); if (payload) honeypotApi.flag(session.honeypotId, c.id, payload).then((d: any) => { setMsg(d.message); if (d.success) setFlags((p) => [...p, d.flag]); }).catch((error) => setMsg(requestErrorMessage(error, "Could not submit the challenge."))); }} className="px-3 py-1 rounded-full bg-blue-500/15 border border-blue-500/20 text-blue-400 text-xs">Attempt</button>}</div>
                 <p className="text-white/40 text-xs mt-1">{c.description}</p>
                 <details className="mt-1"><summary className="text-white/30 text-[11px] cursor-pointer">Hints</summary><ul className="list-disc list-inside text-white/40 text-[11px]">{c.hints.map((h: string, i: number) => <li key={i}>{h}</li>)}</ul></details>
               </div>
@@ -148,8 +169,17 @@ function HoneypotPanel() {
 function InsightsPanel() {
   const [data, setData] = useState<any>(null);
   const [dnd, setDnd] = useState(0);
-  useEffect(() => { insightsApi.me().then(setData).catch(() => {}); }, []);
-  if (!data) return <div className="p-6 text-white/40 text-sm animate-pulse">Crunching your last 30 days…</div>;
+  const [error, setError] = useState("");
+  const load = () => {
+    setError("");
+    insightsApi.me().then(setData).catch((failure) =>
+      setError(requestErrorMessage(failure, "Could not load your insights.")),
+    );
+  };
+  useEffect(load, []);
+  if (!data) return error
+    ? <div className="p-4"><LabFailure message={error} onRetry={load} /></div>
+    : <div className="p-6 text-white/40 text-sm animate-pulse">Crunching your last 30 days…</div>;
   return (
     <div className="p-4 space-y-3">
       <div className="grid grid-cols-2 gap-2">
@@ -165,8 +195,9 @@ function InsightsPanel() {
       {data.recommendations.map((r: string, i: number) => <p key={i} className="text-white/50 text-xs">💡 {r}</p>)}
       <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-between">
         <div><p className="text-white text-sm">Do Not Disturb</p><p className="text-white/40 text-xs">Urgent messages still break through</p></div>
-        <div className="flex gap-1">{[0, 30, 60, 120].map((m) => <button key={m} onClick={() => { insightsApi.setDnd(m); setDnd(m); }} className={`px-2.5 py-1 rounded-lg text-xs ${dnd === m ? "bg-emerald-600 text-white" : "bg-white/[0.06] text-white/50"}`}>{m === 0 ? "Off" : `${m}m`}</button>)}</div>
+        <div className="flex gap-1">{[0, 30, 60, 120].map((m) => <button key={m} onClick={() => { insightsApi.setDnd(m).then(() => setDnd(m)).catch((failure) => setError(requestErrorMessage(failure, "Could not update Do Not Disturb."))); }} className={`px-2.5 py-1 rounded-lg text-xs ${dnd === m ? "bg-emerald-600 text-white" : "bg-white/[0.06] text-white/50"}`}>{m === 0 ? "Off" : `${m}m`}</button>)}</div>
       </div>
+      {error && <p role="alert" className="text-rose-300 text-xs">{error}</p>}
     </div>
   );
 }
@@ -175,11 +206,19 @@ function IntegrityPanel() {
   const [text, setText] = useState("");
   const [receipt, setReceipt] = useState<any>(null);
   const [chain, setChain] = useState<any>(null);
-  useEffect(() => { integrityApi.chain().then(setChain).catch(() => {}); }, []);
+  const [error, setError] = useState("");
+  const load = () => {
+    setError("");
+    integrityApi.chain().then(setChain).catch((failure) =>
+      setError(requestErrorMessage(failure, "Could not load the integrity chain.")),
+    );
+  };
+  useEffect(load, []);
   return (
     <div className="p-4 space-y-3">
+      {error && <LabFailure message={error} onRetry={load} />}
       <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="Text to seal immutably…" className="w-full px-3 py-2.5 rounded-xl bg-white/[0.06] border border-white/10 text-sm text-white placeholder:text-white/30 focus:outline-none resize-none" />
-      <button disabled={!text.trim()} onClick={async () => { try { setReceipt(await integrityApi.seal({ message: text })); setText(""); integrityApi.chain().then(setChain); } catch {} }} className="w-full py-2.5 rounded-xl bg-cyan-700 hover:bg-cyan-600 disabled:opacity-40 text-white text-sm font-medium">🔗 Seal on chain</button>
+      <button disabled={!text.trim()} onClick={async () => { try { setReceipt(await integrityApi.seal({ message: text })); setText(""); load(); } catch (failure) { setError(requestErrorMessage(failure, "Could not seal this message.")); } }} className="w-full py-2.5 rounded-xl bg-cyan-700 hover:bg-cyan-600 disabled:opacity-40 text-white text-sm font-medium">🔗 Seal on chain</button>
       {receipt && (
         <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06] text-xs space-y-1">
           <p className="text-emerald-400 font-medium inline-flex items-center gap-1"><Check className="w-3.5 h-3.5" /> Sealed at #{receipt.index}</p>
@@ -194,8 +233,17 @@ function IntegrityPanel() {
 
 function LocalePanel() {
   const [data, setData] = useState<any>(null);
-  useEffect(() => { localeApi.detect().then(setData).catch(() => {}); }, []);
-  if (!data) return <div className="p-6 text-white/40 text-sm animate-pulse">Detecting…</div>;
+  const [error, setError] = useState("");
+  const load = () => {
+    setError("");
+    localeApi.detect().then(setData).catch((failure) =>
+      setError(requestErrorMessage(failure, "Could not detect your locale.")),
+    );
+  };
+  useEffect(load, []);
+  if (!data) return error
+    ? <div className="p-4"><LabFailure message={error} onRetry={load} /></div>
+    : <div className="p-6 text-white/40 text-sm animate-pulse">Detecting…</div>;
   return (
     <div className="p-4">
       <div className="p-4 rounded-2xl border-2" style={{ borderColor: data.culture.color }}>
@@ -209,6 +257,17 @@ function LocalePanel() {
           <div className="p-2 rounded-xl bg-white/[0.05]"><p className="text-white/40">Timezone</p><p className="text-white">{data.timezone}</p></div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function LabFailure({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="rounded-xl bg-rose-500/10 border border-rose-400/20 p-3 text-rose-200 text-xs flex items-center justify-between gap-3">
+      <span>{message}</span>
+      <button type="button" onClick={onRetry} className="font-semibold underline underline-offset-2 flex-shrink-0">
+        Retry
+      </button>
     </div>
   );
 }

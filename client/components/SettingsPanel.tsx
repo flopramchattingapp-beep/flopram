@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotifications } from "@/hooks/useNotifications";
 import {
@@ -9,6 +9,8 @@ import {
   paymentsApi,
   messagesApi,
   launchApi,
+  diagnosticsApi,
+  getApiHost,
 } from "@/lib/api";
 import {
   getNotifPrefs,
@@ -49,6 +51,8 @@ import SubscriptionPanel from "./SubscriptionPanel";
 import QRScanner from "./QRScanner";
 import { version as APP_VERSION } from "../../package.json";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { getSocket } from "@/lib/socket";
+import MobileAppUpdater from "./MobileAppUpdater";
 
 /** Business-only custom brand color (free keeps the curated swatches). */
 function BrandColorPicker({
@@ -113,46 +117,100 @@ function shellKind(): string {
   return "Web browser";
 }
 
-function apiHealthUrl(): string {
-  if (typeof window !== "undefined" && (window as any).Capacitor?.isNativePlatform?.()) {
-    return "https://flopram.onrender.com/api/health";
-  }
-  return "/api/health";
-}
-
 /** Self-test card: tells the user (and support) exactly what is reachable. */
 function ConnectionDiagnostics() {
   const online = useOnlineStatus();
+  const { token } = useAuth();
   const [apiMs, setApiMs] = useState<number | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [apiHost, setApiHost] = useState<string | null>(null);
+  const [socketState, setSocketState] = useState<"checking" | "connected" | "failed">("checking");
+  const [socketError, setSocketError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const socketRef = useRef<ReturnType<typeof getSocket> | null>(null);
+  const socketTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const runCheck = async () => {
     setChecking(true);
     setApiError(null);
     setApiMs(null);
+    setSocketError(null);
     const t0 = Date.now();
     try {
-      const r = await fetch(apiHealthUrl(), { cache: "no-store" });
-      if (!r.ok) throw new Error(`Server answered ${r.status}`);
-      await r.json();
+      await diagnosticsApi.health();
       setApiMs(Date.now() - t0);
+      setApiHost(getApiHost());
     } catch (err: any) {
       const msg = String(err?.message || "");
       setApiError(
-        /failed to fetch|networkerror|resolve host|no address|timeout/i.test(msg) || !online
+        /failed to fetch|networkerror|resolve host|no address|timeout|load failed/i.test(msg) || !online
           ? "Unreachable — no usable connection to Flopram servers"
           : msg || "Check failed"
       );
     } finally {
       setChecking(false);
     }
+
+    const socket = socketRef.current;
+    if (!socket) {
+      setSocketState("failed");
+      setSocketError(token ? "Realtime socket unavailable" : "Sign in to test realtime");
+    } else if (socket.connected) {
+      setSocketState("connected");
+      setSocketError(null);
+    } else {
+      setSocketState("checking");
+      socket.connect();
+      if (socketTimer.current) clearTimeout(socketTimer.current);
+      socketTimer.current = setTimeout(() => {
+        if (!socket.connected) {
+          setSocketState("failed");
+          setSocketError("No realtime response yet");
+        }
+      }, 10000);
+    }
   };
 
   useEffect(() => {
+    if (!token) {
+      setSocketState("failed");
+      setSocketError("Sign in to test realtime");
+      void runCheck();
+      return;
+    }
+
+    const socket = getSocket(token);
+    socketRef.current = socket;
+    const onConnect = () => {
+      setSocketState("connected");
+      setSocketError(null);
+      if (socketTimer.current) clearTimeout(socketTimer.current);
+    };
+    const onDisconnect = () => setSocketState("checking");
+    const onConnectError = (error: Error) => {
+      setSocketState("failed");
+      setSocketError(
+        error.message === "Authentication required"
+          ? "Authentication rejected"
+          : error.message || "Realtime connection failed"
+      );
+      if (socketTimer.current) clearTimeout(socketTimer.current);
+    };
+    socket.on("connect", onConnect);
+    socket.on("disconnect", onDisconnect);
+    socket.on("connect_error", onConnectError);
+    setSocketState(socket.connected ? "connected" : "checking");
     runCheck();
+    return () => {
+      socket.off("connect", onConnect);
+      socket.off("disconnect", onDisconnect);
+      socket.off("connect_error", onConnectError);
+      if (socketTimer.current) clearTimeout(socketTimer.current);
+      socketRef.current = null;
+    };
+    // The check intentionally runs once on mount; the button triggers retries.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [token]);
 
   const Dot = ({ ok }: { ok: boolean | null }) => (
     <span className={`w-2 h-2 rounded-full flex-shrink-0 ${ok == null ? "bg-gray-500" : ok ? "bg-emerald-500" : "bg-red-500"}`} />
@@ -175,7 +233,20 @@ function ConnectionDiagnostics() {
           <Dot ok={apiError ? false : apiMs != null ? true : null} />
           <span>
             Flopram servers:{" "}
-            {apiMs != null ? `reachable (${apiMs} ms)` : apiError || "checking…"}
+            {apiMs != null
+              ? `reachable (${apiMs} ms${apiHost ? ` via ${apiHost}` : ""})`
+              : apiError || "checking…"}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 text-white/80">
+          <Dot ok={socketState === "checking" ? null : socketState === "connected"} />
+          <span>
+            Realtime:{" "}
+            {socketState === "connected"
+              ? "connected"
+              : socketState === "checking"
+                ? "connecting…"
+                : socketError || "unreachable"}
           </span>
         </div>
       </div>
@@ -1475,6 +1546,7 @@ export default function SettingsPanel({
             </p>
           </button>
 
+          <MobileAppUpdater />
           <ConnectionDiagnostics />
         </div>
       </div>

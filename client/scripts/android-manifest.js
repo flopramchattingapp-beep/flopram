@@ -18,6 +18,7 @@ const PERMISSIONS = [
   "android.permission.POST_NOTIFICATIONS",
   "android.permission.VIBRATE",
   "android.permission.BLUETOOTH_CONNECT",
+  "android.permission.REQUEST_INSTALL_PACKAGES",
 ];
 
 const FEATURES = [
@@ -87,7 +88,7 @@ async function main() {
       return;
     }
     fs.writeFileSync(manifest, s);
-    console.log("[android-manifest] declared CAMERA, RECORD_AUDIO, MODIFY_AUDIO_SETTINGS, VIBRATE, BLUETOOTH_CONNECT");
+    console.log(`[android-manifest] declared ${PERMISSIONS.map((permission) => permission.replace("android.permission.", "")).join(", ")}`);
   } catch (e) {
     console.warn("[android-manifest] failed (previous manifest kept):", e && e.message);
   }

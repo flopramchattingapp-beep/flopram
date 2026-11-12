@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { StatusGroup, Chat } from "@/lib/types";
-import { statusApi, groupStatusApi } from "@/lib/api";
+import { statusApi, groupStatusApi, requestErrorMessage } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/media";
 import { useAuth } from "@/hooks/useAuth";
 import StatusViewer from "./StatusViewer";
@@ -27,24 +27,42 @@ export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps
   const [showCreator, setShowCreator] = useState(false);
   const [activeTab, setActiveTab] = useState<"recent" | "groups">("recent");
   const [groupStatuses, setGroupStatuses] = useState<Record<string, any[]>>({});
+  const [statusesLoading, setStatusesLoading] = useState(true);
+  const [groupsLoading, setGroupsLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
 
   const loadStatuses = async () => {
+    setStatusesLoading(true);
+    setLoadError("");
     try {
       const data = await statusApi.list();
       setGroups(data);
-    } catch {}
+    } catch (error) {
+      setLoadError(requestErrorMessage(error, "Could not load status updates."));
+    } finally {
+      setStatusesLoading(false);
+    }
   };
   const loadGroupStatuses = async () => {
     if (!chats) return;
+    setGroupsLoading(true);
+    setLoadError("");
     const groupChats = chats.filter((c) => c.isGroup);
     const result: Record<string, any[]> = {};
-    for (const chat of groupChats) {
-      try {
-        const statuses = await groupStatusApi.list(chat.id);
-        if (statuses.length > 0) result[chat.id] = statuses;
-      } catch {}
+    const responses = await Promise.allSettled(
+      groupChats.map(async (chat) => ({ chatId: chat.id, statuses: await groupStatusApi.list(chat.id) })),
+    );
+    const failed = responses.find((response) => response.status === "rejected");
+    for (const response of responses) {
+      if (response.status === "fulfilled" && response.value.statuses.length > 0) {
+        result[response.value.chatId] = response.value.statuses;
+      }
     }
     setGroupStatuses(result);
+    if (failed?.status === "rejected") {
+      setLoadError(requestErrorMessage(failed.reason, "Could not load group status updates."));
+    }
+    setGroupsLoading(false);
   };
 
   useEffect(() => { loadStatuses(); }, []);
@@ -106,8 +124,21 @@ export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto">
+          {loadError && (
+            <div role="alert" className="mx-3 mt-3 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-400/20 text-rose-200 text-xs flex items-center justify-between gap-3">
+              <span>{loadError}</span>
+              <button
+                type="button"
+                onClick={() => activeTab === "groups" ? void loadGroupStatuses() : void loadStatuses()}
+                className="font-semibold underline underline-offset-2 flex-shrink-0"
+              >
+                Retry
+              </button>
+            </div>
+          )}
           {activeTab === "recent" ? (
             <>
+              {statusesLoading && <p className="px-4 py-6 text-center text-xs text-white/40">Loading updates…</p>}
               <button onClick={() => (myStatus && myStatus.statuses.length > 0 ? openQueue([myStatus], 0) : setShowCreator(true))} className="w-full px-3 py-1.5 text-left group">
                 <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-white/[0.04] border border-white/[0.06] group-hover:bg-white/[0.06] group-hover:border-white/10 transition-colors">
                   <div className="relative flex-shrink-0">
@@ -163,7 +194,9 @@ export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps
             </>
           ) : (
             <>
-              {groupChatsWithStatuses.length === 0 ? (
+              {groupsLoading ? (
+                <p className="px-4 py-8 text-center text-xs text-white/40">Loading group updates…</p>
+              ) : groupChatsWithStatuses.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
                   <div className="w-14 h-14 rounded-full bg-white/[0.04] border border-white/[0.06] flex items-center justify-center mb-3">
                     <svg className="w-6 h-6 text-white/20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>

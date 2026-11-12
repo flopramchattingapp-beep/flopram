@@ -1,6 +1,6 @@
 {
   "name": "flopram-client",
-  "version": "3.5.0",
+  "version": "3.5.1",
   "private": true,
   "scripts": {
     "dev": "next dev -H 0.0.0.0",
@@ -9,6 +9,8 @@
     "android:icons": "node scripts/android-icons.js",
     "android:manifest": "node scripts/android-manifest.js",
     "android:colors": "node scripts/android-colors.js",
+    "android:publish-update": "node scripts/publish-mobile-update.mjs",
+    "android:version": "node scripts/stamp-android-version.mjs",
     "tauri:build": "tauri build",
     "start": "next start",
     "test": "vitest run",
@@ -19,7 +21,9 @@
   "dependencies": {
     "@capacitor/android": "^6.2.2",
     "@capacitor/app": "^6.0.3",
+    "@capacitor/filesystem": "^6.0.4",
     "@capacitor/local-notifications": "^6.1.3",
+    "@capawesome-team/capacitor-file-opener": "^6.1.0",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.40.0",
     "next": "^14.2.20",

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import MessageInput from "../components/MessageInput";
 
 vi.mock("../context/DeviceContext", async (importOriginal) => {
@@ -8,6 +8,7 @@ vi.mock("../context/DeviceContext", async (importOriginal) => {
 });
 
 beforeEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -34,5 +35,53 @@ describe("MessageInput business chips vs sticker panel (P1)", () => {
   it("renders no chips without a business context", () => {
     render(<MessageInput {...props} businessName={null} />);
     expect(screen.queryByRole("button", { name: /Ask about/ })).toBeNull();
+  });
+});
+
+describe("MessageInput voice recording", () => {
+  it("cancels without sending and can record again afterward", async () => {
+    const sentVoice = vi.fn();
+    const stoppedTrack = vi.fn();
+    const stream = { getTracks: () => [{ stop: stoppedTrack }] };
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockResolvedValue(stream) },
+    });
+
+    class FakeMediaRecorder {
+      static isTypeSupported = () => true;
+      static instances: FakeMediaRecorder[] = [];
+      ondataavailable: ((event: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      constructor() {
+        FakeMediaRecorder.instances.push(this);
+      }
+      start() {}
+      stop() {
+        this.onstop?.();
+      }
+    }
+    vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
+
+    render(<MessageInput {...props} businessName={null} onSendVoice={sentVoice} />);
+    fireEvent.click(screen.getByRole("button", { name: "Record voice note" }));
+    await screen.findByRole("button", { name: "Send voice note" });
+
+    act(() => {
+      FakeMediaRecorder.instances[0].ondataavailable?.({ data: new Blob(["discard me"]) });
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    });
+    expect(sentVoice).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Record voice note" }));
+    await screen.findByRole("button", { name: "Send voice note" });
+    act(() => {
+      FakeMediaRecorder.instances[1].ondataavailable?.({ data: new Blob(["voice note"]) });
+      fireEvent.click(screen.getByRole("button", { name: "Send voice note" }));
+    });
+
+    expect(sentVoice).toHaveBeenCalledOnce();
+    expect((sentVoice.mock.calls[0][0] as Blob).size).toBeGreaterThan(0);
+    expect(stoppedTrack).toHaveBeenCalledTimes(2);
   });
 });

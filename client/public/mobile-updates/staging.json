@@ -1,0 +1,9 @@
+{
+  "channel": "staging",
+  "version": "3.5.0",
+  "versionCode": 30500,
+  "apkUrl": "https://flopram.vercel.app/downloads/Flopram-3.5.0-android.apk",
+  "sha256": "f1b7924f188530609975316ff1e29605473606d4c6b162704af45aa90d0d7d6d",
+  "notes": "Staging channel. Android requires confirmation before installing an update.",
+  "publishedAt": "2026-11-12T00:43:35.860Z"
+}

@@ -1125,6 +1125,8 @@ const [showGhost, setShowGhost] = useState(false);
               onOpenAssistant={() => setContextView("assistant")}
               onOpenCalls={() => setContextView("calls")}
               onOpenSaved={() => { setActiveNav("chats"); setShowSaved(true); }}
+              onOpenChannels={() => setActiveNav("channels")}
+              onOpenUpdates={() => setActiveNav("updates")}
               onOpenDiscover={() => setShowDiscover(true)}
             />
           </div>

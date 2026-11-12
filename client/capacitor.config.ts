@@ -38,7 +38,7 @@ const config: CapacitorConfig = {
     captureInput: true,
     webContentsDebuggingEnabled: false,
     backgroundColor: '#050508',
-      appendUserAgent: 'Flopram/3.5.0',
+      appendUserAgent: 'Flopram',
     permissions: [
       'INTERNET',
       'CAMERA',
