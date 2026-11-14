@@ -6,7 +6,8 @@ import { useSocket } from "@/hooks/useSocket";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ToastProvider";
 import { resolveMediaUrl } from "@/lib/media";
-import { MIC_CONSTRAINTS, FRONT_CAMERA_CONSTRAINTS, playRemoteLoud, stopRemoteLoud, resumeRemoteLoud } from "@/lib/callAudio";
+import { MIC_CONSTRAINTS, FRONT_CAMERA_CONSTRAINTS, playRemoteLoud, stopRemoteLoud, stopRemoteLoudKey, resumeRemoteLoud, unlockCallAudio, isCallAudioRunning } from "@/lib/callAudio";
+import { enterCallKeepAlive, exitCallKeepAlive } from "@/lib/keepAlive";
 
 interface GroupCallScreenProps {
   chatId: string;
@@ -72,6 +73,14 @@ function PeerTile({
   useEffect(() => {
     if (isLocal) return;
     const resumePlayback = () => {
+      // If Android suspended the WebAudio boost, fall back to the element
+      // instead of leaving every remote tile muted.
+      const boostRunning = isCallAudioRunning();
+      if (!boostRunning) {
+        if (stream) stopRemoteLoudKey(stream.id);
+        if (videoRef.current) videoRef.current.muted = false;
+        if (audioRef.current) audioRef.current.muted = false;
+      }
       if (audioRef.current?.srcObject) void audioRef.current.play().catch(() => {});
       if (videoRef.current?.srcObject) void videoRef.current.play().catch(() => {});
     };
@@ -288,6 +297,8 @@ export default function GroupCallScreen({ chatId, chatName, type, members = [], 
   useEffect(() => {
     if (joinedRef.current) return;
     joinedRef.current = true;
+    unlockCallAudio();
+    enterCallKeepAlive();
     (async () => {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -312,6 +323,7 @@ export default function GroupCallScreen({ chatId, chatName, type, members = [], 
       }
     })();
     return () => {
+      exitCallKeepAlive();
       stopRemoteLoud();
       Object.keys(pcs.current).forEach(dropPeer);
       localStream.current?.getTracks().forEach((t) => t.stop());
@@ -327,6 +339,7 @@ export default function GroupCallScreen({ chatId, chatName, type, members = [], 
   }, [remotes]);
 
   const toggleMute = () => {
+    unlockCallAudio();
     resumeRemoteLoud();
     const next = !muted;
     localStream.current?.getAudioTracks().forEach((t) => { t.enabled = !next; });
@@ -334,6 +347,7 @@ export default function GroupCallScreen({ chatId, chatName, type, members = [], 
   };
 
   const toggleVideo = () => {
+    unlockCallAudio();
     resumeRemoteLoud();
     if (type === "voice") return;
     const next = !videoOff;
@@ -343,6 +357,7 @@ export default function GroupCallScreen({ chatId, chatName, type, members = [], 
 
   const handleLeave = () => {
     leaveGroupCall(chatId);
+    exitCallKeepAlive();
     stopRemoteLoud();
     Object.keys(pcs.current).forEach(dropPeer);
     localStream.current?.getTracks().forEach((t) => t.stop());
@@ -354,7 +369,13 @@ export default function GroupCallScreen({ chatId, chatName, type, members = [], 
   const remoteList = Object.values(remotes);
 
   return (
-    <div className="fixed inset-0 z-50 bg-ink-950 flex flex-col">
+    <div
+      className="fixed inset-0 z-50 bg-ink-950 flex flex-col"
+      onPointerDown={() => {
+        unlockCallAudio();
+        resumeRemoteLoud();
+      }}
+    >
       <div className="flex items-center gap-3 px-4 py-3 border-b border-white/[0.06] bg-ink-900/90 backdrop-blur-xl">
         <span className="w-10 h-10 rounded-full bg-gradient-to-br from-brand-500 to-accent-violet flex items-center justify-center text-white shadow-glow-blue flex-shrink-0">
           <Users className="w-5 h-5" />

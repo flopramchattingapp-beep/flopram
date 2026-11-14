@@ -1,0 +1,59 @@
+/**
+ * Android foreground keepalive bridge.
+ *
+ * The native shell (MainActivity) exposes `window.FlopramKeepAlive`, backed
+ * by a small foreground service. Keeping the process alive keeps the
+ * Socket.IO connection and WebRTC audio running while the app is
+ * backgrounded, so existing socket events still raise local notifications.
+ *
+ * No Firebase/FCM involved. Known limit: if Android force-stops the app (or
+ * an aggressive OEM kills it), nothing can be delivered until relaunch.
+ *
+ * All helpers are no-ops on web/Tauri.
+ */
+
+interface KeepAliveBridge {
+  start?: () => void;
+  startCallMode?: () => void;
+  stop?: () => void;
+}
+
+function bridge(): KeepAliveBridge | null {
+  if (typeof window === "undefined") return null;
+  const candidate = (window as any).FlopramKeepAlive as KeepAliveBridge | undefined;
+  return candidate && typeof candidate === "object" ? candidate : null;
+}
+
+export function startKeepAliveService(): void {
+  try {
+    bridge()?.start?.();
+  } catch {}
+}
+
+/**
+ * Upgrade the foreground service to microphone/camera types while a call is
+ * live. Android requires this to keep capture working after backgrounding.
+ * Must be called while the activity is visible (it is: call start/accept).
+ */
+export function enterCallKeepAlive(): void {
+  try {
+    bridge()?.startCallMode?.();
+  } catch {}
+}
+
+/** Downgrade back to the plain data-sync service after a call ends. */
+export function exitCallKeepAlive(): void {
+  try {
+    bridge()?.start?.();
+  } catch {}
+}
+
+export function stopKeepAliveService(): void {
+  try {
+    bridge()?.stop?.();
+  } catch {}
+}
+
+export function hasKeepAliveBridge(): boolean {
+  return !!bridge();
+}

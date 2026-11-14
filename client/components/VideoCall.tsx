@@ -5,7 +5,8 @@ import { useSocket } from "@/hooks/useSocket";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ToastProvider";
 import { resolveMediaUrl } from "@/lib/media";
-import { MIC_CONSTRAINTS, FRONT_CAMERA_CONSTRAINTS, playRemoteLoud, stopRemoteLoud, resumeRemoteLoud } from "@/lib/callAudio";
+import { MIC_CONSTRAINTS, FRONT_CAMERA_CONSTRAINTS, playRemoteLoud, stopRemoteLoud, stopRemoteLoudKey, resumeRemoteLoud, unlockCallAudio, isCallAudioRunning } from "@/lib/callAudio";
+import { enterCallKeepAlive, exitCallKeepAlive } from "@/lib/keepAlive";
 import {
   Mic,
   MicOff,
@@ -77,6 +78,7 @@ export default function VideoCall({
   const [remoteMediaStream, setRemoteMediaStream] = useState<MediaStream | null>(null);
   const [remoteMediaRevision, setRemoteMediaRevision] = useState(0);
   const [remoteAudioBoosted, setRemoteAudioBoosted] = useState(false);
+  const [audioBlocked, setAudioBlocked] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [localStreamReady, setLocalStreamReady] = useState<MediaStream | null>(null);
@@ -154,6 +156,7 @@ export default function VideoCall({
     remoteStreamRef.current = null;
     setRemoteMediaStream(null);
     setRemoteAudioBoosted(false);
+    setAudioBlocked(false);
     setHasRemoteVideo(false);
   }, []);
 
@@ -168,27 +171,41 @@ export default function VideoCall({
       void video.play().catch(() => {});
     }
 
+    // Always attach the stream to the audio element, even when the WebAudio
+    // boost owns playback. If Android suspends the AudioContext the muted
+    // element can be unmuted instantly instead of going silent.
     const audio = remoteAudioRef.current;
     if (audio) {
-      if (remoteAudioBoosted) {
-        audio.pause();
-        audio.srcObject = null;
-      } else {
-        audio.srcObject = stream;
-        audio.muted = false;
-        void audio.play().catch(() => {});
-      }
+      audio.srcObject = stream;
+      audio.muted = remoteAudioBoosted;
+      void audio
+        .play()
+        .then(() => setAudioBlocked(false))
+        .catch(() => setAudioBlocked(true));
     }
   }, [remoteMediaStream, remoteMediaRevision, remoteAudioBoosted, isMinimized, callStatus]);
 
   useEffect(() => {
     const resumePlayback = () => {
-      if (remoteAudioRef.current?.srcObject) void remoteAudioRef.current.play().catch(() => {});
+      const audio = remoteAudioRef.current;
+      // WebAudio was suspended (backgrounding, audio focus): fall back to the
+      // element instead of staying muted.
+      if (remoteAudioBoosted && !isCallAudioRunning()) {
+        stopRemoteLoudKey(remoteStreamRef.current?.id || "");
+        setRemoteAudioBoosted(false);
+      }
+      if (audio?.srcObject) {
+        audio.muted = remoteAudioBoosted && isCallAudioRunning();
+        void audio
+          .play()
+          .then(() => setAudioBlocked(false))
+          .catch(() => setAudioBlocked(true));
+      }
       if (remoteVideoRef.current?.srcObject) void remoteVideoRef.current.play().catch(() => {});
     };
     window.addEventListener("flopram:resume-remote-audio", resumePlayback);
     return () => window.removeEventListener("flopram:resume-remote-audio", resumePlayback);
-  }, []);
+  }, [remoteAudioBoosted]);
 
   const createPeerConnection = useCallback(
     async (stream: MediaStream) => {
@@ -269,6 +286,7 @@ export default function VideoCall({
   }, [localStreamReady, isVideoOff]);
 
   const startCall = useCallback(async () => {
+    unlockCallAudio();
     try {
       setCallStatus("connecting");
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -307,6 +325,7 @@ export default function VideoCall({
   }, []);
 
   const answerCall = useCallback(async () => {
+    unlockCallAudio();
     try {
       setCallStatus("connecting");
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -353,9 +372,23 @@ export default function VideoCall({
 
   useEffect(() => {
     if (!incoming) startCall();
-    return () => cleanup();
+    return () => {
+      exitCallKeepAlive();
+      cleanup();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // While a call is connecting/connected, keep the foreground service in
+  // mic/camera mode so Android does not cut capture when backgrounded.
+  useEffect(() => {
+    if (callStatus === "connecting" || callStatus === "connected") {
+      enterCallKeepAlive();
+    }
+    if (callStatus === "ended") {
+      exitCallKeepAlive();
+    }
+  }, [callStatus]);
 
   useEffect(() => {
     let interval: NodeJS.Timeout;
@@ -373,6 +406,7 @@ export default function VideoCall({
   };
 
   const toggleMute = () => {
+    unlockCallAudio();
     resumeRemoteLoud();
     const next = !isMuted;
     localStream.current?.getAudioTracks().forEach((t) => (t.enabled = !next));
@@ -380,6 +414,7 @@ export default function VideoCall({
   };
 
   const toggleVideo = () => {
+    unlockCallAudio();
     resumeRemoteLoud();
     const next = !isVideoOff;
     localStream.current?.getVideoTracks().forEach((t) => (t.enabled = !next));
@@ -387,6 +422,7 @@ export default function VideoCall({
   };
 
   const toggleSpeaker = async () => {
+    unlockCallAudio();
     resumeRemoteLoud();
     const next = !isSpeakerOn;
     setIsSpeakerOn(next);
@@ -436,6 +472,12 @@ export default function VideoCall({
     const m = Math.floor(sec / 60);
     const s = sec % 60;
     return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+  };
+
+  // Any tap anywhere in the call is a chance to recover Android audio.
+  const unlockAudioFromGesture = () => {
+    unlockCallAudio();
+    resumeRemoteLoud();
   };
 
   const displayName = callerName || (incoming ? "Unknown" : "Calling...");
@@ -498,7 +540,18 @@ export default function VideoCall({
   /* ——— Minimized ——— */
   if (isMinimized) {
     return (
-      <div className="fixed bottom-4 right-4 z-[100] w-[min(300px,calc(100vw-2rem))] bg-[#0a0f1c]/95 rounded-[20px] shadow-2xl border border-white/10 overflow-hidden backdrop-blur-xl">
+      <div
+        className="fixed bottom-4 right-4 z-[100] w-[min(300px,calc(100vw-2rem))] bg-[#0a0f1c]/95 rounded-[20px] shadow-2xl border border-white/10 overflow-hidden backdrop-blur-xl"
+        onPointerDown={unlockAudioFromGesture}
+      >
+        {audioBlocked && (
+          <button
+            onClick={unlockAudioFromGesture}
+            className="absolute top-2 left-2 z-20 px-2.5 py-1 rounded-full bg-amber-400 text-black text-[10px] font-bold shadow-lg"
+          >
+            Tap for sound
+          </button>
+        )}
         <div className="relative bg-black">
           {type === "video" && hasRemoteVideo ? (
             <video ref={remoteVideoRef} autoPlay playsInline muted className="w-full h-44 object-cover" />
@@ -539,7 +592,10 @@ export default function VideoCall({
   /* ——— Incoming ringing (needs Accept/Decline) ——— */
   if (callStatus === "ringing" && incoming) {
     return (
-      <div className="fixed inset-0 z-[100] bg-[#020409] flex flex-col overflow-hidden">
+      <div
+        className="fixed inset-0 z-[100] bg-[#020409] flex flex-col overflow-hidden"
+        onPointerDown={unlockAudioFromGesture}
+      >
         {/* blue / cyan atmosphere */}
         <div className="absolute inset-0 pointer-events-none">
           <div className="absolute inset-0" style={{ background: "radial-gradient(90% 55% at 50% 0%, rgba(47,123,255,0.16), transparent 65%), radial-gradient(70% 45% at 50% 110%, rgba(34,211,238,0.1), transparent 65%), linear-gradient(180deg, #060b16 0%, #020409 70%)" }} />
@@ -634,7 +690,18 @@ export default function VideoCall({
   );
 
   return (
-    <div className="fixed inset-0 z-[100] bg-[#020409] flex flex-col overflow-hidden">
+    <div
+      className="fixed inset-0 z-[100] bg-[#020409] flex flex-col overflow-hidden"
+      onPointerDown={unlockAudioFromGesture}
+    >
+      {audioBlocked && callStatus === "connected" && (
+        <button
+          onClick={unlockAudioFromGesture}
+          className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-2 rounded-full bg-amber-400 text-black text-xs font-semibold shadow-lg"
+        >
+          Tap to enable call sound
+        </button>
+      )}
       {/* cinematic participant area */}
       <div className="absolute inset-0">
         {isVideo ? (

@@ -312,7 +312,14 @@ export default function ChatWindow({
       }
     },
     onMessageDeleted: (data) => {
-      if (data.chatId === chat.id) onUpdateMessage(data.message);
+      if (data.chatId !== chat.id) return;
+      // Per-user hide ("Delete for Me"): remove only from this user's UI.
+      // Global deletions still become the room-wide tombstone.
+      if (data.hiddenForMe) {
+        onRemoveMessage?.(data.messageId);
+      } else {
+        onUpdateMessage(data.message);
+      }
     },
     onMessageError: (data) => {
       if (data.chatId && data.chatId !== chat.id) return;

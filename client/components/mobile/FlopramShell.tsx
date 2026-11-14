@@ -17,7 +17,8 @@ import {
   ChevronLeft,
   Plus,
 } from "lucide-react";
-import type { Chat, User, Channel, StatusGroup } from "@/lib/types";
+import type { Chat, User, Channel, StatusGroup, Call } from "@/lib/types";
+import { callsApi } from "@/lib/api";
 import { popHardwareBackHandler } from "@/lib/hardwareBack";
 import {
   DESTINATION_TITLES,
@@ -201,6 +202,20 @@ export default function FlopramShell(props: FlopramShellProps) {
   // Edge-swipe-to-back: drag offset while the finger is down.
   const [edgeDx, setEdgeDx] = useState(0);
   const edgeStart = useRef<{ x: number; y: number } | null>(null);
+  const [recentCalls, setRecentCalls] = useState<Call[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void callsApi
+      .list()
+      .then((data: any) => {
+        if (!cancelled) setRecentCalls(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [callRefreshKey]);
 
   const inConversation = !!(activeChat || activeChannel || showAIChat);
   const totalUnread = chats.reduce((n, c) => n + (c.unreadCount || 0), 0);
@@ -328,6 +343,9 @@ export default function FlopramShell(props: FlopramShellProps) {
   // so the shell stays slim there (logo rail only, no duplicate titles).
   const chatsOwnsHeader = tab === "chats" && !secondary;
   const callsOwnsHeader = secondary === "calls";
+  // Updates and Channels panels render their own rich title + controls; keep
+  // only a slim brand row so phones don't stack two headers.
+  const panelsOwnTitle = !secondary && (tab === "updates" || tab === "channels");
   const defaultActions: Partial<Record<Destination, ReactNode>> = {};
   const actions = headerActions?.[tab] ?? defaultActions[tab] ?? null;
 
@@ -357,6 +375,40 @@ export default function FlopramShell(props: FlopramShellProps) {
               <HeaderActionButton onClick={props.onNewChat} label="New conversation">
                 <Plus className="w-5 h-5" />
               </HeaderActionButton>
+            </div>
+          </div>
+        ) : panelsOwnTitle ? (
+          <div className="safe-area-top flex-shrink-0">
+            <div className="flex items-center gap-2 px-4 pt-3 pb-2">
+              <button
+                onClick={() => goTab("home")}
+                aria-label="Home"
+                title="Home"
+                className="flex-shrink-0 rounded-full active:scale-95 transition-transform"
+              >
+                <Logo variant="icon" size="sm" />
+              </button>
+              <span className="text-sm font-semibold text-ink-primary">Flopram</span>
+              <div className="flex-1 min-w-0" />
+              <HeaderActionButton onClick={() => setGridOpen(true)} label="More destinations">
+                <span className="relative">
+                  <LayoutGrid className="w-5 h-5" />
+                  {hasUnviewedStatus && (
+                    <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-ink-950" />
+                  )}
+                </span>
+              </HeaderActionButton>
+              <button
+                onClick={() => goTab("you")}
+                aria-label="Your profile"
+                className="w-11 h-11 rounded-full overflow-hidden border flex items-center justify-center text-sm font-bold text-ink-primary active:scale-95 transition-all flex-shrink-0 bg-white/[0.06] border-white/10"
+              >
+                {user?.avatar ? (
+                  <img src={user.avatar} alt="" className="w-full h-full object-cover" />
+                ) : (
+                  user?.username?.charAt(0).toUpperCase() || "?"
+                )}
+              </button>
             </div>
           </div>
         ) : callsOwnsHeader ? null : (
@@ -421,6 +473,8 @@ export default function FlopramShell(props: FlopramShellProps) {
               <HomeView
                 user={user}
                 chats={chats}
+                statusGroups={statusGroups}
+                recentCalls={recentCalls}
                 onSelectChat={props.onSelectChat}
                 onNewChat={props.onNewChat}
                 onOpenAssistant={() => openSecondary("assistant")}

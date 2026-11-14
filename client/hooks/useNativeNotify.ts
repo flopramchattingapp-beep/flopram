@@ -2,6 +2,7 @@
 
 import { useEffect, useCallback, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
+import { startKeepAliveService } from "@/lib/keepAlive";
 
 export const NATIVE_OPEN_CHAT_EVENT = "flopram:open-chat";
 
@@ -30,8 +31,17 @@ export function useNativeNotify() {
     (async () => {
       try {
         if (!Capacitor.isNativePlatform()) return;
+        // Keep the process (socket + WebRTC) alive in the background. This is
+        // the Firebase-free real-time notification path.
+        startKeepAliveService();
         const { LocalNotifications } = await import("@capacitor/local-notifications");
-        const perm = await LocalNotifications.checkPermissions();
+        let perm = await LocalNotifications.checkPermissions();
+        // Android 13+: existing accounts may never have been asked (onboarding
+        // only prompts new users). Ask once at chat mount so local
+        // notifications and the keepalive notice are actually visible.
+        if (perm.display === "prompt") {
+          perm = await LocalNotifications.requestPermissions();
+        }
         await LocalNotifications.createChannel({
           id: "flopram-messages",
           name: "Messages",

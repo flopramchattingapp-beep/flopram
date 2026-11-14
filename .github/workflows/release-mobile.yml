@@ -75,6 +75,9 @@ jobs:
       # Declare camera/mic/speaker/vibrate permissions (same reason).
       - run: npm run android:manifest
         working-directory: client
+      # No-Firebase background keepalive: foreground service + JS bridge.
+      - run: npm run android:keepalive
+        working-directory: client
       - run: npx cap sync android
         working-directory: client
       - name: Stamp APK version from package.json

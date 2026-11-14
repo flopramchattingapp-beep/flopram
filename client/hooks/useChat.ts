@@ -1,26 +1,69 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { Chat, Message, User } from "@/lib/types";
 import { chatsApi, messagesApi } from "@/lib/api";
+import {
+  cacheChats,
+  readCachedChats,
+  cacheMessages,
+  readCachedMessages,
+} from "@/lib/offlineCache";
 
-export function useChat() {
+export function useChat(userId?: string | null) {
   const [chats, setChats] = useState<Chat[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [activeChat, setActiveChat] = useState<Chat | null>(null);
   const [loading, setLoading] = useState(true);
+  /** Skip the very first chats write so hydration can't be overwritten by []. */
+  const chatsWriteReady = useRef(false);
+
+  // Offline-first hydration: as soon as the signed-in user is known, show the
+  // last-known inbox from the local cache. This is what lets a cold launch
+  // open with content instead of empty screens when the network is down.
+  useEffect(() => {
+    if (!userId) return;
+    const cached = readCachedChats(userId);
+    if (cached && cached.length > 0) {
+      setChats((prev) => (prev.length > 0 ? prev : cached));
+      setLoading(false);
+    }
+  }, [userId]);
+
+  // Write-through: any chats state change (fetch, socket events, mutations)
+  // is persisted, debounced, for the next cold start.
+  useEffect(() => {
+    if (!userId) return;
+    if (!chatsWriteReady.current) {
+      chatsWriteReady.current = true;
+      return;
+    }
+    const t = setTimeout(() => cacheChats(userId, chats), 500);
+    return () => clearTimeout(t);
+  }, [chats, userId]);
+
+  // Write-through for the open conversation (messages are only meaningful
+  // for the active chat in this hook's state shape).
+  useEffect(() => {
+    if (!userId || !activeChat?.id) return;
+    const chatId = activeChat.id;
+    const t = setTimeout(() => cacheMessages(userId, chatId, messages), 400);
+    return () => clearTimeout(t);
+  }, [messages, activeChat?.id, userId]);
 
   const loadChats = useCallback(async () => {
     try {
       const data = await chatsApi.list();
       setChats(data);
+      // Durable snapshot for offline launches.
+      cacheChats(userId, data);
     } catch (err) {
       console.error("Failed to load chats", err);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [userId]);
 
   const loadUsers = useCallback(async () => {
     try {
@@ -35,15 +78,22 @@ export function useChat() {
     try {
       const data = await messagesApi.list(chatId);
       setMessages(data);
+      cacheMessages(userId, chatId, data);
     } catch (err) {
       console.error("Failed to load messages", err);
+      // Offline fallback: keep the last-known conversation visible.
+      const cached = readCachedMessages(userId, chatId);
+      if (cached) setMessages(cached);
     }
-  }, []);
+  }, [userId]);
 
   const selectChat = useCallback(async (chat: Chat) => {
     setActiveChat(chat);
+    // Show cached messages immediately when present; network refresh follows.
+    const cached = readCachedMessages(userId, chat.id);
+    if (cached) setMessages(cached);
     await loadMessages(chat.id);
-  }, [loadMessages]);
+  }, [loadMessages, userId]);
 
   const createChat = useCallback(async (participantId: string) => {
     // Optimistic: show temp chat instantly
