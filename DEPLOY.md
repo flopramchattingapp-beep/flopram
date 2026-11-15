@@ -47,3 +47,10 @@ gh repo create flopram --private --source=. --push   # auto-creates & pushes
 - The mobile release workflow copies the signed, versioned APK into `client/public/downloads`, generates the staging manifest (including its SHA-256), and publishes both files. To generate the feed locally, place `Flopram-<version>-android.apk` in that downloads directory and run `npm run android:publish-update -- staging` from `client`.
 - Keep Android `versionCode` increasing and sign every update with the existing Flopram release key. The app rejects non-HTTPS, cross-host, malformed, and older/equal updates and verifies the downloaded APK hash before opening Android's package installer.
 - Android still requires the user to approve the install. The app cannot silently replace its own APK; first-time installation of a build without the updater still uses the normal install flow.
+
+## 7. Android background model (no Firebase)
+
+- The APK ships a small foreground service (`client/scripts/android-keepalive.js`) instead of FCM. With the process alive, the existing Socket.IO connection keeps delivering messages/calls, so `useNativeNotify` raises local notifications and WebRTC calls keep audio while the app is backgrounded.
+- While a call is connecting or connected the service upgrades to `microphone|camera` foreground types (and drops back to `dataSync` when the call ends), so Android does not cut capture on backgrounding. The JS bridge is `window.FlopramKeepAlive` via `client/lib/keepAlive.ts`; all helpers are no-ops on web/Tauri.
+- Honest limit: if Android force-stops the app, or an aggressive OEM kills it after swiping it from recents, no process remains to receive socket events. Notifications resume when the app is reopened. True killed-app delivery requires a push provider (FCM or a UnifiedPush distributor), which is intentionally not used.
+- The service is injected on every CI build after `cap add android` and `android:manifest`; `android/` is gitignored. Run `npm run android:keepalive` from `client` after any local `cap add android`.

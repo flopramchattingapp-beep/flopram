@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { StatusGroup } from "@/lib/types";
 import { X, Eye, Send, Heart, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
-import { statusApi } from "@/lib/api";
+import { statusApi, groupStatusApi } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/media";
 
 interface StatusViewerProps {
@@ -183,7 +183,11 @@ export default function StatusViewer({
     if (typeof window !== "undefined" && !window.confirm("Delete this status update?")) return;
     setDeleting(true);
     try {
-      await statusApi.remove(currentStatus.id);
+      // Group statuses live under /group-statuses, personal ones under /statuses.
+      // StatusPanel tags converted group entries with _groupChatId.
+      const groupChatId = (currentStatus as any)._groupChatId as string | undefined;
+      if (groupChatId) await groupStatusApi.remove(currentStatus.id);
+      else await statusApi.remove(currentStatus.id);
       onDeleteStatus?.(gIdx, currentStatus.id);
       const next = queue
         .map((g, gi) => gi !== gIdx ? g : { ...g, statuses: g.statuses.filter((s) => s.id !== currentStatus.id) })

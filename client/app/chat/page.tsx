@@ -37,6 +37,7 @@ import BusinessDiscovery from "@/components/BusinessDiscovery";
 import OrdersView from "@/components/OrdersView";
 import ChatFolderModal from "@/components/ChatFolderModal";
 import ReminderNotifier from "@/components/ReminderNotifier";
+import { unlockCallAudio } from "@/lib/callAudio";
 import { statusApi, adminApi, broadcastApi, messagesApi, chatsApi, chatExtrasApi } from "@/lib/api";
 import { launchApi } from "@/lib/api";
 import { Message, User, Channel, StatusGroup, TransactionContext, TransactionRequest } from "@/lib/types";
@@ -95,7 +96,7 @@ function ChatPageInner() {
     updateChatFromSocket, removeChatFromState,
     addMessage, addOptimisticMessage, failOptimisticMessage, removeMessage, updateMessage, updateMessageReaction, updateMessageRead,
     setActiveChat,
-  } = useChat();
+  } = useChat(user?.id);
 
   const [activeNav, setActiveNav] = useState<Destination>("chats");
   /** Contextual full views (Calls history, Assistant). Never dock tabs. */
@@ -542,6 +543,9 @@ const [showGhost, setShowGhost] = useState(false);
   chatsRef.current = chats;
   const handleOpenCall = useCallback((type: "voice" | "video") => {
     if (!activeChat) return;
+    // Call start happens inside a tap: unlock WebAudio now so the remote
+    // stream is audible the moment it arrives (Android autoplay policy).
+    unlockCallAudio();
     if (activeChat.isGroup) {
       setGroupCall({ chatId: activeChat.id, chatName: activeChat.name || "Group call", type });
       return;
@@ -563,6 +567,7 @@ const [showGhost, setShowGhost] = useState(false);
 
   // Dashboard-initiated call: find (or create) the 1:1 chat, then ring.
   const handleStartCall = useCallback(async (targetUserId: string, type: "voice" | "video") => {
+    unlockCallAudio();
     try {
       let target = chatsRef.current.find((c: any) => !c.isGroup && (c.members || []).some((m: any) => m.id === targetUserId)) as any;
       if (!target) {
@@ -1120,6 +1125,7 @@ const [showGhost, setShowGhost] = useState(false);
             <HomeView
               user={user}
               chats={displayChats}
+              statusGroups={statusGroups}
               onSelectChat={handleSelectChat}
               onNewChat={() => setShowNewChat(true)}
               onOpenAssistant={() => setContextView("assistant")}

@@ -78,6 +78,7 @@ export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps
   const closeViewer = () => {
     setViewQueue(null);
     loadStatuses();
+    if (activeTab === "groups") void loadGroupStatuses();
   };
   const handleDeleteStatus = (statusId: string) => {
     setGroups((prev) =>
@@ -85,6 +86,14 @@ export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps
         .map((g) => ({ ...g, statuses: g.statuses.filter((s) => s.id !== statusId) }))
         .filter((g) => g.statuses.length > 0)
     );
+    setGroupStatuses((prev) => {
+      const next: Record<string, any[]> = {};
+      for (const [chatId, list] of Object.entries(prev)) {
+        const remaining = list.filter((s: any) => s.id !== statusId);
+        if (remaining.length > 0) next[chatId] = remaining;
+      }
+      return next;
+    });
     setViewQueue((prev) =>
       prev
         ? prev
@@ -106,7 +115,7 @@ export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps
 
   return (
     <>
-      <div className="w-full h-full min-h-0 bg-[#050508] border-r border-white/[0.06] flex flex-col">
+      <div className="w-full max-w-2xl mx-auto h-full min-h-0 bg-[#050508] border-r border-white/[0.06] flex flex-col">
         <div className="px-4 pt-4 pb-3 border-b border-white/[0.06] bg-[#050508]/80 backdrop-blur-xl">
           <div className="flex items-center justify-between">
             <div>
@@ -212,7 +221,7 @@ export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps
                     const convertedGroup: StatusGroup = {
                       userId: authorUser?.id || "",
                       user: authorUser || { id: "", username: "Unknown", avatar: "" },
-                      statuses: statuses.map((s: any) => ({ ...s, userId: s.userId || s.user?.id || "", _count: { views: 0 }, viewed: false })),
+                      statuses: statuses.map((s: any) => ({ ...s, userId: s.userId || s.user?.id || "", _count: { views: 0 }, viewed: false, _groupChatId: chat.id })),
                       allViewed: false,
                     };
                     return (

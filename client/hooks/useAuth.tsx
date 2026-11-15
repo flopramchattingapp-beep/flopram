@@ -5,6 +5,7 @@ import { User } from "@/lib/types";
 import { authApi } from "@/lib/api";
 import { disconnectSocket } from "@/lib/socket";
 import { resolveMediaUrl } from "@/lib/media";
+import { clearCachedUser } from "@/lib/offlineCache";
 
 // Server stores avatars as root-relative "/uploads/..." paths, which 404
 // inside Tauri/Capacitor shells. Normalize once here so every consumer of
@@ -119,6 +120,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // getSocket() singleton would otherwise keep sending as the old user
     // after the next login (stale-auth message failures).
     try { disconnectSocket(); } catch {}
+    // Remove this user's offline read cache (shared-device privacy).
+    clearCachedUser(user?.id);
     setUser(null);
     setToken(null);
     localStorage.removeItem("token");

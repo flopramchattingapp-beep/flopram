@@ -21,7 +21,7 @@ interface UseSocketOptions {
   onAddedToGroup?: (data: { chatId: string; chat: any }) => void;
   onRemovedFromGroup?: (data: { chatId: string }) => void;
   onGroupDeleted?: (data: { chatId: string }) => void;
-  onMessageDeleted?: (data: { chatId: string; messageId: string; message: Message }) => void;
+  onMessageDeleted?: (data: { chatId: string; messageId: string; message: Message; hiddenForMe?: boolean }) => void;
   onMessagePinned?: (data: { chatId: string; messageId: string | null }) => void;
   onMessageEdited?: (data: { chatId: string; message: Message }) => void;
   onPollCreated?: (data: { chatId: string; poll: any }) => void;

@@ -9,13 +9,21 @@ import {
   Compass,
   CircleDot,
   PanelsTopLeft,
+  MessageSquare,
+  Radio,
+  ArrowRight,
 } from "lucide-react";
-import type { Chat, User } from "@/lib/types";
+import type { Chat, StatusGroup, Call, User } from "@/lib/types";
 import FlopramAvatar from "@/components/ui/FlopramAvatar";
+import { resolveMediaUrl } from "@/lib/media";
 
 interface HomeViewProps {
   user: User | null;
   chats: Chat[];
+  /** Unviewed status groups power the smart display + updates rail. */
+  statusGroups?: StatusGroup[];
+  /** Recent call history; missed incoming calls surface in the smart display. */
+  recentCalls?: Call[];
   onSelectChat: (chat: any) => void;
   onNewChat: () => void;
   onOpenAssistant: () => void;
@@ -56,13 +64,19 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Home — the Flopram command center. Calm by design: greeting, one-tap
- * actions, conversations worth continuing, and useful destinations.
- * Only real data is shown; features without an implementation are omitted.
+ * Home - the Flopram command center, phone first.
+ *
+ * A "smart display" card summarizes what needs attention right now (unread
+ * messages, unseen status updates, active conversations), followed by a
+ * status rail, one-tap actions and the conversations worth continuing.
+ * Only real data is shown; unavailable features are omitted rather than
+ * rendered as placeholders.
  */
 export default function HomeView({
   user,
   chats,
+  statusGroups = [],
+  recentCalls = [],
   onSelectChat,
   onNewChat,
   onOpenAssistant,
@@ -84,6 +98,35 @@ export default function HomeView({
       .sort((a, b) => (b.unreadCount || 0) - (a.unreadCount || 0) || ts(b) - ts(a))
       .slice(0, 4);
   }, [chats]);
+
+  const myStatus = useMemo(
+    () => statusGroups.find((g) => g.userId === user?.id),
+    [statusGroups, user?.id]
+  );
+  const otherStatusGroups = useMemo(
+    () => statusGroups.filter((g) => g.userId !== user?.id),
+    [statusGroups, user?.id]
+  );
+  const unseenUpdates = useMemo(
+    () => otherStatusGroups.filter((g) => !g.allViewed).length,
+    [otherStatusGroups]
+  );
+  const activeChats = useMemo(
+    () => chats.filter((c) => !!c.lastMessage).length,
+    [chats]
+  );
+  const statusRail = useMemo(
+    () => otherStatusGroups.slice(0, 8),
+    [otherStatusGroups]
+  );
+  const missedCalls = useMemo(
+    () =>
+      recentCalls.filter(
+        (call) => call.status === "missed" && call.calleeId === user?.id
+      ).length,
+    [recentCalls, user?.id]
+  );
+
   const dateLine = new Date().toLocaleDateString("en-GB", {
     weekday: "long",
     day: "numeric",
@@ -96,6 +139,13 @@ export default function HomeView({
     { id: "calls", label: "Calls", Icon: Phone, onClick: onOpenCalls },
     { id: "saved", label: "Saved", Icon: Bookmark, onClick: onOpenSaved },
   ];
+
+  const headline =
+    unseenUpdates > 0
+      ? `${unseenUpdates} new status update${unseenUpdates === 1 ? "" : "s"}`
+      : totalUnread > 0
+      ? `${totalUnread} unread message${totalUnread === 1 ? "" : "s"}`
+      : "You're all caught up";
 
   return (
     <div className="h-full min-h-0 overflow-y-auto">
@@ -113,6 +163,150 @@ export default function HomeView({
             {totalUnread > 0 && ` · ${totalUnread} new message${totalUnread === 1 ? "" : "s"}`}
           </p>
         </div>
+
+        {/* Smart display: the state of your day in one card */}
+        <section
+          aria-label="Smart display"
+          className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-brand-500/25 via-surface to-accent-cyan/15 p-4"
+        >
+          <div className="absolute -right-8 -top-10 w-32 h-32 rounded-full bg-brand-500/15 blur-2xl pointer-events-none" />
+          <div className="relative">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-micro font-semibold tracking-[0.18em] uppercase text-white/45">
+                  Smart display
+                </p>
+                <p className="text-[18px] font-semibold text-ink-primary leading-snug mt-1">
+                  {headline}
+                </p>
+                <p className="text-body-sm text-white/50 mt-1">
+                  {activeChats} active conversation{activeChats === 1 ? "" : "s"} ·{" "}
+                  {myStatus?.statuses.length || 0} status post
+                  {(myStatus?.statuses.length || 0) === 1 ? "" : "s"}
+                </p>
+              </div>
+              <span className="w-11 h-11 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center flex-shrink-0">
+                <Sparkles className="w-5 h-5 text-white" />
+              </span>
+            </div>
+
+            <div className="mt-4 grid grid-cols-3 overflow-hidden rounded-2xl border border-white/10 bg-black/25">
+              <button
+                type="button"
+                onClick={onOpenUpdates}
+                aria-label="View updates"
+                className="flex flex-col items-center gap-0.5 py-3 active:bg-white/[0.06] transition-colors"
+              >
+                <MessageSquare className="w-4 h-4 text-ink-tertiary" />
+                <span className="text-[17px] font-bold text-ink-primary tabular-nums leading-tight">
+                  {totalUnread > 99 ? "99+" : totalUnread}
+                </span>
+                <span className="text-[10px] font-medium uppercase tracking-wider text-white/40">
+                  Unread
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenUpdates}
+                aria-label="View status updates"
+                className="flex flex-col items-center gap-0.5 py-3 border-x border-white/10 active:bg-white/[0.06] transition-colors"
+              >
+                <Radio className="w-4 h-4 text-ink-tertiary" />
+                <span className="text-[17px] font-bold text-ink-primary tabular-nums leading-tight">
+                  {unseenUpdates > 99 ? "99+" : unseenUpdates}
+                </span>
+                <span className="text-[10px] font-medium uppercase tracking-wider text-white/40">
+                  Updates
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenCalls}
+                aria-label="Open call history"
+                className="flex flex-col items-center gap-0.5 py-3 active:bg-white/[0.06] transition-colors"
+              >
+                <Phone className="w-4 h-4 text-ink-tertiary" />
+                <span className="text-[17px] font-bold text-ink-primary tabular-nums leading-tight">
+                  {missedCalls > 0 ? (missedCalls > 99 ? "99+" : missedCalls) : "Calls"}
+                </span>
+                <span className="text-[10px] font-medium uppercase tracking-wider text-white/40">
+                  {missedCalls > 0 ? "Missed" : "History"}
+                </span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Status rail */}
+        <section aria-label="Status updates" className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between">
+            <SectionTitle>Updates</SectionTitle>
+            <button
+              type="button"
+              onClick={onOpenUpdates}
+              aria-label="See all status updates"
+              className="flex items-center gap-1 text-[12px] font-medium text-white/50 active:text-white transition-colors"
+            >
+              See all <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-1 -mx-1 px-1 no-scrollbar">
+            <button
+              type="button"
+              onClick={onOpenUpdates}
+              aria-label="Add or view your status"
+              className="flex flex-col items-center gap-1.5 w-[64px] flex-shrink-0"
+            >
+              <span className="relative">
+                <span className={`w-14 h-14 rounded-full p-[2px] flex items-center justify-center ${myStatus?.statuses.length ? "bg-gradient-to-br from-emerald-400 via-green-500 to-teal-600" : "bg-white/10"}`}>
+                  <span className="w-full h-full rounded-full bg-[#050508] p-[2px] block">
+                    <FlopramAvatar
+                      username={user?.username || "You"}
+                      src={user?.avatar || null}
+                      size="md"
+                      showStatus={false}
+                    />
+                  </span>
+                </span>
+                <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-white text-black border-2 border-[#050508] flex items-center justify-center shadow-sm">
+                  <Plus className="w-3 h-3" />
+                </span>
+              </span>
+              <span className="text-[11px] font-medium text-white/60 truncate max-w-full">
+                My status
+              </span>
+            </button>
+
+            {statusRail.map((group) => (
+              <button
+                key={group.userId}
+                type="button"
+                onClick={onOpenUpdates}
+                aria-label={`View ${group.user.username}'s status`}
+                className="flex flex-col items-center gap-1.5 w-[64px] flex-shrink-0"
+              >
+                <span className={`w-14 h-14 rounded-full p-[2px] flex items-center justify-center ${group.allViewed ? "bg-white/10" : "bg-gradient-to-br from-emerald-400 via-green-500 to-teal-600"}`}>
+                  <span className="w-full h-full rounded-full bg-[#050508] p-[2px] block overflow-hidden">
+                    {group.user.avatar ? (
+                      <img
+                        src={resolveMediaUrl(group.user.avatar)}
+                        alt=""
+                        className="w-full h-full object-cover rounded-full"
+                      />
+                    ) : (
+                      <span className="w-full h-full rounded-full bg-white/[0.08] flex items-center justify-center text-sm font-bold text-white">
+                        {group.user.username.charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                  </span>
+                </span>
+                <span className="text-[11px] font-medium text-white/60 truncate max-w-full">
+                  {group.user.username}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
 
         {/* One-tap actions */}
         <div className="grid grid-cols-4 gap-2.5">

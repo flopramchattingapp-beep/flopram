@@ -1,6 +1,6 @@
 {
   "name": "flopram-client",
-  "version": "3.5.1",
+  "version": "3.6.0",
   "private": true,
   "scripts": {
     "dev": "next dev -H 0.0.0.0",
@@ -8,6 +8,7 @@
     "build:tauri": "next build && node -e \"require('fs').rmSync('out/downloads',{recursive:true,force:true})\"",
     "android:icons": "node scripts/android-icons.js",
     "android:manifest": "node scripts/android-manifest.js",
+    "android:keepalive": "node scripts/android-keepalive.js",
     "android:colors": "node scripts/android-colors.js",
     "android:publish-update": "node scripts/publish-mobile-update.mjs",
     "android:version": "node scripts/stamp-android-version.mjs",

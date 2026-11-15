@@ -253,6 +253,28 @@ describe("socket delete-message authorization", () => {
       }),
     );
   });
+
+  it("repeated Delete for Me requests stay idempotent and never become global", async () => {
+    const socket = await bootSocket();
+    await socket.handlers["delete-message"]({
+      chatId: "chat-1",
+      messageId: "message-1",
+      mode: "me",
+    });
+    await socket.handlers["delete-message"]({
+      chatId: "chat-1",
+      messageId: "message-1",
+      mode: "me",
+    });
+
+    // Unique (userId, messageId) makes the repeat a DB no-op; the handler
+    // must never fall through to a global tombstone or a room broadcast.
+    expect(prismaMock.messageHide.upsert).toHaveBeenCalledTimes(2);
+    expect(prismaMock.message.update).not.toHaveBeenCalled();
+    expect(fakeIo.__to).toHaveBeenCalledTimes(2);
+    expect(fakeIo.__to).toHaveBeenCalledWith("socket-test");
+    expect(fakeIo.__to).not.toHaveBeenCalledWith("chat-1");
+  });
 });
 
 describe("socket pin-message authorization", () => {

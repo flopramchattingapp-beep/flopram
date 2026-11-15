@@ -85,10 +85,31 @@ export default function MessageBubble({
   const longPressTimer = useRef<NodeJS.Timeout | null>(null);
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
+  /**
+   * Chrome emits touch-derived mouse events (mousedown/mouseup/click) when a
+   * finger lifts. A long-press opens the sheet *under the finger*, so those
+   * events land on the just-mounted backdrop and would dismiss it instantly.
+   * Set when a gesture opened the menu; cleared on the next touchstart.
+   */
+  const suppressCompatMouse = useRef(false);
+  const menuOpenedDuringTouch = useRef(false);
   const [swipeOffset, setSwipeOffset] = useState(0);
+
+  /** True only for mouse events synthesized from a touch (not real mice). */
+  const isTouchDerivedMouse = (e: Event) =>
+    !!(e as MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } })
+      .sourceCapabilities?.firesTouchEvents;
 
   useEffect(() => {
     const handleInteraction = (e: Event) => {
+      if (e.type === "touchstart") {
+        // A new gesture starts, so compatibility mouse events from the
+        // previous gesture can no longer arrive.
+        suppressCompatMouse.current = false;
+      }
+      if (e.type === "mousedown" && suppressCompatMouse.current && isTouchDerivedMouse(e)) {
+        return;
+      }
       const t = e.target as Node;
       if (menuRef.current && !menuRef.current.contains(t)) {
         setShowReactions(false);
@@ -408,10 +429,14 @@ export default function MessageBubble({
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     touchStartX.current = e.touches[0]?.clientX ?? null;
     touchStartY.current = e.touches[0]?.clientY ?? null;
+    menuOpenedDuringTouch.current = false;
     // Long-press opens the full action menu (bottom sheet on mobile).
     // Anchor to the bubble row's rect, captured synchronously.
     const rect = e.currentTarget.getBoundingClientRect();
-    longPressTimer.current = setTimeout(() => openMenuAt(rect), 400);
+    longPressTimer.current = setTimeout(() => {
+      menuOpenedDuringTouch.current = true;
+      openMenuAt(rect);
+    }, 400);
   };
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -425,6 +450,12 @@ export default function MessageBubble({
 
   const handleTouchEnd = () => {
     if (longPressTimer.current) clearTimeout(longPressTimer.current);
+    // The long-press already opened the sheet; ignore the synthetic mouse
+    // events that follow this lift so the backdrop doesn't close it.
+    if (menuOpenedDuringTouch.current) {
+      suppressCompatMouse.current = true;
+      menuOpenedDuringTouch.current = false;
+    }
     if (swipeOffset >= 44 && onReply) onReply(message);
     touchStartX.current = null;
     touchStartY.current = null;
@@ -717,7 +748,13 @@ export default function MessageBubble({
         )}
 
         {showMenu && isMobile && typeof document !== "undefined" && createPortal(
-          <div className="fixed inset-0 z-[100] flex items-end justify-center" onClick={() => setShowMenu(false)} role="dialog" aria-modal="true" aria-label="Message actions" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setShowMenu(false); setShowActions(false); } }}>
+          <div className="fixed inset-0 z-[100] flex items-end justify-center" onClick={(e) => {
+            // Ignore the touch-derived click from the long-press that opened
+            // this sheet: it belongs to the opening gesture, not to a tap on
+            // the backdrop.
+            if (suppressCompatMouse.current && isTouchDerivedMouse(e.nativeEvent)) return;
+            setShowMenu(false);
+          }} onContextMenu={(e) => e.preventDefault()} role="dialog" aria-modal="true" aria-label="Message actions" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setShowMenu(false); setShowActions(false); } }}>
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
             <div
               ref={menuRef}

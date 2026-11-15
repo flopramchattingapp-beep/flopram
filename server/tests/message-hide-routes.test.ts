@@ -94,6 +94,20 @@ describe("REST message deletion", () => {
     expect(mockPrivateEmit).not.toHaveBeenCalled();
   });
 
+  it("repeated Delete for Me requests stay idempotent (upsert, never global)", async () => {
+    const first = await request(app).delete("/api/messages/message-1?mode=me");
+    const second = await request(app).delete("/api/messages/message-1?mode=me");
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    // The composite unique (userId, messageId) makes the DB upsert a no-op
+    // on the repeat; the route never falls back to a global mutation.
+    expect(prismaMock.messageHide.upsert).toHaveBeenCalledTimes(2);
+    expect(prismaMock.message.update).not.toHaveBeenCalled();
+    expect(mockRoomTo).not.toHaveBeenCalled();
+    expect(mockPrivateEmit).toHaveBeenCalledTimes(2);
+  });
+
   it("restricts Delete for Everyone to the sender and broadcasts the global deletion", async () => {
     prismaMock.message.findUnique.mockResolvedValue({ ...message, senderId: "another-user" });
     const denied = await request(app).delete("/api/messages/message-1?mode=everyone");
