@@ -16,6 +16,7 @@ interface KeepAliveBridge {
   start?: () => void;
   startCallMode?: () => void;
   stop?: () => void;
+  setConnectionState?: (state: string) => void;
 }
 
 function bridge(): KeepAliveBridge | null {
@@ -45,6 +46,18 @@ export function enterCallKeepAlive(): void {
 export function exitCallKeepAlive(): void {
   try {
     bridge()?.start?.();
+  } catch {}
+}
+
+export type ConnectionState = "connected" | "connecting" | "offline";
+
+/**
+ * Push the REAL socket state to the foreground service so its notification
+ * never claims a connection that isn't there. No-op on web/Tauri.
+ */
+export function setConnectionState(state: ConnectionState): void {
+  try {
+    bridge()?.setConnectionState?.(state);
   } catch {}
 }
 

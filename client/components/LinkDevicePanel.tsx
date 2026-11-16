@@ -18,8 +18,18 @@ interface Ticket {
 function detectPlatform(): string {
   if (typeof window === "undefined") return "web";
   if ((window as any).__TAURI__) return "desktop";
+  if ((window as any).Capacitor?.isNativePlatform?.()) return "android";
   if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return "mobile";
   return "web";
+}
+
+function companionLabel(): string {
+  switch (detectPlatform()) {
+    case "desktop": return "Desktop";
+    case "android": return "Android";
+    case "mobile": return "Mobile";
+    default: return "Web";
+  }
 }
 
 function formatCountdown(ms: number) {
@@ -57,7 +67,7 @@ export default function LinkDevicePanel() {
     stopPolling();
     try {
       const t = (await authApi.pairRequest({
-        deviceName: `${detectPlatform() === "desktop" ? "Desktop" : "Web"} companion`,
+        deviceName: `${companionLabel()} companion`,
         platform: detectPlatform(),
       })) as Ticket;
       setTicket(t);
@@ -124,7 +134,16 @@ export default function LinkDevicePanel() {
         </p>
       )}
 
-      {!ticket || loading ? (
+      {!ticket && error ? (
+        // Failed to fetch a code: offer a retry instead of an eternal
+        // spinner (which previously ran alongside the error message).
+        <div className="flex flex-col items-center gap-3 py-8">
+          <MonitorSmartphone className="w-8 h-8 text-gray-600" />
+          <p className="text-gray-500 text-xs text-center px-6">
+            {error}
+          </p>
+        </div>
+      ) : !ticket || loading ? (
         <div className="flex flex-col items-center gap-3 py-8">
           <Loader2 className="w-8 h-8 text-green-500 animate-spin" />
           <p className="text-gray-500 text-xs">Generating secure link code…</p>
