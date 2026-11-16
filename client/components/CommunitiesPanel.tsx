@@ -945,7 +945,9 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
           <CommunityArt id={c.id} name={c.name} avatar={c.avatar} className={large ? "h-28" : "h-20"} />
         </button>
         <div className="px-3.5 pb-3.5">
-          <div className="flex items-end gap-2.5 -mt-6 mb-2">
+          {/* relative: the art's positioned overlays would otherwise paint
+              over this non-positioned row and clip the icon/badge. */}
+          <div className="relative flex items-end gap-2.5 -mt-6 mb-2">
             <CommunityIcon id={c.id} name={c.name} avatar={c.avatar} />
             <div className="flex-1 min-w-0 pb-0.5" />
             {isJoined(c.id) ? (
@@ -1149,7 +1151,7 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
                     >
                       <CommunityArt id={c.id} name={c.name} avatar={c.avatar} className="h-16" watermark={false} />
                       <div className="p-3">
-                        <div className="flex items-center gap-2 -mt-7 mb-1.5">
+                        <div className="relative flex items-center gap-2 -mt-7 mb-1.5">
                           <CommunityIcon id={c.id} name={c.name} avatar={c.avatar} size="sm" />
                         </div>
                         <p className="text-white text-[13px] font-semibold truncate">{c.name}</p>
