@@ -17,6 +17,7 @@ interface KeepAliveBridge {
   startCallMode?: () => void;
   stop?: () => void;
   setConnectionState?: (state: string) => void;
+  setImmersive?: (enabled: boolean) => void;
 }
 
 function bridge(): KeepAliveBridge | null {
@@ -58,6 +59,23 @@ export type ConnectionState = "connected" | "connecting" | "offline";
 export function setConnectionState(state: ConnectionState): void {
   try {
     bridge()?.setConnectionState?.(state);
+  } catch {}
+}
+
+/**
+ * Hide the Android system nav/status bars (sticky immersive) so statuses,
+ * calls and media truly cover the whole screen. Swipe reveals the bars
+ * transiently; exitImmersive() restores normal chrome. No-op elsewhere.
+ */
+export function enterImmersive(): void {
+  try {
+    bridge()?.setImmersive?.(true);
+  } catch {}
+}
+
+export function exitImmersive(): void {
+  try {
+    bridge()?.setImmersive?.(false);
   } catch {}
 }
 

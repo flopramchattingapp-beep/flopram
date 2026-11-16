@@ -10,7 +10,8 @@ function Protected({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!loading && !user) {
-      router.replace("/login");
+      // First run lands on the welcome flow (buddy → create/sign in).
+      router.replace("/welcome");
     }
   }, [user, loading, router]);
 

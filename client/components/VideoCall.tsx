@@ -6,7 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ToastProvider";
 import { resolveMediaUrl } from "@/lib/media";
 import { MIC_CONSTRAINTS, FRONT_CAMERA_CONSTRAINTS, playRemoteLoud, stopRemoteLoud, stopRemoteLoudKey, resumeRemoteLoud, unlockCallAudio, isCallAudioRunning } from "@/lib/callAudio";
-import { enterCallKeepAlive, exitCallKeepAlive } from "@/lib/keepAlive";
+import { enterCallKeepAlive, exitCallKeepAlive, enterImmersive, exitImmersive } from "@/lib/keepAlive";
 import {
   Mic,
   MicOff,
@@ -384,9 +384,12 @@ export default function VideoCall({
   useEffect(() => {
     if (callStatus === "connecting" || callStatus === "connected") {
       enterCallKeepAlive();
+      // Calls cover the whole screen: hide the system nav/status bars.
+      enterImmersive();
     }
     if (callStatus === "ended") {
       exitCallKeepAlive();
+      exitImmersive();
     }
   }, [callStatus]);
 

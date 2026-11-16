@@ -75,6 +75,10 @@ export default function LoginPage() {
   const searchParams = useSearchParams();
 
   useEffect(() => {
+    // Welcome flow deep link: /login?mode=link opens the companion panel.
+    if (searchParams.get("mode") === "link") {
+      setMode("link");
+    }
     const ssoToken = searchParams.get("sso_token");
     if (ssoToken) {
       localStorage.setItem("token", ssoToken);

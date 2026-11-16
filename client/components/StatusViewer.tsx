@@ -5,6 +5,7 @@ import { StatusGroup } from "@/lib/types";
 import { X, Eye, Send, Heart, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 import { statusApi, groupStatusApi } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/media";
+import { enterImmersive, exitImmersive } from "@/lib/keepAlive";
 
 interface StatusViewerProps {
   groups: StatusGroup[];
@@ -66,6 +67,13 @@ export default function StatusViewer({
     try {
       await statusApi.view(statusId);
     } catch {}
+  }, []);
+
+  // Immersive mode: statuses cover the WHOLE screen — hide the Android
+  // system nav/status bars while the viewer is open, restore on close.
+  useEffect(() => {
+    enterImmersive();
+    return () => exitImmersive();
   }, []);
 
   const advance = useCallback((nextG: number, nextI: number, done: boolean) => {

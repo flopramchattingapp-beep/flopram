@@ -39,6 +39,7 @@ import ChatFolderModal from "@/components/ChatFolderModal";
 import ReminderNotifier from "@/components/ReminderNotifier";
 import { unlockCallAudio } from "@/lib/callAudio";
 import { statusApi, adminApi, broadcastApi, messagesApi, chatsApi, chatExtrasApi } from "@/lib/api";
+import { readCache, writeCache } from "@/lib/offlineCache";
 import { launchApi } from "@/lib/api";
 import { Message, User, Channel, StatusGroup, TransactionContext, TransactionRequest } from "@/lib/types";
 import type { ChatListAction } from "@/components/mobile/ChatActionSheet";
@@ -128,9 +129,15 @@ const [showGhost, setShowGhost] = useState(false);
   const [statusGroups, setStatusGroups] = useState<StatusGroup[]>([]);
   const loadStatusGroups = useCallback(async () => {
     try {
-      setStatusGroups(await statusApi.list());
-    } catch {}
-  }, []);
+      const data = await statusApi.list();
+      setStatusGroups(data);
+      // Persist for offline launches (stale-while-revalidate).
+      writeCache(user?.id, "statuses", data);
+    } catch {
+      const cached = readCache<StatusGroup[]>(user?.id, "statuses");
+      if (cached) setStatusGroups(cached);
+    }
+  }, [user?.id]);
   useEffect(() => { loadStatusGroups(); }, [loadStatusGroups]);
   const [broadcastLists, setBroadcastLists] = useState<any[]>([]);
   const [showNewBroadcast, setShowNewBroadcast] = useState(false);
@@ -155,7 +162,7 @@ const [showGhost, setShowGhost] = useState(false);
   const [folders, setFolders] = useState<any[]>([]);
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
   const { showNotification, requestPermission, permission, subscribeToPush } = useNotifications(user?.id);
-  const { notifyMessage, notifyCall } = useNativeNotify();
+  const { notifyMessage, notifyCall, clearCallNotification } = useNativeNotify();
 
   // Tapping a native system notification deep-links into the chat.
   useEffect(() => {
@@ -822,13 +829,14 @@ const [showGhost, setShowGhost] = useState(false);
               }
               setGroupCall({ chatId: groupInvite.chatId, chatName: groupInvite.chatName, type: groupInvite.type });
               setGroupInvite(null);
+              clearCallNotification();
             }}
             className="px-4 py-2 rounded-full bg-emerald-500 text-white text-xs font-semibold hover:bg-emerald-600 active:scale-95 transition-all flex-shrink-0"
           >
             Join
           </button>
           <button
-            onClick={() => setGroupInvite(null)}
+            onClick={() => { setGroupInvite(null); clearCallNotification(); }}
             aria-label="Dismiss group call invite"
             className="text-white/40 hover:text-white text-xs px-1 flex-shrink-0"
           >
@@ -848,7 +856,7 @@ const [showGhost, setShowGhost] = useState(false);
           callerAvatar={callState.callerAvatar}
           signalData={callState.signalData}
           onAnswered={handleCallAnswered}
-          onClose={() => { setCallState(null); setCallRefreshKey((k) => k + 1); }}
+          onClose={() => { setCallState(null); clearCallNotification(); setCallRefreshKey((k) => k + 1); }}
         />
       )}
 
@@ -858,7 +866,7 @@ const [showGhost, setShowGhost] = useState(false);
           chatName={groupCall.chatName}
           type={groupCall.type}
           members={(chats.find((c) => c.id === groupCall.chatId)?.members || []).map((m) => ({ id: m.id, username: m.username, avatar: (m as any).avatar || null }))}
-          onClose={() => { setGroupCall(null); setCallRefreshKey((k) => k + 1); }}
+          onClose={() => { setGroupCall(null); clearCallNotification(); setCallRefreshKey((k) => k + 1); }}
         />
       )}
 

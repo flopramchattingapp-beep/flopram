@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { Chat, User, Channel, StatusGroup, Call } from "@/lib/types";
 import { callsApi } from "@/lib/api";
+import { readCache, writeCache } from "@/lib/offlineCache";
 import { popHardwareBackHandler } from "@/lib/hardwareBack";
 import {
   DESTINATION_TITLES,
@@ -206,15 +207,29 @@ export default function FlopramShell(props: FlopramShellProps) {
 
   useEffect(() => {
     let cancelled = false;
+    // Offline-first: paint last-known call history immediately, then refresh
+    // over the network; cache the fresh result for the next offline launch.
+    const cached = readCache<Call[]>(props.user?.id, "calls");
+    if (cached && recentCalls.length === 0) setRecentCalls(cached);
     void callsApi
       .list()
       .then((data: any) => {
-        if (!cancelled) setRecentCalls(Array.isArray(data) ? data : []);
+        if (!cancelled) {
+          const list = Array.isArray(data) ? data : [];
+          setRecentCalls(list);
+          writeCache(props.user?.id, "calls", list);
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) {
+          const fallback = readCache<Call[]>(props.user?.id, "calls");
+          if (fallback) setRecentCalls(fallback);
+        }
+      });
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [callRefreshKey]);
 
   const inConversation = !!(activeChat || activeChannel || showAIChat);

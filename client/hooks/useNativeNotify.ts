@@ -6,6 +6,13 @@ import { startKeepAliveService } from "@/lib/keepAlive";
 
 export const NATIVE_OPEN_CHAT_EVENT = "flopram:open-chat";
 
+/** Notification channels (Android 8+): messages and calls tune separately. */
+const MESSAGES_CHANNEL = "flopram-messages";
+const CALLS_CHANNEL = "flopram-calls";
+/** Id of the currently-ringing incoming-call notification (module scope so
+ *  clearCallNotification can dismiss it from anywhere in the app). */
+let lastCallNotificationId: number | null = null;
+
 export async function requestNativeNotificationPermission(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
   const { LocalNotifications } = await import("@capacitor/local-notifications");
@@ -42,10 +49,21 @@ export function useNativeNotify() {
         if (perm.display === "prompt") {
           perm = await LocalNotifications.requestPermissions();
         }
+        // Messages: heads-up + sound + vibration.
         await LocalNotifications.createChannel({
-          id: "flopram-messages",
+          id: MESSAGES_CHANNEL,
           name: "Messages",
-          description: "New message and call alerts",
+          description: "New message alerts",
+          importance: 5,
+          visibility: 1,
+          vibration: true,
+        }).catch(() => {});
+        // Calls: separate channel so calls stay audible even if message
+        // notifications are individually tuned down by the user.
+        await LocalNotifications.createChannel({
+          id: CALLS_CHANNEL,
+          name: "Calls",
+          description: "Incoming call alerts",
           importance: 5,
           visibility: 1,
           vibration: true,
@@ -83,8 +101,11 @@ export function useNativeNotify() {
               id: Date.now() % 2147483647,
               title,
               body,
-              channelId: "flopram-messages",
+              channelId: MESSAGES_CHANNEL,
               smallIcon: "ic_stat_icon",
+              // Android stacks per-chat alerts into one expandable group.
+              group: "flopram-chats",
+              groupSummary: false,
               extra: chatId ? { chatId } : undefined,
               autoCancel: true,
             },
@@ -99,23 +120,38 @@ export function useNativeNotify() {
     try {
       if (!readyRef.current || !Capacitor.isNativePlatform()) return;
       const { LocalNotifications } = await import("@capacitor/local-notifications");
+      // A ringing call should not be swipe-dismissable: it stays until the
+      // call is answered/declined (clearCallNotification) or times out.
+      const id = Date.now() % 2147483647;
+      lastCallNotificationId = id;
       await LocalNotifications.schedule({
         notifications: [
           {
-            id: Date.now() % 2147483647,
+            id,
             title,
             body,
-            channelId: "flopram-messages",
+            channelId: CALLS_CHANNEL,
             smallIcon: "ic_stat_icon",
-            sound: undefined,
-            extra: chatId ? { chatId } : undefined,
-            autoCancel: true,
-            ongoing: false,
+            extra: chatId ? { chatId, call: true } : undefined,
+            autoCancel: false,
+            ongoing: true,
           },
         ],
       });
     } catch {}
   }, []);
 
-  return { notifyMessage, notifyCall };
+  /** Dismiss the ringing-call notification once the call resolves. */
+  const clearCallNotification = useCallback(async () => {
+    try {
+      if (!readyRef.current || !Capacitor.isNativePlatform()) return;
+      const id = lastCallNotificationId;
+      if (id == null) return;
+      lastCallNotificationId = null;
+      const { LocalNotifications } = await import("@capacitor/local-notifications");
+      await LocalNotifications.cancel({ notifications: [{ id }] });
+    } catch {}
+  }, []);
+
+  return { notifyMessage, notifyCall, clearCallNotification };
 }
