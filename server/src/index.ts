@@ -3,6 +3,7 @@ import { createServer } from "http";
 import cors from "cors";
 import dotenv from "dotenv";
 import { uploadDir } from "./middleware/upload";
+import { isAllowedOrigin } from "./lib/allowedOrigin";
 import { PrismaClient } from "@prisma/client";
 import { setupSocket } from "./sockets";
 import authRoutes from "./routes/auth";
@@ -48,31 +49,17 @@ const prisma = new PrismaClient({
   log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
 });
 const app = express();
+const isProd = process.env.NODE_ENV === "production";
 // Trust Render's reverse proxy so express-rate-limit reads the real client IP
 app.set("trust proxy", 1);
 const httpServer = createServer(app);
 
-// Native shells: Tauri serves from tauri://localhost (custom protocol) or
-// http(s)://tauri.localhost (localhost server mode); Capacitor/CapacitorJS
-// apps use capacitor://localhost, older Ionic shells ionic://localhost.
-// NOTE: the previous regex grouped the scheme incorrectly and never matched
-// https://tauri.localhost, which made every desktop fetch fail CORS.
-const NATIVE_ORIGIN_RE = /^(tauri|capacitor|ionic|asset):\/\/|^https?:\/\/tauri\.localhost/;
-// LAN tunnels (dev phones, Cloudflare quick tunnels) are dev-only: in
-// production every client is the Vercel app or a native shell.
-const isProd = process.env.NODE_ENV === "production";
-const DEV_ORIGIN_RE = isProd
-  ? /$^/
-  : /^(http:\/\/192\.168\.\d+\.\d+:\d+|https:\/\/[a-z0-9-]+\.trycloudflare\.com)$/;
+// Native shells and allowed web origins live in lib/allowedOrigin.ts — the
+// old inline regex never matched Capacitor's Android WebView origin
+// (https://localhost), which made every APK fetch fail CORS.
 app.use(cors({
   origin: (origin, callback) => {
-    const allowed = [
-      process.env.CLIENT_URL || "http://localhost:3000",
-      "http://127.0.0.1:3000",
-      "http://localhost:3000",
-      "https://flopram.vercel.app",
-    ];
-    if (!origin || allowed.includes(origin) || NATIVE_ORIGIN_RE.test(origin) || DEV_ORIGIN_RE.test(origin || "")) {
+    if (isAllowedOrigin(origin, process.env.CLIENT_URL)) {
       callback(null, true);
     } else {
       callback(null, false);

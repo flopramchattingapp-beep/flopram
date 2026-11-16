@@ -45,7 +45,9 @@ import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 
 import androidx.core.app.NotificationCompat;
@@ -58,11 +60,25 @@ import androidx.core.app.NotificationCompat;
 public class KeepAliveService extends Service {
     private static final String CHANNEL_ID = "flopram_keepalive";
     private static final int NOTIFICATION_ID = 4107;
+    // Render's free tier sleeps the API after ~15 idle minutes, and a cold
+    // start takes 30-60s — longer than the app's fetch timeout. A tiny
+    // keep-warm ping (well under the idle window) keeps the API hot so the
+    // app feels instant instead of "Failed to fetch" on launch.
+    private static final String WARM_URL = "https://flopram.onrender.com/api/health";
+    private static final long WARM_INTERVAL_MS = 4 * 60 * 1000;
     private PowerManager.WakeLock wakeLock;
+    private Handler warmHandler;
+    private Runnable warmRunnable;
+    // Current FGS mode ("data" | "call") and the real connection state pushed
+    // from the WebView via the JS bridge, so the notice never lies.
+    private volatile String currentMode = "data";
+    private static volatile KeepAliveService instance;
+    private static volatile String connectionState = null;
 
     @Override
     public void onCreate() {
         super.onCreate();
+        instance = this;
         createChannel();
         try {
             PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
@@ -100,13 +116,33 @@ public class KeepAliveService extends Service {
         int icon = getResources().getIdentifier("ic_stat_icon", "drawable", getPackageName());
         if (icon == 0) icon = android.R.drawable.stat_notify_sync;
 
-        boolean inCall = "call".equals(mode);
+        String title;
+        String text;
+        if ("call".equals(mode)) {
+            title = "Flopram call in progress";
+            text = "Tap to return to your call";
+        } else {
+            // Reflect the REAL socket state pushed from the WebView
+            // (setConnectionState), never a hardcoded claim.
+            String state = connectionState;
+            if ("connected".equals(state)) {
+                title = "Flopram is connected";
+                text = "Messages and calls stay live in the background";
+            } else if ("connecting".equals(state)) {
+                title = "Flopram is reconnecting...";
+                text = "New messages arrive as soon as it connects";
+            } else if ("offline".equals(state)) {
+                title = "Flopram is offline";
+                text = "Messages send automatically when you're back online";
+            } else {
+                title = "Flopram is active";
+                text = "Messages and calls stay live in the background";
+            }
+        }
         return new NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(icon)
-            .setContentTitle(inCall ? "Flopram call in progress" : "Flopram is connected")
-            .setContentText(inCall
-                ? "Tap to return to your call"
-                : "Messages and calls stay live in the background")
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(pending)
             .setOngoing(true)
             .setShowWhen(false)
@@ -115,11 +151,65 @@ public class KeepAliveService extends Service {
             .build();
     }
 
+    /** Re-post the notification with current state (JS bridge entry). */
+    private void refreshNotification() {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            nm.notify(NOTIFICATION_ID, buildNotification(currentMode));
+        } catch (Exception ignored) {}
+    }
+
+    private void startWarmPings() {
+        if (warmHandler != null) return;
+        warmHandler = new Handler(Looper.getMainLooper());
+        warmRunnable = new Runnable() {
+            @Override
+            public void run() {
+                warmHandler.postDelayed(this, WARM_INTERVAL_MS);
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            java.net.HttpURLConnection conn =
+                                (java.net.HttpURLConnection) new java.net.URL(WARM_URL).openConnection();
+                            conn.setConnectTimeout(8000);
+                            conn.setReadTimeout(8000);
+                            conn.setRequestMethod("GET");
+                            conn.getResponseCode();
+                            conn.disconnect();
+                        } catch (Exception ignored) {}
+                    }
+                }).start();
+            }
+        };
+        warmHandler.post(warmRunnable);
+    }
+
+    private void stopWarmPings() {
+        if (warmHandler != null && warmRunnable != null) warmHandler.removeCallbacks(warmRunnable);
+        warmHandler = null;
+        warmRunnable = null;
+    }
+
+    /**
+     * Called from the WebView (window.FlopramKeepAlive.setConnectionState)
+     * whenever the socket actually connects / reconnects / drops, so the
+     * foreground notice matches reality.
+     */
+    public static void setConnectionState(String state) {
+        connectionState = state;
+        KeepAliveService svc = instance;
+        if (svc != null) svc.refreshNotification();
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String mode = intent != null && intent.getStringExtra("mode") != null
             ? intent.getStringExtra("mode")
             : "data";
+        currentMode = mode;
+        startWarmPings();
         Notification notification = buildNotification(mode);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -150,10 +240,12 @@ public class KeepAliveService extends Service {
 
     @Override
     public void onDestroy() {
+        stopWarmPings();
         try {
             if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         } catch (Exception ignored) {}
         wakeLock = null;
+        instance = null;
         super.onDestroy();
     }
 
@@ -206,6 +298,13 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void startCallMode() {
             startKeepAlive("call");
+        }
+
+        @JavascriptInterface
+        public void setConnectionState(String state) {
+            try {
+                KeepAliveService.setConnectionState(state);
+            } catch (Exception ignored) {}
         }
 
         @JavascriptInterface
@@ -314,6 +413,10 @@ async function main() {
         public void start() { startKeepAlive("data"); }
         @android.webkit.JavascriptInterface
         public void startCallMode() { startKeepAlive("call"); }
+        @android.webkit.JavascriptInterface
+        public void setConnectionState(String state) {
+            try { KeepAliveService.setConnectionState(state); } catch (Exception ignored) {}
+        }
         @android.webkit.JavascriptInterface
         public void stop() {
             try {

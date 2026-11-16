@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import { PrismaClient } from "@prisma/client";
 import { sendPushNotification } from "../routes/push";
 import { isChatMember } from "../lib/membership";
+import { isAllowedOrigin } from "../lib/allowedOrigin";
 
 const prisma = new PrismaClient();
 
@@ -71,24 +72,13 @@ export const isBlockedBetween = async (aId: string, bId: string): Promise<boolea
 };
 
 export const setupSocket = (httpServer: HttpServer) => {
-  // Same native-origin rule as REST (see server/src/index.ts): the old regex
-  // never matched https://tauri.localhost so desktop sockets were rejected.
-  // LAN/tunnel origins are dev-only, mirroring the REST policy.
-  const NATIVE_ORIGIN_RE = /^(tauri|capacitor|ionic|asset):\/\/|^https?:\/\/tauri\.localhost/;
-  const DEV_ORIGIN_RE = process.env.NODE_ENV === "production"
-    ? /$^/
-    : /^(https?:\/\/192\.168\.\d+\.\d+:\d+|https:\/\/[a-z0-9-]+\.trycloudflare\.com)$/;
+  // Shared origin policy with REST (see lib/allowedOrigin.ts). The old inline
+  // regex never matched Capacitor's Android WebView origin (https://localhost),
+  // so the APK's socket handshake was always rejected.
   const io = new Server(httpServer, {
     cors: {
       origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
-        if (!origin) return callback(null, true);
-        const allowed = [
-          process.env.CLIENT_URL || "http://localhost:3000",
-          "http://127.0.0.1:3000",
-          "http://localhost:3000",
-          "https://flopram.vercel.app",
-        ];
-        if (allowed.includes(origin) || NATIVE_ORIGIN_RE.test(origin) || DEV_ORIGIN_RE.test(origin)) {
+        if (isAllowedOrigin(origin, process.env.CLIENT_URL)) {
           callback(null, true);
         } else {
           callback(new Error("Not allowed by CORS"));

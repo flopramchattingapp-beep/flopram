@@ -1,4 +1,5 @@
 import { io, Socket } from "socket.io-client";
+import { setConnectionState } from "@/lib/keepAlive";
 
 function isHttpsContext(): boolean {
   if (typeof window === "undefined") return false;
@@ -42,6 +43,12 @@ export const getSocket = (token?: string): Socket => {
       auth: { token },
       transports: isNativeApp() || isHttpsContext() ? ["polling", "websocket"] : ["websocket", "polling"],
     });
+    // Keep the Android foreground-service notice honest: it shows the REAL
+    // connection state instead of a hardcoded "connected" claim.
+    setConnectionState("connecting");
+    socket.on("connect", () => setConnectionState("connected"));
+    socket.on("disconnect", () => setConnectionState("offline"));
+    socket.io.on("reconnect_attempt", () => setConnectionState("connecting"));
   }
   return socket!;
 };
