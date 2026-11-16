@@ -5,6 +5,7 @@ import { ChevronLeft, MessageCircle, ShoppingBag, Check, CalendarClock } from "l
 import type { BusinessPublic, CatalogItem } from "@/lib/types";
 import { formatDuration } from "@/lib/types";
 import { cartApi } from "@/lib/api";
+import { friendlyError } from "@/lib/friendlyError";
 import { useDeviceContext } from "@/context/DeviceContext";
 import FlopramAvatar from "@/components/ui/FlopramAvatar";
 import FlopramButton from "@/components/ui/FlopramButton";
@@ -44,7 +45,7 @@ export default function CatalogItemDetail({ business, item, onBack, onChatWithIt
       setAdded(true);
       window.setTimeout(() => setAdded(false), 2500);
     } catch (err: any) {
-      setAddError(err?.message || "Could not add to cart. Try again.");
+      setAddError(friendlyError(err, "Could not add to cart. Try again."));
     } finally {
       setAdding(false);
     }

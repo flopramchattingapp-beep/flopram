@@ -7,7 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ToastProvider";
 import { resolveMediaUrl } from "@/lib/media";
 import { MIC_CONSTRAINTS, FRONT_CAMERA_CONSTRAINTS, playRemoteLoud, stopRemoteLoud, stopRemoteLoudKey, resumeRemoteLoud, unlockCallAudio, isCallAudioRunning } from "@/lib/callAudio";
-import { enterCallKeepAlive, exitCallKeepAlive } from "@/lib/keepAlive";
+import { enterCallKeepAlive, exitCallKeepAlive, enterImmersive, exitImmersive } from "@/lib/keepAlive";
 
 interface GroupCallScreenProps {
   chatId: string;
@@ -293,6 +293,13 @@ export default function GroupCallScreen({ chatId, chatName, type, members = [], 
       console.error("Group offer failed", e);
     }
   };
+
+  // Group calls cover the whole screen: hide the system nav/status bars
+  // while the call screen is mounted, restore on unmount.
+  useEffect(() => {
+    enterImmersive();
+    return () => exitImmersive();
+  }, []);
 
   useEffect(() => {
     if (joinedRef.current) return;

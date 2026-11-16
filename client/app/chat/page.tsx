@@ -39,6 +39,7 @@ import ChatFolderModal from "@/components/ChatFolderModal";
 import ReminderNotifier from "@/components/ReminderNotifier";
 import { unlockCallAudio } from "@/lib/callAudio";
 import { statusApi, adminApi, broadcastApi, messagesApi, chatsApi, chatExtrasApi } from "@/lib/api";
+import { readCache, writeCache } from "@/lib/offlineCache";
 import { launchApi } from "@/lib/api";
 import { Message, User, Channel, StatusGroup, TransactionContext, TransactionRequest } from "@/lib/types";
 import type { ChatListAction } from "@/components/mobile/ChatActionSheet";
@@ -128,9 +129,15 @@ const [showGhost, setShowGhost] = useState(false);
   const [statusGroups, setStatusGroups] = useState<StatusGroup[]>([]);
   const loadStatusGroups = useCallback(async () => {
     try {
-      setStatusGroups(await statusApi.list());
-    } catch {}
-  }, []);
+      const data = await statusApi.list();
+      setStatusGroups(data);
+      // Persist for offline launches (stale-while-revalidate).
+      writeCache(user?.id, "statuses", data);
+    } catch {
+      const cached = readCache<StatusGroup[]>(user?.id, "statuses");
+      if (cached) setStatusGroups(cached);
+    }
+  }, [user?.id]);
   useEffect(() => { loadStatusGroups(); }, [loadStatusGroups]);
   const [broadcastLists, setBroadcastLists] = useState<any[]>([]);
   const [showNewBroadcast, setShowNewBroadcast] = useState(false);

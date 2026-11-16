@@ -3,6 +3,8 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { Community, Chat, User } from "@/lib/types";
 import { communityApi, chatsApi, messagesApi } from "@/lib/api";
+import { friendlyError } from "@/lib/friendlyError";
+import { readCache, writeCache } from "@/lib/offlineCache";
 import { resolveMediaUrl } from "@/lib/media";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -227,6 +229,17 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
 
   const showMsg = (text: string) => { setMsg(text); setTimeout(() => setMsg(""), 3000); };
 
+  // Offline-first: paint last-known communities instantly, then refresh.
+  useEffect(() => {
+    const cached = readCache<any>(user?.id, "communities");
+    if (cached && ((cached.joined || []).length || (cached.discoverable || []).length)) {
+      setJoined(cached.joined || []);
+      setDiscoverable(cached.discoverable || []);
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => { loadCommunities(); }, []);
 
   const loadCommunities = async () => {
@@ -234,7 +247,18 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
       const data = await communityApi.list();
       setJoined(data.joined || []);
       setDiscoverable(data.discoverable || []);
-    } catch {}
+      writeCache(user?.id, "communities", { joined: data.joined || [], discoverable: data.discoverable || [] });
+    } catch {
+      // Network unavailable: keep whatever is already on screen (cache or
+      // previous fetch) instead of blanking the panel.
+      if (joined.length === 0 && discoverable.length === 0) {
+        const cached = readCache<any>(user?.id, "communities");
+        if (cached) {
+          setJoined(cached.joined || []);
+          setDiscoverable(cached.discoverable || []);
+        }
+      }
+    }
     setLoading(false);
   };
 
@@ -333,7 +357,7 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
       setJoined((prev) => [{ ...community, members: [], groups: [] } as any, ...prev]);
       setShowCreate(false); setCreateName(""); setCreateDesc(""); setCreateAvatar(null);
       showMsg("Community created");
-    } catch (err: any) { showMsg(err.message || "Could not create community"); }
+    } catch (err: any) { showMsg(friendlyError(err, "Could not create community")); }
     setCreating(false);
   };
 
@@ -348,7 +372,7 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
       }
       if (detail?.id === id) loadDetail(id);
       showMsg("Welcome in — you joined the community");
-    } catch (err: any) { showMsg(err.message || "Could not join"); }
+    } catch (err: any) { showMsg(friendlyError(err, "Could not join")); }
     setJoiningId(null);
   };
 
@@ -362,7 +386,7 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
       }
       closeDetail();
       showMsg("You left the community");
-    } catch (err: any) { showMsg(err.message || "Could not leave"); }
+    } catch (err: any) { showMsg(friendlyError(err, "Could not leave")); }
   };
 
   const handleDelete = async (id: string) => {
@@ -373,7 +397,7 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
       setDiscoverable((prev) => prev.filter((c) => c.id !== id));
       closeDetail();
       showMsg("Community deleted");
-    } catch (err: any) { showMsg(err.message || "Could not delete"); }
+    } catch (err: any) { showMsg(friendlyError(err, "Could not delete")); }
   };
 
   const handleAddGroup = async (chatId: string) => {
@@ -383,7 +407,7 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
       loadDetail(selectedCommunity.id);
       setShowAddGroup(false);
       showMsg("Channel added");
-    } catch (err: any) { showMsg(err.message || "Could not add channel"); }
+    } catch (err: any) { showMsg(friendlyError(err, "Could not add channel")); }
   };
 
   const handleRemoveGroup = async (chatId: string) => {
@@ -392,7 +416,7 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
       await communityApi.removeGroup(selectedCommunity.id, chatId);
       loadDetail(selectedCommunity.id);
       showMsg("Channel removed");
-    } catch (err: any) { showMsg(err.message || "Could not remove channel"); }
+    } catch (err: any) { showMsg(friendlyError(err, "Could not remove channel")); }
   };
 
   const openMyGroups = async () => {

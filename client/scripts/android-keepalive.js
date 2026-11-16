@@ -307,6 +307,47 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception ignored) {}
         }
 
+        /**
+         * Immersive full-screen mode (hide the system nav/status bars) for
+         * status viewing, calls and media. Sticky: a swipe reveals them
+         * transiently. Call again with false to restore normal chrome.
+         */
+        @JavascriptInterface
+        public void setImmersive(boolean enabled) {
+            try {
+                runOnUiThread(() -> {
+                    try {
+                        android.view.View decor = getWindow().getDecorView();
+                        if (enabled) {
+                            if (Build.VERSION.SDK_INT >= 30) {
+                                android.view.WindowInsetsController c = decor.getWindowInsetsController();
+                                if (c != null) {
+                                    c.hide(android.view.WindowInsets.Type.systemBars());
+                                    c.setSystemBarsBehavior(
+                                        android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                                }
+                            } else {
+                                decor.setSystemUiVisibility(
+                                    android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                                    | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                    | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+                                    | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                    | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                                    | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+                            }
+                        } else {
+                            if (Build.VERSION.SDK_INT >= 30) {
+                                android.view.WindowInsetsController c = decor.getWindowInsetsController();
+                                if (c != null) c.show(android.view.WindowInsets.Type.systemBars());
+                            } else {
+                                decor.setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+                            }
+                        }
+                    } catch (Exception ignored) {}
+                });
+            } catch (Exception ignored) {}
+        }
+
         @JavascriptInterface
         public void stop() {
             try {
@@ -416,6 +457,41 @@ async function main() {
         @android.webkit.JavascriptInterface
         public void setConnectionState(String state) {
             try { KeepAliveService.setConnectionState(state); } catch (Exception ignored) {}
+        }
+        @android.webkit.JavascriptInterface
+        public void setImmersive(boolean enabled) {
+            try {
+                runOnUiThread(() -> {
+                    try {
+                        android.view.View decor = getWindow().getDecorView();
+                        if (enabled) {
+                            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                                android.view.WindowInsetsController c = decor.getWindowInsetsController();
+                                if (c != null) {
+                                    c.hide(android.view.WindowInsets.Type.systemBars());
+                                    c.setSystemBarsBehavior(
+                                        android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                                }
+                            } else {
+                                decor.setSystemUiVisibility(
+                                    android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                                    | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                    | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+                                    | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                    | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                                    | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+                            }
+                        } else {
+                            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                                android.view.WindowInsetsController c = decor.getWindowInsetsController();
+                                if (c != null) c.show(android.view.WindowInsets.Type.systemBars());
+                            } else {
+                                decor.setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+                            }
+                        }
+                    } catch (Exception ignored) {}
+                });
+            } catch (Exception ignored) {}
         }
         @android.webkit.JavascriptInterface
         public void stop() {
