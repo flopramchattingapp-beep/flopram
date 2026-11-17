@@ -1,9 +1,9 @@
 {
   "channel": "staging",
-  "version": "3.7.0",
-  "versionCode": 30700,
-  "apkUrl": "https://flopram.vercel.app/downloads/Flopram-3.7.0-android.apk",
-  "sha256": "66445c002f314f010b94ce668b114fed64d913442e9f089cafb2ed89b4db7a13",
+  "version": "3.8.0",
+  "versionCode": 30800,
+  "apkUrl": "https://flopram.vercel.app/downloads/Flopram-3.8.0-android.apk",
+  "sha256": "8689e2d3f0d90b9fe6166f427f30ab3aaaab9fbf34788061b93c3144c018871b",
   "notes": "Staging mobile release. Android will ask you to confirm installation.",
-  "publishedAt": "2026-11-16T01:05:22.682Z"
+  "publishedAt": "2026-11-17T21:23:41.479Z"
 }
