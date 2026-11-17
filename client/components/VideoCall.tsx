@@ -159,6 +159,7 @@ export default function VideoCall({
     if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
     if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null;
     remoteStreamRef.current = null;
+    pendingIceCandidates.current = [];
     setRemoteMediaStream(null);
     setRemoteAudioBoosted(false);
     setAudioBlocked(false);
