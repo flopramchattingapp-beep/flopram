@@ -6,7 +6,7 @@ const csp = [
   "img-src 'self' data: blob: https:",
   "media-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  "connect-src 'self' ws: wss: http://localhost:4000 ws://localhost:4000",
+  "connect-src 'self' https://flopram.onrender.com wss://flopram.onrender.com https://flopram.vercel.app wss://flopram.vercel.app ws: wss: http://localhost:4000 ws://localhost:4000",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
