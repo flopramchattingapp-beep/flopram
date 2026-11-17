@@ -63,7 +63,9 @@ export default function VideoCall({
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const peerConnection = useRef<RTCPeerConnection | null>(null);
-  const remoteStreamRef = useRef<MediaStream | null>(null);\n  // ICE can arrive before the offer/answer has been applied on slower mobile networks.\n  const pendingIceCandidates = useRef<RTCIceCandidateInit[]>([]);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
+  // ICE can arrive before the offer/answer has been applied on slower mobile networks.
+  const pendingIceCandidates = useRef<RTCIceCandidateInit[]>([]);
   const localStream = useRef<MediaStream | null>(null);
   const screenStream = useRef<MediaStream | null>(null);
 
