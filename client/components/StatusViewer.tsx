@@ -245,9 +245,9 @@ export default function StatusViewer({
   const progress = Math.min((elapsed / DURATION) * 100, 100);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black flex items-center justify-center" onClick={onClose}>
+    <div className="fixed inset-0 z-[110] bg-black flex items-center justify-center" onClick={onClose}>
       <div
-        className="relative w-full max-w-md h-[90vh] max-h-[700px] rounded-2xl overflow-hidden"
+        className="relative w-full h-[100dvh] max-h-[100dvh] max-w-none overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div
@@ -256,9 +256,9 @@ export default function StatusViewer({
         >
           {currentStatus.mediaUrl ? (
             currentStatus.mediaType === "video" ? (
-              <video src={resolveMediaUrl(currentStatus.mediaUrl)} className="w-full h-full object-cover" autoPlay muted playsInline />
+              <video src={resolveMediaUrl(currentStatus.mediaUrl)} className="w-full h-full object-contain" autoPlay playsInline controls />
             ) : (
-              <img src={resolveMediaUrl(currentStatus.mediaUrl)} alt="" className="w-full h-full object-cover" />
+              <img src={resolveMediaUrl(currentStatus.mediaUrl)} alt="" className="w-full h-full object-contain" />
             )
           ) : (
             <p className="text-white text-xl text-center px-8 font-medium break-words [overflow-wrap:anywhere]">{currentStatus.text}</p>
