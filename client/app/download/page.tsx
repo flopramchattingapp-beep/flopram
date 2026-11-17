@@ -17,7 +17,7 @@ const RELEASE_DATE = "Sep 13, 2026";
 
 const PLATFORMS = [
   { id: "ios", label: "iOS", Icon: Smartphone, file: "ipa", sub: "iPhone • iPad • 14+", color: "from-zinc-700 to-zinc-800", req: "iOS 14+ • 45 MB", cta: "Download for iOS" },
-  { id: "android", label: "Android", Icon: Smartphone, file: ".apk", sub: "Phone • Tablet", color: "from-emerald-600 to-teal-600", req: "Android 8+ • 38 MB", cta: "Download for Android" },
+  { id: "android", label: "Android", Icon: Smartphone, file: ".apk", sub: "Phone • Tablet", color: "from-emerald-600 to-teal-600", req: "Android 8+ • 4.7 MB", cta: "Download for Android" },
   { id: "windows", label: "Windows", Icon: AppWindow, file: "msi", sub: "10 / 11 • x64", color: "from-blue-600 to-cyan-600", req: "Windows 10+ • 52 MB", cta: "Download for Windows" },
   { id: "macos", label: "macOS", Icon: Laptop, file: "dmg", sub: "Intel & Silicon", color: "from-zinc-600 to-zinc-800", req: "macOS 12+ • 58 MB", cta: "Download for macOS" },
   { id: "linux", label: "Linux", Icon: Terminal, file: "appimage", sub: "AppImage • deb", color: "from-amber-600 to-orange-600", req: "Ubuntu 20+ • 55 MB", cta: "Download for Linux" },
@@ -26,7 +26,7 @@ const PLATFORMS = [
 
 const SYS_REQS: Record<string, { os: string; ram: string; disk: string; extra: string }> = {
   ios: { os: "iOS 14+ / iPadOS 14+", ram: "2 GB", disk: "45 MB", extra: "Safari Add to Home Screen for PWA" },
-  android: { os: "Android 8.0+ (Oreo)", ram: "2 GB", disk: "38 MB", extra: "Allow Install unknown apps for APK sideload" },
+  android: { os: "Android 8.0+ (Oreo)", ram: "2 GB", disk: "4.7 MB", extra: "Allow Install unknown apps for APK sideload" },
   windows: { os: "Windows 10 / 11 (x64)", ram: "4 GB", disk: "52 MB", extra: "SmartScreen → More info → Run anyway (unsigned)" },
   macos: { os: "macOS 12 Monterey+", ram: "4 GB", disk: "58 MB", extra: "Unsigned: xattr -cr /Applications/Flopram.app" },
   linux: { os: "Ubuntu 20.04+ / Fedora 36+", ram: "4 GB", disk: "55 MB", extra: "chmod +x AppImage or apt install .deb" },
@@ -56,6 +56,22 @@ export default function DownloadPage() {
         { name: "Flopram_3.5.0_x64-setup.exe", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.5.0_x64-setup.exe", size: 0 },
         { name: "Flopram_3.5.0_aarch64.dmg", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.5.0_aarch64.dmg", size: 0 },
         { name: "Flopram_3.5.0_amd64.AppImage", browser_download_url: "https://flopram.vercel.app/downloads/Flopram_3.5.0_amd64.AppImage", size: 0 },
+      ],
+    },
+    {
+      tag_name: "mobile-v3.8.0",
+      html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.8.0",
+      published_at: "2026-11-17T21:23:02Z",
+      assets: [
+        { name: "Flopram-3.8.0-android.apk", browser_download_url: "https://flopram.vercel.app/downloads/Flopram-3.8.0-android.apk", size: 4909577 },
+      ],
+    },
+    {
+      tag_name: "mobile-v3.7.0",
+      html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.7.0",
+      published_at: "2026-11-16T01:05:00Z",
+      assets: [
+        { name: "Flopram-3.7.0-android.apk", browser_download_url: "https://flopram.vercel.app/downloads/Flopram-3.7.0-android.apk", size: 4827833 },
       ],
     },
     {
