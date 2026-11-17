@@ -63,7 +63,7 @@ export default function VideoCall({
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const peerConnection = useRef<RTCPeerConnection | null>(null);
-  const remoteStreamRef = useRef<MediaStream | null>(null);
+  const remoteStreamRef = useRef<MediaStream | null>(null);\n  // ICE can arrive before the offer/answer has been applied on slower mobile networks.\n  const pendingIceCandidates = useRef<RTCIceCandidateInit[]>([]);
   const localStream = useRef<MediaStream | null>(null);
   const screenStream = useRef<MediaStream | null>(null);
 
@@ -90,12 +90,15 @@ export default function VideoCall({
       }
     },
     onIceCandidate: async (data) => {
-      if (peerConnection.current && data.fromUserId !== user?.id) {
-        try {
+      if (!peerConnection.current || data.fromUserId === user?.id || !data.candidate) return;
+      try {
+        if (peerConnection.current.remoteDescription) {
           await peerConnection.current.addIceCandidate(new RTCIceCandidate(data.candidate));
-        } catch (e) {
-          console.error("Error adding ICE candidate", e);
+        } else {
+          pendingIceCandidates.current.push(data.candidate);
         }
+      } catch (e) {
+        console.error("Error adding ICE candidate", e);
       }
     },
     onCallEnded: () => {
@@ -241,7 +244,7 @@ export default function VideoCall({
         remoteStreamRef.current = s;
         setRemoteMediaStream(s);
         setRemoteMediaRevision((revision) => revision + 1);
-        const hasVideo = s.getVideoTracks().some((track) => track.readyState === "live" && track.enabled && !track.muted);
+        const hasVideo = s.getVideoTracks().some((track) => track.readyState === "live" && track.enabled);
         setHasRemoteVideo(hasVideo);
         const loud = playRemoteLoud(s, s.id);
         setRemoteAudioBoosted(loud);
@@ -317,12 +320,25 @@ export default function VideoCall({
     }
   }, [type, calleeId, chatId, callUser, createPeerConnection, addToast]);
 
+  const flushPendingIce = useCallback(async (pc: RTCPeerConnection) => {
+    if (!pc.remoteDescription || pendingIceCandidates.current.length === 0) return;
+    const candidates = pendingIceCandidates.current.splice(0);
+    for (const candidate of candidates) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch (error) {
+        console.warn("Skipping an ICE candidate that could not be applied", error);
+      }
+    }
+  }, []);
+
   const handleRemoteAnswer = useCallback(async (answer: RTCSessionDescriptionInit) => {
     if (peerConnection.current) {
       await peerConnection.current.setRemoteDescription(new RTCSessionDescription(answer));
+      await flushPendingIce(peerConnection.current);
       setCallStatus("connected");
     }
-  }, []);
+  }, [flushPendingIce]);
 
   const answerCall = useCallback(async () => {
     unlockCallAudio();
@@ -361,7 +377,7 @@ export default function VideoCall({
       );
       setCallStatus("ended");
     }
-  }, [type, initialSignal, callerId, chatId, acceptCall, createPeerConnection, addToast, cleanup, onAnswered]);
+  }, [type, initialSignal, callerId, chatId, acceptCall, createPeerConnection, addToast, cleanup, onAnswered, flushPendingIce]);
 
   const declineCall = useCallback(() => {
     endCall({ chatId, calleeId: callerId, duration: 0 });
