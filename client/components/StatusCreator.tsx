@@ -54,16 +54,14 @@ export default function StatusCreator({ onCreated, onClose }: StatusCreatorProps
       setError((tooLarge.name || "A selected file") + " is larger than the 50 MB upload limit.");
     }
     const valid = accepted.filter((file) => file.size <= MAX_FILE_BYTES);
-    setMediaItems((prev) => {
-      const room = Math.max(0, MAX_STATUS_MEDIA - prev.length);
-      const additions = valid.slice(0, room).map((file, index) => ({
-        id: Date.now() + "-" + index + "-" + file.name,
-        file,
-        previewUrl: URL.createObjectURL(file),
-      }));
-      if (valid.length > room) setError("You can post up to " + MAX_STATUS_MEDIA + " media items in one session.");
-      return [...prev, ...additions];
-    });
+    const room = Math.max(0, MAX_STATUS_MEDIA - mediaItems.length);
+    const additions = valid.slice(0, room).map((file, index) => ({
+      id: Date.now() + "-" + index + "-" + file.name,
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+    if (valid.length > room) setError("You can post up to " + MAX_STATUS_MEDIA + " media items in one session.");
+    setMediaItems((prev) => [...prev, ...additions]);
     setActivePreview(0);
   };
 
