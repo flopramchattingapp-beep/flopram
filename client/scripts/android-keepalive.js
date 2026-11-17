@@ -262,7 +262,6 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
-import android.app.RemoteInput;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -270,6 +269,9 @@ import android.os.Bundle;
 import android.webkit.JavascriptInterface;
 
 import androidx.core.app.NotificationCompat;
+// The compat Action.Builder accepts ONLY androidx.core.app.RemoteInput;
+// the framework android.app.RemoteInput fails to compile here.
+import androidx.core.app.RemoteInput;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -464,7 +466,7 @@ public class MainActivity extends BridgeActivity {
 
 const REPLY_RECEIVER_JAVA = `package __PACKAGE__;
 
-import android.app.RemoteInput;
+import androidx.core.app.RemoteInput;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -737,7 +739,7 @@ async function main() {
             android.app.PendingIntent replyPending =
                 android.app.PendingIntent.getBroadcast(this, id, reply, flags);
 
-            android.app.RemoteInput remoteInput = new android.app.RemoteInput.Builder(ReplyReceiver.KEY_REPLY)
+            androidx.core.app.RemoteInput remoteInput = new androidx.core.app.RemoteInput.Builder(ReplyReceiver.KEY_REPLY)
                 .setLabel("Reply")
                 .build();
             androidx.core.app.NotificationCompat.Action replyAction =
