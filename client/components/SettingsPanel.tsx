@@ -4,6 +4,10 @@ import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotifications } from "@/hooks/useNotifications";
 import {
+  getNativeNotificationPermissionState,
+  requestNativeNotificationPermission,
+} from "@/hooks/useNativeNotify";
+import {
   authApi,
   chatsApi,
   paymentsApi,
@@ -450,6 +454,14 @@ export default function SettingsPanel({
   const [notifPrefs, setNotifPrefsState] = useState<NotifPrefs>(() =>
     getNotifPrefs(),
   );
+  // Native shells: surface the OS-level notification permission so users
+  // understand why nothing arrives (denied permission used to be silent).
+  const [nativePerm, setNativePerm] = useState<"granted" | "denied" | "unsupported">(
+    "unsupported",
+  );
+  useEffect(() => {
+    getNativeNotificationPermissionState().then(setNativePerm);
+  }, []);
   const handleNotifPref = <K extends keyof NotifPrefs>(
     key: K,
     value: NotifPrefs[K],
@@ -1135,6 +1147,34 @@ export default function SettingsPanel({
           {msg && (
             <div className="px-4 py-2 bg-green-600/20 text-green-400 text-xs text-center">
               {msg}
+            </div>
+          )}
+
+          {nativePerm === "denied" && (
+            <div className="px-4 py-3 border-b border-gray-800/50">
+              <div className="bg-amber-500/10 border border-amber-500/25 rounded-lg px-3 py-2.5">
+                <p className="text-amber-400 text-xs font-medium">
+                  Notifications are turned off for Flopram
+                </p>
+                <p className="text-gray-500 text-xs mt-0.5">
+                  Messages and calls can't alert you until permission is
+                  granted.
+                </p>
+                <button
+                  onClick={async () => {
+                    const ok = await requestNativeNotificationPermission();
+                    setNativePerm(ok ? "granted" : "denied");
+                    showMsg(
+                      ok
+                        ? "Notifications enabled"
+                        : "Still blocked — allow them from Android Settings → Apps → Flopram → Notifications",
+                    );
+                  }}
+                  className="mt-2 px-3 py-1.5 bg-green-600 text-white rounded-lg text-xs font-medium hover:bg-green-500"
+                >
+                  Turn on notifications
+                </button>
+              </div>
             </div>
           )}
 

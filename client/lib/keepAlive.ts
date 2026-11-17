@@ -18,6 +18,7 @@ interface KeepAliveBridge {
   stop?: () => void;
   setConnectionState?: (state: string) => void;
   setImmersive?: (enabled: boolean) => void;
+  notifyMessageNative?: (chatId: string, title: string, body: string) => void;
 }
 
 function bridge(): KeepAliveBridge | null {
@@ -77,6 +78,31 @@ export function exitImmersive(): void {
   try {
     bridge()?.setImmersive?.(false);
   } catch {}
+}
+
+/**
+ * True when the native shell can post shade notifications with an inline
+ * reply box (MainActivity bridge present). When false, callers fall back
+ * to the LocalNotifications plugin (no reply action).
+ */
+export function hasQuickReplyBridge(): boolean {
+  return typeof bridge()?.notifyMessageNative === "function";
+}
+
+/**
+ * Post a message notification through the NATIVE path, which attaches a
+ * direct-reply action so the user can respond from the shade. Returns
+ * false when the native path is unavailable (caller falls back to plugin).
+ */
+export function notifyNativeMessage(chatId: string, title: string, body: string): boolean {
+  try {
+    const native = bridge()?.notifyMessageNative;
+    if (typeof native !== "function") return false;
+    native(chatId, title, body);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function stopKeepAliveService(): void {

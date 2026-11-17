@@ -49,6 +49,22 @@ async function main() {
     }
   }
 
+  // Status-bar small icon (ic_stat_icon): Android requires a flat
+  // WHITE-on-transparent silhouette — a colored logo renders as a blank or
+  // grey square in the shade. Greyscale + white tint keeps the alpha mask.
+  for (const [dir, size] of Object.entries(densities)) {
+    const target = path.join(resDir, dir);
+    if (!fs.existsSync(target)) continue;
+    const buf = await sharp(src)
+      .resize(size, size, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .greyscale()
+      .tint({ r: 255, g: 255, b: 255 })
+      .png()
+      .toBuffer();
+    fs.writeFileSync(path.join(target, "ic_stat_icon.png"), buf);
+    written.push(`${dir}/ic_stat_icon.png`);
+  }
+
   // Adaptive-icon foreground (Android 8+): logo on transparent, background
   // color resource. Overwrites only if the file already exists.
   for (const dir of Object.keys(densities)) {

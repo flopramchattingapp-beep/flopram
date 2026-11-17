@@ -223,6 +223,35 @@ async function fetchApi(path: string, options: RequestInit = {}) {
     }
 
     if (res.status === 401) {
+      // Transient 401s (Render restarts, deploy windows) used to wipe the
+      // saved session and dump users back to the welcome page. Before
+      // destroying the session, confirm with a dedicated /auth/me probe;
+      // only a probe that also returns 401 means the token is really bad.
+      const requestPath = new URL(buildUrl(primaryHost), window.location.href).pathname;
+      const isAuthCheck = requestPath.endsWith("/auth/me");
+      if (!isAuthCheck) {
+        let probeStatus = 0;
+        try {
+          const probe = await webFetch(
+            buildUrl(primaryHost).replace(/\/api\/.*$/, "/api/auth/me"),
+            { headers },
+            10000
+          );
+          probeStatus = probe.status;
+        } catch {
+          // Probe failed at the network level: server is flapping. Keep the
+          // session — a hard sign-out on a connection that is down helps
+          // nobody — and surface the original error to the caller.
+          const err: any = new Error("Unauthorized");
+          err.transient401 = true;
+          throw err;
+        }
+        if (probeStatus !== 401) {
+          const err: any = new Error("Unauthorized");
+          err.transient401 = true;
+          throw err;
+        }
+      }
       localStorage.removeItem("token");
       localStorage.removeItem("user");
       window.location.href = "/login";
@@ -490,6 +519,7 @@ export const channelApi = {
   list: (search?: string) => fetchApi(`/channels${search ? `?search=${encodeURIComponent(search)}` : ""}`),
   my: () => fetchApi("/channels/my"),
   myPersonal: () => fetchApi("/channels/my-personal"),
+  userPersonal: (userId: string) => fetchApi(`/channels/user/${userId}/personal`),
   get: (id: string) => fetchApi(`/channels/${id}`),
   create: (data: FormData) =>
     fetchApi("/channels", { method: "POST", body: data }),

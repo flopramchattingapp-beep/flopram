@@ -23,6 +23,12 @@ vi.mock("@/lib/api", () => ({
   requestErrorMessage: (_err: unknown, fallback: string) => fallback,
 }));
 
+// The panel reads the signed-in user to keep the channels dock badge in
+// sync (lib/badges.ts). A signed-in stub keeps that path exercised.
+vi.mock("@/hooks/useAuth", () => ({
+  useAuth: () => ({ user: { id: "u1", username: "tester" }, token: "t" }),
+}));
+
 import ChannelsPanel from "../components/ChannelsPanel";
 
 function channel(overrides: Partial<Channel> = {}): Channel {
