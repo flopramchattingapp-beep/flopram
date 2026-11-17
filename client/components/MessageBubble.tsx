@@ -339,7 +339,7 @@ export default function MessageBubble({
         return <MediaMessage message={message} onImageClick={onImageClick} onVideoClick={onVideoClick} />;
       default:
         const displayText = decryptedText || message.text || "";
-        const statusRefMatch = displayText.match(/^\\[\\[flopram-status:([^|\\]]+)\\|([^|\\]]+)\\|([^\\]]+)\\]\\]\\s*/);
+        const statusRefMatch = displayText.match(/^\[\[flopram-status:([^|\]]+)\|([^|\]]+)\|([^\]]+)\]\]\s*/);
         const visibleText = statusRefMatch ? displayText.slice(statusRefMatch[0].length) : displayText;
         const decodeRef = (value: string) => {
           try { return decodeURIComponent(value); } catch { return value; }
