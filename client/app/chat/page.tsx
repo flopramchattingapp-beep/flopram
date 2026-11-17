@@ -38,8 +38,9 @@ import OrdersView from "@/components/OrdersView";
 import ChatFolderModal from "@/components/ChatFolderModal";
 import ReminderNotifier from "@/components/ReminderNotifier";
 import { unlockCallAudio } from "@/lib/callAudio";
-import { statusApi, adminApi, broadcastApi, messagesApi, chatsApi, chatExtrasApi } from "@/lib/api";
+import { statusApi, adminApi, broadcastApi, messagesApi, chatsApi, chatExtrasApi, notificationsApi } from "@/lib/api";
 import { readCache, writeCache } from "@/lib/offlineCache";
+import { setOrdersUnreadCount, bumpOrdersUnread, markOrdersSeen } from "@/lib/badges";
 import { launchApi } from "@/lib/api";
 import { Message, User, Channel, StatusGroup, TransactionContext, TransactionRequest } from "@/lib/types";
 import type { ChatListAction } from "@/components/mobile/ChatActionSheet";
@@ -144,7 +145,31 @@ const [showGhost, setShowGhost] = useState(false);
   const [showSaved, setShowSaved] = useState(false);
   const [showDiscover, setShowDiscover] = useState(false);
   const [showOrders, setShowOrders] = useState(false);
-  /** Owner deep-link into Settings → Business (from your own public profile). */
+  // Seed the orders/portfolio dock badge from the server's authoritative
+  // unread transaction-event count; the tx-event socket keeps it live.
+  useEffect(() => {
+    if (!user?.id) return;
+    notificationsApi.unreadCount()
+      .then((d: any) => setOrdersUnreadCount(user.id, Number(d?.unread) || 0))
+      .catch(() => {});
+  }, [user?.id]);
+
+  // Opening Orders/Portfolio clears the dock badge and marks the events
+  // read server-side so the count stays true after reloads.
+  useEffect(() => {
+    if (!showOrders || !user?.id) return;
+    markOrdersSeen(user.id);
+    notificationsApi.list(50)
+      .then((rows: any[]) => {
+        (Array.isArray(rows) ? rows : [])
+          .filter((r) => r && r.read === false && r.id)
+          .slice(0, 50)
+          .forEach((r) => {
+            notificationsApi.markRead(r.id).catch(() => {});
+          });
+      })
+      .catch(() => {});
+  }, [showOrders, user?.id]);  /** Owner deep-link into Settings → Business (from your own public profile). */
   const [manageSignal, setManageSignal] = useState<{ view: "business"; nonce: number } | null>(null);
   /** One-shot editable inquiry draft for a freshly opened business chat. */
   const [inquiryDraft, setInquiryDraft] = useState<{ chatId: string; text: string } | null>(null);
@@ -178,6 +203,21 @@ const [showGhost, setShowGhost] = useState(false);
     window.addEventListener(NATIVE_OPEN_CHAT_EVENT, onOpen as EventListener);
     return () => window.removeEventListener(NATIVE_OPEN_CHAT_EVENT, onOpen as EventListener);
   }, [selectChat]);
+
+  // Inline reply typed straight into the notification shade (RemoteInput):
+  // the native ReplyReceiver dispatches this event with the chat id and the
+  // typed text; send it over the normal REST path. Deliberately simple —
+  // no optimistic bubble (the app is backgrounded; the chat reloads on open).
+  useEffect(() => {
+    const onQuickReply = (e: Event) => {
+      const { chatId, text } = (e as CustomEvent<{ chatId: string; text: string }>).detail || {};
+      const trimmed = (text || "").trim();
+      if (!chatId || !trimmed) return;
+      messagesApi.send(chatId, { text: trimmed }).catch(() => {});
+    };
+    window.addEventListener("flopram:quick-reply", onQuickReply as EventListener);
+    return () => window.removeEventListener("flopram:quick-reply", onQuickReply as EventListener);
+  }, []);
   const { addToast } = useToast();
   const [showOnboardingWizard, setShowOnboardingWizard] = useState(false);
   const [activeGuide, setActiveGuide] = useState<string | null>(null);
@@ -259,6 +299,12 @@ const [showGhost, setShowGhost] = useState(false);
   const groupCallRef = useRef<{ chatId: string } | null>(null);
   const chatsRef = useRef<{ id: string; name: string | null }[]>([]);
   useSocket({
+    // Transaction events (order created/status changed, payment succeeded/
+    // failed, bookings) feed the You-tab dock badge. Server unread count is
+    // authoritative; this socket bump keeps it live between refreshes.
+    onTxEvent: () => {
+      if (user?.id) bumpOrdersUnread(user.id);
+    },
     onMessage: (message) => {
       if (message.chatId === activeChat?.id) {
         addMessage(message);

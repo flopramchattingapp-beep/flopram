@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 /**
  * Flopram buddy — the app's mascot, modeled on the glossy black blob with
@@ -11,16 +11,36 @@ import { useEffect, useRef, useState } from "react";
  *  - eyes track the pointer/finger anywhere on screen
  *  - blinks on a natural cadence
  *  - press: squash + eyebrows rise (delighted reaction)
+ *  - double-tap: a cheeky wink
+ *  - birthday: on the user's account anniversary (real data — createdAt)
+ *    the buddy wears a party hat with confetti all day
  *  - idle: gentle float + breathing
  */
 
 type Mood = "idle" | "excited" | "wink";
 
-export default function FlopramBuddy({ size = 240 }: { size?: number }) {
+export default function FlopramBuddy({
+  size = 240,
+  birthday,
+}: {
+  size?: number;
+  /** The user's account-anniversary date (ISO). MM/DD match = party mode. */
+  birthday?: string | null;
+}) {
   const [gaze, setGaze] = useState({ x: 0, y: 0 });
   const [pressed, setPressed] = useState(false);
   const [mood, setMood] = useState<Mood>("idle");
   const moodTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTap = useRef(0);
+
+  // Birthday mode: true when today matches the anniversary (month/day).
+  const isBirthday = useMemo(() => {
+    if (!birthday) return false;
+    const d = new Date(birthday);
+    if (isNaN(d.getTime())) return false;
+    const now = new Date();
+    return d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+  }, [birthday]);
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
@@ -46,9 +66,19 @@ export default function FlopramBuddy({ size = 240 }: { size?: number }) {
 
   const onPress = () => {
     setPressed(true);
-    react("excited", 900);
+    // Double-tap (two taps within 320ms) earns a wink.
+    const now = Date.now();
+    if (now - lastTap.current < 320) {
+      react("wink", 1100);
+      lastTap.current = 0;
+    } else {
+      lastTap.current = now;
+      react("excited", 900);
+    }
   };
   const onRelease = () => setPressed(false);
+
+  const effectiveMood: Mood = mood === "idle" && isBirthday ? "excited" : mood;
 
   // Blink: quick scale dip on the whole eyes group.
   const eyeStyle: React.CSSProperties = {
@@ -80,6 +110,10 @@ export default function FlopramBuddy({ size = 240 }: { size?: number }) {
         @keyframes flopramGlint {
           0%, 100% { opacity: 0.85; }
           50% { opacity: 0.55; }
+        }
+        @keyframes flopramConfetti {
+          0%, 100% { transform: translateY(0) rotate(0deg); opacity: 0.9; }
+          50% { transform: translateY(-14px) rotate(28deg); opacity: 0.4; }
         }
       `}</style>
       <svg
@@ -130,7 +164,7 @@ export default function FlopramBuddy({ size = 240 }: { size?: number }) {
         {/* Eyebrows: rise when excited */}
         <g
           style={{
-            transform: mood === "excited" ? "translateY(-7px)" : "translateY(0)",
+            transform: effectiveMood === "excited" ? "translateY(-7px)" : "translateY(0)",
             transition: "transform 220ms cubic-bezier(0.34,1.56,0.64,1)",
           }}
         >
@@ -148,7 +182,7 @@ export default function FlopramBuddy({ size = 240 }: { size?: number }) {
             <ellipse cx="72" cy="102" rx="17.5" ry="21" fill="url(#fp-eye)" />
             <ellipse cx="130" cy="102" rx="17.5" ry="21" fill="url(#fp-eye)" />
             {/* Wink: right pupil vanishes, replaced by a happy closed-lid arc */}
-            {mood === "wink" ? (
+            {effectiveMood === "wink" ? (
               <path d="M 118 104 Q 130 96 142 104" stroke="#10131a" strokeWidth="4" fill="none" strokeLinecap="round" />
             ) : (
               <>
@@ -164,7 +198,7 @@ export default function FlopramBuddy({ size = 240 }: { size?: number }) {
         {/* Mouth: smile; widens when excited */}
         <path
           d={
-            mood === "excited"
+            effectiveMood === "excited"
               ? "M 84 148 Q 100 162 118 146"
               : "M 88 149 Q 100 157 113 149"
           }
@@ -174,6 +208,37 @@ export default function FlopramBuddy({ size = 240 }: { size?: number }) {
           strokeLinecap="round"
           style={{ transition: "d 220ms ease" }}
         />
+
+        {/* Birthday: party hat + confetti (account-anniversary mode) */}
+        {isBirthday && (
+          <g>
+            <polygon points="100,8 118,44 82,44" fill="#2f7bff" />
+            <polygon points="100,8 118,44 100,44" fill="#1d5fd6" />
+            <circle cx="100" cy="8" r="5" fill="#22d3ee" />
+            <polygon points="100,8 104,16 96,16" fill="#f472b6" />
+            {[
+              { x: 30, y: 60, c: "#f472b6", d: "0s" },
+              { x: 168, y: 70, c: "#facc15", d: "0.6s" },
+              { x: 20, y: 140, c: "#4ade80", d: "1.2s" },
+              { x: 176, y: 150, c: "#38bdf8", d: "1.8s" },
+              { x: 46, y: 200, c: "#fb923c", d: "2.4s" },
+              { x: 156, y: 205, c: "#a78bfa", d: "3s" },
+            ].map((p, i) => (
+              <rect
+                key={i}
+                x={p.x}
+                y={p.y}
+                width="6"
+                height="9"
+                rx="1.5"
+                fill={p.c}
+                style={{
+                  animation: `flopramConfetti 2.8s ${p.d} ease-in-out infinite`,
+                }}
+              />
+            ))}
+          </g>
+        )}
 
         {/* Chin sheen */}
         <ellipse cx="100" cy="178" rx="34" ry="10" fill="rgba(255,255,255,0.05)" />

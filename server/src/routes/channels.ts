@@ -118,6 +118,55 @@ router.get("/my-personal", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
+/**
+ * GET /user/:userId/personal — another user's personal channel, with
+ * whether the requester follows it. Profiles use this to show "their
+ * channel" with a Follow/Unfollow action. Personal channels are
+ * auto-created lazily: viewing someone's profile creates theirs on demand
+ * (matching /my-personal semantics), so it is always addressable.
+ */
+router.get("/user/:userId/personal", authenticate, async (req: AuthRequest, res) => {
+  try {
+    const requesterId = req.userId!;
+    const owner = await prisma.user.findUnique({
+      where: { id: req.params.userId },
+      select: { id: true, username: true, avatar: true },
+    });
+    if (!owner) return res.status(404).json({ error: "User not found" });
+
+    let channel = await prisma.channel.findFirst({
+      where: { creatorId: owner.id, isPersonal: true },
+      include: {
+        creator: { select: { id: true, username: true, avatar: true } },
+        _count: { select: { followers: true, messages: true } },
+      },
+    });
+
+    if (!channel) {
+      channel = await prisma.channel.create({
+        data: {
+          name: `${owner.username || "User"}'s Channel`,
+          description: `Personal channel of ${owner.username || "User"}`,
+          creatorId: owner.id,
+          isPersonal: true,
+        },
+        include: {
+          creator: { select: { id: true, username: true, avatar: true } },
+          _count: { select: { followers: true, messages: true } },
+        },
+      });
+    }
+
+    const follow = await prisma.channelFollower.findUnique({
+      where: { channelId_userId: { channelId: channel.id, userId: requesterId } },
+    });
+    res.json({ ...channel, isFollowing: !!follow });
+  } catch (err) {
+    console.error("Failed to fetch user personal channel:", err);
+    res.status(500).json({ error: "Failed to fetch user personal channel" });
+  }
+});
+
 router.get("/:id", authenticate, async (req: AuthRequest, res) => {
   try {
     const userId = req.userId!;

@@ -62,6 +62,7 @@ export default function UserProfileModal({
   const [blocking, setBlocking] = useState(false);
   const [personalChannel, setPersonalChannel] = useState<any>(null);
   const [loadingChannel, setLoadingChannel] = useState(false);
+  const [followingBusy, setFollowingBusy] = useState(false);
   const [editingNickname, setEditingNickname] = useState(false);
   const [nickname, setNickname] = useState("");
   const [savingNickname, setSavingNickname] = useState(false);
@@ -97,10 +98,31 @@ export default function UserProfileModal({
   }, [chatId]);
 
   useEffect(() => {
+    // Own profile shows YOUR channel; someone else's profile shows THEIR
+    // channel with a live Follow/Unfollow action (web + APK parity).
+    const isSelf = me?.id === user.id;
     setLoadingChannel(true);
-    channelApi.myPersonal().then((ch: any) => { setPersonalChannel(ch); }).catch(() => {})
+    const load = isSelf
+      ? channelApi.myPersonal()
+      : channelApi.userPersonal(user.id);
+    load.then((ch: any) => { setPersonalChannel(ch); }).catch(() => setPersonalChannel(null))
       .finally(() => setLoadingChannel(false));
-  }, [user.id]);
+  }, [user.id, me?.id]);
+
+  const handleFollowToggle = async () => {
+    if (!personalChannel || followingBusy) return;
+    setFollowingBusy(true);
+    try {
+      if (personalChannel.isFollowing) {
+        await channelApi.unfollow(personalChannel.id);
+        setPersonalChannel({ ...personalChannel, isFollowing: false, _count: { ...personalChannel._count, followers: Math.max(0, (personalChannel._count?.followers || 1) - 1) } });
+      } else {
+        await channelApi.follow(personalChannel.id);
+        setPersonalChannel({ ...personalChannel, isFollowing: true, _count: { ...personalChannel._count, followers: (personalChannel._count?.followers || 0) + 1 } });
+      }
+    } catch {}
+    setFollowingBusy(false);
+  };
 
   const mediaItems = useMemo(
     () => media.filter((m) => m?.type === "image" || m?.type === "video"),
@@ -356,21 +378,43 @@ export default function UserProfileModal({
             )}
           </div>
 
-          <div className="mt-3 px-4 py-2.5 bg-gray-800/50 rounded-lg flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Hash className="w-4 h-4 text-purple-400" />
-              <span className="text-gray-400 text-xs">Channel</span>
+          <div className="mt-3 px-4 py-2.5 bg-gray-800/50 rounded-lg">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 min-w-0">
+                <Hash className="w-4 h-4 text-purple-400 flex-shrink-0" />
+                <span className="text-gray-400 text-xs truncate">
+                  {me?.id === user.id ? "Your channel" : `${personalChannel?.name || "Their channel"}`}
+                  {personalChannel?._count?.followers != null && (
+                    <span className="text-gray-600"> · {personalChannel._count.followers} follower{personalChannel._count.followers === 1 ? "" : "s"}</span>
+                  )}
+                </span>
+              </div>
+              {loadingChannel ? (
+                <Loader2 className="w-4 h-4 text-purple-500 animate-spin flex-shrink-0" />
+              ) : personalChannel ? (
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  {me?.id !== user.id && (
+                    <button
+                      onClick={handleFollowToggle}
+                      disabled={followingBusy}
+                      className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors disabled:opacity-50 ${
+                        personalChannel.isFollowing
+                          ? "bg-gray-700 text-gray-300 hover:bg-gray-600"
+                          : "bg-purple-600 text-white hover:bg-purple-500"
+                      }`}
+                    >
+                      {followingBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : personalChannel.isFollowing ? "Following" : "Follow"}
+                    </button>
+                  )}
+                  <button onClick={() => { onViewChannel?.(personalChannel); onClose(); }}
+                    className="text-purple-400 text-xs font-medium hover:text-purple-300 transition-colors">
+                    View
+                  </button>
+                </div>
+              ) : (
+                <span className="text-gray-600 text-xs">No channel</span>
+              )}
             </div>
-            {loadingChannel ? (
-              <Loader2 className="w-4 h-4 text-purple-500 animate-spin" />
-            ) : personalChannel ? (
-              <button onClick={() => { onViewChannel?.(personalChannel); onClose(); }}
-                className="text-purple-400 text-xs font-medium hover:text-purple-300 transition-colors">
-                View Channel
-              </button>
-            ) : (
-              <span className="text-gray-600 text-xs">No channel</span>
-            )}
           </div>
 
           <div className="mt-4 space-y-2">

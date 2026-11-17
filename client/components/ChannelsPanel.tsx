@@ -4,6 +4,8 @@ import { useState, useEffect, useRef } from "react";
 import { Channel, User } from "@/lib/types";
 import { channelApi, requestErrorMessage } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/media";
+import { markChannelsSeenFor } from "@/lib/badges";
+import { useAuth } from "@/hooks/useAuth";
 
 interface ChannelsPanelProps {
   users: User[];
@@ -43,6 +45,7 @@ function Followers({ count, messages }: { count?: number; messages?: number }) {
 }
 
 export default function ChannelsPanel({ users, onSelectChannel }: ChannelsPanelProps) {
+  const { user } = useAuth();
   const [channels, setChannels] = useState<Channel[]>([]);
   const [myChannels, setMyChannels] = useState<Channel[]>([]);
   const [personalChannel, setPersonalChannel] = useState<Channel | null>(null);
@@ -71,7 +74,12 @@ export default function ChannelsPanel({ users, onSelectChannel }: ChannelsPanelP
       ]);
       if (cancelled) return;
       const errors: unknown[] = [];
-      if (mine.status === "fulfilled") setMyChannels(Array.isArray(mine.value) ? mine.value : []);
+      if (mine.status === "fulfilled") {
+        const list = Array.isArray(mine.value) ? mine.value : [];
+        setMyChannels(list);
+        // Seeing the channels list marks everything read for the dock badge.
+        if (user?.id) markChannelsSeenFor(user.id, list);
+      }
       else errors.push(mine.reason);
       if (personal.status === "fulfilled") setPersonalChannel(personal.value);
       else errors.push(personal.reason);
@@ -82,7 +90,8 @@ export default function ChannelsPanel({ users, onSelectChannel }: ChannelsPanelP
     return () => {
       cancelled = true;
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   // Debounced directory search; also the initial load for the discover tab.
   useEffect(() => {

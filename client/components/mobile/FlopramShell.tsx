@@ -18,8 +18,16 @@ import {
   Plus,
 } from "lucide-react";
 import type { Chat, User, Channel, StatusGroup, Call } from "@/lib/types";
-import { callsApi } from "@/lib/api";
+import { callsApi, channelApi } from "@/lib/api";
 import { readCache, writeCache } from "@/lib/offlineCache";
+import {
+  useCallsBadge,
+  useChannelsBadge,
+  useOrdersBadge,
+  useUpdatesDot,
+  markCallsSeen,
+  markChannelsSeenFor,
+} from "@/lib/badges";
 import { popHardwareBackHandler } from "@/lib/hardwareBack";
 import {
   DESTINATION_TITLES,
@@ -204,6 +212,30 @@ export default function FlopramShell(props: FlopramShellProps) {
   const [edgeDx, setEdgeDx] = useState(0);
   const edgeStart = useRef<{ x: number; y: number } | null>(null);
   const [recentCalls, setRecentCalls] = useState<Call[]>([]);
+  // Lightweight channels list for the dock badge: the server returns
+  // `_count.messages` per channel, which is a REAL source for "new posts"
+  // (compared against locally-remembered counts in lib/badges.ts).
+  const [channelsList, setChannelsList] = useState<any[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    channelApi
+      .my()
+      .then((data: any) => {
+        if (!cancelled) setChannelsList(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [callRefreshKey, props.user?.id]);
+
+  // Opening the Calls tab means the user has seen the history.
+  useEffect(() => {
+    if (secondary === "calls" && props.user?.id) {
+      markCallsSeen(props.user.id, recentCalls.map((c: any) => c.id).filter(Boolean));
+    }
+  }, [secondary, recentCalls, props.user?.id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -236,10 +268,23 @@ export default function FlopramShell(props: FlopramShellProps) {
   const totalUnread = chats.reduce((n, c) => n + (c.unreadCount || 0), 0);
   const hasUnviewedStatus = statusGroups.some((g) => !g.allViewed);
 
+  // Dock badges — every one backed by real data (see lib/badges.ts):
+  // missed calls, channels with new posts, unseen order/payment events,
+  // and an update-available dot on the You tab.
+  const callsBadge = useCallsBadge(props.user?.id || "", recentCalls);
+  const channelsBadge = useChannelsBadge(props.user?.id || "", channelsList);
+  const ordersBadge = useOrdersBadge(props.user?.id || "");
+  const updatesDot = useUpdatesDot(props.user?.id || "");
+  const youBadge = ordersBadge > 0 ? (ordersBadge > 9 ? "9+" : `${ordersBadge}`) : null;
+
   const goTab = (t: Destination) => {
     setTab(t);
     setSecondary(null);
     setGridOpen(false);
+    // Opening Channels = seeing the list: sync remembered counts.
+    if (t === "channels" && props.user?.id) {
+      markChannelsSeenFor(props.user.id, channelsList);
+    }
   };
 
   const openSecondary = (v: SecondaryView) => {
@@ -609,11 +654,21 @@ export default function FlopramShell(props: FlopramShellProps) {
                 badge: totalUnread > 0 ? (totalUnread > 99 ? "99+" : `${totalUnread}`) : null,
               },
               { id: "updates", label: "Updates", Icon: CircleDot, dot: hasUnviewedStatus },
-              { id: "channels", label: "Channels", Icon: PanelsTopLeft },
-              { id: "calls", label: "Calls", Icon: Phone },
+              {
+                id: "channels",
+                label: "Channels",
+                Icon: PanelsTopLeft,
+                badge: channelsBadge > 0 ? (channelsBadge > 9 ? "9+" : `${channelsBadge}`) : null,
+              },
+              {
+                id: "calls",
+                label: "Calls",
+                Icon: Phone,
+                badge: callsBadge > 0 ? (callsBadge > 9 ? "9+" : `${callsBadge}`) : null,
+              },
               { id: "spaces", label: "Communities", Icon: UsersRound },
               { id: "assistant", label: "AI", Icon: Sparkles },
-              { id: "you", label: "You", Icon: YouAvatarIcon },
+              { id: "you", label: "You", Icon: YouAvatarIcon, badge: youBadge, dot: updatesDot },
             ]}
             onSelect={(id) => {
               if (id === "calls" || id === "assistant") openSecondary(id);

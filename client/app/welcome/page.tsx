@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MonitorSmartphone, Sparkles } from "lucide-react";
@@ -8,12 +8,27 @@ import FlopramBuddy from "@/components/welcome/FlopramBuddy";
 import { version as APP_VERSION } from "../../package.json";
 
 /**
+ * Reads the signed-in user's account-anniversary date (real data) so the
+ * buddy can celebrate it. Reopening the app with a token goes to /chat,
+ * so this only matters right after logout on this page.
+ */
+function readBirthday(): string | null {
+  try {
+    const u = JSON.parse(localStorage.getItem("user") || "null");
+    return u?.createdAt || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Welcome flow (APK first-run):
  *   Step 1 — the interactive Flopram buddy + one big Start button.
  *   Step 2 — Create account / I already have an account (+ companion link).
  *
- * Signed-in users never see this: /chat redirects here only when there is
- * no session, and authed paths push straight through to /chat.
+ * Signed-in users never see this: a saved token means the user reopens
+ * straight into /chat (the reopen-to-welcome bug). /chat redirects here
+ * only when there is no session.
  */
 
 const NEBULA: React.CSSProperties = {
@@ -60,6 +75,23 @@ function StartKey({ onClick, label }: { onClick: () => void; label: string }) {
 export default function WelcomePage() {
   const router = useRouter();
   const [step, setStep] = useState<"intro" | "choose">("intro");
+  const [ready, setReady] = useState(false);
+  const [birthday, setBirthday] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Reopening the app with a saved session must resume straight into the
+    // app, not re-onboard (the reopen-to-welcome bug).
+    if (typeof window !== "undefined" && localStorage.getItem("token")) {
+      router.replace("/chat");
+      return;
+    }
+    setBirthday(readBirthday());
+    setReady(true);
+  }, [router]);
+
+  if (!ready) {
+    return <div className="fixed inset-0" style={NEBULA} />;
+  }
 
   return (
     <div className="fixed inset-0 overflow-hidden" style={NEBULA}>
@@ -68,7 +100,7 @@ export default function WelcomePage() {
       <div className="relative h-full flex flex-col items-center justify-center px-6 safe-area-top safe-area-bottom overflow-y-auto">
         {step === "intro" ? (
           <div className="flex flex-col items-center animate-rise">
-            <FlopramBuddy size={230} />
+            <FlopramBuddy size={230} birthday={birthday} />
             <h1 className="mt-4 text-white text-[34px] font-bold tracking-tight">Flopram</h1>
             <p className="text-cyan-200/80 text-[15px] mt-1 text-center">
               Chat that respects you.
@@ -84,7 +116,7 @@ export default function WelcomePage() {
         ) : (
           <div className="w-full max-w-sm flex flex-col items-center animate-rise">
             <div className="scale-75 -mb-6 pointer-events-none">
-              <FlopramBuddy size={180} />
+              <FlopramBuddy size={180} birthday={birthday} />
             </div>
             <h2 className="mt-4 text-white text-[22px] font-bold tracking-tight text-center">
               How do you want to use Flopram?

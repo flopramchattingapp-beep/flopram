@@ -11,6 +11,8 @@ import {
   checkForAndroidUpdate,
   verifyApkSha256,
 } from "@/lib/mobileUpdater";
+import { setUpdateAvailable } from "@/lib/badges";
+import { useAuth } from "@/hooks/useAuth";
 
 type UpdateState = "checking" | "current" | "available" | "error";
 
@@ -20,6 +22,7 @@ export default function MobileAppUpdater() {
   const [installedVersion, setInstalledVersion] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const { user } = useAuth();
 
   const check = useCallback(async () => {
     if (Capacitor.getPlatform() !== "android" || !Capacitor.isNativePlatform()) {
@@ -36,13 +39,15 @@ export default function MobileAppUpdater() {
       const latest = await checkForAndroidUpdate(info.build);
       setUpdate(latest);
       setState(latest ? "available" : "current");
+      // Feeds the You-tab dock dot (real data only: the updater's verdict).
+      setUpdateAvailable(user?.id || "", latest?.version || null);
     } catch (error) {
       setState("error");
       setMessage(
         error instanceof Error ? error.message : "Could not check for staging updates.",
       );
     }
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     void check();

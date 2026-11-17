@@ -165,11 +165,13 @@ export default function Home() {
             ))}
           </div>
 
+          {/* Web parity with the APK first-run: the same buddy welcome flow
+              (Start → create account / sign in) instead of a bare form link. */}
           <Link
-            href="/register"
+            href="/welcome"
             className="flex min-h-14 items-center justify-center rounded-full bg-gradient-to-r from-[#2f7bff] to-[#0ea5e9] px-6 text-sm font-semibold shadow-[0_14px_36px_-10px_rgba(47,123,255,0.65)] transition hover:brightness-110"
           >
-            Create your account
+            Get started
             <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
           </Link>
           <Link
