@@ -59,6 +59,14 @@ export default function DownloadPage() {
       ],
     },
     {
+      tag_name: "mobile-v3.8.1",
+      html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.8.1",
+      published_at: "2026-11-19T00:00:00Z",
+      assets: [
+        { name: "Flopram-3.8.1-android.apk", browser_download_url: "https://flopram.vercel.app/downloads/Flopram-3.8.1-android.apk", size: 4912150 },
+      ],
+    },
+    {
       tag_name: "mobile-v3.8.0",
       html_url: "https://github.com/mark-erick/flopram/releases/tag/mobile-v3.8.0",
       published_at: "2026-11-17T21:23:02Z",
