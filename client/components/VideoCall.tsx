@@ -2,6 +2,7 @@
 
 import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { useSocket } from "@/hooks/useSocket";
+import { callsApi } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ToastProvider";
 import { resolveMediaUrl } from "@/lib/media";
@@ -136,31 +137,24 @@ export default function VideoCall({
     },
   });
 
-  const servers: RTCConfiguration = useMemo(
-    () => ({
-      iceServers: [
+  const getIceServers = useCallback(async (): Promise<RTCIceServer[]> => {
+    try {
+      const result = await callsApi.iceServers();
+      if (Array.isArray(result?.iceServers) && result.iceServers.length > 0) {
+        return result.iceServers as RTCIceServer[];
+      }
+      throw new Error("TURN configuration missing");
+    } catch (error) {
+      // Keep direct peer-to-peer calling available if the managed relay is
+      // temporarily unavailable. Calls may fail on restrictive NATs until
+      // Cloudflare TURN is configured and reachable.
+      console.warn("Managed TURN unavailable; using STUN-only fallback", error);
+      return [
+        { urls: "stun:stun.cloudflare.com:3478" },
         { urls: "stun:stun.l.google.com:19302" },
-        { urls: "stun:stun1.l.google.com:19302" },
-        { urls: "stun:stun.relay.metered.ca:80" },
-        {
-          urls: "turn:openrelay.metered.ca:80",
-          username: "openrelayproject",
-          credential: "openrelayproject",
-        },
-        {
-          urls: "turn:openrelay.metered.ca:443",
-          username: "openrelayproject",
-          credential: "openrelayproject",
-        },
-        {
-          urls: "turn:openrelay.metered.ca:443?transport=tcp",
-          username: "openrelayproject",
-          credential: "openrelayproject",
-        },
-      ],
-    }),
-    []
-  );
+      ];
+    }
+  }, []);
 
   const cleanup = useCallback(() => {
     stopRemoteLoud();
@@ -233,7 +227,8 @@ export default function VideoCall({
 
   const createPeerConnection = useCallback(
     async (stream: MediaStream) => {
-      const pc = new RTCPeerConnection(servers);
+      const iceServers = await getIceServers();
+      const pc = new RTCPeerConnection({ iceServers, iceCandidatePoolSize: 8 });
       peerConnection.current = pc;
 
       // Apply bandwidth constraints for better mobile performance
