@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { StatusGroup } from "@/lib/types";
 import { X, Eye, Send, Heart, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 import { statusApi, groupStatusApi } from "@/lib/api";
@@ -239,12 +240,14 @@ export default function StatusViewer({
     return d.toLocaleDateString();
   };
 
-  if (!group || !currentStatus) return null;
+  if (!group || !currentStatus || typeof document === "undefined") return null;
 
   const viewCount = currentStatus._count?.views || 0;
   const progress = Math.min((elapsed / DURATION) * 100, 100);
 
-  return (
+  // Render outside the app shell so transformed/stacked navigation containers
+  // cannot clip or cover the full-screen status experience.
+  return createPortal(
     <div className="fixed inset-0 z-[110] bg-black flex items-center justify-center" onClick={onClose}>
       <div
         className="relative w-full h-[100dvh] max-h-[100dvh] max-w-none overflow-hidden"
@@ -445,6 +448,7 @@ export default function StatusViewer({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
