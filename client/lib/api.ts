@@ -416,7 +416,7 @@ export const messagesApi = {
     const qs = params.toString();
     return fetchApi(`/messages/${chatId}${qs ? `?${qs}` : ""}`);
   },
-  send: (chatId: string, data: FormData | { text: string; replyToId?: string; locationData?: string; contactData?: string; viewOnce?: boolean }) =>
+  send: (chatId: string, data: FormData | { text: string; replyToId?: string; quotedStatusId?: string; locationData?: string; contactData?: string; viewOnce?: boolean }) =>
     fetchApi(`/messages/${chatId}`, {
       method: "POST",
       body: data instanceof FormData ? data : JSON.stringify(data),

@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import { PrismaClient } from "@prisma/client";
 import { sendPushNotification } from "../routes/push";
 import { isChatMember } from "../lib/membership";
+import { buildQuotedStatusSnapshot } from "../lib/quotedStatus";
 import { isAllowedOrigin } from "../lib/allowedOrigin";
 
 const prisma = new PrismaClient();
@@ -159,6 +160,7 @@ export const setupSocket = (httpServer: HttpServer) => {
       fileSize?: number;
       duration?: number;
       replyToId?: string;
+      quotedStatusId?: string;
       locationData?: string;
       contactData?: string;
       },
@@ -216,6 +218,9 @@ export const setupSocket = (httpServer: HttpServer) => {
             fileSize: data.fileSize,
             duration: data.duration,
             replyToId: data.replyToId,
+            quotedStatus: data.quotedStatusId
+              ? await buildQuotedStatusSnapshot(prisma, data.quotedStatusId).catch(() => null)
+              : undefined,
             locationData: data.locationData,
             contactData: data.contactData,
             senderId: userId,

@@ -14,6 +14,7 @@ import {
   chatExtrasApi,
 } from "@/lib/api";
 import { getNotifPrefs, playOutgoingPing } from "@/lib/notifPrefs";
+import { enqueueOutbox, readOutbox } from "@/lib/outbox";
 import { getSocket } from "@/lib/socket";
 import {
   Bell,
@@ -82,6 +83,10 @@ import MediaViewer from "./MediaViewer";
 import type { TransactionContext } from "@/lib/types";
 import StatusViewer from "./StatusViewer";
 import { useToast } from "./ToastProvider";
+
+// Outbox bubbles restored once per app session (messages state survives
+// chat switches, so a remount must not duplicate them).
+const restoredOutboxIds = new Set<string>();
 
 interface ChatWindowProps {
   chat: Chat;
@@ -579,8 +584,19 @@ export default function ChatWindow({
           if (getNotifPrefs().outgoingSound) playOutgoingPing();
           return;
         } catch {
-          onFailOptimisticMessage?.(optimisticId);
-          addToast("Message not delivered", res.error || "Failed to send message");
+          // Offline / server unreachable: persist the text so it survives
+          // an app restart and send automatically when the network returns
+          // (page.tsx drains the outbox). E2E-encrypted bodies are not
+          // queued — the ciphertext is only valid for the live session.
+          if (!encryptionOn) {
+            enqueueOutbox(user?.id, { id: optimisticId, chatId: chat.id, text, ...(data.replyToId ? { replyToId: data.replyToId } : {}) });
+            // Keep the bubble in "pending" state: the outbox flusher replaces
+            // it with the server row when delivery succeeds.
+            addToast("Message queued", "You're offline — it will send when you're back online.");
+          } else {
+            onFailOptimisticMessage?.(optimisticId);
+            addToast("Message not delivered", res.error || "Failed to send message");
+          }
           return;
         }
       }
@@ -588,6 +604,40 @@ export default function ChatWindow({
     },
     [chat.id, replyTo, sendMessageAck, user, onAddMessage, onAddOptimisticMessage, onFailOptimisticMessage, encryptionOn, addToast],
   );
+
+  // Restore offline-queued messages as pending bubbles after an app
+  // restart. page.tsx drains the queue; useChat.addMessage swaps the
+  // pending bubble for the delivered row (same sender + text + chat).
+  useEffect(() => {
+    if (!user?.id) return;
+    const queued = readOutbox(user.id).filter((item) => item.chatId === chat.id);
+    for (const item of queued) {
+      if (restoredOutboxIds.has(item.id)) continue;
+      restoredOutboxIds.add(item.id);
+      onAddOptimisticMessage({
+        id: `outbox-${item.id}`,
+        text: item.text,
+        type: "text",
+        fileUrl: null,
+        fileName: null,
+        fileSize: null,
+        duration: null,
+        reactions: null,
+        senderId: user.id,
+        chatId: chat.id,
+        sender: {
+          id: user.id,
+          username: user.username || "",
+          avatar: user.avatar || null,
+        },
+        readBy: "[]",
+        createdAt: new Date(item.createdAt).toISOString(),
+        _sending: true,
+        ...(item.replyToId ? { replyToId: item.replyToId } : {}),
+        ...(item.quotedStatusId ? { quotedStatusId: item.quotedStatusId } : {}),
+      } as Message);
+    }
+  }, [chat.id, user?.id, onAddOptimisticMessage]);
 
   const handleRetryMessage = useCallback(
     async (failed: Message) => {

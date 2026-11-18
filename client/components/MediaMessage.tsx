@@ -118,7 +118,10 @@ export default function MediaMessage({ message, onImageClick, onVideoClick }: Me
     case "video":
       return (
         <div className="relative w-full max-w-60 overflow-hidden rounded-xl border border-white/10 bg-black/30">
-          <video controls playsInline preload="metadata" className="w-full max-w-full max-h-64 object-contain">
+          {/* preload="auto": Android WebView does not paint a first frame for
+              preload="metadata", so video bubbles looked like black boxes
+              until the user pressed play. */}
+          <video controls playsInline preload="auto" className="w-full max-w-full max-h-64 object-contain">
             <source src={resolveMediaUrl(message.fileUrl)} />
           </video>
           {onVideoClick && (
@@ -151,13 +154,31 @@ export default function MediaMessage({ message, onImageClick, onVideoClick }: Me
           />
         </div>
       );
-    case "file":
+    case "file": {
+      const fileUrl = resolveMediaUrl(message.fileUrl);
+      const ext = (message.fileName?.split(".").pop() || "").toLowerCase();
+      const imageExts = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "heic", "heif"];
+      const videoExts = ["mp4", "webm", "mov", "mkv", "avi", "3gp", "3g2", "m4v"];
+      // Media arriving as type "file" (older rows / some share intents) must
+      // open in the in-app viewer too — a target="_blank" anchor hands the
+      // raw Cloudinary URL to the Android system browser.
+      const openInApp = imageExts.includes(ext)
+        ? onImageClick
+        : videoExts.includes(ext)
+          ? onVideoClick
+          : undefined;
       return (
         <a
-          href={resolveMediaUrl(message.fileUrl)}
+          href={fileUrl}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (openInApp) {
+              e.preventDefault();
+              openInApp(fileUrl);
+            }
+          }}
           className="flex items-center gap-3 p-3 w-full max-w-56 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] transition-colors"
         >
           {fileIcon(message.fileName)}
@@ -168,6 +189,7 @@ export default function MediaMessage({ message, onImageClick, onVideoClick }: Me
           <ExternalLink className="w-4 h-4 text-white/30 flex-shrink-0" />
         </a>
       );
+    }
     default:
       return null;
   }

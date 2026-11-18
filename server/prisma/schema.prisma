@@ -193,6 +193,10 @@ model Message {
   replyTo   Message? @relation("ReplyTo", fields: [replyToId], references: [id], onDelete: SetNull)
   replies   Message[] @relation("ReplyTo")
 
+  // Reply to a STATUS (WhatsApp-style quote card). A snapshot (Json) is
+  // stored, not a relation, so deleting the status never breaks the quote.
+  quotedStatus Json?
+
   forwardedFromId String?
   forwardedFrom   User?  @relation("ForwardedFrom", fields: [forwardedFromId], references: [id], onDelete: SetNull)
 

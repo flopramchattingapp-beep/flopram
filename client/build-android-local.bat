@@ -33,6 +33,11 @@ call npm run android:manifest
 if errorlevel 1 goto failed
 call npm run android:colors
 if errorlevel 1 goto failed
+rem KeepAlive foreground service + res/raw/flopram_ring.wav (call ringtone).
+rem Without this step a locally built APK has NO ringtone and NO background
+rem socket — the exact reason device test clients were silent/offline.
+call npm run android:keepalive
+if errorlevel 1 goto failed
 call npx cap sync android
 if errorlevel 1 goto failed
 call npm run android:version

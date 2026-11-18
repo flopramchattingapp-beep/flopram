@@ -468,6 +468,15 @@ export interface Message {
   deletedForEveryone?: boolean;
   replyToId?: string | null;
   replyTo?: { id: string; text: string | null; sender: { id: string; username: string } } | null;
+  /** WhatsApp-style status quote (snapshot — survives status deletion). */
+  quotedStatus?: {
+    id: string;
+    text: string | null;
+    mediaUrl: string | null;
+    mediaType: string | null;
+    backgroundColor: string;
+    username: string;
+  } | null;
   forwardedFromId?: string | null;
   forwardedFrom?: { id: string; username: string } | null;
   sender: { id: string; username: string; avatar: string | null };

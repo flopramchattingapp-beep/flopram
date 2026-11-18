@@ -70,6 +70,8 @@ export default function UserProfileModal({
   const [error, setError] = useState<string | null>(null);
   const [avatarBroken, setAvatarBroken] = useState(false);
   const [avatarViewerOpen, setAvatarViewerOpen] = useState(false);
+  // Shared-media lightbox (keeps Cloudinary media inside the app).
+  const [sharedMediaViewer, setSharedMediaViewer] = useState<{ src: string; type: "image" | "video"; alt?: string } | null>(null);
   useEffect(() => { setAvatarBroken(false); }, [user.id, user.avatar]);
 
   const myBlockedIds = useMemo(() => {
@@ -341,7 +343,18 @@ export default function UserProfileModal({
               ) : (
                 <div className="grid grid-cols-3 gap-2">
                   {mediaItems.slice(0, 9).map((m: any) => (
-                    <a key={m.id} href={resolveMediaUrl(m.fileUrl)} target="_blank" rel="noopener noreferrer" className="aspect-square bg-gray-800 rounded-lg border border-white/5 overflow-hidden group relative block">
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() =>
+                        setSharedMediaViewer({
+                          src: resolveMediaUrl(m.fileUrl),
+                          type: m.type === "image" ? "image" : "video",
+                          alt: m.fileName || "Shared media",
+                        })
+                      }
+                      className="aspect-square bg-gray-800 rounded-lg border border-white/5 overflow-hidden group relative block"
+                    >
                       {m.type === "image" ? (
                         <img src={resolveMediaUrl(m.fileUrl)} alt={m.fileName || "Shared photo"} loading="lazy" className="w-full h-full object-cover" />
                       ) : (
@@ -352,7 +365,7 @@ export default function UserProfileModal({
                       <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                         <Eye className="w-4 h-4 text-white" />
                       </span>
-                    </a>
+                    </button>
                   ))}
                 </div>
               )
@@ -497,6 +510,14 @@ export default function UserProfileModal({
           type="image"
           alt={`${displayName}'s profile picture`}
           onClose={() => setAvatarViewerOpen(false)}
+        />
+      )}
+      {sharedMediaViewer && (
+        <MediaViewer
+          src={sharedMediaViewer.src}
+          type={sharedMediaViewer.type}
+          alt={sharedMediaViewer.alt}
+          onClose={() => setSharedMediaViewer(null)}
         />
       )}
     </div>

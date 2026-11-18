@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { StatusGroup } from "@/lib/types";
 import { X, Eye, Send, Heart, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 import { statusApi, groupStatusApi } from "@/lib/api";
@@ -58,6 +58,10 @@ export default function StatusViewer({
   const [likeCount, setLikeCount] = useState(0);
   const [likeBusy, setLikeBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // Real media duration for video statuses (a 30s clip used to be cut off
+  // after the fixed 5s slide timer). Photos/text keep the 5s default.
+  const [videoDuration, setVideoDuration] = useState<number | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const group = queue[gIdx];
   const currentStatus = group?.statuses[currentIndex];
@@ -78,6 +82,7 @@ export default function StatusViewer({
 
   const advance = useCallback((nextG: number, nextI: number, done: boolean) => {
     setElapsed(0);
+    setVideoDuration(null);
     setShowViewers(false);
     setReplyText("");
     if (done) {
@@ -113,17 +118,30 @@ export default function StatusViewer({
   }, [currentIndex, gIdx, queue, advance]);
 
   // Progress driver: only ticks while unpaused; advancing is a separate effect.
+  // Uses the real clip length for videos, 5s for photos/text.
+  const activeDuration =
+    currentStatus?.mediaType === "video" && videoDuration ? videoDuration : DURATION;
   useEffect(() => {
     if (!currentStatus || isPaused) return;
+    const total = currentStatus.mediaType === "video" && videoDuration ? videoDuration : DURATION;
     const iv = setInterval(() => {
-      setElapsed((e) => Math.min(e + 50, DURATION));
+      setElapsed((e) => Math.min(e + 50, total));
     }, 50);
     return () => clearInterval(iv);
-  }, [currentStatus?.id, gIdx, isPaused]);
+  }, [currentStatus?.id, currentStatus?.mediaType, gIdx, isPaused, videoDuration]);
 
   useEffect(() => {
-    if (elapsed >= DURATION) goNext();
-  }, [elapsed, goNext]);
+    if (elapsed >= activeDuration) goNext();
+  }, [elapsed, activeDuration, goNext]);
+
+  // Keep the video in sync with press-to-pause and resume failed autoplay
+  // (Android WebView can reject autoplay — that left statuses black).
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (isPaused) v.pause();
+    else void v.play().catch(() => {});
+  }, [isPaused, currentStatus?.id]);
 
   // Per-status side effects: mark viewed, reset like state.
   useEffect(() => {
@@ -242,12 +260,12 @@ export default function StatusViewer({
   if (!group || !currentStatus) return null;
 
   const viewCount = currentStatus._count?.views || 0;
-  const progress = Math.min((elapsed / DURATION) * 100, 100);
+  const progress = Math.min((elapsed / activeDuration) * 100, 100);
 
   return (
     <div className="fixed inset-0 z-50 bg-black flex items-center justify-center" onClick={onClose}>
       <div
-        className="relative w-full max-w-md h-[90vh] max-h-[700px] rounded-2xl overflow-hidden"
+        className="relative w-full h-full overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div
@@ -256,9 +274,27 @@ export default function StatusViewer({
         >
           {currentStatus.mediaUrl ? (
             currentStatus.mediaType === "video" ? (
-              <video src={resolveMediaUrl(currentStatus.mediaUrl)} className="w-full h-full object-cover" autoPlay muted playsInline />
+              <video
+                key={currentStatus.id}
+                ref={videoRef}
+                src={resolveMediaUrl(currentStatus.mediaUrl)}
+                className="w-full h-full object-contain"
+                autoPlay
+                muted
+                playsInline
+                onLoadedMetadata={(e) => {
+                  const d = e.currentTarget.duration;
+                  if (Number.isFinite(d) && d > 0) {
+                    // Cap at 60s so a corrupt duration can't stall the queue.
+                    setVideoDuration(Math.min(d * 1000, 60_000));
+                  }
+                }}
+                onCanPlay={(e) => {
+                  if (!isPaused) void e.currentTarget.play().catch(() => {});
+                }}
+              />
             ) : (
-              <img src={resolveMediaUrl(currentStatus.mediaUrl)} alt="" className="w-full h-full object-cover" />
+              <img src={resolveMediaUrl(currentStatus.mediaUrl)} alt="" className="w-full h-full object-contain" />
             )
           ) : (
             <p className="text-white text-xl text-center px-8 font-medium break-words [overflow-wrap:anywhere]">{currentStatus.text}</p>

@@ -6,6 +6,7 @@ import { channelApi } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/media";
 import { markChannelSeen } from "@/lib/badges";
 import { useAuth } from "@/hooks/useAuth";
+import MediaViewer from "./MediaViewer";
 import { ArrowLeft, ImagePlus, Loader2, Pencil, Send, Smile, Trash2, X } from "lucide-react";
 
 interface ChannelViewProps {
@@ -49,6 +50,9 @@ export default function ChannelView({ channel, onBack }: ChannelViewProps) {
   const [editAvatar, setEditAvatar] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  // In-app media lightbox: channel photos must never hand a Cloudinary URL
+  // to the Android system browser.
+  const [mediaViewer, setMediaViewer] = useState<{ src: string; type: "image" | "video"; alt?: string } | null>(null);
   const editPreviewUrl = editAvatar ? URL.createObjectURL(editAvatar) : null;
 
   const showMsg = (text: string) => {
@@ -365,18 +369,24 @@ export default function ChannelView({ channel, onBack }: ChannelViewProps) {
                   <p className="text-white text-sm whitespace-pre-wrap break-words">{m.text}</p>
                 )}
                 {m.fileUrl && isImageMessage(m) && (
-                  <a
-                    href={resolveMediaUrl(m.fileUrl)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="block mt-2"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMediaViewer({
+                        src: resolveMediaUrl(m.fileUrl),
+                        type: "image",
+                        alt: m.fileName || "Channel attachment",
+                      })
+                    }
+                    className="block mt-2 w-full text-left"
+                    aria-label={`Open image ${m.fileName || ""}`}
                   >
                     <img
                       src={resolveMediaUrl(m.fileUrl)}
                       alt={m.fileName || "Channel attachment"}
                       className="w-full max-h-80 object-cover rounded-xl border border-white/10"
                     />
-                  </a>
+                  </button>
                 )}
                 {m.fileUrl && isVideoMessage(m) && (
                   <video
@@ -516,6 +526,15 @@ export default function ChannelView({ channel, onBack }: ChannelViewProps) {
         <div className="px-3 py-3 border-t border-white/[0.06] text-center text-white/30 text-[11px] flex-shrink-0">
           Only the channel owner can post. You can react to every post.
         </div>
+      )}
+
+      {mediaViewer && (
+        <MediaViewer
+          src={mediaViewer.src}
+          type={mediaViewer.type}
+          alt={mediaViewer.alt}
+          onClose={() => setMediaViewer(null)}
+        />
       )}
     </div>
   );

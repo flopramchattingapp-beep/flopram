@@ -6,6 +6,7 @@ import { communityApi, chatsApi, messagesApi } from "@/lib/api";
 import { friendlyError } from "@/lib/friendlyError";
 import { readCache, writeCache } from "@/lib/offlineCache";
 import { resolveMediaUrl } from "@/lib/media";
+import MediaViewer from "./MediaViewer";
 import { useAuth } from "@/hooks/useAuth";
 import {
   Search,
@@ -225,6 +226,8 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
   const [joiningId, setJoiningId] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
   const [lastActiveById, setLastActiveById] = useState<Record<string, string | null>>({});
+  // In-app lightbox for shared community media (never the system browser).
+  const [mediaViewer, setMediaViewer] = useState<{ src: string; type: "image" | "video"; alt?: string } | null>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const showMsg = (text: string) => { setMsg(text); setTimeout(() => setMsg(""), 3000); };
@@ -849,11 +852,16 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
                             </p>
                             <div className="grid grid-cols-3 gap-1.5">
                               {imageFiles.map((m: any) => (
-                                <a
+                                <button
                                   key={m.id}
-                                  href={resolveMediaUrl(m.fileUrl)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
+                                  type="button"
+                                  onClick={() =>
+                                    setMediaViewer({
+                                      src: resolveMediaUrl(m.fileUrl),
+                                      type: m.type === "image" ? "image" : "video",
+                                      alt: m.fileName || "",
+                                    })
+                                  }
                                   className="aspect-square rounded-xl overflow-hidden bg-white/[0.04] border border-white/[0.06] block"
                                 >
                                   {m.type === "image" ? (
@@ -861,7 +869,7 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
                                   ) : (
                                     <video src={resolveMediaUrl(m.fileUrl)} className="w-full h-full object-cover" preload="metadata" />
                                   )}
-                                </a>
+                                </button>
                               ))}
                             </div>
                           </>
@@ -1242,6 +1250,15 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
           </>
         )}
       </div>
+
+      {mediaViewer && (
+        <MediaViewer
+          src={mediaViewer.src}
+          type={mediaViewer.type}
+          alt={mediaViewer.alt}
+          onClose={() => setMediaViewer(null)}
+        />
+      )}
     </div>
   );
 }

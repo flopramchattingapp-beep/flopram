@@ -40,6 +40,8 @@ import ReminderNotifier from "@/components/ReminderNotifier";
 import { unlockCallAudio } from "@/lib/callAudio";
 import { statusApi, adminApi, broadcastApi, messagesApi, chatsApi, chatExtrasApi, notificationsApi } from "@/lib/api";
 import { readCache, writeCache } from "@/lib/offlineCache";
+import { flushOutbox } from "@/lib/outbox";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { setOrdersUnreadCount, bumpOrdersUnread, markOrdersSeen } from "@/lib/badges";
 import { launchApi } from "@/lib/api";
 import { Message, User, Channel, StatusGroup, TransactionContext, TransactionRequest } from "@/lib/types";
@@ -99,6 +101,30 @@ function ChatPageInner() {
     addMessage, addOptimisticMessage, failOptimisticMessage, removeMessage, updateMessage, updateMessageReaction, updateMessageRead,
     setActiveChat,
   } = useChat(user?.id);
+
+  const online = useOnlineStatus();
+
+  // Drain the persistent offline outbox: at launch, whenever connectivity
+  // returns, and every 20s while online. Messages are merged into the
+  // visible conversation only when their chat is the open one — the chat
+  // list preview (lastMessage) updates for every delivered row.
+  useEffect(() => {
+    if (!user?.id || !online) return;
+    let cancelled = false;
+    const drain = async () => {
+      const delivered = await flushOutbox(user.id);
+      if (cancelled) return;
+      for (const m of delivered) {
+        if (m.chatId === activeChat?.id) addMessage(m);
+      }
+    };
+    void drain();
+    const iv = setInterval(drain, 20_000);
+    return () => {
+      cancelled = true;
+      clearInterval(iv);
+    };
+  }, [user?.id, online, activeChat?.id, addMessage]);
 
   const [activeNav, setActiveNav] = useState<Destination>("chats");
   /** Contextual full views (Calls history, Assistant). Never dock tabs. */
@@ -708,7 +734,7 @@ const [showGhost, setShowGhost] = useState(false);
   const handleStatusReply = useCallback(async (
     statusUserId: string,
     statusUsername?: string,
-    _statusId?: string,
+    statusId?: string,
     text?: string,
     preview?: string
   ) => {
@@ -717,8 +743,13 @@ const [showGhost, setShowGhost] = useState(false);
       selectChat(chat);
       setActiveNav("chats");
       if (text?.trim()) {
-        const body = preview ? `${text.trim()}\n> ${preview}` : text.trim();
-        const sent = await messagesApi.send(chat.id, { text: body });
+        // WhatsApp-style: the reply text is the message body; the status
+        // itself travels as a quoted snapshot (quotedStatusId) so the
+        // recipient sees the actual status media/text under the reply.
+        const sent = await messagesApi.send(chat.id, {
+          text: text.trim(),
+          ...(statusId ? { quotedStatusId: statusId } : {}),
+        });
         addMessage(sent);
       }
     } catch {

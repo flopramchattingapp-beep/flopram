@@ -9,6 +9,7 @@ import {
   cacheMessages,
   readCachedMessages,
 } from "@/lib/offlineCache";
+import { cacheThenNetwork } from "@/lib/cache";
 
 export function useChat(userId?: string | null) {
   const [chats, setChats] = useState<Chat[]>([]);
@@ -76,9 +77,20 @@ export function useChat(userId?: string | null) {
 
   const loadMessages = useCallback(async (chatId: string) => {
     try {
-      const data = await messagesApi.list(chatId);
-      setMessages(data);
-      cacheMessages(userId, chatId, data);
+      // Cache-then-network: paint the cached conversation instantly (via
+      // selectChat, or the stale paint below), then ALWAYS resolve with
+      // fresh server data. The old stale-while-revalidate path returned
+      // stale rows whose revalidated result never reached React — history
+      // appeared to "lag" until a full app refresh.
+      const data = await cacheThenNetwork(
+        `API:/messages/${chatId}`,
+        () => messagesApi.list(chatId),
+        (stale) => setMessages(stale),
+      );
+      if (Array.isArray(data)) {
+        setMessages(data as any);
+        cacheMessages(userId, chatId, data as any);
+      }
     } catch (err) {
       console.error("Failed to load messages", err);
       // Offline fallback: keep the last-known conversation visible.

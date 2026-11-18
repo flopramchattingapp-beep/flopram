@@ -226,7 +226,10 @@ export function useSocket(options: UseSocketOptions = {}) {
     socketRef.current?.emit("send-message", data);
   }, []);
 
-  const SEND_ACK_TIMEOUT = 12000;
+  // 4s: a half-open socket used to hold every send for 12s before the REST
+  // fallback ran — the main "messages take forever to deliver" cause.
+  // 4s is enough for the server to ack on any live connection.
+  const SEND_ACK_TIMEOUT = 4000;
 
   const sendMessageAck = useCallback((data: {
     chatId: string;

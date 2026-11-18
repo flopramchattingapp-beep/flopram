@@ -5,6 +5,7 @@ import { StatusGroup, Chat } from "@/lib/types";
 import { statusApi, groupStatusApi, requestErrorMessage } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/media";
 import { useAuth } from "@/hooks/useAuth";
+import { readCache, writeCache } from "@/lib/offlineCache";
 import StatusViewer from "./StatusViewer";
 import StatusCreator from "./StatusCreator";
 
@@ -37,7 +38,11 @@ export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps
     try {
       const data = await statusApi.list();
       setGroups(data);
+      // Cache the last good feed so statuses open offline like chats do.
+      writeCache(user?.id, "statuses", data);
     } catch (error) {
+      const cached = readCache<StatusGroup[]>(user?.id, "statuses");
+      if (cached && cached.length > 0) setGroups(cached);
       setLoadError(requestErrorMessage(error, "Could not load status updates."));
     } finally {
       setStatusesLoading(false);
@@ -65,7 +70,16 @@ export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps
     setGroupsLoading(false);
   };
 
-  useEffect(() => { loadStatuses(); }, []);
+  useEffect(() => {
+    // Offline-first: paint the cached status feed instantly, then refresh.
+    const cached = readCache<StatusGroup[]>(user?.id, "statuses");
+    if (cached && cached.length > 0) {
+      setGroups(cached);
+      setStatusesLoading(false);
+    }
+    loadStatuses();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
   useEffect(() => { if (activeTab === "groups") loadGroupStatuses(); }, [activeTab, chats]);
 
   const myStatus = groups.find((g) => g.userId === user?.id);

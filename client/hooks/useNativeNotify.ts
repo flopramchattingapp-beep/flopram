@@ -8,7 +8,12 @@ export const NATIVE_OPEN_CHAT_EVENT = "flopram:open-chat";
 
 /** Notification channels (Android 8+): messages and calls tune separately. */
 const MESSAGES_CHANNEL = "flopram-messages";
-const CALLS_CHANNEL = "flopram-calls";
+// v2: Android channels are IMMUTABLE once created. The original
+// "flopram-calls" channel was created by older builds without a sound, so
+// declaring sound:"flopram_ring" on it again was a silent no-op on every
+// upgraded install ("calls are silent"). A brand-new channel id is the only
+// way to ship ringtone settings to devices that already have the old one.
+const CALLS_CHANNEL = "flopram-calls-v2";
 /** Id of the currently-ringing incoming-call notification (module scope so
  *  clearCallNotification can dismiss it from anywhere in the app). */
 let lastCallNotificationId: number | null = null;

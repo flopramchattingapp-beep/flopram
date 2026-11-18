@@ -7,6 +7,7 @@ import { getUploadedFileUrl, upload } from "../middleware/upload";
 import { assertStorageQuota, getEffectiveTier, tierAtLeast } from "../middleware/subscription";
 import { messageLimiter } from "../middleware/rateLimit";
 import { emitToUser, getIO } from "../sockets";
+import { buildQuotedStatusSnapshot } from "../lib/quotedStatus";
 import { z } from "zod";
 
 const router = Router();
@@ -206,7 +207,7 @@ router.post(
   upload.single("file"),
   async (req: AuthRequest, res: Response) => {
     try {
-      const { text, type, replyToId, locationData, contactData, viewOnce, voiceDuration, voiceWaveform, e2eEncrypted, ciphertext } = req.body;
+      const { text, type, replyToId, quotedStatusId, locationData, contactData, viewOnce, voiceDuration, voiceWaveform, e2eEncrypted, ciphertext } = req.body;
       const chatId = req.params.chatId;
 
       const member = await prisma.chatMember.findFirst({
@@ -260,6 +261,13 @@ router.post(
       };
 
       if (replyToId) messageData.replyToId = replyToId;
+      // WhatsApp-style status quote: the client sends the status id, we
+      // snapshot it so the quote survives status deletion.
+      if (quotedStatusId) {
+        try {
+          messageData.quotedStatus = await buildQuotedStatusSnapshot(prisma, quotedStatusId);
+        } catch {}
+      }
       if (locationData) messageData.locationData = locationData;
       if (contactData) messageData.contactData = contactData;
       if (viewOnce === "true" || viewOnce === true) messageData.viewOnce = true;

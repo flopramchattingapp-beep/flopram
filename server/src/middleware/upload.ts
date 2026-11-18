@@ -37,6 +37,15 @@ const fileFilter = (
     "video/mp4",
     "video/webm",
     "video/quicktime",
+    // Android cameras record .3gp by default on many devices, plus the
+    // common share-sheet formats below. Missing these rejected video
+    // attachments with "File type not allowed" — the "videos can't be
+    // shared" defect.
+    "video/3gpp",
+    "video/3gpp2",
+    "video/x-matroska",
+    "video/x-msvideo",
+    "video/mpeg",
     "audio/mpeg",
     "audio/ogg",
     "audio/wav",

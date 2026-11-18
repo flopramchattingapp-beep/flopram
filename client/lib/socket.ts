@@ -39,10 +39,20 @@ export const getSocket = (token?: string): Socket => {
   }
   if (!socket && token) {
     socketToken = token;
-    socket = io(getSocketUrl(), {
+    // Typed loosely: pingInterval/pingTimeout are valid engine.io options at
+    // runtime but the published ManagerOptions type omits them.
+    const opts: any = {
       auth: { token },
       transports: isNativeApp() || isHttpsContext() ? ["polling", "websocket"] : ["websocket", "polling"],
-    });
+      // Detect dead connections fast: defaults (25s ping / 20s timeout)
+      // let a half-open mobile socket sit "connected" for ~45s, so sends
+      // queued into it hung until the ack timeout. Tighter liveness keeps
+      // the connected flag truthful and the REST fallback quick.
+      pingInterval: 10000,
+      pingTimeout: 8000,
+      reconnectionDelayMax: 5000,
+    };
+    socket = io(getSocketUrl(), opts);
     // Keep the Android foreground-service notice honest: it shows the REAL
     // connection state instead of a hardcoded "connected" claim.
     setConnectionState("connecting");

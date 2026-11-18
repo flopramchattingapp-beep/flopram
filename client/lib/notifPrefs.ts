@@ -111,6 +111,25 @@ export function startRingtone(opts?: { sound?: boolean; vibrate?: boolean }): ()
       o.stop(ringCtx.currentTime + 1.05);
     } catch {}
   };
+  // Android WebViews start an AudioContext suspended until a user gesture.
+  // Creating oscillators on a suspended context renders silence — this was
+  // the "incoming call rings but there is no sound" regression. Resume the
+  // context (and prime it with a silent buffer), then start the loop once
+  // it is actually running.
+  const ctx = ringCtx;
+  if (ctx && ctx.state === "suspended") {
+    ctx.resume().then(() => {
+      if (stopped || !sound) return;
+      try {
+        const silent = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch {}
+      beep();
+    }).catch(() => {});
+  }
   if (sound && ringCtx) {
     beep();
     var iv = setInterval(beep, 1600);

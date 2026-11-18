@@ -1,6 +1,7 @@
 "use client";
 
 import { Message } from "@/lib/types";
+import { resolveMediaUrl } from "@/lib/media";
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { MapPin, GitBranch, Bell, Bookmark, Languages, Timer, Pin, Pencil, Repeat, Reply, Forward, MoreVertical, Check, CheckCheck, Star, SmilePlus, AlertCircle, Trash2, Copy } from "lucide-react";
@@ -287,7 +288,8 @@ export default function MessageBubble({
     let hostname = "";
     try { hostname = new URL(url).hostname; } catch { hostname = url; }
     return (
-      <a href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
+      <a href={url} target="_blank" rel="noopener noreferrer"
+        onClick={(e) => { e.stopPropagation(); openMediaUrlInApp(e, url); }}
         className={`block rounded-xl overflow-hidden mt-2 border transition-colors hover:opacity-90 ${isOwn ? "bg-black/20 border-white/15" : "bg-white/[0.04] border-white/10"}`}>
         <div className="px-3 py-2">
           <p className="text-[10px] text-white/60 font-medium uppercase tracking-wide">{hostname}</p>
@@ -295,6 +297,30 @@ export default function MessageBubble({
         </div>
       </a>
     );
+  };
+
+  /**
+   * Cloudinary/media URLs pasted in text must open in the in-app viewer,
+   * never the Android system browser (target="_blank" falls through to it).
+   */
+  const mediaKindOfUrl = (url: string): "image" | "video" | null => {
+    const clean = url.split("?")[0].toLowerCase();
+    if (/\.(jpe?g|png|gif|webp|heic|heif|bmp|svg)$/.test(clean)) return "image";
+    if (/\.(mp4|webm|mov|mkv|3gp|3g2|m4v)$/.test(clean)) return "video";
+    if (clean.includes("/video/upload/")) return "video";
+    if (clean.includes("/image/upload/")) return "image";
+    return null;
+  };
+
+  const openMediaUrlInApp = (e: React.MouseEvent, url: string) => {
+    const kind = mediaKindOfUrl(url);
+    if (kind === "image" && onImageClick) {
+      e.preventDefault();
+      onImageClick(url);
+    } else if (kind === "video" && onVideoClick) {
+      e.preventDefault();
+      onVideoClick(url);
+    }
   };
 
   const renderContent = () => {
@@ -385,15 +411,17 @@ export default function MessageBubble({
     for (const node of nodes) {
       if (typeof node !== "string") { result.push(node); continue; }
       const parts: React.ReactNode[] = [];
-      let last = 0, m;
+      let last = 0;
+      let m: RegExpExecArray | null;
       linkMention.lastIndex = 0;
       while ((m = linkMention.exec(node as string)) !== null) {
         if (m.index > last) parts.push((node as string).slice(last, m.index));
         if (m[1]) {
+          const url = m[1];
           parts.push(
-            <a key={`l${m.index}`} href={m[1]} target="_blank" rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className={isOwn ? "text-white underline decoration-white/50 underline-offset-2 hover:decoration-white" : "text-[#8db4ff] underline decoration-[#8db4ff]/40 underline-offset-2 hover:decoration-[#8db4ff]"}>{m[1]}</a>
+            <a key={`l${m.index}`} href={url} target="_blank" rel="noopener noreferrer"
+              onClick={(e) => { e.stopPropagation(); openMediaUrlInApp(e, url); }}
+              className={isOwn ? "text-white underline decoration-white/50 underline-offset-2 hover:decoration-white" : "text-[#8db4ff] underline decoration-[#8db4ff]/40 underline-offset-2 hover:decoration-[#8db4ff]"}>{url}</a>
           );
         } else if (m[2]) {
           parts.push(
@@ -409,6 +437,51 @@ export default function MessageBubble({
   };
 
   const renderReply = () => {
+    if (message.quotedStatus) {
+      const q = message.quotedStatus;
+      const isVideo = q.mediaType === "video";
+      return (
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => { if (e.key === "Enter") e.stopPropagation(); }}
+          className={`w-full text-left text-xs px-3 py-2 rounded-xl mb-1.5 transition-colors flex items-center gap-2.5 overflow-hidden border-l-[3px] ${isOwn ? "bg-black/25 border-white/60" : "bg-white/[0.05] border-[#5b93ff]"}`}
+        >
+          {/* Status thumbnail (image/video frame) or the status background. */}
+          {q.mediaUrl ? (
+            isVideo ? (
+              <span className="relative w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-black/40 flex items-center justify-center">
+                <video src={resolveMediaUrl(q.mediaUrl)} muted playsInline className="w-full h-full object-cover" />
+                <span className="absolute text-white/90 text-base leading-none">▶</span>
+              </span>
+            ) : (
+              <img
+                src={resolveMediaUrl(q.mediaUrl)}
+                alt=""
+                className="w-10 h-10 rounded-lg object-cover flex-shrink-0"
+              />
+            )
+          ) : (
+            <span
+              className="w-10 h-10 rounded-lg flex-shrink-0 flex items-center justify-center text-[9px] text-white/80 font-medium"
+              style={{ backgroundColor: q.backgroundColor || "#16a34a" }}
+            >
+              Status
+            </span>
+          )}
+          <div className="overflow-hidden min-w-0">
+            <span className={`font-semibold text-[11px] tracking-wide ${isOwn ? "text-white/95" : "text-[#8db4ff]"}`}>
+              {q.username}
+            </span>
+            <span className={`ml-1 text-[10px] ${isOwn ? "text-white/50" : "text-white/40"}`}>status</span>
+            <span className={`truncate block text-[12px] leading-4 ${isOwn ? "text-white/70" : "text-white/55"}`}>
+              {q.mediaUrl ? (isVideo ? "Video" : "Photo") : q.text?.slice(0, 80) || "Status"}
+            </span>
+          </div>
+        </div>
+      );
+    }
     if (!message.replyTo) return null;
     return (
       <div

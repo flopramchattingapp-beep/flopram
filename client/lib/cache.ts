@@ -103,6 +103,46 @@ export async function dedupedFetch<T>(key: string, fetcher: () => Promise<T>): P
   return result;
 }
 
+/**
+ * Cache-then-network: paint the (possibly stale) cache immediately via
+ * `onStale`, but ALWAYS resolve with fresh network data. This fixes the
+ * WhatsApp-critical case where a chat reopened within the TTL showed
+ * history missing messages that had just arrived — the SWR path above
+ * returned stale rows and its revalidated result never reached React.
+ * On network failure the stale paint is the fallback (offline-proof).
+ */
+export async function cacheThenNetwork<T>(
+  key: string,
+  fetcher: () => Promise<T>,
+  onStale?: (stale: T) => void
+): Promise<T> {
+  const cached = getCache<T>(key);
+  if (cached !== undefined && isStale(key)) onStale?.(cached);
+
+  // Drop the (stale) entry BEFORE fetching: the underlying fetcher runs
+  // through dedupedFetch with this same key, and its stale-while-revalidate
+  // path would otherwise hand us stale data back as "fresh". With the
+  // entry cleared, the inner call performs a real network fetch and
+  // re-populates the cache for the next paint.
+  invalidateExact(key);
+
+  const promise = fetcher()
+    .then((data) => {
+      store.set(key, { data, ts: Date.now() });
+      return data;
+    })
+    .catch((e) => {
+      const cur = store.get(key);
+      if (cur) delete cur.promise;
+      // Offline / server down: fall back to the cache so the UI keeps
+      // showing the last known messages (WhatsApp-style).
+      if (cached !== undefined) return cached;
+      throw e;
+    });
+
+  return promise;
+}
+
 // For optimistic updates: snapshot + rollback
 export function snapshot<T>(key: string): T | undefined {
   return getCache<T>(key);
