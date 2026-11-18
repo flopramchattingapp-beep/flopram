@@ -483,7 +483,7 @@ export const aiApi = {
 };
 
 export const callsApi = {
-  iceServers: () => fetchApi("/calls/ice-servers"),
+  iceServers: () => fetchApi("/calls/ice-servers", { method: "POST", body: JSON.stringify({}) }),
   list: () => fetchApi("/calls"),
   clear: () => fetchApi("/calls", { method: "DELETE" }),
 };
