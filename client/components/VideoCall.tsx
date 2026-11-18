@@ -92,13 +92,18 @@ export default function VideoCall({
       }
     },
     onIceCandidate: async (data) => {
-      if (!peerConnection.current || data.fromUserId === user?.id || !data.candidate) return;
+      if (data.fromUserId === user?.id || !data.candidate) return;
+      const pc = peerConnection.current;
+      // The callee may receive ICE candidates while the incoming-call screen
+      // is still ringing, before the user accepts and a peer connection exists.
+      // Queue them instead of dropping them; they are required for reliable
+      // connectivity on mobile/carrier networks.
+      if (!pc || !pc.remoteDescription) {
+        pendingIceCandidates.current.push(data.candidate);
+        return;
+      }
       try {
-        if (peerConnection.current.remoteDescription) {
-          await peerConnection.current.addIceCandidate(new RTCIceCandidate(data.candidate));
-        } else {
-          pendingIceCandidates.current.push(data.candidate);
-        }
+        await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
       } catch (e) {
         console.error("Error adding ICE candidate", e);
       }
@@ -364,6 +369,8 @@ export default function VideoCall({
         return;
       }
       await pc.setRemoteDescription(new RTCSessionDescription(initialSignal));
+      // Apply candidates that arrived while the incoming-call UI was ringing.
+      await flushPendingIce(pc);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       if (callerId) acceptCall({ chatId, callerId, signalData: answer });
