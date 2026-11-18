@@ -7,7 +7,7 @@ const prisma = new PrismaClient();
 
 // Return short-lived Cloudflare Realtime TURN credentials to authenticated callers.
 // The long-lived TURN key remains server-side; only expiring ICE credentials leave the API.
-router.get("/ice-servers", authenticate, async (_req: AuthRequest, res) => {
+router.post("/ice-servers", authenticate, async (_req: AuthRequest, res) => {
   const keyId = process.env.CLOUDFLARE_TURN_KEY_ID;
   const keyToken = process.env.CLOUDFLARE_TURN_KEY_API_TOKEN;
   if (!keyId || !keyToken) {
