@@ -339,7 +339,8 @@ export default function VideoCall({
     if (peerConnection.current) {
       await peerConnection.current.setRemoteDescription(new RTCSessionDescription(answer));
       await flushPendingIce(peerConnection.current);
-      setCallStatus("connected");
+      // Receiving an SDP answer confirms signalling only. The call is not
+      // connected until ICE/DTLS establishes the peer connection.
     }
   }, [flushPendingIce]);
 
@@ -366,7 +367,8 @@ export default function VideoCall({
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       if (callerId) acceptCall({ chatId, callerId, signalData: answer });
-      setCallStatus("connected");
+      // Do not report "connected" merely because the answer was sent. The
+      // RTCPeerConnection state handler owns the connected transition.
       // Tell the parent so the incoming ringtone stops now.
       onAnswered?.();
     } catch (err: any) {
