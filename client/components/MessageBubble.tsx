@@ -339,10 +339,26 @@ export default function MessageBubble({
         return <MediaMessage message={message} onImageClick={onImageClick} onVideoClick={onVideoClick} />;
       default:
         const displayText = decryptedText || message.text || "";
-        const content = searchHighlight ? highlightText(displayText) : renderFormattedText(displayText);
+        const statusRefMatch = displayText.match(/^\[\[flopram-status:([^|\]]+)\|([^|\]]+)\|([^\]]+)\]\]\s*/);
+        const visibleText = statusRefMatch ? displayText.slice(statusRefMatch[0].length) : displayText;
+        const decodeRef = (value: string) => {
+          try { return decodeURIComponent(value); } catch { return value; }
+        };
+        const statusRef = statusRefMatch ? {
+          id: decodeRef(statusRefMatch[1]),
+          username: decodeRef(statusRefMatch[2]),
+          preview: decodeRef(statusRefMatch[3]),
+        } : null;
+        const content = searchHighlight ? highlightText(visibleText) : renderFormattedText(visibleText);
         return (
           <>
-            <p className="text-[14.5px] leading-[1.55] whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.spoiler ? <SpoilerMessage>{content}</SpoilerMessage> : content}</p>
+            {statusRef && (
+              <div className="mb-2 rounded-lg border-l-[3px] border-emerald-400 bg-black/20 px-3 py-2 max-w-[280px]" aria-label="Status being replied to">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-300">Status · @{statusRef.username}</p>
+                <p className="mt-1 text-xs text-white/75 line-clamp-2 break-words">{statusRef.preview}</p>
+              </div>
+            )}
+            {visibleText && <p className="text-[14.5px] leading-[1.55] whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.spoiler ? <SpoilerMessage>{content}</SpoilerMessage> : content}</p>}
             {translatedText && (
               <TranslationView text={translatedText} onClose={() => onClearTranslation?.(message.id)} />
             )}

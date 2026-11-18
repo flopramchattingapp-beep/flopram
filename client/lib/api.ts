@@ -174,8 +174,19 @@ async function fetchApi(path: string, options: RequestInit = {}) {
     // uploads are dead on networks where direct Render access fails.
     // (Vercel caps proxied bodies ~4.5MB, so huge files still need Render.)
     // Never auto-retried: other mutations (duplicates).
+    // Vercel's request-body limit is far below the server's media limit.
+    // Keep small uploads eligible for the proxy fallback, but never send a
+    // large video/file there where it will predictably fail before reaching
+    // the upload route.
+    const formFileSizes = isForm
+      ? Array.from((options.body as FormData).values())
+          .filter((value): value is File => typeof File !== "undefined" && value instanceof File)
+          .map((file) => file.size)
+      : [];
+    const hasLargeFormFile = formFileSizes.some((size) => size > 4 * 1024 * 1024);
+    const canFallbackForm = isForm && !hasLargeFormFile;
     const fallbackHost =
-      isCapacitorRuntime() && (isGet || path === "/auth/login" || isForm)
+      isCapacitorRuntime() && (isGet || path === "/auth/login" || canFallbackForm)
         ? primaryHost === VERCEL_API
           ? RENDER_API
           : VERCEL_API
@@ -472,6 +483,7 @@ export const aiApi = {
 };
 
 export const callsApi = {
+  iceServers: () => fetchApi("/calls/ice-servers", { method: "POST", body: JSON.stringify({}) }),
   list: () => fetchApi("/calls"),
   clear: () => fetchApi("/calls", { method: "DELETE" }),
 };

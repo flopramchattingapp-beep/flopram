@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useEffect, useState, useCallback, useMemo } from "react";
+import { useRef, useEffect, useState, useCallback } from "react";
 import { useSocket } from "@/hooks/useSocket";
+import { callsApi } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ToastProvider";
 import { resolveMediaUrl } from "@/lib/media";
@@ -21,6 +22,10 @@ import {
   MonitorUp,
   Lock,
   X,
+  Camera,
+  FlipHorizontal,
+  PictureInPicture2,
+  Signal,
 } from "lucide-react";
 
 interface VideoCallProps {
@@ -64,6 +69,8 @@ export default function VideoCall({
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const peerConnection = useRef<RTCPeerConnection | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
+  // ICE can arrive before the offer/answer has been applied on slower mobile networks.
+  const pendingIceCandidates = useRef<RTCIceCandidateInit[]>([]);
   const localStream = useRef<MediaStream | null>(null);
   const screenStream = useRef<MediaStream | null>(null);
 
@@ -82,6 +89,12 @@ export default function VideoCall({
   const [moreOpen, setMoreOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [localStreamReady, setLocalStreamReady] = useState<MediaStream | null>(null);
+  const [cameraFacing, setCameraFacing] = useState<"user" | "environment">("user");
+  const [videoQuality, setVideoQuality] = useState<"standard" | "high">("standard");
+  const [networkState, setNetworkState] = useState<"checking" | "good" | "reconnecting" | "poor">("checking");
+  const [remoteVideoPlaying, setRemoteVideoPlaying] = useState(false);
+  const [localVideoPlaying, setLocalVideoPlaying] = useState(false);
+  const [cameraMessage, setCameraMessage] = useState("");
 
   const { callUser, acceptCall, sendIceCandidate, endCall } = useSocket({
     onCallAccepted: (data) => {
@@ -90,12 +103,20 @@ export default function VideoCall({
       }
     },
     onIceCandidate: async (data) => {
-      if (peerConnection.current && data.fromUserId !== user?.id) {
-        try {
-          await peerConnection.current.addIceCandidate(new RTCIceCandidate(data.candidate));
-        } catch (e) {
-          console.error("Error adding ICE candidate", e);
-        }
+      if (data.fromUserId === user?.id || !data.candidate) return;
+      const pc = peerConnection.current;
+      // The callee may receive ICE candidates while the incoming-call screen
+      // is still ringing, before the user accepts and a peer connection exists.
+      // Queue them instead of dropping them; they are required for reliable
+      // connectivity on mobile/carrier networks.
+      if (!pc || !pc.remoteDescription) {
+        pendingIceCandidates.current.push(data.candidate);
+        return;
+      }
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+      } catch (e) {
+        console.error("Error adding ICE candidate", e);
       }
     },
     onCallEnded: () => {
@@ -116,31 +137,24 @@ export default function VideoCall({
     },
   });
 
-  const servers: RTCConfiguration = useMemo(
-    () => ({
-      iceServers: [
+  const getIceServers = useCallback(async (): Promise<RTCIceServer[]> => {
+    try {
+      const result = await callsApi.iceServers();
+      if (Array.isArray(result?.iceServers) && result.iceServers.length > 0) {
+        return result.iceServers as RTCIceServer[];
+      }
+      throw new Error("TURN configuration missing");
+    } catch (error) {
+      // Keep direct peer-to-peer calling available if the managed relay is
+      // temporarily unavailable. Calls may fail on restrictive NATs until
+      // Cloudflare TURN is configured and reachable.
+      console.warn("Managed TURN unavailable; using STUN-only fallback", error);
+      return [
+        { urls: "stun:stun.cloudflare.com:3478" },
         { urls: "stun:stun.l.google.com:19302" },
-        { urls: "stun:stun1.l.google.com:19302" },
-        { urls: "stun:stun.relay.metered.ca:80" },
-        {
-          urls: "turn:openrelay.metered.ca:80",
-          username: "openrelayproject",
-          credential: "openrelayproject",
-        },
-        {
-          urls: "turn:openrelay.metered.ca:443",
-          username: "openrelayproject",
-          credential: "openrelayproject",
-        },
-        {
-          urls: "turn:openrelay.metered.ca:443?transport=tcp",
-          username: "openrelayproject",
-          credential: "openrelayproject",
-        },
-      ],
-    }),
-    []
-  );
+      ];
+    }
+  }, []);
 
   const cleanup = useCallback(() => {
     stopRemoteLoud();
@@ -154,10 +168,14 @@ export default function VideoCall({
     if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
     if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null;
     remoteStreamRef.current = null;
+    pendingIceCandidates.current = [];
     setRemoteMediaStream(null);
     setRemoteAudioBoosted(false);
     setAudioBlocked(false);
     setHasRemoteVideo(false);
+    setRemoteVideoPlaying(false);
+    setLocalVideoPlaying(false);
+    setNetworkState("checking");
   }, []);
 
   useEffect(() => {
@@ -209,7 +227,8 @@ export default function VideoCall({
 
   const createPeerConnection = useCallback(
     async (stream: MediaStream) => {
-      const pc = new RTCPeerConnection(servers);
+      const iceServers = await getIceServers();
+      const pc = new RTCPeerConnection({ iceServers, iceCandidatePoolSize: 8 });
       peerConnection.current = pc;
 
       // Apply bandwidth constraints for better mobile performance
@@ -236,31 +255,53 @@ export default function VideoCall({
       };
 
       pc.ontrack = (event) => {
-        const s = event.streams[0] || remoteStreamRef.current || new MediaStream();
-        if (!event.streams[0] && !s.getTracks().includes(event.track)) s.addTrack(event.track);
+        // Do not assume the browser supplies event.streams[0]. Some mobile
+        // WebViews deliver valid tracks with an empty streams array.
+        const s = event.streams?.[0] || remoteStreamRef.current || new MediaStream();
+        if (!s.getTracks().some((track) => track.id === event.track.id)) s.addTrack(event.track);
         remoteStreamRef.current = s;
         setRemoteMediaStream(s);
         setRemoteMediaRevision((revision) => revision + 1);
-        const hasVideo = s.getVideoTracks().some((track) => track.readyState === "live" && track.enabled && !track.muted);
-        setHasRemoteVideo(hasVideo);
+
+        if (event.track.kind === "video") {
+          setHasRemoteVideo(event.track.readyState === "live" && event.track.enabled);
+          event.track.addEventListener("unmute", () => setHasRemoteVideo(true));
+          event.track.addEventListener("mute", () => setHasRemoteVideo(false));
+          event.track.addEventListener("ended", () => setHasRemoteVideo(false));
+          // Attach immediately as well as through the React effect. This avoids
+          // a blank first frame when a track arrives before the next render.
+          if (remoteVideoRef.current) {
+            remoteVideoRef.current.srcObject = s;
+            void remoteVideoRef.current.play().then(() => setRemoteVideoPlaying(true)).catch(() => {});
+          }
+        }
+
         const loud = playRemoteLoud(s, s.id);
         setRemoteAudioBoosted(loud);
-        event.track.addEventListener("unmute", () => {
-          if (event.track.kind === "video") setHasRemoteVideo(true);
-        }, { once: true });
       };
 
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
-          // Attempt ICE restart on failure
-          if (pc.connectionState === "failed") {
-            try { pc.restartIce(); } catch {}
-          } else {
-            setCallStatus("ended");
-            cleanup();
-          }
+        if (pc.connectionState === "connected") {
+          setCallStatus("connected");
+          setNetworkState("good");
+        } else if (pc.connectionState === "connecting" || pc.connectionState === "disconnected") {
+          setNetworkState("reconnecting");
+        } else if (pc.connectionState === "failed") {
+          setNetworkState("poor");
+          // Give ICE one restart attempt before ending the call. Mobile
+          // networks frequently change paths between Wi-Fi and cellular.
+          try { pc.restartIce(); } catch {}
         }
-        if (pc.connectionState === "connected") setCallStatus("connected");
+      };
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") {
+          setNetworkState("good");
+        } else if (pc.iceConnectionState === "checking" || pc.iceConnectionState === "disconnected") {
+          setNetworkState("reconnecting");
+        } else if (pc.iceConnectionState === "failed") {
+          setNetworkState("poor");
+          try { pc.restartIce(); } catch {}
+        }
       };
 
       // Handle network changes for ICE restart
@@ -273,7 +314,7 @@ export default function VideoCall({
 
       return pc;
     },
-    [calleeId, callerId, incoming, sendIceCandidate, cleanup, servers]
+    [calleeId, callerId, incoming, sendIceCandidate, cleanup, getIceServers]
   );
 
   // Keep the floating self-preview in sync even when the ref wasn't
@@ -291,7 +332,7 @@ export default function VideoCall({
       setCallStatus("connecting");
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: MIC_CONSTRAINTS,
-        video: type === "video" ? FRONT_CAMERA_CONSTRAINTS : false,
+        video: type === "video" ? { ...FRONT_CAMERA_CONSTRAINTS, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } : false,
       });
       localStream.current = stream;
       setLocalStreamReady(stream);
@@ -317,12 +358,26 @@ export default function VideoCall({
     }
   }, [type, calleeId, chatId, callUser, createPeerConnection, addToast]);
 
+  const flushPendingIce = useCallback(async (pc: RTCPeerConnection) => {
+    if (!pc.remoteDescription || pendingIceCandidates.current.length === 0) return;
+    const candidates = pendingIceCandidates.current.splice(0);
+    for (const candidate of candidates) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch (error) {
+        console.warn("Skipping an ICE candidate that could not be applied", error);
+      }
+    }
+  }, []);
+
   const handleRemoteAnswer = useCallback(async (answer: RTCSessionDescriptionInit) => {
     if (peerConnection.current) {
       await peerConnection.current.setRemoteDescription(new RTCSessionDescription(answer));
-      setCallStatus("connected");
+      await flushPendingIce(peerConnection.current);
+      // Receiving an SDP answer confirms signalling only. The call is not
+      // connected until ICE/DTLS establishes the peer connection.
     }
-  }, []);
+  }, [flushPendingIce]);
 
   const answerCall = useCallback(async () => {
     unlockCallAudio();
@@ -344,10 +399,13 @@ export default function VideoCall({
         return;
       }
       await pc.setRemoteDescription(new RTCSessionDescription(initialSignal));
+      // Apply candidates that arrived while the incoming-call UI was ringing.
+      await flushPendingIce(pc);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       if (callerId) acceptCall({ chatId, callerId, signalData: answer });
-      setCallStatus("connected");
+      // Do not report "connected" merely because the answer was sent. The
+      // RTCPeerConnection state handler owns the connected transition.
       // Tell the parent so the incoming ringtone stops now.
       onAnswered?.();
     } catch (err: any) {
@@ -361,7 +419,7 @@ export default function VideoCall({
       );
       setCallStatus("ended");
     }
-  }, [type, initialSignal, callerId, chatId, acceptCall, createPeerConnection, addToast, cleanup, onAnswered]);
+  }, [type, initialSignal, callerId, chatId, acceptCall, createPeerConnection, addToast, cleanup, onAnswered, flushPendingIce]);
 
   const declineCall = useCallback(() => {
     endCall({ chatId, calleeId: callerId, duration: 0 });
@@ -422,6 +480,54 @@ export default function VideoCall({
     const next = !isVideoOff;
     localStream.current?.getVideoTracks().forEach((t) => (t.enabled = !next));
     setIsVideoOff(next);
+  };
+
+  const flipCamera = async () => {
+    const track = localStream.current?.getVideoTracks()[0];
+    if (!track || track.readyState !== "live") {
+      setCameraMessage("Camera is not available. Turn video on or check camera permission.");
+      return;
+    }
+    const next = cameraFacing === "user" ? "environment" : "user";
+    try {
+      await track.applyConstraints({ facingMode: { ideal: next } });
+      setCameraFacing(next);
+      setCameraMessage("");
+    } catch {
+      setCameraMessage("This device does not support switching cameras during a call.");
+    }
+  };
+
+  const changeVideoQuality = async () => {
+    const next = videoQuality === "standard" ? "high" : "standard";
+    const maxBitrate = next === "high" ? 1800000 : 650000;
+    const maxFramerate = next === "high" ? 30 : 20;
+    try {
+      const sender = peerConnection.current?.getSenders().find((item) => item.track?.kind === "video");
+      if (sender) {
+        const parameters = sender.getParameters();
+        if (!parameters.encodings?.length) parameters.encodings = [{}];
+        parameters.encodings[0].maxBitrate = maxBitrate;
+        parameters.encodings[0].maxFramerate = maxFramerate;
+        await sender.setParameters(parameters);
+      }
+      setVideoQuality(next);
+    } catch {
+      setCameraMessage("Video quality could not be changed on this device.");
+    }
+  };
+
+  const togglePictureInPicture = async () => {
+    const video = remoteVideoRef.current;
+    if (!video) return;
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else if (document.pictureInPictureEnabled && video.readyState >= 2) await video.requestPictureInPicture();
+      else setCameraMessage("Picture-in-picture is not supported by this browser.");
+    } catch {
+      setCameraMessage("Picture-in-picture could not be started.");
+    }
+    setMoreOpen(false);
   };
 
   const toggleSpeaker = async () => {
@@ -709,7 +815,7 @@ export default function VideoCall({
       <div className="absolute inset-0">
         {isVideo ? (
           <>
-            <video ref={remoteVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+            <video ref={remoteVideoRef} autoPlay playsInline muted onPlaying={() => setRemoteVideoPlaying(true)} onPause={() => setRemoteVideoPlaying(false)} className="w-full h-full object-cover" />
             {/* cinematic grade: vignette + legibility gradients + cool tone */}
             <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-[#020409]/20 via-transparent to-[#020409]/35" />
             <div className="absolute inset-0 pointer-events-none" style={{ boxShadow: "inset 0 0 70px 20px rgba(2,4,9,0.35)" }} />
@@ -809,6 +915,20 @@ export default function VideoCall({
         </button>
       </div>
 
+      {isVideo && callStatus === "connected" && (
+        <div className="absolute top-16 left-4 z-20 flex items-center gap-2 rounded-full bg-black/55 border border-white/10 px-3 py-1.5 backdrop-blur-xl">
+          <span className={`h-1.5 w-1.5 rounded-full ${networkState === "good" ? "bg-emerald-400" : networkState === "poor" ? "bg-rose-400" : "bg-amber-300"}`} />
+          <span className="text-[11px] text-white/75">{networkState === "good" ? "Good connection" : networkState === "poor" ? "Weak connection" : "Reconnecting"}</span>
+          <span className="text-[10px] text-white/45">{remoteVideoPlaying ? "Video live" : "Waiting for video"}</span>
+        </div>
+      )}
+      {cameraMessage && (
+        <div className="absolute top-28 left-1/2 -translate-x-1/2 z-30 max-w-[min(90vw,360px)] rounded-xl bg-amber-400/95 px-3 py-2 text-center text-xs font-medium text-black shadow-xl">
+          {cameraMessage}
+          <button onClick={() => setCameraMessage("")} className="ml-2 underline">Dismiss</button>
+        </div>
+      )}
+
       {/* floating participant preview (local) */}
       <div
         className={`absolute z-20 overflow-hidden bg-[#060b16] border border-cyan-200/25 shadow-[0_18px_44px_-12px_rgba(47,123,255,0.55)] ${
@@ -819,7 +939,13 @@ export default function VideoCall({
       >
         {isVideo ? (
           <>
-            <video ref={localVideoRef} autoPlay playsInline muted className={`w-full h-full object-cover ${isVideoOff ? "invisible" : ""}`} />
+            <video ref={localVideoRef} autoPlay playsInline muted onPlaying={() => setLocalVideoPlaying(true)} onPause={() => setLocalVideoPlaying(false)} className={`w-full h-full object-cover ${isVideoOff ? "invisible" : ""}`} />
+            {(!localVideoPlaying && !isVideoOff) && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-gradient-to-b from-[#0d1830] to-[#04060d]">
+                <Camera className="w-5 h-5 text-white/45" />
+                <span className="text-[10px] text-white/60">{localStreamReady ? "Starting camera…" : "Camera not ready"}</span>
+              </div>
+            )}
             {isVideoOff && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-gradient-to-b from-[#0d1830] to-[#04060d]">
                 <span className="w-10 h-10 rounded-full bg-white/10 border border-white/10 flex items-center justify-center text-sm font-bold text-white overflow-hidden">
@@ -861,6 +987,24 @@ export default function VideoCall({
               <Minimize2 className="w-4 h-4 text-white/70" />
               <span className="text-sm text-white">Minimize call</span>
             </button>
+            {isVideo && (
+              <button onClick={flipCamera} className="w-full px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] flex items-center gap-3 text-left">
+                <FlipHorizontal className="w-4 h-4 text-white/70" />
+                <span className="text-sm text-white">Switch camera</span>
+              </button>
+            )}
+            {isVideo && (
+              <button onClick={changeVideoQuality} className="w-full px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] flex items-center gap-3 text-left">
+                <Signal className="w-4 h-4 text-white/70" />
+                <span className="text-sm text-white">Video quality: {videoQuality === "standard" ? "Standard" : "High"}</span>
+              </button>
+            )}
+            {isVideo && (
+              <button onClick={togglePictureInPicture} className="w-full px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] flex items-center gap-3 text-left">
+                <PictureInPicture2 className="w-4 h-4 text-white/70" />
+                <span className="text-sm text-white">Picture in picture</span>
+              </button>
+            )}
             {isVideo && (
               <button onClick={toggleScreenShare} className="w-full px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] flex items-center gap-3 text-left">
                 <MonitorUp className="w-4 h-4 text-white/70" />

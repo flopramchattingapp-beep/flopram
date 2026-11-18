@@ -717,7 +717,8 @@ const [showGhost, setShowGhost] = useState(false);
       selectChat(chat);
       setActiveNav("chats");
       if (text?.trim()) {
-        const body = preview ? `${text.trim()}\n> ${preview}` : text.trim();
+        const statusReference = _statusId ? `[[flopram-status:${encodeURIComponent(_statusId)}|${encodeURIComponent(statusUsername || "Status")}|${encodeURIComponent(preview || "[Status]")}]]` : "";
+        const body = statusReference ? statusReference + "\n" + text.trim() : (preview ? text.trim() + "\n> " + preview : text.trim());
         const sent = await messagesApi.send(chat.id, { text: body });
         addMessage(sent);
       }
