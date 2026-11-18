@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useEffect, useState, useCallback, useMemo } from "react";
+import { useRef, useEffect, useState, useCallback } from "react";
 import { useSocket } from "@/hooks/useSocket";
 import { callsApi } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
@@ -314,7 +314,7 @@ export default function VideoCall({
 
       return pc;
     },
-    [calleeId, callerId, incoming, sendIceCandidate, cleanup, servers]
+    [calleeId, callerId, incoming, sendIceCandidate, cleanup, getIceServers]
   );
 
   // Keep the floating self-preview in sync even when the ref wasn't
