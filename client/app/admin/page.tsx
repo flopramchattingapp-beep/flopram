@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AdminPanel from "@/components/AdminPanel";
+import { adminApi } from "@/lib/api";
 
 export default function AdminPage() {
   const router = useRouter();
@@ -15,11 +16,8 @@ export default function AdminPage() {
       router.replace("/login");
       return;
     }
-    fetch("/api/admin/stats", { headers: { Authorization: `Bearer ${token}` } })
-      .then((r) => {
-        if (!r.ok) throw new Error("Admin access required - enable 2FA and verify");
-        return r.json();
-      })
+    adminApi.stats()
+      .then(() => {})
       .then(() => {
         setIsAdmin(true);
         setChecked(true);
