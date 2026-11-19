@@ -609,6 +609,10 @@ export const adminApi = {
   chatMessages: (chatId: string) => fetchAdmin(`/messages/${chatId}`),
   chats: () => fetchAdmin("/chats"),
   activity: () => fetchAdmin("/activity"),
+  feedback: () => fetchAdmin("/feedback"),
+  businesses: (q?: string) => fetchAdmin(`/businesses${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  commerce: () => fetchAdmin("/commerce"),
+  healthSummary: () => fetchAdmin("/health-summary"),
 };
 
 export const featuresApi = {
