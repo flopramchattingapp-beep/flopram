@@ -701,4 +701,83 @@ router.get("/oauth/:provider/callback", async (req: Request, res: Response) => {
   }
 });
 
+
+const passwordResetRequestSchema = z.object({ email: z.string().email() });
+const passwordResetCompleteSchema = z.object({
+  email: z.string().email(),
+  token: z.string().min(32).max(128),
+  password: z.string().min(8).max(128),
+});
+
+// Always returns the same public response for known and unknown addresses.
+// Configure RESEND_API_KEY and PASSWORD_RESET_FROM on the API deployment.
+router.post("/password-reset/request", authLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    const { email } = passwordResetRequestSchema.parse(req.body);
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) return res.json({ message: "If that address belongs to a Flopram account, reset instructions will be sent." });
+
+    const apiKey = process.env.RESEND_API_KEY;
+    const from = process.env.PASSWORD_RESET_FROM;
+    if (!apiKey || !from) {
+      console.error("[auth] Password reset email is not configured (RESEND_API_KEY/PASSWORD_RESET_FROM).");
+      return res.status(503).json({ error: "Password reset email is temporarily unavailable. Please contact Flopram support." });
+    }
+
+    const token = crypto.randomBytes(32).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordResetTokenHash: tokenHash, passwordResetExpiresAt: expiresAt },
+    });
+
+    const emailResponse = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from,
+        to: [user.email],
+        subject: "Reset your Flopram password",
+        text: `A password reset was requested for your Flopram account. Enter this one-time code in the Flopram app: ${token}\n\nIt expires in 30 minutes. If you did not request this, ignore this email.`,
+      }),
+    });
+    if (!emailResponse.ok) {
+      await prisma.user.update({ where: { id: user.id }, data: { passwordResetTokenHash: null, passwordResetExpiresAt: null } });
+      console.error("[auth] Password reset email provider rejected request:", await emailResponse.text());
+      return res.status(502).json({ error: "Could not send the reset email. Please try again later." });
+    }
+    return res.json({ message: "If that address belongs to a Flopram account, reset instructions will be sent." });
+  } catch (err: any) {
+    if (err instanceof z.ZodError) return res.status(400).json({ error: err.errors[0].message });
+    console.error("[auth] Password reset request failed:", err?.message || err);
+    return res.status(500).json({ error: "Could not process password reset." });
+  }
+});
+
+router.post("/password-reset/confirm", authLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    const { email, token, password } = passwordResetCompleteSchema.parse(req.body);
+    const user = await prisma.user.findUnique({ where: { email } });
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    if (!user?.passwordResetTokenHash || !user.passwordResetExpiresAt ||
+        user.passwordResetExpiresAt.getTime() <= Date.now() ||
+        user.passwordResetTokenHash.length !== tokenHash.length ||
+        !crypto.timingSafeEqual(Buffer.from(user.passwordResetTokenHash), Buffer.from(tokenHash))) {
+      return res.status(400).json({ error: "The reset code is invalid or expired. Request a new one." });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 12);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { password: hashedPassword, passwordResetTokenHash: null, passwordResetExpiresAt: null },
+    });
+    return res.json({ message: "Password updated. You can now log in." });
+  } catch (err: any) {
+    if (err instanceof z.ZodError) return res.status(400).json({ error: err.errors[0].message });
+    console.error("[auth] Password reset confirmation failed:", err?.message || err);
+    return res.status(500).json({ error: "Could not reset password." });
+  }
+});
+
 export default router;
