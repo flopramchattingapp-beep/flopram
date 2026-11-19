@@ -3,6 +3,8 @@ package com.flopram.nativeapp
 import android.os.Bundle
 import android.content.Context
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import okhttp3.MultipartBody
@@ -41,6 +43,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import org.json.JSONArray
 import java.util.concurrent.TimeUnit
 
 private val Navy = Color(0xFF080D1A)
@@ -57,6 +60,8 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class Account(val id: String, val username: String, val email: String, val avatar: String?, val country: String? = null, val birthday: String? = null)
+private data class NativeChat(val id: String, val title: String, val preview: String)
+private data class NativeMessage(val id: String, val text: String, val sender: String, val time: String)
 
 private fun secureSessionPreferences(context: Context) =
     EncryptedSharedPreferences.create(
@@ -148,6 +153,33 @@ private class FlopramApi {
         }
     }
 
+    suspend fun getChats(token: String): JSONArray = getArray(token, "chats/")
+    suspend fun getMessages(token: String, chatId: String): JSONArray = getArray(token, "messages/$chatId")
+
+    private suspend fun getArray(token: String, path: String): JSONArray = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + path)
+            .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile").get().build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException("Could not sync conversations.")
+            JSONArray(raw.ifBlank { "[]" })
+        }
+    }
+
+    suspend fun sendMessage(token: String, chatId: String, text: String): JSONObject = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("text", text).put("type", "text")
+            .toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + "messages/$chatId")
+            .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
+            .post(body).build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = JSONObject(raw.ifBlank { "{}" })
+            if (!response.isSuccessful) throw IllegalStateException(json.optString("error", "Message could not be sent."))
+            json
+        }
+    }
+
     suspend fun profile(token: String): Account = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(BuildConfig.API_BASE_URL + "auth/me")
@@ -167,6 +199,7 @@ private class FlopramApi {
 private fun FlopramNativeApp() {
     val context = LocalContext.current
     val sessionPrefs = remember(context) { secureSessionPreferences(context) }
+    val offlineStore = remember(context) { OfflineStore(context) }
     val api = remember { FlopramApi() }
     val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf("welcome") }
@@ -186,6 +219,12 @@ private fun FlopramNativeApp() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var account by remember { mutableStateOf<Account?>(null) }
+    var chats by remember { mutableStateOf(listOf<NativeChat>()) }
+    var selectedChat by remember { mutableStateOf<NativeChat?>(null) }
+    var messages by remember { mutableStateOf(listOf<NativeMessage>()) }
+    var pendingMessages by remember { mutableStateOf(listOf<JSONObject>()) }
+    var messageDraft by remember { mutableStateOf("") }
+    var chatError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         val savedToken = sessionPrefs.getString("access_token", null)
@@ -201,6 +240,34 @@ private fun FlopramNativeApp() {
         }
     }
 
+    LaunchedEffect(account?.id) {
+        val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
+        chats = parseChats(offlineStore.readChats())
+        try {
+            val fresh = api.getChats(token)
+            offlineStore.cacheChats(fresh)
+            chats = parseChats(fresh)
+            chatError = null
+        } catch (_: Exception) {
+            chatError = "Showing saved conversations. Connect to the internet to sync."
+        }
+    }
+
+    LaunchedEffect(selectedChat?.id) {
+        val chat = selectedChat ?: return@LaunchedEffect
+        val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
+        messages = parseMessages(offlineStore.readMessages(chat.id))
+        pendingMessages = offlineStore.pendingForChat(chat.id)
+        try {
+            val fresh = api.getMessages(token, chat.id)
+            offlineStore.cacheMessages(chat.id, fresh)
+            messages = parseMessages(fresh)
+            chatError = null
+        } catch (_: Exception) {
+            chatError = "Offline mode: showing messages saved on this device."
+        }
+    }
+
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Blue, secondary = Cyan, background = Navy, surface = Panel,
         onBackground = Color.White, onSurface = Color.White
@@ -209,30 +276,115 @@ private fun FlopramNativeApp() {
             Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101D37), Navy, Color(0xFF070A12))))
         ) {
             if (account != null) {
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    BrandMark()
-                    Spacer(Modifier.height(28.dp))
-                    Text("You’re connected", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text("Your Flopram account has been synced.", color = Muted)
-                    Spacer(Modifier.height(28.dp))
-                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(22.dp)) {
-                            Text("ACCOUNT", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                            Spacer(Modifier.height(14.dp))
-                            Text(account!!.username, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            Text(account!!.email, color = Muted)
-                            account!!.country?.let { Text("Country: $it", color = Muted) }
-                            account!!.birthday?.take(10)?.let { Text("Birthday: $it", color = Muted) }
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BrandMark()
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(if (selectedChat == null) "Flopram" else selectedChat!!.title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                Text(if (selectedChat == null) "Your conversations" else "Conversation", color = Muted, fontSize = 12.sp)
+                            }
+                        }
+                        TextButton(onClick = {
+                            sessionPrefs.edit().remove("access_token").apply()
+                            account = null; selectedChat = null; page = "welcome"; password = ""; email = ""
+                        }) { Text("Sign out") }
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    if (selectedChat == null) {
+                        Text("Hello, ${account!!.username}", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        Text(account!!.email, color = Muted)
+                        account!!.country?.let { Text("Country: $it", color = Muted, fontSize = 12.sp) }
+                        account!!.birthday?.take(10)?.let { Text("Birthday: $it", color = Muted, fontSize = 12.sp) }
+                        Spacer(Modifier.height(18.dp))
+                        Text("CHATS", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        chatError?.let { Text(it, color = Muted, fontSize = 12.sp) }
+                        if (chats.isEmpty()) Text("No saved conversations yet. Your chats will appear here.", color = Muted)
+                        chats.forEach { chat ->
+                            Card(onClick = { selectedChat = chat; chatError = null }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(chat.title, fontWeight = FontWeight.Bold)
+                                    Text(chat.preview.ifBlank { "No messages yet" }, color = Muted, maxLines = 1)
+                                }
+                            }
+                        }
+                        OutlinedButton(onClick = {
+                            scope.launch {
+                                val token = sessionPrefs.getString("access_token", null)
+                                if (token != null) try {
+                                    val fresh = api.getChats(token); offlineStore.cacheChats(fresh); chats = parseChats(fresh); chatError = null
+                                } catch (_: Exception) { chatError = "Could not refresh. Saved chats remain available." }
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Refresh conversations") }
+                    } else {
+                        TextButton(onClick = { selectedChat = null; chatError = null }) { Text("← All chats") }
+                        chatError?.let { Text(it, color = Muted, fontSize = 12.sp) }
+                        if (messages.isEmpty()) Text("No cached messages in this conversation yet.", color = Muted)
+                        messages.forEach { message ->
+                            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(message.sender, color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(message.text, color = Color.White)
+                                    Text(message.time, color = Muted, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                        pendingMessages.forEach { pending ->
+                            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF352B19)), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                Text("Waiting to send: ${pending.optString("text")}", modifier = Modifier.padding(12.dp), color = Color.White)
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(value = messageDraft, onValueChange = { messageDraft = it }, label = { Text("Message") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Button(enabled = messageDraft.isNotBlank(), onClick = {
+                            val textToSend = messageDraft.trim()
+                            val chatId = selectedChat!!.id
+                            val token = sessionPrefs.getString("access_token", null)
+                            if (!isDeviceOnline(context)) {
+                                offlineStore.queueMessage(chatId, textToSend)
+                                pendingMessages = offlineStore.pendingForChat(chatId)
+                                messageDraft = ""
+                                chatError = "Saved on this device. It has not been sent yet."
+                            } else if (token != null) {
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        api.sendMessage(token, chatId, textToSend)
+                                        val fresh = api.getMessages(token, chatId)
+                                        offlineStore.cacheMessages(chatId, fresh)
+                                        messages = parseMessages(fresh)
+                                        messageDraft = ""; chatError = null
+                                    } catch (e: Exception) {
+                                        chatError = e.message ?: "Message could not be sent."
+                                    } finally { busy = false }
+                                }
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Send")
+                        }
+                        if (pendingMessages.isNotEmpty()) {
+                            OutlinedButton(enabled = isDeviceOnline(context), onClick = {
+                                val token = sessionPrefs.getString("access_token", null) ?: return@OutlinedButton
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        pendingMessages.toList().forEach { item ->
+                                            api.sendMessage(token, selectedChat!!.id, item.optString("text"))
+                                            offlineStore.removePending(item.optString("id"))
+                                        }
+                                        val fresh = api.getMessages(token, selectedChat!!.id)
+                                        offlineStore.cacheMessages(selectedChat!!.id, fresh)
+                                        messages = parseMessages(fresh)
+                                        pendingMessages = offlineStore.pendingForChat(selectedChat!!.id)
+                                        chatError = null
+                                    } catch (e: Exception) { chatError = e.message ?: "Some queued messages could not be sent." }
+                                    finally { busy = false }
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Send saved messages") }
                         }
                     }
-                    Spacer(Modifier.height(24.dp))
-                    Text("Your native Flopram workspace is being built in stages. Chats, calls, offline storage and notifications will be connected after this account foundation.", color = Muted)
-                    Spacer(Modifier.height(24.dp))
-                    OutlinedButton(onClick = { sessionPrefs.edit().remove("access_token").apply(); account = null; page = "welcome"; password = ""; email = "" }) { Text("Sign out") }
                 }
             } else {
                 Column(
