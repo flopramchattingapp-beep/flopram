@@ -5,7 +5,7 @@ import { LayoutDashboard, Users, MessageSquare, MessagesSquare, ClipboardList, B
 import { PanelSkeleton, StatSkeleton } from "./ui/Skeleton";
 import { adminApi } from "@/lib/api";
 
-type AdminTab = "stats" | "users" | "messages" | "chats" | "activity" | "businesses" | "commerce" | "health";
+type AdminTab = "stats" | "users" | "messages" | "chats" | "activity" | "businesses" | "commerce" | "health" | "feedback";
 
 export default function AdminPanel() {
   const [tab, setTab] = useState<AdminTab>("stats");
@@ -17,6 +17,7 @@ export default function AdminPanel() {
   const [businesses, setBusinesses] = useState<any[]>([]);
   const [commerce, setCommerce] = useState<any>(null);
   const [health, setHealth] = useState<any>(null);
+  const [feedback, setFeedback] = useState<any[]>([]);
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [selectedChat, setSelectedChat] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -62,6 +63,7 @@ export default function AdminPanel() {
     else if (tab === "businesses") loadBusinesses();
     else if (tab === "commerce") loadCommerce();
     else if (tab === "health") loadHealth();
+    else if (tab === "feedback") loadFeedback();
   }, [tab]);
 
   const handleSearch = async () => {
@@ -132,6 +134,7 @@ export default function AdminPanel() {
     { key: "businesses", label: "Businesses", Icon: BriefcaseBusiness },
     { key: "commerce", label: "Commerce", Icon: ShoppingBag },
     { key: "health", label: "Health", Icon: Activity },
+    { key: "feedback", label: "Support", Icon: MessageSquare },
   ];
 
   return (
@@ -439,6 +442,24 @@ export default function AdminPanel() {
                 ))}
               </>
             ) : <p className="text-gray-500 text-xs">No commerce data available.</p>}
+          </div>
+        )}
+
+        {tab === "feedback" && (
+          <div>
+            {loading ? <div className="p-4"><PanelSkeleton /></div> : feedback.length === 0 ? (
+              <p className="mt-8 text-center text-xs text-gray-500">No support messages yet</p>
+            ) : feedback.map((item) => (
+              <div key={item.id} className="border-b border-gray-800/60 px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <span className={`rounded px-2 py-0.5 text-[10px] uppercase ${item.tier === "business" ? "bg-amber-500/15 text-amber-300" : item.tier === "premium" ? "bg-cyan-500/15 text-cyan-300" : "bg-gray-700 text-gray-300"}`}>{item.tier || "free"}</span>
+                  <span className="text-xs text-gray-300">@{item.user?.username || "unknown"}</span>
+                  <span className="ml-auto text-[10px] text-gray-600">{formatDate(item.createdAt)}</span>
+                </div>
+                <p className="mt-2 whitespace-pre-wrap text-sm text-gray-200">{item.message}</p>
+                <p className="mt-1 text-[10px] text-gray-600">{item.user?.email}</p>
+              </div>
+            ))}
           </div>
         )}
 
