@@ -231,9 +231,20 @@ private fun FlopramNativeApp() {
         if (!savedToken.isNullOrBlank()) {
             busy = true
             try {
-                account = api.profile(savedToken)
+                val restored = api.profile(savedToken)
+                account = restored
+                saveCachedAccount(sessionPrefs, restored)
             } catch (_: Exception) {
-                sessionPrefs.edit().remove("access_token").apply()
+                val cachedId = sessionPrefs.getString("account_id", null)
+                val cachedName = sessionPrefs.getString("account_username", null)
+                val cachedEmail = sessionPrefs.getString("account_email", null)
+                if (!cachedId.isNullOrBlank() && !cachedName.isNullOrBlank() && !cachedEmail.isNullOrBlank()) {
+                    account = Account(cachedId, cachedName, cachedEmail,
+                        sessionPrefs.getString("account_avatar", null),
+                        sessionPrefs.getString("account_country", null),
+                        sessionPrefs.getString("account_birthday", null))
+                    chatError = "Offline mode: showing conversations saved on this device."
+                }
             } finally {
                 busy = false
             }
@@ -287,7 +298,7 @@ private fun FlopramNativeApp() {
                             }
                         }
                         TextButton(onClick = {
-                            sessionPrefs.edit().remove("access_token").apply()
+                            sessionPrefs.edit().clear().apply()
                             offlineStore.clearAll()
                             account = null; selectedChat = null; chats = emptyList(); messages = emptyList(); pendingMessages = emptyList(); page = "welcome"; password = ""; email = ""
                         }) { Text("Sign out") }
@@ -437,6 +448,7 @@ private fun FlopramNativeApp() {
                                                 val refreshed = api.profile(token)
                                                 sessionPrefs.edit().putString("access_token", token).apply()
                                                 account = refreshed
+                                                saveCachedAccount(sessionPrefs, refreshed)
                                             } catch (e: Exception) {
                                                 error = e.message ?: "Verification failed."
                                             } finally { busy = false }
@@ -560,6 +572,7 @@ private fun FlopramNativeApp() {
                                                     val refreshed = api.profile(token)
                                                     sessionPrefs.edit().putString("access_token", token).apply()
                                                     account = if (refreshed.id.isNotBlank()) refreshed else returned
+                                                    saveCachedAccount(sessionPrefs, account!!)
                                                 } catch (e: TwoFactorRequired) {
                                                     pendingTwoFactorUserId = e.userId
                                                     twoFactorPin = ""
@@ -591,6 +604,18 @@ private fun FlopramNativeApp() {
     }
 }
 
+
+
+private fun saveCachedAccount(prefs: android.content.SharedPreferences, account: Account) {
+    prefs.edit()
+        .putString("account_id", account.id)
+        .putString("account_username", account.username)
+        .putString("account_email", account.email)
+        .putString("account_avatar", account.avatar)
+        .putString("account_country", account.country)
+        .putString("account_birthday", account.birthday)
+        .apply()
+}
 
 private fun parseChats(array: JSONArray): List<NativeChat> = buildList {
     for (i in 0 until array.length()) {
