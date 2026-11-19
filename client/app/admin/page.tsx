@@ -37,7 +37,7 @@ export default function AdminPage() {
         <div className="max-w-sm w-full bg-white/[0.06] border border-white/10 rounded-2xl p-6 text-center">
           <h1 className="text-white font-bold">Admin Access Required</h1>
           <p className="text-white/50 text-xs mt-2">{err || "You need admin privileges and 2FA enabled."}</p>
-          <p className="text-white/30 text-[11px] mt-3 font-mono">Steps: 1) Login as admin@flopram.local 2) Enable 2FA (PIN 123456) 3) POST /api/admin/verify with X-Admin-Secret</p>
+          <p className="text-white/30 text-[11px] mt-3">Sign in with an authorized Flopram administrator account. Two-factor verification is required by the server.</p>
           <button onClick={() => router.replace("/login")} className="mt-4 w-full py-2.5 bg-violet-600 text-white rounded-xl text-sm">Go to Login</button>
         </div>
       </div>
