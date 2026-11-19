@@ -288,7 +288,8 @@ private fun FlopramNativeApp() {
                         }
                         TextButton(onClick = {
                             sessionPrefs.edit().remove("access_token").apply()
-                            account = null; selectedChat = null; page = "welcome"; password = ""; email = ""
+                            offlineStore.clearAll()
+                            account = null; selectedChat = null; chats = emptyList(); messages = emptyList(); pendingMessages = emptyList(); page = "welcome"; password = ""; email = ""
                         }) { Text("Sign out") }
                     }
                     Spacer(Modifier.height(18.dp))
