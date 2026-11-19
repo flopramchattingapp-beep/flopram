@@ -79,26 +79,22 @@ export default function BusinessOperationsManager() {
           <h4 className="text-sm font-semibold text-white">Inventory control</h4>
           <p className="mt-1 text-xs text-gray-500">Track stock, set low-stock thresholds and record manual adjustments. Items without tracking stay unchanged.</p>
         </div>
-        {inventory.length === 0 ? <p className="text-xs text-gray-500">No tracked inventory yet. Enable tracking on a product below.</p> : inventory.map(item => (
+        {inventory.length === 0 ? <p className="text-xs text-gray-500">Add products to your catalog to manage stock here.</p> : inventory.map(item => (
           <div key={item.id} className="rounded-xl border border-gray-800 bg-gray-900/70 p-3">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0"><p className="truncate text-sm font-medium text-white">{item.name}</p><p className="text-[11px] text-gray-500">{item.sku || "No SKU"} · threshold {item.lowStockThreshold}</p></div>
-              <span className={`rounded-full px-2 py-1 text-xs ${item.stockQuantity <= item.lowStockThreshold ? "bg-amber-500/15 text-amber-300" : "bg-emerald-500/15 text-emerald-300"}`}>{item.stockQuantity} in stock</span>
+              <span className={`rounded-full px-2 py-1 text-xs ${item.stockQuantity <= item.lowStockThreshold ? "bg-amber-500/15 text-amber-300" : "bg-emerald-500/15 text-emerald-300"}`}>{item.trackInventory ? String(item.stockQuantity ?? 0) + " in stock" : "Tracking off"}</span>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button className="rounded-lg border border-gray-700 px-3 py-1.5 text-xs text-white disabled:opacity-40" disabled={saving === item.id || item.stockQuantity <= 0} onClick={() => adjust(item, -1)}>−1</button>
-              <button className="rounded-lg border border-gray-700 px-3 py-1.5 text-xs text-white disabled:opacity-40" disabled={saving === item.id} onClick={() => adjust(item, 1)}>+1</button>
-              <button className="rounded-lg border border-gray-700 px-3 py-1.5 text-xs text-gray-300" onClick={() => setEditing({ ...item })}>Edit stock settings</button>
+              {item.trackInventory && <>
+                <button className="rounded-lg border border-gray-700 px-3 py-1.5 text-xs text-white disabled:opacity-40" disabled={saving === item.id || item.stockQuantity <= 0} onClick={() => adjust(item, -1)}>−1</button>
+                <button className="rounded-lg border border-gray-700 px-3 py-1.5 text-xs text-white disabled:opacity-40" disabled={saving === item.id} onClick={() => adjust(item, 1)}>+1</button>
+              </>}
+              <button className="rounded-lg border border-gray-700 px-3 py-1.5 text-xs text-gray-300" onClick={() => setEditing({ ...item, stockQuantity: item.stockQuantity ?? 0 })}>{item.trackInventory ? "Edit stock settings" : "Enable tracking"}</button>
             </div>
           </div>
         ))}
-        <details className="rounded-xl border border-gray-800 p-3">
-          <summary className="cursor-pointer text-xs font-medium text-green-300">Enable inventory tracking for a catalog item</summary>
-          <div className="mt-3 space-y-2">
-            <select className={input} id="inventory-item-select" defaultValue=""><option value="">Choose item…</option></select>
-            <p className="text-[11px] text-gray-500">This quick panel lists already tracked items. Enable tracking for new products from the catalog editor; the next catalog update will expose them here.</p>
-          </div>
-        </details>
+
       </section>
 
       {editing && <div className="space-y-2 rounded-xl border border-green-500/30 bg-green-500/5 p-3">
