@@ -783,4 +783,43 @@ router.post("/password-reset/confirm", authLimiter, async (req: AuthRequest, res
   }
 });
 
+
+const nativeBusinessProfileSchema = z.object({
+  businessName: z.string().min(2).max(120),
+  category: z.string().max(80).optional(),
+  description: z.string().max(500).optional(),
+  address: z.string().max(240).optional(),
+  website: z.string().url().max(240).optional().or(z.literal("")),
+});
+
+router.put("/business-profile", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const input = nativeBusinessProfileSchema.parse(req.body);
+    const profile = await prisma.businessProfile.upsert({
+      where: { userId: req.userId! },
+      create: {
+        userId: req.userId!,
+        businessName: input.businessName,
+        category: input.category || null,
+        description: input.description || null,
+        address: input.address || null,
+        website: input.website || null,
+      },
+      update: {
+        businessName: input.businessName,
+        category: input.category || null,
+        description: input.description || null,
+        address: input.address || null,
+        website: input.website || null,
+      },
+      select: { id: true, businessName: true, category: true, description: true, address: true, website: true, verified: true },
+    });
+    return res.json(profile);
+  } catch (err: any) {
+    if (err instanceof z.ZodError) return res.status(400).json({ error: err.errors[0].message });
+    console.error("[auth] Native business profile save failed:", err?.message || err);
+    return res.status(500).json({ error: "Could not save business profile." });
+  }
+});
+
 export default router;
