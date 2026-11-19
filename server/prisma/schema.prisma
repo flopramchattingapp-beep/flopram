@@ -16,6 +16,7 @@ model User {
   passwordResetExpiresAt DateTime?
   avatar    String?
   phone     String?
+  dateOfBirth DateTime?
   online    Boolean  @default(false)
   lastSeen  DateTime @default(now())
 
