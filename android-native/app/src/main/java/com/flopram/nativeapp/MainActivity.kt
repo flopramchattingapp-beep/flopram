@@ -92,6 +92,21 @@ private class FlopramApi {
             }
         }
 
+    suspend fun requestPasswordReset(email: String) = postAuth("password-reset/request", JSONObject().put("email", email))
+    suspend fun confirmPasswordReset(email: String, token: String, password: String) =
+        postAuth("password-reset/confirm", JSONObject().put("email", email).put("token", token).put("password", password))
+
+    private suspend fun postAuth(path: String, payload: JSONObject): String = withContext(Dispatchers.IO) {
+        val body = payload.toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + "auth/" + path)
+            .header("Content-Type", "application/json").post(body).build()
+        client.newCall(request).execute().use { response ->
+            val json = JSONObject(response.body?.string().orEmpty().ifBlank { "{}" })
+            if (!response.isSuccessful) throw IllegalStateException(json.optString("error", "Request failed."))
+            json.optString("message", "Request completed.")
+        }
+    }
+
     suspend fun verifyTwoFactor(userId: String, pin: String): Pair<String, Account> =
         withContext(Dispatchers.IO) {
             val body = JSONObject().put("userId", userId).put("pin", pin)
@@ -138,6 +153,8 @@ private fun FlopramNativeApp() {
     var phone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var twoFactorPin by remember { mutableStateOf("") }
+    var resetToken by remember { mutableStateOf("") }
+    var resetPassword by remember { mutableStateOf("") }
     var pendingTwoFactorUserId by remember { mutableStateOf("") }
     var visiblePassword by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -250,6 +267,64 @@ private fun FlopramNativeApp() {
                                 }
                             }
                         }
+                        "reset-request" -> {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { page = "login"; error = null }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White) }
+                                Text("Reset password", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Text("We’ll email a one-time reset code if this address belongs to a Flopram account.", color = Muted)
+                            Spacer(Modifier.height(18.dp))
+                            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(20.dp)) {
+                                    Field("Account email", email, { email = it }, KeyboardType.Email)
+                                    error?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 13.sp) }
+                                    Spacer(Modifier.height(14.dp))
+                                    Button(enabled = !busy && email.contains("@"), onClick = {
+                                        busy = true; error = null
+                                        scope.launch {
+                                            try {
+                                                error = api.requestPasswordReset(email.trim())
+                                                page = "reset-confirm"
+                                            } catch (e: Exception) { error = e.message ?: "Could not request reset." }
+                                            finally { busy = false }
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                                        if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Send reset code")
+                                    }
+                                }
+                            }
+                        }
+                        "reset-confirm" -> {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { page = "reset-request"; error = null }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White) }
+                                Text("Choose a new password", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Text("Check your email for the one-time code. It expires after 30 minutes.", color = Muted)
+                            Spacer(Modifier.height(18.dp))
+                            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(20.dp)) {
+                                    Field("Reset code", resetToken, { resetToken = it }, KeyboardType.Ascii)
+                                    Spacer(Modifier.height(12.dp))
+                                    OutlinedTextField(value = resetPassword, onValueChange = { resetPassword = it }, label = { Text("New password (8+ characters)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp))
+                                    error?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 13.sp) }
+                                    Spacer(Modifier.height(14.dp))
+                                    Button(enabled = !busy && resetToken.length >= 32 && resetPassword.length >= 8, onClick = {
+                                        busy = true; error = null
+                                        scope.launch {
+                                            try {
+                                                error = api.confirmPasswordReset(email.trim(), resetToken.trim(), resetPassword)
+                                                password = ""; resetPassword = ""; resetToken = ""; page = "login"
+                                            } catch (e: Exception) { error = e.message ?: "Could not reset password." }
+                                            finally { busy = false }
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                                        if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Update password")
+                                    }
+                                }
+                            }
+                        }
                         "login", "register" -> {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { page = "welcome"; error = null }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White) }
@@ -276,7 +351,7 @@ private fun FlopramNativeApp() {
                                         modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)
                                     )
                                     if (page == "login") {
-                                        TextButton(onClick = { error = "Password reset is not available yet: the current Flopram server has no secure password-reset endpoint. This will be added before the native app is production-ready." }) { Text("Forgot password?") }
+                                        TextButton(onClick = { page = "reset-request"; error = null }) { Text("Forgot password?") }
                                     }
                                     error?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 13.sp) }
                                     Spacer(Modifier.height(14.dp))
