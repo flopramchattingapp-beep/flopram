@@ -83,7 +83,7 @@ export default function BusinessOperationsManager() {
           <div key={item.id} className="rounded-xl border border-gray-800 bg-gray-900/70 p-3">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0"><p className="truncate text-sm font-medium text-white">{item.name}</p><p className="text-[11px] text-gray-500">{item.sku || "No SKU"} · threshold {item.lowStockThreshold}</p></div>
-              <span className={`rounded-full px-2 py-1 text-xs ${item.stockQuantity <= item.lowStockThreshold ? "bg-amber-500/15 text-amber-300" : "bg-emerald-500/15 text-emerald-300"}`}>{item.trackInventory ? String(item.stockQuantity ?? 0) + " in stock" : "Tracking off"}</span>
+              <span className={`rounded-full px-2 py-1 text-xs ${!item.trackInventory ? "bg-gray-700 text-gray-300" : item.stockQuantity <= item.lowStockThreshold ? "bg-amber-500/15 text-amber-300" : "bg-emerald-500/15 text-emerald-300"}`}>{item.trackInventory ? String(item.stockQuantity ?? 0) + " in stock" : "Tracking off"}</span>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               {item.trackInventory && <>
