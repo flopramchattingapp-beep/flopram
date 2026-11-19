@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { LayoutDashboard, Users, MessageSquare, MessagesSquare, ClipboardList } from "lucide-react";
+import { LayoutDashboard, Users, MessageSquare, MessagesSquare, ClipboardList, BriefcaseBusiness, ShoppingBag, Activity } from "lucide-react";
 import { PanelSkeleton, StatSkeleton } from "./ui/Skeleton";
 import { adminApi } from "@/lib/api";
 
-type AdminTab = "stats" | "users" | "messages" | "chats" | "activity";
+type AdminTab = "stats" | "users" | "messages" | "chats" | "activity" | "businesses" | "commerce" | "health";
 
 export default function AdminPanel() {
   const [tab, setTab] = useState<AdminTab>("stats");
@@ -14,6 +14,9 @@ export default function AdminPanel() {
   const [messages, setMessages] = useState<any[]>([]);
   const [chats, setChats] = useState<any[]>([]);
   const [activity, setActivity] = useState<any[]>([]);
+  const [businesses, setBusinesses] = useState<any[]>([]);
+  const [commerce, setCommerce] = useState<any>(null);
+  const [health, setHealth] = useState<any>(null);
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [selectedChat, setSelectedChat] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -55,12 +58,12 @@ export default function AdminPanel() {
     else if (tab === "users") loadUsers();
     else if (tab === "messages") loadMessages();
     else if (tab === "chats") loadChats();
-    else if (tab === "activity") loadActivity();
+    else if (tab === "activity") loadActivity();\n    else if (tab === "businesses") loadBusinesses();\n    else if (tab === "commerce") loadCommerce();\n    else if (tab === "health") loadHealth();
   }, [tab]);
 
   const handleSearch = async () => {
     if (tab === "users") loadUsers(searchQuery || undefined);
-    else if (tab === "messages") loadMessages(searchQuery || undefined);
+    else if (tab === "messages") loadMessages(searchQuery || undefined);\n    else if (tab === "businesses") loadBusinesses(searchQuery || undefined);
   };
 
   const handleBan = async (userId: string, currentBanned: boolean) => {
@@ -121,7 +124,7 @@ export default function AdminPanel() {
     { key: "users", label: "Users", Icon: Users },
     { key: "messages", label: "Messages", Icon: MessageSquare },
     { key: "chats", label: "Chats", Icon: MessagesSquare },
-    { key: "activity", label: "Activity", Icon: ClipboardList },
+    { key: "activity", label: "Activity", Icon: ClipboardList },\n    { key: "businesses", label: "Businesses", Icon: BriefcaseBusiness },\n    { key: "commerce", label: "Commerce", Icon: ShoppingBag },\n    { key: "health", label: "Health", Icon: Activity },
   ];
 
   return (
@@ -143,7 +146,7 @@ export default function AdminPanel() {
         ))}
       </div>
 
-      {(tab === "users" || tab === "messages") && (
+      {(tab === "users" || tab === "messages" || tab === "businesses") && (
         <div className="px-4 py-2 border-b border-gray-800 flex gap-2 flex-shrink-0">
           <input type="text" placeholder={`Search ${tab}...`} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleSearch()}
@@ -369,6 +372,85 @@ export default function AdminPanel() {
                 </button>
               ))
             )}
+          </div>
+        )}
+
+        {tab === "businesses" && (
+          <div>
+            {loading ? <div className="p-4"><PanelSkeleton /></div> : businesses.length === 0 ? (
+              <p className="text-gray-500 text-xs text-center mt-8">No business portfolios found</p>
+            ) : businesses.map((b) => (
+              <div key={b.id} className="px-4 py-3 border-b border-gray-800/50">
+                <div className="flex items-center gap-2">
+                  <BriefcaseBusiness className="w-4 h-4 text-green-400" />
+                  <span className="text-white text-sm font-semibold">{b.businessName}</span>
+                  {b.verified && <span className="text-[10px] text-green-400 bg-green-500/10 px-2 py-0.5 rounded">VERIFIED</span>}
+                  {b.user?.isBanned && <span className="text-[10px] text-red-400 bg-red-500/10 px-2 py-0.5 rounded">OWNER BANNED</span>}
+                </div>
+                <p className="text-gray-400 text-xs mt-1">{b.category || "Uncategorized"} · @{b.user?.username} · {b.user?.email}</p>
+                <p className="text-gray-500 text-[11px] mt-1">{b.user?._count?.catalogItems || 0} catalog items · {b.user?._count?.ownedOrders || 0} orders · {b.user?._count?.bookingsOwned || 0} bookings</p>
+                <p className="text-gray-600 text-[10px] mt-1">Created {formatDate(b.createdAt)} · Owner ID {b.userId}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === "commerce" && (
+          <div className="p-4 space-y-4">
+            {loading ? <PanelSkeleton /> : commerce ? (
+              <>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                  {Object.entries(commerce.totals || {}).map(([key, value]: [string, any]) => (
+                    <div key={key} className="bg-gray-800/50 rounded-xl p-3">
+                      <p className="text-gray-500 text-[10px] uppercase">{key}</p>
+                      <p className="text-white text-xl font-bold">{Number(value).toLocaleString()}</p>
+                    </div>
+                  ))}
+                </div>
+                <h3 className="text-white text-sm font-semibold">Recent orders</h3>
+                {(commerce.recentOrders || []).slice(0, 20).map((o: any) => (
+                  <div key={o.id} className="bg-gray-800/40 rounded-lg p-3">
+                    <div className="flex justify-between gap-2"><span className="text-white text-xs font-medium">{o.orderNumber}</span><span className="text-green-400 text-xs">{o.status}</span></div>
+                    <p className="text-gray-400 text-[11px] mt-1">{o.customer?.username} → {o.businessOwner?.businessProfile?.businessName || o.businessOwner?.username}</p>
+                    <p className="text-gray-500 text-[10px]">{o.currency} {(o.totalCents / 100).toFixed(2)} · {formatDate(o.createdAt)}</p>
+                  </div>
+                ))}
+                <h3 className="text-white text-sm font-semibold">Recent bookings</h3>
+                {(commerce.recentBookings || []).slice(0, 20).map((b: any) => (
+                  <div key={b.id} className="bg-gray-800/40 rounded-lg p-3">
+                    <div className="flex justify-between gap-2"><span className="text-white text-xs font-medium">{b.bookingNumber}</span><span className="text-cyan-400 text-xs">{b.status}</span></div>
+                    <p className="text-gray-400 text-[11px] mt-1">{b.customer?.username} → {b.businessOwner?.businessProfile?.businessName || b.businessOwner?.username}</p>
+                    <p className="text-gray-500 text-[10px]">{formatDate(b.startAt)} · {b.timezone}</p>
+                  </div>
+                ))}
+                <h3 className="text-white text-sm font-semibold">Recent payment attempts</h3>
+                {(commerce.recentPayments || []).slice(0, 20).map((p: any) => (
+                  <div key={p.id} className="bg-gray-800/40 rounded-lg p-3">
+                    <div className="flex justify-between gap-2"><span className="text-white text-xs">{p.provider}</span><span className="text-yellow-300 text-xs">{p.status}</span></div>
+                    <p className="text-gray-400 text-[11px]">{p.customer?.username} · {p.currency} {(p.amountCents / 100).toFixed(2)}</p>
+                  </div>
+                ))}
+              </>
+            ) : <p className="text-gray-500 text-xs">No commerce data available.</p>}
+          </div>
+        )}
+
+        {tab === "health" && (
+          <div className="p-4 space-y-3">
+            {loading ? <PanelSkeleton /> : health ? (
+              <>
+                <p className="text-gray-400 text-xs">Operational activity over the last {health.window}</p>
+                <div className="grid grid-cols-2 gap-3">
+                  {Object.entries(health).filter(([k]) => k !== "window").map(([key, value]: [string, any]) => (
+                    <div key={key} className="bg-gray-800/50 rounded-xl p-4">
+                      <p className="text-gray-500 text-[10px] uppercase">{key.replace(/([A-Z])/g, " $1")}</p>
+                      <p className="text-white text-2xl font-bold mt-1">{Number(value).toLocaleString()}</p>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-gray-500 text-[11px]">This is an activity and exception summary, not a live infrastructure uptime monitor.</p>
+              </>
+            ) : <p className="text-gray-500 text-xs">No health summary available.</p>}
           </div>
         )}
 
