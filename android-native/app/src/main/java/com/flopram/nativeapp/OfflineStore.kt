@@ -17,6 +17,7 @@ class OfflineStore(context: Context) : SQLiteOpenHelper(context, "flopram_offlin
         db.execSQL("CREATE TABLE chats (id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL, cachedAt INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE messages (id TEXT PRIMARY KEY NOT NULL, chatId TEXT NOT NULL, payload TEXT NOT NULL, createdAt INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX messages_chat_created ON messages(chatId, createdAt)")
+        db.execSQL("CREATE TABLE outbox (id TEXT PRIMARY KEY NOT NULL, chatId TEXT NOT NULL, text TEXT NOT NULL, createdAt INTEGER NOT NULL)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -62,6 +63,35 @@ class OfflineStore(context: Context) : SQLiteOpenHelper(context, "flopram_offlin
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
+    }
+
+
+    @Synchronized
+    fun queueMessage(chatId: String, text: String): String {
+        val id = java.util.UUID.randomUUID().toString()
+        val values = ContentValues().apply {
+            put("id", id); put("chatId", chatId); put("text", text)
+            put("createdAt", System.currentTimeMillis())
+        }
+        writableDatabase.insertOrThrow("outbox", null, values)
+        return id
+    }
+
+    @Synchronized
+    fun pendingForChat(chatId: String): List<JSONObject> {
+        val items = mutableListOf<JSONObject>()
+        readableDatabase.rawQuery("SELECT id, text, createdAt FROM outbox WHERE chatId = ? ORDER BY createdAt ASC", arrayOf(chatId)).use { cursor ->
+            while (cursor.moveToNext()) {
+                items.add(JSONObject().put("id", cursor.getString(0)).put("text", cursor.getString(1))
+                    .put("createdAt", cursor.getLong(2)).put("pending", true))
+            }
+        }
+        return items
+    }
+
+    @Synchronized
+    fun removePending(id: String) {
+        writableDatabase.delete("outbox", "id = ?", arrayOf(id))
     }
 
     @Synchronized
