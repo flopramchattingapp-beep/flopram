@@ -1,0 +1,248 @@
+package com.flopram.nativeapp
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+private val Navy = Color(0xFF080D1A)
+private val Panel = Color(0xFF111B2D)
+private val Blue = Color(0xFF3985FF)
+private val Cyan = Color(0xFF25C7D9)
+private val Muted = Color(0xFF9AAAC2)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { FlopramNativeApp() }
+    }
+}
+
+private data class Account(val id: String, val username: String, val email: String, val avatar: String?)
+
+private class FlopramApi {
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(25, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .build()
+
+    suspend fun authenticate(path: String, payload: JSONObject): Pair<String, Account> =
+        withContext(Dispatchers.IO) {
+            val body = payload.toString().toRequestBody("application/json".toMediaType())
+            val request = Request.Builder()
+                .url(BuildConfig.API_BASE_URL + "auth/" + path)
+                .header("Content-Type", "application/json")
+                .header("X-Device-Type", "mobile")
+                .post(body)
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                val json = JSONObject(raw.ifBlank { "{}" })
+                if (!response.isSuccessful) throw IllegalStateException(json.optString("error", "Unable to sign in. Please try again."))
+                if (json.optBoolean("requiresTwoFactor")) throw IllegalStateException("This account requires two-step verification. Native verification is being added in the next build.")
+                val token = json.optString("token")
+                if (token.isBlank()) throw IllegalStateException("The server did not return a session token.")
+                val user = json.optJSONObject("user") ?: JSONObject()
+                token to Account(user.optString("id"), user.optString("username"), user.optString("email"), user.optString("avatar").takeIf { it.isNotBlank() && it != "null" })
+            }
+        }
+
+    suspend fun profile(token: String): Account = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(BuildConfig.API_BASE_URL + "auth/me")
+            .header("Authorization", "Bearer $token")
+            .header("X-Device-Type", "mobile")
+            .get().build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = JSONObject(raw.ifBlank { "{}" })
+            if (!response.isSuccessful) throw IllegalStateException("Signed in, but account details could not be refreshed.")
+            Account(json.optString("id"), json.optString("username"), json.optString("email"), json.optString("avatar").takeIf { it.isNotBlank() && it != "null" })
+        }
+    }
+}
+
+@Composable
+private fun FlopramNativeApp() {
+    val api = remember { FlopramApi() }
+    val scope = rememberCoroutineScope()
+    var page by remember { mutableStateOf("welcome") }
+    var username by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var visiblePassword by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var account by remember { mutableStateOf<Account?>(null) }
+
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = Blue, secondary = Cyan, background = Navy, surface = Panel,
+        onBackground = Color.White, onSurface = Color.White
+    )) {
+        Box(
+            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101D37), Navy, Color(0xFF070A12))))
+        ) {
+            if (account != null) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    BrandMark()
+                    Spacer(Modifier.height(28.dp))
+                    Text("You’re connected", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Your Flopram account has been synced.", color = Muted)
+                    Spacer(Modifier.height(28.dp))
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(22.dp)) {
+                            Text("ACCOUNT", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                            Spacer(Modifier.height(14.dp))
+                            Text(account!!.username, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text(account!!.email, color = Muted)
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                    Text("Your native Flopram workspace is being built in stages. Chats, calls, offline storage and notifications will be connected after this account foundation.", color = Muted)
+                    Spacer(Modifier.height(24.dp))
+                    OutlinedButton(onClick = { account = null; page = "welcome"; password = "" }) { Text("Sign out") }
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 36.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    BrandMark()
+                    Spacer(Modifier.height(18.dp))
+                    Text("FLOPRAM", fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp, color = Color.White)
+                    Text("Your world. One conversation.", color = Cyan, fontSize = 14.sp)
+                    Spacer(Modifier.height(28.dp))
+                    when (page) {
+                        "welcome" -> {
+                            Text("Everything starts with a connection.", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            Text("A native messaging experience, designed around people, communities and business.", color = Muted)
+                            Spacer(Modifier.height(28.dp))
+                            Button(onClick = { page = "login"; error = null }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(18.dp)) { Text("Log in", fontWeight = FontWeight.Bold) }
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedButton(onClick = { page = "register"; error = null }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(18.dp)) { Text("Create an account") }
+                        }
+                        "login", "register" -> {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { page = "welcome"; error = null }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White) }
+                                Text(if (page == "login") "Welcome back" else "Create your account", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.height(16.dp))
+                            Card(colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = .94f)), shape = RoundedCornerShape(26.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(20.dp)) {
+                                    if (page == "register") {
+                                        Field("Username", username, { username = it }, KeyboardType.Text)
+                                        Spacer(Modifier.height(12.dp))
+                                    }
+                                    Field("Email address", email, { email = it }, KeyboardType.Email)
+                                    if (page == "register") {
+                                        Spacer(Modifier.height(12.dp))
+                                        Field("Phone number (optional)", phone, { phone = it }, KeyboardType.Phone)
+                                    }
+                                    Spacer(Modifier.height(12.dp))
+                                    OutlinedTextField(
+                                        value = password, onValueChange = { password = it },
+                                        label = { Text("Password") }, singleLine = true,
+                                        visualTransformation = if (visiblePassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                        trailingIcon = { IconButton(onClick = { visiblePassword = !visiblePassword }) { Icon(if (visiblePassword) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = "Toggle password visibility") } },
+                                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)
+                                    )
+                                    if (page == "login") {
+                                        TextButton(onClick = { error = "Password reset is not available yet: the current Flopram server has no secure password-reset endpoint. This will be added before the native app is production-ready." }) { Text("Forgot password?") }
+                                    }
+                                    error?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 13.sp) }
+                                    Spacer(Modifier.height(14.dp))
+                                    Button(
+                                        enabled = !busy && email.isNotBlank() && password.isNotBlank() && (page != "register" || username.length >= 3),
+                                        onClick = {
+                                            busy = true; error = null
+                                            scope.launch {
+                                                try {
+                                                    val payload = JSONObject().put("email", email.trim()).put("password", password)
+                                                    val (token, returned) = if (page == "register") {
+                                                        payload.put("username", username.trim()).put("phone", phone.trim())
+                                                        api.authenticate("register", payload)
+                                                    } else api.authenticate("login", payload)
+                                                    account = api.profile(token).let { it }
+                                                    if (account?.id.isNullOrBlank()) account = returned
+                                                } catch (e: Exception) {
+                                                    error = e.message ?: "Something went wrong."
+                                                } finally { busy = false }
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                                        shape = RoundedCornerShape(16.dp)
+                                    ) {
+                                        if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                        else Text(if (page == "login") "Log in securely" else "Create account", fontWeight = FontWeight.Bold)
+                                    }
+                                    Spacer(Modifier.height(10.dp))
+                                    TextButton(onClick = { page = if (page == "login") "register" else "login"; error = null }) {
+                                        Text(if (page == "login") "New to Flopram? Create an account" else "Already have an account? Log in")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                    Text("By continuing, you agree to use Flopram responsibly.", color = Muted, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrandMark() {
+    Box(
+        Modifier.size(72.dp).background(Brush.linearGradient(listOf(Blue, Cyan)), RoundedCornerShape(24.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text("F", fontSize = 42.sp, fontWeight = FontWeight.Black, color = Color.White)
+    }
+}
+
+@Composable
+private fun Field(label: String, value: String, onValue: (String) -> Unit, type: KeyboardType) {
+    OutlinedTextField(
+        value = value, onValueChange = onValue, label = { Text(label) },
+        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = type),
+        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)
+    )
+}
