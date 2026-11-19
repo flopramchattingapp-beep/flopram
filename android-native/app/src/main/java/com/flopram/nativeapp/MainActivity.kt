@@ -1,6 +1,10 @@
 package com.flopram.nativeapp
 
 import android.os.Bundle
+import android.content.Context
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -50,6 +54,15 @@ class MainActivity : ComponentActivity() {
 
 private data class Account(val id: String, val username: String, val email: String, val avatar: String?)
 
+private fun secureSessionPreferences(context: Context) =
+    EncryptedSharedPreferences.create(
+        context,
+        "flopram_secure_session",
+        MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+    )
+
 private class FlopramApi {
     private val client = OkHttpClient.Builder()
         .connectTimeout(25, TimeUnit.SECONDS)
@@ -94,6 +107,8 @@ private class FlopramApi {
 
 @Composable
 private fun FlopramNativeApp() {
+    val context = LocalContext.current
+    val sessionPrefs = remember(context) { secureSessionPreferences(context) }
     val api = remember { FlopramApi() }
     val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf("welcome") }
@@ -105,6 +120,20 @@ private fun FlopramNativeApp() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var account by remember { mutableStateOf<Account?>(null) }
+
+    LaunchedEffect(Unit) {
+        val savedToken = sessionPrefs.getString("access_token", null)
+        if (!savedToken.isNullOrBlank()) {
+            busy = true
+            try {
+                account = api.profile(savedToken)
+            } catch (_: Exception) {
+                sessionPrefs.edit().remove("access_token").apply()
+            } finally {
+                busy = false
+            }
+        }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Blue, secondary = Cyan, background = Navy, surface = Panel,
@@ -135,7 +164,7 @@ private fun FlopramNativeApp() {
                     Spacer(Modifier.height(24.dp))
                     Text("Your native Flopram workspace is being built in stages. Chats, calls, offline storage and notifications will be connected after this account foundation.", color = Muted)
                     Spacer(Modifier.height(24.dp))
-                    OutlinedButton(onClick = { account = null; page = "welcome"; password = "" }) { Text("Sign out") }
+                    OutlinedButton(onClick = { sessionPrefs.edit().remove("access_token").apply(); account = null; page = "welcome"; password = ""; email = "" }) { Text("Sign out") }
                 }
             } else {
                 Column(
@@ -199,8 +228,9 @@ private fun FlopramNativeApp() {
                                                         payload.put("username", username.trim()).put("phone", phone.trim())
                                                         api.authenticate("register", payload)
                                                     } else api.authenticate("login", payload)
-                                                    account = api.profile(token).let { it }
-                                                    if (account?.id.isNullOrBlank()) account = returned
+                                                    val refreshed = api.profile(token)
+                                                    sessionPrefs.edit().putString("access_token", token).apply()
+                                                    account = if (refreshed.id.isNotBlank()) refreshed else returned
                                                 } catch (e: Exception) {
                                                     error = e.message ?: "Something went wrong."
                                                 } finally { busy = false }
