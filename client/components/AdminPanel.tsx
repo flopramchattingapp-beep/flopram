@@ -58,12 +58,16 @@ export default function AdminPanel() {
     else if (tab === "users") loadUsers();
     else if (tab === "messages") loadMessages();
     else if (tab === "chats") loadChats();
-    else if (tab === "activity") loadActivity();\n    else if (tab === "businesses") loadBusinesses();\n    else if (tab === "commerce") loadCommerce();\n    else if (tab === "health") loadHealth();
+    else if (tab === "activity") loadActivity();
+    else if (tab === "businesses") loadBusinesses();
+    else if (tab === "commerce") loadCommerce();
+    else if (tab === "health") loadHealth();
   }, [tab]);
 
   const handleSearch = async () => {
     if (tab === "users") loadUsers(searchQuery || undefined);
-    else if (tab === "messages") loadMessages(searchQuery || undefined);\n    else if (tab === "businesses") loadBusinesses(searchQuery || undefined);
+    else if (tab === "messages") loadMessages(searchQuery || undefined);
+    else if (tab === "businesses") loadBusinesses(searchQuery || undefined);
   };
 
   const handleBan = async (userId: string, currentBanned: boolean) => {
@@ -124,7 +128,10 @@ export default function AdminPanel() {
     { key: "users", label: "Users", Icon: Users },
     { key: "messages", label: "Messages", Icon: MessageSquare },
     { key: "chats", label: "Chats", Icon: MessagesSquare },
-    { key: "activity", label: "Activity", Icon: ClipboardList },\n    { key: "businesses", label: "Businesses", Icon: BriefcaseBusiness },\n    { key: "commerce", label: "Commerce", Icon: ShoppingBag },\n    { key: "health", label: "Health", Icon: Activity },
+    { key: "activity", label: "Activity", Icon: ClipboardList },
+    { key: "businesses", label: "Businesses", Icon: BriefcaseBusiness },
+    { key: "commerce", label: "Commerce", Icon: ShoppingBag },
+    { key: "health", label: "Health", Icon: Activity },
   ];
 
   return (
