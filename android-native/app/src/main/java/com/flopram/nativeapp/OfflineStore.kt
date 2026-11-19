@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
 
 /**
  * Small on-device cache for native conversations. Cached rows remain readable
@@ -55,7 +56,7 @@ class OfflineStore(context: Context) : SQLiteOpenHelper(context, "flopram_offlin
                     put("id", id)
                     put("chatId", chatId)
                     put("payload", message.toString())
-                    put("createdAt", message.optString("createdAt").hashCode().toLong())
+                    put("createdAt", runCatching { Instant.parse(message.optString("createdAt")).toEpochMilli() }.getOrDefault(System.currentTimeMillis()))
                 }
                 db.insertWithOnConflict("messages", null, values, SQLiteDatabase.CONFLICT_REPLACE)
             }
