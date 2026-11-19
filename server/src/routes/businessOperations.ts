@@ -16,16 +16,11 @@ async function requireBusiness(req: AuthRequest, res: Response): Promise<boolean
 router.get("/inventory", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     if (!(await requireBusiness(req, res))) return;
-    const [items, lowStock] = await Promise.all([
-      prisma.catalogItem.findMany({
-        where: { ownerId: req.userId! },
-        select: { id: true, name: true, sku: true, trackInventory: true, stockQuantity: true, lowStockThreshold: true, isPublished: true, updatedAt: true },
-        orderBy: { name: "asc" }, take: 500,
-      }),
-      prisma.catalogItem.count({
-        where: { ownerId: req.userId!, trackInventory: true, stockQuantity: { lte: prisma.catalogItem.fields.lowStockThreshold } },
-      }).catch(() => 0),
-    ]);
+    const items = await prisma.catalogItem.findMany({
+      where: { ownerId: req.userId! },
+      select: { id: true, name: true, sku: true, trackInventory: true, stockQuantity: true, lowStockThreshold: true, isPublished: true, updatedAt: true },
+      orderBy: { name: "asc" }, take: 500,
+    });
     return res.json({ items, lowStock: items.filter((item: any) => item.trackInventory && typeof item.stockQuantity === "number" && item.stockQuantity <= item.lowStockThreshold).length });
   } catch { return res.status(500).json({ error: "Unable to load inventory" }); }
 });
