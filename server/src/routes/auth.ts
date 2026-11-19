@@ -47,6 +47,8 @@ const registerSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
   phone: z.string().optional(),
+  country: z.string().max(80).optional(),
+  dateOfBirth: z.string().datetime().optional(),
 });
 
 const inviteCreateSchema = z.object({
@@ -61,7 +63,7 @@ const loginSchema = z.object({
 
 router.post("/register", authLimiter, async (req: AuthRequest, res: Response) => {
   try {
-    const { username, email, password, phone } = registerSchema.parse(req.body);
+    const { username, email, password, phone, country, dateOfBirth } = registerSchema.parse(req.body);
 
     const existing = await prisma.user.findFirst({
       where: { OR: [{ email }, { username }] },
@@ -75,8 +77,8 @@ router.post("/register", authLimiter, async (req: AuthRequest, res: Response) =>
     const hashedPassword = await bcrypt.hash(password, 12);
     const referralCode = Math.random().toString(36).substring(2, 10).toUpperCase();
     const user = await prisma.user.create({
-      data: { username, email, password: hashedPassword, referralCode, phone: phone || null },
-      select: { id: true, username: true, email: true, avatar: true, referralCode: true },
+      data: { username, email, password: hashedPassword, referralCode, phone: phone || null, localeCountry: country || null, dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : null },
+      select: { id: true, username: true, email: true, avatar: true, referralCode: true, localeCountry: true, dateOfBirth: true },
     });
 
     // Auto-create personal channel
