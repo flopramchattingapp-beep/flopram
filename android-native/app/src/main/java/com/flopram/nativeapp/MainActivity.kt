@@ -63,6 +63,8 @@ private fun secureSessionPreferences(context: Context) =
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
     )
 
+private class TwoFactorRequired(val userId: String) : Exception("Enter your two-step verification PIN.")
+
 private class FlopramApi {
     private val client = OkHttpClient.Builder()
         .connectTimeout(25, TimeUnit.SECONDS)
@@ -82,10 +84,29 @@ private class FlopramApi {
                 val raw = response.body?.string().orEmpty()
                 val json = JSONObject(raw.ifBlank { "{}" })
                 if (!response.isSuccessful) throw IllegalStateException(json.optString("error", "Unable to sign in. Please try again."))
-                if (json.optBoolean("requiresTwoFactor")) throw IllegalStateException("This account requires two-step verification. Native verification is being added in the next build.")
+                if (json.optBoolean("requiresTwoFactor")) throw TwoFactorRequired(json.optString("userId"))
                 val token = json.optString("token")
                 if (token.isBlank()) throw IllegalStateException("The server did not return a session token.")
                 val user = json.optJSONObject("user") ?: JSONObject()
+                token to Account(user.optString("id"), user.optString("username"), user.optString("email"), user.optString("avatar").takeIf { it.isNotBlank() && it != "null" })
+            }
+        }
+
+    suspend fun verifyTwoFactor(userId: String, pin: String): Pair<String, Account> =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("userId", userId).put("pin", pin)
+                .toString().toRequestBody("application/json".toMediaType())
+            val request = Request.Builder()
+                .url(BuildConfig.API_BASE_URL + "auth/security/two-factor/verify")
+                .header("Content-Type", "application/json")
+                .header("X-Device-Type", "mobile")
+                .post(body).build()
+            client.newCall(request).execute().use { response ->
+                val json = JSONObject(response.body?.string().orEmpty().ifBlank { "{}" })
+                if (!response.isSuccessful) throw IllegalStateException(json.optString("error", "Verification failed."))
+                val token = json.optString("token")
+                val user = json.optJSONObject("user") ?: JSONObject()
+                if (token.isBlank()) throw IllegalStateException("The server did not return a session token.")
                 token to Account(user.optString("id"), user.optString("username"), user.optString("email"), user.optString("avatar").takeIf { it.isNotBlank() && it != "null" })
             }
         }
@@ -116,6 +137,8 @@ private fun FlopramNativeApp() {
     var email by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var twoFactorPin by remember { mutableStateOf("") }
+    var pendingTwoFactorUserId by remember { mutableStateOf("") }
     var visiblePassword by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -187,6 +210,46 @@ private fun FlopramNativeApp() {
                             Spacer(Modifier.height(12.dp))
                             OutlinedButton(onClick = { page = "register"; error = null }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(18.dp)) { Text("Create an account") }
                         }
+                        "twofactor" -> {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { page = "login"; pendingTwoFactorUserId = ""; error = null }) {
+                                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+                                }
+                                Text("Two-step verification", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Text("Enter the PIN you set up for your Flopram account.", color = Muted)
+                            Spacer(Modifier.height(18.dp))
+                            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(20.dp)) {
+                                    OutlinedTextField(
+                                        value = twoFactorPin, onValueChange = { if (it.length <= 12) twoFactorPin = it },
+                                        label = { Text("Verification PIN") }, singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                                        visualTransformation = PasswordVisualTransformation(),
+                                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)
+                                    )
+                                    error?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 13.sp) }
+                                    Spacer(Modifier.height(16.dp))
+                                    Button(enabled = !busy && twoFactorPin.isNotBlank(), onClick = {
+                                        busy = true; error = null
+                                        scope.launch {
+                                            try {
+                                                val (token, _) = api.verifyTwoFactor(pendingTwoFactorUserId, twoFactorPin)
+                                                val refreshed = api.profile(token)
+                                                sessionPrefs.edit().putString("access_token", token).apply()
+                                                account = refreshed
+                                            } catch (e: Exception) {
+                                                error = e.message ?: "Verification failed."
+                                            } finally { busy = false }
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                                        if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                        else Text("Verify and continue", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
                         "login", "register" -> {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { page = "welcome"; error = null }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White) }
@@ -231,6 +294,10 @@ private fun FlopramNativeApp() {
                                                     val refreshed = api.profile(token)
                                                     sessionPrefs.edit().putString("access_token", token).apply()
                                                     account = if (refreshed.id.isNotBlank()) refreshed else returned
+                                                } catch (e: TwoFactorRequired) {
+                                                    pendingTwoFactorUserId = e.userId
+                                                    twoFactorPin = ""
+                                                    page = "twofactor"
                                                 } catch (e: Exception) {
                                                     error = e.message ?: "Something went wrong."
                                                 } finally { busy = false }
