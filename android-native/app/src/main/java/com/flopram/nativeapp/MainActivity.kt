@@ -151,6 +151,8 @@ private fun FlopramNativeApp() {
     var username by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
+    var country by remember { mutableStateOf("") }
+    var birthday by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var twoFactorPin by remember { mutableStateOf("") }
     var resetToken by remember { mutableStateOf("") }
@@ -341,6 +343,10 @@ private fun FlopramNativeApp() {
                                     if (page == "register") {
                                         Spacer(Modifier.height(12.dp))
                                         Field("Phone number (optional)", phone, { phone = it }, KeyboardType.Phone)
+                                        Spacer(Modifier.height(12.dp))
+                                        Field("Country (optional)", country, { country = it }, KeyboardType.Text)
+                                        Spacer(Modifier.height(12.dp))
+                                        Field("Birthday (YYYY-MM-DD, optional)", birthday, { birthday = it }, KeyboardType.Ascii)
                                     }
                                     Spacer(Modifier.height(12.dp))
                                     OutlinedTextField(
@@ -363,7 +369,8 @@ private fun FlopramNativeApp() {
                                                 try {
                                                     val payload = JSONObject().put("email", email.trim()).put("password", password)
                                                     val (token, returned) = if (page == "register") {
-                                                        payload.put("username", username.trim()).put("phone", phone.trim())
+                                                        payload.put("username", username.trim()).put("phone", phone.trim()).put("country", country.trim())
+                                                        if (birthday.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) payload.put("dateOfBirth", birthday + "T00:00:00.000Z")
                                                         api.authenticate("register", payload)
                                                     } else api.authenticate("login", payload)
                                                     val refreshed = api.profile(token)
