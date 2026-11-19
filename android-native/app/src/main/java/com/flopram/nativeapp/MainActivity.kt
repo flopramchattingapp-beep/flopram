@@ -590,6 +590,44 @@ private fun FlopramNativeApp() {
     }
 }
 
+
+private fun parseChats(array: JSONArray): List<NativeChat> = buildList {
+    for (i in 0 until array.length()) {
+        val item = array.optJSONObject(i) ?: continue
+        val id = item.optString("id")
+        if (id.isBlank()) continue
+        val members = item.optJSONArray("members")
+        val otherName = members?.optJSONObject(0)?.optString("username").orEmpty()
+        val title = item.optString("name").takeIf { it.isNotBlank() && it != "null" }
+            ?: otherName.takeIf { it.isNotBlank() } ?: "Conversation"
+        val last = item.optJSONObject("lastMessage")
+        val preview = last?.optString("text").orEmpty().ifBlank { "No messages yet" }
+        add(NativeChat(id, title, preview))
+    }
+}
+
+private fun parseMessages(array: JSONArray): List<NativeMessage> = buildList {
+    for (i in 0 until array.length()) {
+        val item = array.optJSONObject(i) ?: continue
+        val sender = item.optJSONObject("sender")
+        val text = item.optString("text").ifBlank { "[Attachment]" }
+        add(NativeMessage(
+            item.optString("id", "cached-$i"),
+            text,
+            sender?.optString("username").orEmpty().ifBlank { "Flopram user" },
+            item.optString("createdAt").take(16).replace("T", " ")
+        ))
+    }
+}
+
+private fun isDeviceOnline(context: Context): Boolean {
+    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val network = manager.activeNetwork ?: return false
+    val capabilities = manager.getNetworkCapabilities(network) ?: return false
+    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+}
+
 @Composable
 private fun BrandMark() {
     Box(
