@@ -166,6 +166,7 @@ router.get("/me", authenticate, async (req: AuthRequest, res: Response) => {
       where: { id: req.userId },
       select: {
         id: true, username: true, email: true, avatar: true, phone: true,
+        localeCountry: true, dateOfBirth: true,
         online: true, lastSeen: true, twoFactorEnabled: true, recoveryEmail: true,
         showReadReceipts: true, theme: true, securityNotifications: true,
         lastSeenVisibility: true, profilePicVisibility: true, aboutVisibility: true,
