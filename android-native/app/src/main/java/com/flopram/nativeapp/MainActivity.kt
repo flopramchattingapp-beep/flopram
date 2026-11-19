@@ -2,6 +2,10 @@ package com.flopram.nativeapp
 
 import android.os.Bundle
 import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import okhttp3.MultipartBody
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import androidx.compose.ui.platform.LocalContext
@@ -126,6 +130,24 @@ private class FlopramApi {
             }
         }
 
+    suspend fun uploadAvatar(token: String, context: Context, uri: Uri) = withContext(Dispatchers.IO) {
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw IllegalStateException("Could not read the selected image.")
+        val mediaType = (context.contentResolver.getType(uri) ?: "image/jpeg").toMediaType()
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("avatar", "profile-image", bytes.toRequestBody(mediaType))
+            .build()
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + "auth/avatar")
+            .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
+            .put(body).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                val json = JSONObject(response.body?.string().orEmpty().ifBlank { "{}" })
+                throw IllegalStateException(json.optString("error", "Profile photo upload failed."))
+            }
+        }
+    }
+
     suspend fun profile(token: String): Account = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(BuildConfig.API_BASE_URL + "auth/me")
@@ -153,6 +175,8 @@ private fun FlopramNativeApp() {
     var phone by remember { mutableStateOf("") }
     var country by remember { mutableStateOf("") }
     var birthday by remember { mutableStateOf("") }
+    var selectedAvatar by remember { mutableStateOf<Uri?>(null) }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { selectedAvatar = it }
     var password by remember { mutableStateOf("") }
     var twoFactorPin by remember { mutableStateOf("") }
     var resetToken by remember { mutableStateOf("") }
@@ -349,6 +373,10 @@ private fun FlopramNativeApp() {
                                         Field("Country (optional)", country, { country = it }, KeyboardType.Text)
                                         Spacer(Modifier.height(12.dp))
                                         Field("Birthday (YYYY-MM-DD, optional)", birthday, { birthday = it }, KeyboardType.Ascii)
+                                        Spacer(Modifier.height(12.dp))
+                                        OutlinedButton(onClick = { avatarPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                                            Text(if (selectedAvatar == null) "Choose profile photo (optional)" else "Profile photo selected")
+                                        }
                                     }
                                     Spacer(Modifier.height(12.dp))
                                     OutlinedTextField(
@@ -375,6 +403,7 @@ private fun FlopramNativeApp() {
                                                         if (birthday.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) payload.put("dateOfBirth", birthday + "T00:00:00.000Z")
                                                         api.authenticate("register", payload)
                                                     } else api.authenticate("login", payload)
+                                                    if (page == "register" && selectedAvatar != null) api.uploadAvatar(token, context, selectedAvatar!!)
                                                     val refreshed = api.profile(token)
                                                     sessionPrefs.edit().putString("access_token", token).apply()
                                                     account = if (refreshed.id.isNotBlank()) refreshed else returned
