@@ -54,6 +54,30 @@ export default function AdminPanel() {
     setLoading(false);
   }, []);
 
+  const loadBusinesses = useCallback(async (q?: string) => {
+    setLoading(true);
+    try { setBusinesses(await adminApi.businesses(q)); } catch (err: any) { showMsg(err.message || "Could not load businesses"); }
+    setLoading(false);
+  }, []);
+
+  const loadCommerce = useCallback(async () => {
+    setLoading(true);
+    try { setCommerce(await adminApi.commerce()); } catch (err: any) { showMsg(err.message || "Could not load commerce"); }
+    setLoading(false);
+  }, []);
+
+  const loadHealth = useCallback(async () => {
+    setLoading(true);
+    try { setHealth(await adminApi.healthSummary()); } catch (err: any) { showMsg(err.message || "Could not load platform health"); }
+    setLoading(false);
+  }, []);
+
+  const loadFeedback = useCallback(async () => {
+    setLoading(true);
+    try { setFeedback(await adminApi.feedback()); } catch (err: any) { showMsg(err.message || "Could not load support inbox"); }
+    setLoading(false);
+  }, []);
+
   useEffect(() => {
     if (tab === "stats") loadStats();
     else if (tab === "users") loadUsers();
