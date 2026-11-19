@@ -101,6 +101,17 @@ private class FlopramApi {
             }
         }
 
+    suspend fun saveBusinessProfile(token: String, payload: JSONObject) = withContext(Dispatchers.IO) {
+        val body = payload.toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + "auth/business-profile")
+            .header("Authorization", "Bearer $token").header("Content-Type", "application/json")
+            .put(body).build()
+        client.newCall(request).execute().use { response ->
+            val json = JSONObject(response.body?.string().orEmpty().ifBlank { "{}" })
+            if (!response.isSuccessful) throw IllegalStateException(json.optString("error", "Business profile could not be saved."))
+        }
+    }
+
     suspend fun requestPasswordReset(email: String) = postAuth("password-reset/request", JSONObject().put("email", email))
     suspend fun confirmPasswordReset(email: String, token: String, password: String) =
         postAuth("password-reset/confirm", JSONObject().put("email", email).put("token", token).put("password", password))
@@ -209,6 +220,11 @@ private fun FlopramNativeApp() {
     var country by remember { mutableStateOf("") }
     var birthday by remember { mutableStateOf("") }
     var selectedAvatar by remember { mutableStateOf<Uri?>(null) }
+    var businessName by remember { mutableStateOf("") }
+    var businessCategory by remember { mutableStateOf("") }
+    var businessDescription by remember { mutableStateOf("") }
+    var businessAddress by remember { mutableStateOf("") }
+    var businessWebsite by remember { mutableStateOf("") }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { selectedAvatar = it }
     var password by remember { mutableStateOf("") }
     var twoFactorPin by remember { mutableStateOf("") }
@@ -542,6 +558,18 @@ private fun FlopramNativeApp() {
                                         OutlinedButton(onClick = { avatarPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
                                             Text(if (selectedAvatar == null) "Choose profile photo (optional)" else "Profile photo selected")
                                         }
+                                        Spacer(Modifier.height(16.dp))
+                                        Text("BUSINESS PROFILE (OPTIONAL)", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                        Spacer(Modifier.height(8.dp))
+                                        Field("Business name", businessName, { businessName = it }, KeyboardType.Text)
+                                        Spacer(Modifier.height(10.dp))
+                                        Field("Business category", businessCategory, { businessCategory = it }, KeyboardType.Text)
+                                        Spacer(Modifier.height(10.dp))
+                                        Field("Business address", businessAddress, { businessAddress = it }, KeyboardType.Text)
+                                        Spacer(Modifier.height(10.dp))
+                                        Field("Business website (optional)", businessWebsite, { businessWebsite = it }, KeyboardType.Uri)
+                                        Spacer(Modifier.height(10.dp))
+                                        Field("Short business description", businessDescription, { businessDescription = it }, KeyboardType.Text)
                                     }
                                     Spacer(Modifier.height(12.dp))
                                     OutlinedTextField(
@@ -569,6 +597,12 @@ private fun FlopramNativeApp() {
                                                         api.authenticate("register", payload)
                                                     } else api.authenticate("login", payload)
                                                     if (page == "register" && selectedAvatar != null) api.uploadAvatar(token, context, selectedAvatar!!)
+                                                    if (page == "register" && businessName.isNotBlank()) {
+                                                        val business = JSONObject().put("businessName", businessName.trim())
+                                                            .put("category", businessCategory.trim()).put("description", businessDescription.trim())
+                                                            .put("address", businessAddress.trim()).put("website", businessWebsite.trim())
+                                                        api.saveBusinessProfile(token, business)
+                                                    }
                                                     val refreshed = api.profile(token)
                                                     sessionPrefs.edit().putString("access_token", token).apply()
                                                     account = if (refreshed.id.isNotBlank()) refreshed else returned
