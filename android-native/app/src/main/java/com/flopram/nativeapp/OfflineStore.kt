@@ -154,7 +154,7 @@ class OfflineStore(context: Context) : SQLiteOpenHelper(context, "flopram_offlin
     @Synchronized
     fun readMessages(chatId: String): JSONArray = JSONArray().also { result ->
         readableDatabase.rawQuery("SELECT payload FROM messages WHERE chatId = ? ORDER BY createdAt ASC", arrayOf(chatId)).use { cursor ->
-            while (cursor.moveToNext()) result.put(JSONObject(cursor.getString(0)))
+            while (cursor.moveToNext()) result.put(JSONObject(decrypt(cursor.getString(0))))
         }
     }
 }
