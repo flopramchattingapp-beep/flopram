@@ -12,6 +12,8 @@ model User {
   username  String   @unique
   email     String   @unique
   password  String
+  passwordResetTokenHash String?
+  passwordResetExpiresAt DateTime?
   avatar    String?
   phone     String?
   online    Boolean  @default(false)
