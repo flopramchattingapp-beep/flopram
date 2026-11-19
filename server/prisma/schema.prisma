@@ -92,6 +92,9 @@ model User {
   apiTokens             BusinessApiToken[]
   catalogCategories     CatalogCategory[]
   catalogItems          CatalogItem[]
+  inventoryMovements    InventoryMovement[]
+  businessCustomers     BusinessCustomer[] @relation("BusinessCustomerOwner")
+  customerProfiles      BusinessCustomer[] @relation("BusinessCustomerUser")
   cart                  Cart?
   orders                Order[]         @relation("OrderCustomer")
   ownedOrders           Order[]         @relation("OrderBusiness")
@@ -790,6 +793,11 @@ model CatalogItem {
   durationMinutes Int?
   imageUrl    String?
   isPublished Boolean  @default(false)
+  // Inventory is opt-in; null stock means not tracked.
+  sku                 String?
+  trackInventory      Boolean @default(false)
+  stockQuantity       Int?
+  lowStockThreshold   Int @default(5)
   position    Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -797,6 +805,7 @@ model CatalogItem {
   cartItems   CartItem[]
   orderItems  OrderItem[]
   bookings    Booking[]
+  inventoryMovements InventoryMovement[]
 
   @@index([ownerId])
   @@index([categoryId])
@@ -806,6 +815,46 @@ model CatalogItem {
 // grouped in the UI); a line is intent only — no reservation, no order,
 // no payment. Deleting a catalog item removes its lines (Cascade);
 // unpublished items keep their lines but read as unavailable.
+
+
+/// Auditable stock ledger. Quantities are signed deltas; the current
+/// CatalogItem.stockQuantity is the fast read model, updated in the same
+/// database transaction as each movement.
+model InventoryMovement {
+  id            String   @id @default(uuid())
+  ownerId       String
+  catalogItemId String
+  delta         Int
+  quantityAfter Int
+  reason        String
+  note          String?
+  createdAt     DateTime @default(now())
+  owner         User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  catalogItem   CatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, createdAt])
+  @@index([catalogItemId, createdAt])
+}
+
+/// A business's private CRM record for a Flopram customer. Customer
+/// details remain owned by the customer account; this stores only
+/// business-entered relationship notes and tags.
+model BusinessCustomer {
+  id           String   @id @default(uuid())
+  ownerId      String
+  customerId   String
+  notes        String?
+  tags         String[] @default([])
+  lastContactAt DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  owner        User     @relation("BusinessCustomerOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  customer     User     @relation("BusinessCustomerUser", fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([ownerId, customerId])
+  @@index([ownerId, updatedAt])
+  @@index([customerId])
+}
 
 model Cart {
   id        String   @id @default(uuid())
