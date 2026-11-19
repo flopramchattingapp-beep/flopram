@@ -10,6 +10,7 @@ import BusinessOrdersView from "@/components/BusinessOrdersView";
 import BusinessBookingsView from "@/components/BusinessBookingsView";
 import BusinessHoursEditor from "@/components/BusinessHoursEditor";
 import BusinessActivitySummary from "@/components/BusinessActivitySummary";
+import BusinessOperationsManager from "@/components/BusinessOperationsManager";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { BusinessPublic } from "@/lib/types";
 
@@ -171,6 +172,12 @@ export default function BusinessSetup({
         <h4 className="text-white text-sm font-semibold mb-1">Catalog</h4>
         <p className="text-gray-500 text-xs mb-2.5">Products and services customers can browse. Only published items appear publicly.</p>
         <CatalogManager />
+      </div>
+
+      <div className="pt-2 border-t border-gray-800">
+        <h4 className="text-white text-sm font-semibold mb-1">Inventory & customers</h4>
+        <p className="text-gray-500 text-xs mb-2.5">Track stock and maintain private customer notes and tags.</p>
+        <BusinessOperationsManager />
       </div>
 
       <div className="pt-2 border-t border-gray-800">
