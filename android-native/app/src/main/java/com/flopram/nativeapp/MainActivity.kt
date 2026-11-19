@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class Account(val id: String, val username: String, val email: String, val avatar: String?)
+private data class Account(val id: String, val username: String, val email: String, val avatar: String?, val country: String? = null, val birthday: String? = null)
 
 private fun secureSessionPreferences(context: Context) =
     EncryptedSharedPreferences.create(
@@ -88,7 +88,7 @@ private class FlopramApi {
                 val token = json.optString("token")
                 if (token.isBlank()) throw IllegalStateException("The server did not return a session token.")
                 val user = json.optJSONObject("user") ?: JSONObject()
-                token to Account(user.optString("id"), user.optString("username"), user.optString("email"), user.optString("avatar").takeIf { it.isNotBlank() && it != "null" })
+                token to Account(user.optString("id"), user.optString("username"), user.optString("email"), user.optString("avatar").takeIf { it.isNotBlank() && it != "null" }, user.optString("localeCountry").takeIf { it.isNotBlank() && it != "null" }, user.optString("dateOfBirth").takeIf { it.isNotBlank() && it != "null" })
             }
         }
 
@@ -136,7 +136,7 @@ private class FlopramApi {
             val raw = response.body?.string().orEmpty()
             val json = JSONObject(raw.ifBlank { "{}" })
             if (!response.isSuccessful) throw IllegalStateException("Signed in, but account details could not be refreshed.")
-            Account(json.optString("id"), json.optString("username"), json.optString("email"), json.optString("avatar").takeIf { it.isNotBlank() && it != "null" })
+            Account(json.optString("id"), json.optString("username"), json.optString("email"), json.optString("avatar").takeIf { it.isNotBlank() && it != "null" }, json.optString("localeCountry").takeIf { it.isNotBlank() && it != "null" }, json.optString("dateOfBirth").takeIf { it.isNotBlank() && it != "null" })
         }
     }
 }
@@ -201,6 +201,8 @@ private fun FlopramNativeApp() {
                             Spacer(Modifier.height(14.dp))
                             Text(account!!.username, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                             Text(account!!.email, color = Muted)
+                            account!!.country?.let { Text("Country: $it", color = Muted) }
+                            account!!.birthday?.take(10)?.let { Text("Birthday: $it", color = Muted) }
                         }
                     }
                     Spacer(Modifier.height(24.dp))
