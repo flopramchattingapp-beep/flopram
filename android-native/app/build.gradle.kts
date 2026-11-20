@@ -13,7 +13,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 40000
-        versionName = "4.0.0-native-preview"
+        versionName = "4.0.0"
         buildConfigField("String", "API_BASE_URL", "\"https://flopram.onrender.com/api/\"")
     }
 
