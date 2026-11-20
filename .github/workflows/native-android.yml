@@ -34,7 +34,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: "8.7"
-          gradle-user-home: /tmp/gradle-home-native
+          cache-disabled: true
       - name: Build debug APK
         run: gradle -p android :app:assembleDebug
       - uses: actions/upload-artifact@v4
