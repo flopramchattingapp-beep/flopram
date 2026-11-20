@@ -3,7 +3,3 @@ plugins {
     id("org.jetbrains.kotlin.android") version "2.0.21" apply false
     id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
 }
-
-tasks.register("wrapper") {
-    description = "Generates the Gradle wrapper. CI uses the Gradle 8.7 distribution via gradle/actions/setup-gradle."
-}
