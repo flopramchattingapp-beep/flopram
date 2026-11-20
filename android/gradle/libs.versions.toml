@@ -25,3 +25,4 @@ android-core-ktx = { group = "androidx.core", name = "core-ktx", version = "1.12
 android-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version = "2.6.2" }
 android-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version = "2.6.2" }
 android-appcompat = { group = "androidx.appcompat", name = "appcompat", version = "1.6.1" }
+android-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version = "2.7.7" }

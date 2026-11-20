@@ -39,5 +39,6 @@ dependencies {
     implementation(libs.android.lifecycle.runtime.ktx)
     implementation(libs.android.lifecycle.viewmodel.compose)
     implementation(libs.android.appcompat)
+    implementation(libs.android.navigation.compose)
     androidTestImplementation(libs.android.compose.ui.test.manifest)
 }
