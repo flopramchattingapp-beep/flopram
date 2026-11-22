@@ -59,9 +59,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class Account(val id: String, val username: String, val email: String, val avatar: String?, val country: String? = null, val birthday: String? = null)
-private data class NativeChat(val id: String, val title: String, val preview: String)
-private data class NativeMessage(val id: String, val text: String, val sender: String, val time: String)
+internal data class Account(val id: String, val username: String, val email: String, val avatar: String?, val country: String? = null, val birthday: String? = null)
+internal data class NativeChat(val id: String, val title: String, val preview: String)
+internal data class NativeMessage(val id: String, val text: String, val sender: String, val time: String)
 
 private fun secureSessionPreferences(context: Context) =
     EncryptedSharedPreferences.create(
