@@ -89,11 +89,12 @@ router.post(
 
       if (req.file) {
         data.mediaUrl = getUploadedFileUrl(req.file);
-        data.mediaType = req.file.mimetype.startsWith("image/")
-          ? "image"
-          : req.file.mimetype.startsWith("video/")
-          ? "video"
-          : null;
+        const mimeType = (req.file.mimetype || "").split(";")[0].toLowerCase();
+        const extension = req.file.originalname.split(".").pop()?.toLowerCase() || "";
+        const videoExtensions = new Set(["mp4", "m4v", "mov", "webm", "3gp", "3gpp", "3g2", "mkv", "avi", "mpeg", "mpg"]);
+        const imageExtensions = new Set(["jpg", "jpeg", "png", "webp", "gif", "heic", "heif"]);
+        data.mediaType = mimeType.startsWith("image/") || imageExtensions.has(extension) ? "image" : mimeType.startsWith("video/") || videoExtensions.has(extension) ? "video" : null;
+        if (!data.mediaType) return res.status(415).json({ error: "Unsupported status media type" });
       }
 
       const status = await prisma.status.create({

@@ -208,6 +208,7 @@ export default function FlopramShell(props: FlopramShellProps) {
   const [tab, setTab] = useState<Destination>("home");
   const [secondary, setSecondary] = useState<SecondaryView | null>(null);
   const [gridOpen, setGridOpen] = useState(false);
+  const [statusViewerOpen, setStatusViewerOpen] = useState(false);
   // Edge-swipe-to-back: drag offset while the finger is down.
   const [edgeDx, setEdgeDx] = useState(0);
   const edgeStart = useRef<{ x: number; y: number } | null>(null);
@@ -589,7 +590,7 @@ export default function FlopramShell(props: FlopramShellProps) {
             )}
             {secondary === null && tab === "updates" && (
               <Suspense fallback={<PanelFallback />}>
-                <StatusPanel chats={chats} onReplyToStatus={props.onReplyToStatus} />
+                <StatusPanel chats={chats} onReplyToStatus={props.onReplyToStatus} onViewerChange={setStatusViewerOpen} />
               </Suspense>
             )}
             {secondary === null && tab === "you" && (
@@ -639,7 +640,7 @@ export default function FlopramShell(props: FlopramShellProps) {
         </div>
 
         {/* Floating dock */}
-        <FloatingDock
+        {!statusViewerOpen && <FloatingDock
           tone="blue"
           activeId={
             secondary === "settings" || secondary === "files" || secondary === "payments"
@@ -674,7 +675,7 @@ export default function FlopramShell(props: FlopramShellProps) {
               if (id === "calls" || id === "assistant") openSecondary(id);
               else goTab(id as Destination);
             }}
-        />
+        />}
 
         {/* Secondary destinations */}
         {gridOpen && (

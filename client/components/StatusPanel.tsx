@@ -11,6 +11,7 @@ import StatusCreator from "./StatusCreator";
 
 interface StatusPanelProps {
   chats?: Chat[];
+  onViewerChange?: (open: boolean) => void;
   onReplyToStatus?: (
     statusUserId: string,
     statusUsername: string,
@@ -20,7 +21,7 @@ interface StatusPanelProps {
   ) => void;
 }
 
-export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps) {
+export default function StatusPanel({ chats, onReplyToStatus, onViewerChange }: StatusPanelProps) {
   const { user } = useAuth();
   const [groups, setGroups] = useState<StatusGroup[]>([]);
   const [viewQueue, setViewQueue] = useState<StatusGroup[] | null>(null);
@@ -84,6 +85,11 @@ export default function StatusPanel({ chats, onReplyToStatus }: StatusPanelProps
 
   const myStatus = groups.find((g) => g.userId === user?.id);
   const otherGroups = groups.filter((g) => g.userId !== user?.id);
+
+  useEffect(() => {
+    onViewerChange?.(viewQueue !== null);
+    return () => onViewerChange?.(false);
+  }, [viewQueue, onViewerChange]);
 
   const openQueue = (queue: StatusGroup[], start: number) => {
     setViewQueue(queue);
