@@ -9,6 +9,8 @@ interface StatusCreatorProps {
 }
 
 const COLORS = ["#16a34a", "#2563eb", "#dc2626", "#9333ea", "#ea580c", "#0891b2", "#c026d3", "#000000"];
+const VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "webm", "3gp", "3gpp", "3g2", "mkv", "avi", "mpeg", "mpg"]);
+const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "heic", "heif"]);
 
 /**
  * WhatsApp-style status composer:
@@ -35,14 +37,16 @@ export default function StatusCreator({ onCreated, onClose }: StatusCreatorProps
 
   const acceptFiles = (list: FileList | null) => {
     if (!list) return;
-    const media = Array.from(list).filter(
-      (f) => f.type.startsWith("image/") || f.type.startsWith("video/")
-    );
+    const media = Array.from(list).filter((file) => {
+      const extension = file.name.split(".").pop()?.toLowerCase() || "";
+      return file.type.startsWith("image/") || file.type.startsWith("video/") || VIDEO_EXTENSIONS.has(extension) || IMAGE_EXTENSIONS.has(extension);
+    });
     if (!media.length) return;
     // Cap the batch: 10 statuses per post keeps uploads snappy.
     setFiles(media.slice(0, 10));
     const first = media[0];
-    setPreviewIsVideo(first.type.startsWith("video/"));
+    const firstExtension = first.name.split(".").pop()?.toLowerCase() || "";
+    setPreviewIsVideo(first.type.startsWith("video/") || VIDEO_EXTENSIONS.has(firstExtension));
     setPreviewUrl(URL.createObjectURL(first));
   };
 
