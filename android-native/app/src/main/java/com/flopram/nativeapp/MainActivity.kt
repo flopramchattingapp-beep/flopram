@@ -306,7 +306,63 @@ private fun FlopramNativeApp() {
                 FlopramMainShell(
                     account = account!!,
                     chats = chats,
+                    selectedChat = selectedChat,
+                    messages = messages,
+                    pendingMessages = pendingMessages,
+                    messageDraft = messageDraft,
+                    busy = busy,
                     chatError = chatError,
+                    onMessageDraft = { messageDraft = it },
+                    onBackFromChat = { selectedChat = null; chatError = null },
+                    onSendMessage = {
+                        val currentChat = selectedChat
+                        val textToSend = messageDraft.trim()
+                        val token = sessionPrefs.getString("access_token", null)
+                        if (currentChat != null && textToSend.isNotBlank()) {
+                            if (!isDeviceOnline(context)) {
+                                offlineStore.queueMessage(currentChat.id, textToSend)
+                                pendingMessages = offlineStore.pendingForChat(currentChat.id)
+                                messageDraft = ""
+                                chatError = "Saved on this device. It has not been sent yet."
+                            } else if (token != null) {
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        api.sendMessage(token, currentChat.id, textToSend)
+                                        val fresh = api.getMessages(token, currentChat.id)
+                                        offlineStore.cacheMessages(currentChat.id, fresh)
+                                        messages = parseMessages(fresh)
+                                        messageDraft = ""
+                                        chatError = null
+                                    } catch (e: Exception) {
+                                        chatError = e.message ?: "Message could not be sent."
+                                    } finally { busy = false }
+                                }
+                            }
+                        }
+                    },
+                    onRetryPending = {
+                        val currentChat = selectedChat
+                        val token = sessionPrefs.getString("access_token", null)
+                        if (currentChat != null && token != null && pendingMessages.isNotEmpty()) {
+                            scope.launch {
+                                busy = true
+                                try {
+                                    pendingMessages.toList().forEach { item ->
+                                        api.sendMessage(token, currentChat.id, item.optString("text"))
+                                        offlineStore.removePending(item.optString("id"))
+                                    }
+                                    val fresh = api.getMessages(token, currentChat.id)
+                                    offlineStore.cacheMessages(currentChat.id, fresh)
+                                    messages = parseMessages(fresh)
+                                    pendingMessages = offlineStore.pendingForChat(currentChat.id)
+                                    chatError = null
+                                } catch (e: Exception) {
+                                    chatError = e.message ?: "Some queued messages could not be sent."
+                                } finally { busy = false }
+                            }
+                        }
+                    },
                     onOpenChat = { selectedChat = it; chatError = null },
                     onRefreshChats = {
                         scope.launch {
