@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONObject
 
 private enum class MainTab(val title: String) {
     HOME("Home"), CHATS("Chats"), UPDATES("Updates"), CHANNELS("Channels"),
@@ -34,7 +35,16 @@ private enum class MainTab(val title: String) {
 internal fun FlopramMainShell(
     account: Account,
     chats: List<NativeChat>,
+    selectedChat: NativeChat?,
+    messages: List<NativeMessage>,
+    pendingMessages: List<JSONObject>,
+    messageDraft: String,
+    busy: Boolean,
     chatError: String?,
+    onMessageDraft: (String) -> Unit,
+    onBackFromChat: () -> Unit,
+    onSendMessage: () -> Unit,
+    onRetryPending: () -> Unit,
     onOpenChat: (NativeChat) -> Unit,
     onRefreshChats: () -> Unit,
     onSignOut: () -> Unit
@@ -87,7 +97,21 @@ internal fun FlopramMainShell(
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (tab) {
+            if (selectedChat != null) {
+                ConversationScreen(
+                    account = account,
+                    chat = selectedChat,
+                    messages = messages,
+                    pendingMessages = pendingMessages,
+                    draft = messageDraft,
+                    busy = busy,
+                    error = chatError,
+                    onDraft = onMessageDraft,
+                    onBack = onBackFromChat,
+                    onSend = onSendMessage,
+                    onRetryPending = onRetryPending
+                )
+            } else when (tab) {
                 MainTab.HOME -> HomeScreen(account, chats.size, onTab = { tab = it })
                 MainTab.CHATS -> ChatsScreen(
                     chats = visibleChats,
@@ -129,7 +153,101 @@ internal fun FlopramMainShell(
             }
         }
 
-        BottomNavigationBar(tab = tab, onSelect = { tab = it })
+        if (selectedChat == null) BottomNavigationBar(tab = tab, onSelect = { tab = it })
+    }
+}
+
+@Composable
+private fun ConversationScreen(
+    account: Account,
+    chat: NativeChat,
+    messages: List<NativeMessage>,
+    pendingMessages: List<JSONObject>,
+    draft: String,
+    busy: Boolean,
+    error: String?,
+    onDraft: (String) -> Unit,
+    onBack: () -> Unit,
+    onSend: () -> Unit,
+    onRetryPending: () -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
+            Column(Modifier.weight(1f)) {
+                Text(chat.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (chat.isGroup) "Group conversation" else "Conversation", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+            }
+            IconButton(onClick = { }) { Icon(Icons.Filled.MoreHoriz, contentDescription = "Conversation options", tint = FlopramPalette.textSecondary) }
+        }
+        error?.let { Text(it, color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (messages.isEmpty() && pendingMessages.isEmpty()) {
+                item {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+                        Text("Start the conversation", color = FlopramPalette.textSecondary)
+                    }
+                }
+            }
+            items(messages, key = { it.id }) { message ->
+                val mine = message.sender.equals(account.username, ignoreCase = true)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                    Column(
+                        Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp))
+                            .background(if (mine) Color(0xFF174C83) else Color(0xFF151F31))
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        if (!mine && chat.isGroup) Text(message.sender, color = FlopramPalette.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(message.text, color = Color.White, fontSize = 15.sp)
+                        Text(message.time, color = Color(0xFFB8C8DD), fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
+                    }
+                }
+            }
+            items(pendingMessages, key = { it.optString("id") }) { pending ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Text(
+                        "Waiting to send: " + pending.optString("text"),
+                        color = Color(0xFFFFD48A),
+                        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF352B19)).padding(12.dp)
+                    )
+                }
+            }
+        }
+        if (pendingMessages.isNotEmpty()) {
+            TextButton(onClick = onRetryPending, modifier = Modifier.align(Alignment.End)) { Text("Retry pending messages") }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = onDraft,
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Message", color = FlopramPalette.textSecondary) },
+                shape = RoundedCornerShape(24.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                    focusedBorderColor = FlopramPalette.primary, unfocusedBorderColor = FlopramPalette.divider
+                )
+            )
+            Spacer(Modifier.width(8.dp))
+            IconButton(
+                onClick = onSend,
+                enabled = draft.isNotBlank() && !busy,
+                modifier = Modifier.size(50.dp).clip(CircleShape).background(FlopramPalette.primary)
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                else Icon(Icons.Filled.Send, contentDescription = "Send message", tint = Color.White)
+            }
+        }
     }
 }
 
