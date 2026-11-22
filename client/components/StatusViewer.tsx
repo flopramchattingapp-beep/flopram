@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { StatusGroup } from "@/lib/types";
-import { X, Eye, Send, Heart, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
+import { X, Eye, Send, Heart, Trash2, ChevronLeft, ChevronRight, Volume2, VolumeX } from "lucide-react";
 import { statusApi, groupStatusApi } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/media";
 import { enterImmersive, exitImmersive } from "@/lib/keepAlive";
@@ -61,6 +61,7 @@ export default function StatusViewer({
   // Real media duration for video statuses (a 30s clip used to be cut off
   // after the fixed 5s slide timer). Photos/text keep the 5s default.
   const [videoDuration, setVideoDuration] = useState<number | null>(null);
+  const [videoMuted, setVideoMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const group = queue[gIdx];
@@ -280,7 +281,7 @@ export default function StatusViewer({
                 src={resolveMediaUrl(currentStatus.mediaUrl)}
                 className="w-full h-full object-contain"
                 autoPlay
-                muted
+                muted={videoMuted}
                 playsInline
                 onLoadedMetadata={(e) => {
                   const d = e.currentTarget.duration;
@@ -344,6 +345,12 @@ export default function StatusViewer({
             </button>
           </span>
         </div>
+
+        {currentStatus.mediaType === "video" && (
+          <button type="button" onClick={(e) => { e.stopPropagation(); const nextMuted = !videoMuted; setVideoMuted(nextMuted); const video = videoRef.current; if (video) { video.muted = nextMuted; if (!nextMuted) void video.play().catch(() => {}); } }} className="absolute top-16 right-4 z-20 p-2.5 rounded-full bg-black/55 text-white border border-white/15" aria-label={videoMuted ? "Turn video sound on" : "Mute video"} title={videoMuted ? "Turn sound on" : "Mute video"}>
+            {videoMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+          </button>
+        )}
 
         {queue.length > 1 && (
           <>
