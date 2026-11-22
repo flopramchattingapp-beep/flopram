@@ -1,0 +1,48 @@
+name: Publish native Android preview to Flopram downloads
+
+on:
+  push:
+    branches:
+      - publish-native-preview-web-20261122
+    paths:
+      - .github/workflows/publish-native-preview.yml
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out production branch
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Download the verified native preview artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 45058909016 \
+            --repo mark-erick/flopram \
+            --name flopram-native-android-preview \
+            --dir /tmp/flopram-native-preview
+          test -s /tmp/flopram-native-preview/Flopram-native-Android-preview.apk
+
+      - name: Bring in the download-page preview link
+        run: |
+          git fetch origin publish-native-preview-web-20261122
+          git checkout origin/publish-native-preview-web-20261122 -- client/app/download/page.tsx
+          mkdir -p client/public/downloads
+          cp /tmp/flopram-native-preview/Flopram-native-Android-preview.apk client/public/downloads/Flopram-native-Android-preview.apk
+          test -s client/public/downloads/Flopram-native-Android-preview.apk
+
+      - name: Publish download page and APK to production branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add client/app/download/page.tsx client/public/downloads/Flopram-native-Android-preview.apk
+          git commit -m "feat(downloads): publish native Android test preview"
+          git push origin HEAD:master
