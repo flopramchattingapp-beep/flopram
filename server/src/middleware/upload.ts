@@ -57,8 +57,12 @@ const fileFilter = (
     "application/zip",
     "text/plain",
   ];
-  const mimeType = file.mimetype.split(";")[0].toLowerCase();
-  if (allowedTypes.includes(mimeType)) {
+  const mimeType = (file.mimetype || "").split(";")[0].toLowerCase();
+  const extension = path.extname(file.originalname).slice(1).toLowerCase();
+  const videoExtensions = new Set(["mp4", "m4v", "mov", "webm", "3gp", "3gpp", "3g2", "mkv", "avi", "mpeg", "mpg"]);
+  const imageExtensions = new Set(["jpg", "jpeg", "png", "webp", "gif", "heic", "heif"]);
+  const extensionMatchesMedia = videoExtensions.has(extension) || imageExtensions.has(extension);
+  if (allowedTypes.includes(mimeType) || extensionMatchesMedia) {
     cb(null, true);
   } else {
     cb(new Error("File type not allowed"));
