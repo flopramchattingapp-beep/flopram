@@ -2,7 +2,9 @@ name: Native Android Preview
 
 on:
   push:
-    branches: [ "feat/native-android-rebuild-20261120" ]
+    branches:
+      - "feat/native-android-rebuild-20261120"
+      - "feat/native-flopram-experience-20261122"
     paths:
       - "android-native/**"
       - ".github/workflows/native-android-preview.yml"
