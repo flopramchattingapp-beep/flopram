@@ -311,21 +311,21 @@ export default function DownloadPage() {
           })}
         </div>
 
-        {/* Native Android test preview — separate from the stable public release. */}
-        <section className="mt-6 rounded-2xl border border-amber-400/20 bg-amber-400/[0.04] p-5">
+        {/* Native Android rebuild: do not expose the previous preview as the current build. */}
+        <section className="mt-6 rounded-2xl border border-sky-400/20 bg-sky-400/[0.04] p-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-              <div className="text-xs font-semibold uppercase tracking-wider text-amber-300">Android • Test preview</div>
-              <h2 className="mt-1 text-base font-semibold text-white">Native Flopram preview v4.0.0</h2>
+              <div className="text-xs font-semibold uppercase tracking-wider text-sky-300">Android • Native rebuild</div>
+              <h2 className="mt-1 text-base font-semibold text-white">A new native Flopram app is in development</h2>
               <p className="mt-1 max-w-2xl text-xs leading-5 text-white/50">
-                Early native-app build for testing. Some features are incomplete. Keep your stable Flopram installation;
-                this preview may not install over it because it can use a different signing key.
+                We are rebuilding Flopram as a fully native Android experience. The earlier test APK is outdated and is
+                intentionally not offered here. The new APK will appear on this page after feature checks, device testing,
+                and release-signing verification are complete. Your existing stable installation remains separate.
               </p>
             </div>
-            <a href="/downloads/Flopram-native-Android-preview.apk"
-              className="shrink-0 rounded-xl bg-amber-300 px-5 py-3 text-center text-sm font-semibold text-black hover:bg-amber-200">
-              Download test APK
-            </a>
+            <span className="shrink-0 rounded-xl border border-sky-300/20 bg-sky-300/10 px-5 py-3 text-center text-sm font-semibold text-sky-200">
+              In development
+            </span>
           </div>
         </section>
 
