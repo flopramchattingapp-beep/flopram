@@ -303,117 +303,37 @@ private fun FlopramNativeApp() {
             Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101D37), Navy, Color(0xFF070A12))))
         ) {
             if (account != null) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            BrandMark()
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(if (selectedChat == null) "Flopram" else selectedChat!!.title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                                Text(if (selectedChat == null) "Your conversations" else "Conversation", color = Muted, fontSize = 12.sp)
-                            }
-                        }
-                        TextButton(onClick = {
-                            sessionPrefs.edit().clear().apply()
-                            offlineStore.clearAll()
-                            account = null; selectedChat = null; chats = emptyList(); messages = emptyList(); pendingMessages = emptyList(); page = "welcome"; password = ""; email = ""
-                        }) { Text("Sign out") }
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    if (selectedChat == null) {
-                        Text("Hello, ${account!!.username}", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                        Text(account!!.email, color = Muted)
-                        account!!.country?.let { Text("Country: $it", color = Muted, fontSize = 12.sp) }
-                        account!!.birthday?.take(10)?.let { Text("Birthday: $it", color = Muted, fontSize = 12.sp) }
-                        Spacer(Modifier.height(18.dp))
-                        Text("CHATS", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                        chatError?.let { Text(it, color = Muted, fontSize = 12.sp) }
-                        if (chats.isEmpty()) Text("No saved conversations yet. Your chats will appear here.", color = Muted)
-                        chats.forEach { chat ->
-                            Card(onClick = { selectedChat = chat; chatError = null }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                                Column(Modifier.padding(16.dp)) {
-                                    Text(chat.title, fontWeight = FontWeight.Bold)
-                                    Text(chat.preview.ifBlank { "No messages yet" }, color = Muted, maxLines = 1)
-                                }
-                            }
-                        }
-                        OutlinedButton(onClick = {
-                            scope.launch {
-                                val token = sessionPrefs.getString("access_token", null)
-                                if (token != null) try {
-                                    val fresh = api.getChats(token); offlineStore.cacheChats(fresh); chats = parseChats(fresh); chatError = null
-                                } catch (_: Exception) { chatError = "Could not refresh. Saved chats remain available." }
-                            }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Refresh conversations") }
-                    } else {
-                        TextButton(onClick = { selectedChat = null; chatError = null }) { Text("← All chats") }
-                        chatError?.let { Text(it, color = Muted, fontSize = 12.sp) }
-                        if (messages.isEmpty()) Text("No cached messages in this conversation yet.", color = Muted)
-                        messages.forEach { message ->
-                            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                                Column(Modifier.padding(12.dp)) {
-                                    Text(message.sender, color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    Text(message.text, color = Color.White)
-                                    Text(message.time, color = Muted, fontSize = 10.sp)
-                                }
-                            }
-                        }
-                        pendingMessages.forEach { pending ->
-                            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF352B19)), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                                Text("Waiting to send: ${pending.optString("text")}", modifier = Modifier.padding(12.dp), color = Color.White)
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        OutlinedTextField(value = messageDraft, onValueChange = { messageDraft = it }, label = { Text("Message") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
-                        Spacer(Modifier.height(8.dp))
-                        Button(enabled = messageDraft.isNotBlank(), onClick = {
-                            val textToSend = messageDraft.trim()
-                            val chatId = selectedChat!!.id
+                FlopramMainShell(
+                    account = account!!,
+                    chats = chats,
+                    chatError = chatError,
+                    onOpenChat = { selectedChat = it; chatError = null },
+                    onRefreshChats = {
+                        scope.launch {
                             val token = sessionPrefs.getString("access_token", null)
-                            if (!isDeviceOnline(context)) {
-                                offlineStore.queueMessage(chatId, textToSend)
-                                pendingMessages = offlineStore.pendingForChat(chatId)
-                                messageDraft = ""
-                                chatError = "Saved on this device. It has not been sent yet."
-                            } else if (token != null) {
-                                busy = true
-                                scope.launch {
-                                    try {
-                                        api.sendMessage(token, chatId, textToSend)
-                                        val fresh = api.getMessages(token, chatId)
-                                        offlineStore.cacheMessages(chatId, fresh)
-                                        messages = parseMessages(fresh)
-                                        messageDraft = ""; chatError = null
-                                    } catch (e: Exception) {
-                                        chatError = e.message ?: "Message could not be sent."
-                                    } finally { busy = false }
-                                }
+                            if (token != null) try {
+                                val fresh = api.getChats(token)
+                                offlineStore.cacheChats(fresh)
+                                chats = parseChats(fresh)
+                                chatError = null
+                            } catch (_: Exception) {
+                                chatError = "Could not refresh. Saved chats remain available."
                             }
-                        }, modifier = Modifier.fillMaxWidth()) {
-                            if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Send")
                         }
-                        if (pendingMessages.isNotEmpty()) {
-                            OutlinedButton(enabled = isDeviceOnline(context), onClick = {
-                                val token = sessionPrefs.getString("access_token", null) ?: return@OutlinedButton
-                                scope.launch {
-                                    busy = true
-                                    try {
-                                        pendingMessages.toList().forEach { item ->
-                                            api.sendMessage(token, selectedChat!!.id, item.optString("text"))
-                                            offlineStore.removePending(item.optString("id"))
-                                        }
-                                        val fresh = api.getMessages(token, selectedChat!!.id)
-                                        offlineStore.cacheMessages(selectedChat!!.id, fresh)
-                                        messages = parseMessages(fresh)
-                                        pendingMessages = offlineStore.pendingForChat(selectedChat!!.id)
-                                        chatError = null
-                                    } catch (e: Exception) { chatError = e.message ?: "Some queued messages could not be sent." }
-                                    finally { busy = false }
-                                }
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Send saved messages") }
-                        }
+                    },
+                    onSignOut = {
+                        sessionPrefs.edit().clear().apply()
+                        offlineStore.clearAll()
+                        account = null
+                        selectedChat = null
+                        chats = emptyList()
+                        messages = emptyList()
+                        pendingMessages = emptyList()
+                        page = "welcome"
+                        password = ""
+                        email = ""
                     }
-                }
+                )
             } else {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 36.dp),
