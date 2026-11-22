@@ -43,9 +43,17 @@ internal fun FlopramMainShell(
     var query by remember { mutableStateOf("") }
     var chatFilter by remember { mutableStateOf("All") }
     val visibleChats = remember(chats, query, chatFilter) {
-        chats.filter {
-            query.isBlank() || it.title.contains(query, true) || it.preview.contains(query, true)
-        }
+        chats.filter { chat ->
+            val matchesQuery = query.isBlank() || chat.title.contains(query, true) || chat.preview.contains(query, true)
+            val matchesFilter = when (chatFilter) {
+                "Unread" -> chat.unreadCount > 0
+                "Groups" -> chat.isGroup
+                "Archived" -> chat.isArchived
+                "Contacts" -> !chat.isGroup && !chat.isArchived
+                else -> !chat.isArchived
+            }
+            matchesQuery && matchesFilter
+        }.sortedWith(compareByDescending<NativeChat> { it.unreadCount > 0 }.thenByDescending { it.updatedAt })
     }
 
     Column(
