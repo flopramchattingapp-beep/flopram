@@ -166,6 +166,8 @@ private class FlopramApi {
 
     suspend fun getChats(token: String): JSONArray = getArray(token, "chats/")
     suspend fun getMessages(token: String, chatId: String): JSONArray = getArray(token, "messages/$chatId")
+    suspend fun getCallHistory(token: String): JSONArray = getArray(token, "calls")
+    suspend fun getUsers(token: String): JSONArray = getArray(token, "chats/users")
 
     private suspend fun getArray(token: String, path: String): JSONArray = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(BuildConfig.API_BASE_URL + path)
@@ -236,6 +238,9 @@ private fun FlopramNativeApp() {
     var error by remember { mutableStateOf<String?>(null) }
     var account by remember { mutableStateOf<Account?>(null) }
     var chats by remember { mutableStateOf(listOf<NativeChat>()) }
+    var callHistory by remember { mutableStateOf(listOf<NativeCallRecord>()) }
+    var contacts by remember { mutableStateOf(listOf<NativeContact>()) }
+    var callsLoadError by remember { mutableStateOf<String?>(null) }
     var selectedChat by remember { mutableStateOf<NativeChat?>(null) }
     var messages by remember { mutableStateOf(listOf<NativeMessage>()) }
     var pendingMessages by remember { mutableStateOf(listOf<JSONObject>()) }
@@ -280,6 +285,21 @@ private fun FlopramNativeApp() {
         }
     }
 
+    LaunchedEffect(account?.id) {
+        val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
+        try {
+            callHistory = parseCallHistory(api.getCallHistory(token), account?.id.orEmpty())
+            callsLoadError = null
+        } catch (e: Exception) {
+            callsLoadError = e.message ?: "Could not load call history."
+        }
+        try {
+            contacts = parseContacts(api.getUsers(token), account?.id.orEmpty())
+        } catch (e: Exception) {
+            if (callsLoadError == null) callsLoadError = e.message ?: "Could not load contacts."
+        }
+    }
+
     LaunchedEffect(selectedChat?.id) {
         val chat = selectedChat ?: return@LaunchedEffect
         val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
@@ -307,6 +327,9 @@ private fun FlopramNativeApp() {
                     account = account!!,
                     chats = chats,
                     selectedChat = selectedChat,
+                    callHistory = callHistory,
+                    contacts = contacts,
+                    callsLoadError = callsLoadError,
                     messages = messages,
                     pendingMessages = pendingMessages,
                     messageDraft = messageDraft,
@@ -644,6 +667,45 @@ private fun parseChats(array: JSONArray): List<NativeChat> = buildList {
         val updatedAt = item.optString("updatedAt", last?.optString("createdAt").orEmpty())
         val avatar = item.optString("avatar").takeIf { it.isNotBlank() && it != "null" }
         add(NativeChat(id, title, preview, unread, isGroup, isArchived, updatedAt, avatar))
+    }
+}
+
+private fun parseCallHistory(array: JSONArray, currentUserId: String): List<NativeCallRecord> = buildList {
+    for (i in 0 until array.length()) {
+        val item = array.optJSONObject(i) ?: continue
+        val callerId = item.optString("callerId")
+        val outgoing = callerId == currentUserId
+        val peer = item.optJSONObject(if (outgoing) "callee" else "caller") ?: JSONObject()
+        val peerId = peer.optString("id")
+        if (peerId.isBlank()) continue
+        add(
+            NativeCallRecord(
+                id = item.optString("id", "call-$i"),
+                peerId = peerId,
+                peerName = peer.optString("username").ifBlank { "Flopram user" },
+                peerAvatar = peer.optString("avatar").takeIf { it.isNotBlank() && it != "null" },
+                type = if (item.optString("type") == "video") CallMediaType.VIDEO else CallMediaType.VOICE,
+                status = item.optString("status", "missed"),
+                durationSeconds = if (item.isNull("duration")) null else item.optInt("duration"),
+                outgoing = outgoing,
+                createdAt = item.optString("createdAt")
+            )
+        )
+    }
+}
+
+private fun parseContacts(array: JSONArray, currentUserId: String): List<NativeContact> = buildList {
+    for (i in 0 until array.length()) {
+        val item = array.optJSONObject(i) ?: continue
+        val id = item.optString("id")
+        val username = item.optString("username")
+        if (id.isBlank() || id == currentUserId || username.isBlank()) continue
+        add(NativeContact(
+            id = id,
+            username = username,
+            avatar = item.optString("avatar").takeIf { it.isNotBlank() && it != "null" },
+            online = item.optBoolean("online", false)
+        ))
     }
 }
 
