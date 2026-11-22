@@ -1,0 +1,505 @@
+package com.flopram.nativeapp
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private enum class MainTab(val title: String) {
+    HOME("Home"), CHATS("Chats"), UPDATES("Updates"), CHANNELS("Channels"),
+    CALLS("Calls"), COMMUNITIES("Communities"), AI("AI"), YOU("You")
+}
+
+@Composable
+internal fun FlopramMainShell(
+    account: Account,
+    chats: List<NativeChat>,
+    chatError: String?,
+    onOpenChat: (NativeChat) -> Unit,
+    onRefreshChats: () -> Unit,
+    onSignOut: () -> Unit
+) {
+    var tab by remember { mutableStateOf(MainTab.HOME) }
+    var query by remember { mutableStateOf("") }
+    var chatFilter by remember { mutableStateOf("All") }
+    val visibleChats = remember(chats, query, chatFilter) {
+        chats.filter {
+            query.isBlank() || it.title.contains(query, true) || it.preview.contains(query, true)
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(
+                listOf(Color(0xFF0B1427), Color(0xFF050811), Color(0xFF03050A))
+            )
+        )
+    ) {
+        if (tab != MainTab.HOME) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 18.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))),
+                    contentAlignment = Alignment.Center
+                ) { Text("F", color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp) }
+                Spacer(Modifier.width(12.dp))
+                Text("Flopram", color = FlopramPalette.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { tab = MainTab.YOU }) {
+                    Icon(Icons.Filled.GridView, contentDescription = "Open profile and settings", tint = FlopramPalette.textSecondary)
+                }
+                Box(
+                    Modifier.size(42.dp).clip(CircleShape).background(FlopramPalette.elevatedSurface),
+                    contentAlignment = Alignment.Center
+                ) { Text(account.username.take(1).uppercase(), color = FlopramPalette.textPrimary, fontWeight = FontWeight.Bold) }
+            }
+        }
+
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (tab) {
+                MainTab.HOME -> HomeScreen(account, chats.size, onTab = { tab = it })
+                MainTab.CHATS -> ChatsScreen(
+                    chats = visibleChats,
+                    query = query,
+                    onQuery = { query = it },
+                    filter = chatFilter,
+                    onFilter = { chatFilter = it },
+                    chatError = chatError,
+                    onRefresh = onRefreshChats,
+                    onOpenChat = onOpenChat
+                )
+                MainTab.UPDATES -> EmptyFeatureScreen(
+                    title = "Status",
+                    subtitle = "Share a moment with your contacts.",
+                    emptyTitle = "No recent updates",
+                    emptySubtitle = "Status updates from contacts appear here.",
+                    action = "Add status",
+                    icon = Icons.Filled.Add
+                )
+                MainTab.CHANNELS -> ChannelsScreen()
+                MainTab.CALLS -> CallsScreen()
+                MainTab.COMMUNITIES -> EmptyFeatureScreen(
+                    title = "Communities",
+                    subtitle = "Bring groups together around shared interests.",
+                    emptyTitle = "No communities yet",
+                    emptySubtitle = "Communities you join or create will appear here.",
+                    action = "Explore communities",
+                    icon = Icons.Filled.Groups
+                )
+                MainTab.AI -> EmptyFeatureScreen(
+                    title = "Flopram AI",
+                    subtitle = "Your assistant for ideas, writing and everyday tasks.",
+                    emptyTitle = "Assistant",
+                    emptySubtitle = "Connect the Flopram AI service to start a conversation.",
+                    action = null,
+                    icon = Icons.Filled.AutoAwesome
+                )
+                MainTab.YOU -> ProfileScreen(account, onSignOut)
+            }
+        }
+
+        BottomNavigationBar(tab = tab, onSelect = { tab = it })
+    }
+}
+
+@Composable
+private fun HomeScreen(account: Account, chatCount: Int, onTab: (MainTab) -> Unit) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("F L O P R A M", color = FlopramPalette.textSecondary, fontSize = 11.sp, letterSpacing = 3.sp)
+                    Text("Home", color = FlopramPalette.textPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                }
+                IconButton(
+                    onClick = { onTab(MainTab.YOU) },
+                    modifier = Modifier.size(48.dp).clip(CircleShape).background(FlopramPalette.surface)
+                ) { Icon(Icons.Filled.GridView, contentDescription = "More", tint = FlopramPalette.textPrimary) }
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).background(FlopramPalette.elevatedSurface),
+                    contentAlignment = Alignment.Center
+                ) { Text(account.username.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+            }
+        }
+        item {
+            Column {
+                Text("F L O P R A M", color = FlopramPalette.textSecondary, fontSize = 11.sp, letterSpacing = 3.sp)
+                Text("Good evening, " + account.username, color = FlopramPalette.textPrimary, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                Text("Your conversations, all in one place.", color = FlopramPalette.textSecondary, fontSize = 15.sp)
+            }
+        }
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF102542)),
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.background(Brush.linearGradient(listOf(Color(0xFF142A4D), Color(0xFF101D32), Color(0xFF10353B))))
+                        .padding(20.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("S M A R T  D I S P L A Y", color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                            Spacer(Modifier.height(10.dp))
+                            Text("You're all caught up", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                            Text(chatCount.toString() + " active conversations", color = FlopramPalette.textSecondary, fontSize = 14.sp)
+                        }
+                        Box(Modifier.size(54.dp).clip(RoundedCornerShape(18.dp)).background(Color(0x332D91FF)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(27.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0x33101827)).padding(vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        HomeMetric("▢", chatCount.toString(), "CHATS")
+                        HomeMetric("◉", "0", "UPDATES")
+                        HomeMetric("☎", "Calls", "HISTORY")
+                    }
+                }
+            }
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("UPDATES", color = FlopramPalette.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { onTab(MainTab.UPDATES) }) { Text("See all  →", color = FlopramPalette.textSecondary) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.size(68.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))),
+                        contentAlignment = Alignment.Center
+                    ) { Text(account.username.take(1).uppercase(), color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold) }
+                    Spacer(Modifier.height(5.dp))
+                    Text("My status", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                HomeAction("New chat", Icons.Filled.Add, Modifier.weight(1f)) { onTab(MainTab.CHATS) }
+                HomeAction("Assistant", Icons.Filled.AutoAwesome, Modifier.weight(1f)) { onTab(MainTab.AI) }
+                HomeAction("Calls", Icons.Filled.Call, Modifier.weight(1f)) { onTab(MainTab.CALLS) }
+                HomeAction("Saved", Icons.Filled.BookmarkBorder, Modifier.weight(1f)) { onTab(MainTab.YOU) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeMetric(symbol: String, value: String, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(symbol, color = FlopramPalette.textSecondary, fontSize = 20.sp)
+        Text(value, color = FlopramPalette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = FlopramPalette.textSecondary, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun HomeAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(22.dp)).background(Color(0xFF111723)).clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(17.dp)).background(Color(0xFF173A55)), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(label, color = FlopramPalette.textSecondary, fontSize = 11.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ChatsScreen(
+    chats: List<NativeChat>,
+    query: String,
+    onQuery: (String) -> Unit,
+    filter: String,
+    onFilter: (String) -> Unit,
+    chatError: String?,
+    onRefresh: () -> Unit,
+    onOpenChat: (NativeChat) -> Unit
+) {
+    val filters = listOf("All", "Unread", "Groups", "Archived", "Contacts")
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = query, onValueChange = onQuery, modifier = Modifier.weight(1f),
+                placeholder = { Text("Search anything…", color = FlopramPalette.textSecondary) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) },
+                singleLine = true, shape = RoundedCornerShape(22.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                    focusedBorderColor = FlopramPalette.primary, unfocusedBorderColor = FlopramPalette.divider,
+                    cursorColor = FlopramPalette.accent
+                )
+            )
+            IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh chats", tint = FlopramPalette.textSecondary) }
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            filters.forEach { label ->
+                FilterChip(
+                    selected = filter == label,
+                    onClick = { onFilter(label) },
+                    label = { Text(label) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = Color.White,
+                        selectedLabelColor = Color(0xFF101522),
+                        labelColor = FlopramPalette.textSecondary
+                    )
+                )
+            }
+        }
+        chatError?.let {
+            Text(it, color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+        }
+        Text("RECENT", color = FlopramPalette.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+        if (chats.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Filled.ChatBubbleOutline, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(42.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text("No conversations found", color = FlopramPalette.textPrimary, fontSize = 18.sp)
+                    Text("Your chats will appear here when available.", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                }
+            }
+        } else {
+            LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(chats, key = { it.id }) { chat ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF111A2B), Color(0xFF0C1422))))
+                            .clickable { onOpenChat(chat) }.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.size(54.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF2469E8), Color(0xFF24B8CB)))), contentAlignment = Alignment.Center) {
+                            Text(chat.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(chat.title, color = FlopramPalette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(4.dp))
+                            Text(chat.preview.ifBlank { "No messages yet" }, color = FlopramPalette.textSecondary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Icon(Icons.Filled.ChevronRight, contentDescription = "Open conversation", tint = FlopramPalette.textSecondary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChannelsScreen() {
+    var selected by remember { mutableStateOf("Following") }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Channels", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+                Text("Follow creators and public updates", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+            }
+            IconButton(onClick = { selected = "Discover" }) { Icon(Icons.Filled.Add, contentDescription = "Discover channels", tint = FlopramPalette.textPrimary) }
+        }
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+            listOf("Following", "Discover").forEachIndexed { index, value ->
+                SegmentedButton(
+                    selected = selected == value,
+                    onClick = { selected = value },
+                    shape = SegmentedButtonDefaults.itemShape(index, 2)
+                ) { Text(value) }
+            }
+        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Filled.ViewColumn, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(44.dp))
+                Spacer(Modifier.height(12.dp))
+                Text(if (selected == "Following") "No followed channels yet" else "Discover channels", color = FlopramPalette.textPrimary, fontSize = 18.sp)
+                Text("Channels connected to your account will appear here.", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CallsScreen() {
+    var section by remember { mutableStateOf("Recent") }
+    var search by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = { section = "Recent" },
+                modifier = Modifier.weight(1f).height(54.dp),
+                shape = RoundedCornerShape(28.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Brush.horizontalGradient(listOf(FlopramPalette.primary, FlopramPalette.accent)).let { FlopramPalette.primary })
+            ) {
+                Icon(Icons.Filled.Call, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Start Call", fontSize = 17.sp)
+            }
+            Spacer(Modifier.width(10.dp))
+            IconButton(onClick = { section = "Contacts" }, modifier = Modifier.size(52.dp).clip(CircleShape).background(FlopramPalette.surface)) {
+                Icon(Icons.Filled.Tune, contentDescription = "Call filters", tint = FlopramPalette.textPrimary)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf("Recent", "Contacts", "Favorites").forEachIndexed { index, value ->
+                SegmentedButton(selected = section == value, onClick = { section = value }, shape = SegmentedButtonDefaults.itemShape(index, 3)) { Text(value) }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(
+            value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search calls…", color = FlopramPalette.textSecondary) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            singleLine = true, shape = RoundedCornerShape(22.dp)
+        )
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Filled.Call, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(42.dp))
+                Spacer(Modifier.height(12.dp))
+                Text(if (section == "Recent") "No recent calls" else "Contacts will appear here", color = FlopramPalette.textPrimary, fontSize = 18.sp)
+                Text("Call history and calling controls are not connected yet.", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyFeatureScreen(
+    title: String,
+    subtitle: String,
+    emptyTitle: String,
+    emptySubtitle: String,
+    action: String?,
+    icon: androidx.compose.ui.graphics.vector.ImageVector
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, color = FlopramPalette.textSecondary, fontSize = 13.sp)
+            }
+            if (action != null) {
+                IconButton(onClick = { }) {
+                    Icon(Icons.Filled.Add, contentDescription = action, tint = FlopramPalette.textPrimary)
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(28.dp)) {
+                Box(Modifier.size(76.dp).clip(CircleShape).background(FlopramPalette.surface), contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(34.dp))
+                }
+                Spacer(Modifier.height(18.dp))
+                Text(emptyTitle, color = FlopramPalette.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+                Text(emptySubtitle, color = FlopramPalette.textSecondary, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileScreen(account: Account, onSignOut: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(24.dp))
+        Box(Modifier.size(92.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))), contentAlignment = Alignment.Center) {
+            Text(account.username.take(1).uppercase(), color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(account.username, color = FlopramPalette.textPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text(account.email, color = FlopramPalette.textSecondary, fontSize = 14.sp)
+        Spacer(Modifier.height(28.dp))
+        ProfileRow(Icons.Filled.Person, "Account")
+        ProfileRow(Icons.Filled.Lock, "Privacy and security")
+        ProfileRow(Icons.Filled.Notifications, "Notifications")
+        ProfileRow(Icons.Filled.Tune, "Advanced & diagnostics")
+        ProfileRow(Icons.Filled.BookmarkBorder, "Saved")
+        Spacer(Modifier.weight(1f))
+        OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+            Text("Sign out", color = FlopramPalette.textPrimary)
+        }
+    }
+}
+
+@Composable
+private fun ProfileRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp))
+            .background(FlopramPalette.surface).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = FlopramPalette.textSecondary)
+        Spacer(Modifier.width(14.dp))
+        Text(label, color = FlopramPalette.textPrimary, fontSize = 15.sp)
+        Spacer(Modifier.weight(1f))
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FlopramPalette.textSecondary)
+    }
+}
+
+@Composable
+private fun BottomNavigationBar(tab: MainTab, onSelect: (MainTab) -> Unit) {
+    val items = listOf(
+        Triple(MainTab.CHATS, Icons.Filled.ChatBubbleOutline, "Chats"),
+        Triple(MainTab.UPDATES, Icons.Filled.Circle, "Updates"),
+        Triple(MainTab.CHANNELS, Icons.Filled.ViewColumn, "Channels"),
+        Triple(MainTab.CALLS, Icons.Filled.Call, "Calls"),
+        Triple(MainTab.COMMUNITIES, Icons.Filled.Groups, "Communities"),
+        Triple(MainTab.AI, Icons.Filled.AutoAwesome, "AI")
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(30.dp)).background(Color(0xF9080D17))
+            .padding(horizontal = 5.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEach { (destination, icon, label) ->
+            val selected = tab == destination
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { onSelect(destination) }.padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(icon, contentDescription = label, tint = if (selected) Color(0xFF9EDFFF) else Color(0xFF747D8D), modifier = Modifier.size(25.dp))
+                Spacer(Modifier.height(4.dp))
+                Text(label, color = if (selected) Color(0xFFBCEBFF) else Color(0xFF7B8494), fontSize = 10.sp, maxLines = 1)
+                Spacer(Modifier.height(3.dp))
+                Box(Modifier.width(if (selected) 22.dp else 4.dp).height(3.dp).clip(CircleShape).background(if (selected) Color(0xFF57C8FF) else Color.Transparent))
+            }
+        }
+    }
+}
