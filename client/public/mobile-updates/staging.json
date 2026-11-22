@@ -3,7 +3,7 @@
   "version": "3.8.1",
   "versionCode": 30801,
   "apkUrl": "https://flopram.vercel.app/downloads/Flopram-3.8.1-android.apk",
-  "sha256": "4b26cbedd13b7aac8aec5d71813cb62efd9982955e287a2bd2fdb0f3502680d6",
+  "sha256": "b4185b1dbe5f52f6f79d1a90f119bf6574f706c8beeb0d371c22a060bbdb1938",
   "notes": "Staging mobile release. Android will ask you to confirm installation.",
-  "publishedAt": "2026-11-18T23:15:50.957Z"
+  "publishedAt": "2026-11-22T23:07:38.030Z"
 }
