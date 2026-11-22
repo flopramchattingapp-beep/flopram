@@ -31,16 +31,26 @@ jobs:
       - name: Build native Flopram debug APK
         working-directory: android-native
         run: gradle --no-daemon assembleDebug
-      - name: Verify native package identity
+      - name: Verify native package identity and capture build metadata
+        shell: bash
         run: |
+          set -euo pipefail
           APK="android-native/app/build/outputs/apk/debug/app-debug.apk"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           test -s "$APK"
           test -x "$AAPT"
-          "$AAPT" dump badging "$APK" | grep -q "package: name='com.flopram.app'"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          echo "$BADGING" | grep -q "package: name='com.flopram.app'"
+          mkdir -p release-output
+          cp "$APK" release-output/Flopram-native-Android-preview.apk
+          SHA256="$(sha256sum release-output/Flopram-native-Android-preview.apk | awk '{print $1}')"
+          VERSION="$(echo "$BADGING" | sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          VERSION_CODE="$(echo "$BADGING" | sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          printf 'package=com.flopram.app\\nversion=%s\\nversionCode=%s\\nsha256=%s\\n' "$VERSION" "$VERSION_CODE" "$SHA256" > release-output/build-info.txt
           echo "Native Android package identity verified."
+          cat release-output/build-info.txt
       - uses: actions/upload-artifact@v4
         with:
           name: flopram-native-android-preview
-          path: android-native/app/build/outputs/apk/debug/app-debug.apk
+          path: release-output/
           retention-days: 14
