@@ -311,6 +311,24 @@ export default function DownloadPage() {
           })}
         </div>
 
+        {/* Native Android test preview — separate from the stable public release. */}
+        <section className="mt-6 rounded-2xl border border-amber-400/20 bg-amber-400/[0.04] p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-amber-300">Android • Test preview</div>
+              <h2 className="mt-1 text-base font-semibold text-white">Native Flopram preview v4.0.0</h2>
+              <p className="mt-1 max-w-2xl text-xs leading-5 text-white/50">
+                Early native-app build for testing. Some features are incomplete. Keep your stable Flopram installation;
+                this preview may not install over it because it can use a different signing key.
+              </p>
+            </div>
+            <a href="/downloads/Flopram-native-Android-preview.apk"
+              className="shrink-0 rounded-xl bg-amber-300 px-5 py-3 text-center text-sm font-semibold text-black hover:bg-amber-200">
+              Download test APK
+            </a>
+          </div>
+        </section>
+
         {/* Mobile QR Section */}
         <div className="mt-10 rounded-2xl bg-white/[0.04] border border-white/[0.06] backdrop-blur-xl p-6 grid sm:grid-cols-3 gap-6 items-center">
           <div className="sm:col-span-2">
