@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
 }
 
 internal data class Account(val id: String, val username: String, val email: String, val avatar: String?, val country: String? = null, val birthday: String? = null)
-internal data class NativeChat(val id: String, val title: String, val preview: String)
+internal data class NativeChat(val id: String, val title: String, val preview: String, val unreadCount: Int = 0, val isGroup: Boolean = false, val isArchived: Boolean = false, val updatedAt: String = "", val avatar: String? = null)
 internal data class NativeMessage(val id: String, val text: String, val sender: String, val time: String)
 
 private fun secureSessionPreferences(context: Context) =
@@ -582,7 +582,12 @@ private fun parseChats(array: JSONArray): List<NativeChat> = buildList {
             ?: otherName.takeIf { it.isNotBlank() } ?: "Conversation"
         val last = item.optJSONObject("lastMessage")
         val preview = last?.optString("text").orEmpty().ifBlank { "No messages yet" }
-        add(NativeChat(id, title, preview))
+        val unread = item.optInt("unreadCount", item.optInt("unread", 0)).coerceAtLeast(0)
+        val isGroup = item.optBoolean("isGroup", false)
+        val isArchived = item.optBoolean("isArchived", item.optBoolean("archived", false))
+        val updatedAt = item.optString("updatedAt", last?.optString("createdAt").orEmpty())
+        val avatar = item.optString("avatar").takeIf { it.isNotBlank() && it != "null" }
+        add(NativeChat(id, title, preview, unread, isGroup, isArchived, updatedAt, avatar))
     }
 }
 
