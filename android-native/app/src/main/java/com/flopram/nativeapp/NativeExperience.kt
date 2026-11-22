@@ -101,3 +101,22 @@ internal fun filterConversations(
             .thenByDescending { it.timestampMillis })
         .toList()
 }
+
+internal data class NativeCallRecord(
+    val id: String,
+    val peerId: String,
+    val peerName: String,
+    val peerAvatar: String?,
+    val type: CallMediaType,
+    val status: String,
+    val durationSeconds: Int?,
+    val outgoing: Boolean,
+    val createdAt: String
+)
+
+internal data class NativeContact(
+    val id: String,
+    val username: String,
+    val avatar: String?,
+    val online: Boolean
+)
