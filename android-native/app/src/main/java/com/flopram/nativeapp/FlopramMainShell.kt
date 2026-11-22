@@ -36,6 +36,9 @@ internal fun FlopramMainShell(
     account: Account,
     chats: List<NativeChat>,
     selectedChat: NativeChat?,
+    callHistory: List<NativeCallRecord>,
+    contacts: List<NativeContact>,
+    callsLoadError: String?,
     messages: List<NativeMessage>,
     pendingMessages: List<JSONObject>,
     messageDraft: String,
@@ -132,7 +135,7 @@ internal fun FlopramMainShell(
                     icon = Icons.Filled.Add
                 )
                 MainTab.CHANNELS -> ChannelsScreen()
-                MainTab.CALLS -> CallsScreen()
+                MainTab.CALLS -> CallsScreen(callHistory, contacts, callsLoadError)
                 MainTab.COMMUNITIES -> EmptyFeatureScreen(
                     title = "Communities",
                     subtitle = "Bring groups together around shared interests.",
@@ -481,16 +484,27 @@ private fun ChannelsScreen() {
 }
 
 @Composable
-private fun CallsScreen() {
+private fun CallsScreen(
+    callHistory: List<NativeCallRecord>,
+    contacts: List<NativeContact>,
+    loadError: String?
+) {
     var section by remember { mutableStateOf("Recent") }
     var search by remember { mutableStateOf("") }
+    val favorites = remember { mutableStateListOf<String>() }
+    val normalized = search.trim()
+    val rows = when (section) {
+        "Contacts" -> contacts.filter { normalized.isEmpty() || it.username.contains(normalized, true) }
+        "Favorites" -> contacts.filter { it.id in favorites && (normalized.isEmpty() || it.username.contains(normalized, true)) }
+        else -> callHistory.filter { normalized.isEmpty() || it.peerName.contains(normalized, true) }.map { it }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Button(
-                onClick = { section = "Recent" },
+                onClick = { section = "Contacts" },
                 modifier = Modifier.weight(1f).height(54.dp),
                 shape = RoundedCornerShape(28.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Brush.horizontalGradient(listOf(FlopramPalette.primary, FlopramPalette.accent)).let { FlopramPalette.primary })
+                colors = ButtonDefaults.buttonColors(containerColor = FlopramPalette.primary)
             ) {
                 Icon(Icons.Filled.Call, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
@@ -514,12 +528,60 @@ private fun CallsScreen() {
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             singleLine = true, shape = RoundedCornerShape(22.dp)
         )
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Filled.Call, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(42.dp))
-                Spacer(Modifier.height(12.dp))
-                Text(if (section == "Recent") "No recent calls" else "Contacts will appear here", color = FlopramPalette.textPrimary, fontSize = 18.sp)
-                Text("Call history and calling controls are not connected yet.", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+        loadError?.let { Text(it, color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+        if (section == "Recent") {
+            if (callHistory.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Filled.Call, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(42.dp))
+                        Spacer(Modifier.height(12.dp))
+                        Text("No recent calls", color = FlopramPalette.textPrimary, fontSize = 18.sp)
+                        Text("Your call history will appear here.", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                    }
+                }
+            } else {
+                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    items(rows.filterIsInstance<NativeCallRecord>(), key = { it.id }) { call ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(FlopramPalette.surface).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(48.dp).clip(CircleShape).background(FlopramPalette.elevatedSurface), contentAlignment = Alignment.Center) {
+                                Text(call.peerName.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(call.peerName, color = FlopramPalette.textPrimary, fontWeight = FontWeight.SemiBold)
+                                Text((if (call.outgoing) "Outgoing" else "Incoming") + " · " + (if (call.type == CallMediaType.VIDEO) "Video" else "Voice"), color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                                Text(call.createdAt.take(16).replace("T", " ") + " · " + (call.durationSeconds?.let { it.toString() + "s" } ?: call.status), color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                            }
+                            Icon(if (call.outgoing) Icons.Filled.CallMade else Icons.Filled.CallReceived, contentDescription = null, tint = FlopramPalette.accent)
+                        }
+                    }
+                }
+            }
+        } else {
+            if (rows.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(if (section == "Favorites") "No favorite contacts yet" else "No contacts found", color = FlopramPalette.textSecondary)
+                }
+            } else {
+                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(rows.filterIsInstance<NativeContact>(), key = { it.id }) { contact ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(FlopramPalette.surface).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(46.dp).clip(CircleShape).background(FlopramPalette.elevatedSurface), contentAlignment = Alignment.Center) {
+                                Text(contact.username.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(contact.username, color = FlopramPalette.textPrimary, fontWeight = FontWeight.SemiBold)
+                                Text(if (contact.online) "Online" else "Contact", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                            }
+                            IconButton(onClick = { if (contact.id in favorites) favorites.remove(contact.id) else favorites.add(contact.id) }) {
+                                Icon(if (contact.id in favorites) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = "Toggle favorite", tint = FlopramPalette.accent)
+                            }
+                            IconButton(onClick = { }, enabled = false) { Icon(Icons.Filled.Call, contentDescription = "Voice calling is being implemented", tint = FlopramPalette.textSecondary) }
+                            IconButton(onClick = { }, enabled = false) { Icon(Icons.Filled.Videocam, contentDescription = "Video calling is being implemented", tint = FlopramPalette.textSecondary) }
+                        }
+                    }
+                }
             }
         }
     }
