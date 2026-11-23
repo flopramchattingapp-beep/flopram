@@ -377,4 +377,104 @@ router.get("/messages/:chatId", authenticate, requireAdmin, async (req: AuthRequ
   }
 });
 
+
+// Platform operations: business and commerce visibility. These endpoints are
+// read-only by design; state-changing actions remain in their domain routes
+// and must be explicitly audited before being exposed in the admin UI.
+router.get("/businesses", authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
+  try {
+    const q = String(req.query.q || "").trim();
+    const businesses = await prisma.businessProfile.findMany({
+      where: q ? {
+        OR: [
+          { businessName: { contains: q, mode: "insensitive" } },
+          { category: { contains: q, mode: "insensitive" } },
+          { user: { username: { contains: q, mode: "insensitive" } } },
+          { user: { email: { contains: q, mode: "insensitive" } } },
+        ],
+      } : {},
+      include: {
+        user: {
+          select: {
+            id: true, username: true, email: true, isBanned: true,
+            isVerified: true, createdAt: true,
+            _count: { select: { catalogItems: true, ownedOrders: true, bookingsOwned: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    });
+    return res.json(businesses);
+  } catch {
+    return res.status(500).json({ error: "Unable to load businesses" });
+  }
+});
+
+router.get("/commerce", authenticate, requireAdmin, async (_req: AuthRequest, res: Response) => {
+  try {
+    const [orders, bookings, payments, catalogItems, businesses] = await Promise.all([
+      prisma.order.count(),
+      prisma.booking.count(),
+      prisma.paymentAttempt.count(),
+      prisma.catalogItem.count(),
+      prisma.businessProfile.count(),
+    ]);
+    const [recentOrders, recentBookings, recentPayments] = await Promise.all([
+      prisma.order.findMany({
+        include: {
+          customer: { select: { id: true, username: true } },
+          businessOwner: { select: { id: true, username: true, businessProfile: { select: { businessName: true } } } },
+          items: { select: { id: true, itemName: true, quantity: true, lineTotalCents: true, currency: true } },
+          paymentAttempts: { select: { id: true, status: true, provider: true, amountCents: true, currency: true, createdAt: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+      }),
+      prisma.booking.findMany({
+        include: {
+          customer: { select: { id: true, username: true } },
+          businessOwner: { select: { id: true, username: true, businessProfile: { select: { businessName: true } } } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+      }),
+      prisma.paymentAttempt.findMany({
+        select: {
+          id: true, orderId: true, amountCents: true, currency: true,
+          status: true, provider: true, providerReference: true, createdAt: true,
+          customer: { select: { id: true, username: true } },
+          businessOwner: { select: { id: true, username: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+      }),
+    ]);
+    return res.json({
+      totals: { businesses, catalogItems, orders, bookings, payments },
+      recentOrders, recentBookings, recentPayments,
+    });
+  } catch {
+    return res.status(500).json({ error: "Unable to load commerce operations" });
+  }
+});
+
+router.get("/health-summary", authenticate, requireAdmin, async (_req: AuthRequest, res: Response) => {
+  try {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const [newUsers24h, messages24h, orders24h, bookings24h, failedPayments, pendingOrders, pendingBookings] = await Promise.all([
+      prisma.user.count({ where: { createdAt: { gte: since } } }),
+      prisma.message.count({ where: { createdAt: { gte: since } } }),
+      prisma.order.count({ where: { createdAt: { gte: since } } }),
+      prisma.booking.count({ where: { createdAt: { gte: since } } }),
+      prisma.paymentAttempt.count({ where: { status: { in: ["FAILED", "EXPIRED"] }, updatedAt: { gte: since } } }),
+      prisma.order.count({ where: { status: "PENDING" } }),
+      prisma.booking.count({ where: { status: { in: ["REQUESTED", "PENDING"] } } }),
+    ]);
+    return res.json({ window: "24h", newUsers24h, messages24h, orders24h, bookings24h, failedPayments, pendingOrders, pendingBookings });
+  } catch {
+    return res.status(500).json({ error: "Unable to load platform health summary" });
+  }
+});
+
 export default router;

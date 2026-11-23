@@ -1,0 +1,101 @@
+name: Validate Flopram
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master, "feat/**", "fix/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - name: Validate Prisma schema
+        run: npx prisma validate
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/flopram_test
+      - run: npm run build
+
+  client:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci
+      - run: npm run build
+        env:
+          TAURI: "true"
+          NEXT_PUBLIC_API_URL: https://flopram.onrender.com
+
+
+  admin-android-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - name: Build admin web bundle
+        working-directory: client
+        run: |
+          npm ci
+          npm run build
+        env:
+          TAURI: "true"
+          FLOPRAM_ADMIN_APP: "true"
+          NEXT_PUBLIC_API_URL: https://flopram.onrender.com
+      - name: Generate Android admin app
+        working-directory: client
+        env:
+          FLOPRAM_ADMIN_APP: "true"
+        run: |
+          npx cap add android
+          npm run android:icons
+          npm run android:manifest
+          npx cap sync android
+          cd android
+          ./gradlew assembleDebug
+      - name: Verify admin APK identity
+        working-directory: client
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.flopram.admin'"
+          mkdir -p admin-preview
+          cp "$APK" admin-preview/Flopram-Admin-preview-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flopram-admin-android-preview
+          path: client/admin-preview/Flopram-Admin-preview-android.apk
+          retention-days: 14

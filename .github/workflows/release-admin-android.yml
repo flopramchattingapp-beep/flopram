@@ -1,0 +1,135 @@
+name: Release - Flopram Admin Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish a GitHub prerelease after a successful signed build
+        type: boolean
+        required: true
+        default: false
+  push:
+    tags:
+      - "admin-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  admin-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Verify Android signing secrets are configured
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required Android signing secret: $name"
+              exit 1
+            fi
+          done
+      - run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - name: Build dedicated admin web bundle
+        working-directory: client
+        run: |
+          npm ci
+          npm run build
+        env:
+          TAURI: "true"
+          FLOPRAM_ADMIN_APP: "true"
+          NEXT_PUBLIC_API_URL: "https://flopram.onrender.com"
+      - name: Prepare dedicated Android application
+        working-directory: client
+        env:
+          FLOPRAM_ADMIN_APP: "true"
+        run: |
+          npx cap add android
+          npm run android:icons
+          npm run android:manifest
+          npx cap sync android
+      - name: Stamp admin package version
+        working-directory: client
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const p = require('./package.json');
+          const f = 'android/app/build.gradle';
+          let s = fs.readFileSync(f, 'utf8');
+          const v = p.version.split('.').map(Number);
+          s = s.replace(/versionCode \\d+/, 'versionCode ' + (v[0]*10000+v[1]*100+v[2]+50000));
+          s = s.replace(/versionName "[^"]+"/, 'versionName "' + p.version + '-admin"');
+          fs.writeFileSync(f, s);
+          NODE
+      - name: Configure release signing
+        working-directory: client
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/app/flopram-release.jks
+          node - <<'NODE'
+          const fs = require('fs');
+          const f = 'android/app/build.gradle';
+          let s = fs.readFileSync(f, 'utf8');
+          s += `
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file("flopram-release.jks")
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release { signingConfig signingConfigs.release }
+              }
+          }
+          `;
+          fs.writeFileSync(f, s);
+          NODE
+      - name: Assemble signed admin APK
+        working-directory: client/android
+        run: ./gradlew assembleRelease
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: Verify admin package identity and output
+        working-directory: client
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.flopram.admin'"
+          mkdir -p admin-release
+          cp "$APK" admin-release/Flopram-Admin-$(node -p "require('./package.json').version")-android.apk
+          ls -lh admin-release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flopram-admin-android
+          path: client/admin-release/Flopram-Admin-*-android.apk
+          retention-days: 14
+      - name: Publish GitHub prerelease
+        if: startsWith(github.ref, 'refs/tags/admin-v') || inputs.publish_release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('admin-v{0}', github.run_number) }}
+          name: Flopram Admin Android ${{ github.ref_name }}
+          prerelease: true
+          files: client/admin-release/Flopram-Admin-*-android.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

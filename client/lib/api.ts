@@ -609,6 +609,10 @@ export const adminApi = {
   chatMessages: (chatId: string) => fetchAdmin(`/messages/${chatId}`),
   chats: () => fetchAdmin("/chats"),
   activity: () => fetchAdmin("/activity"),
+  feedback: () => fetchAdmin("/feedback"),
+  businesses: (q?: string) => fetchAdmin(`/businesses${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  commerce: () => fetchAdmin("/commerce"),
+  healthSummary: () => fetchAdmin("/health-summary"),
 };
 
 export const featuresApi = {
@@ -897,4 +901,22 @@ export const notificationsApi = {
     fetchApi(`/notifications${typeof limit === "number" ? `?limit=${Math.max(1, Math.min(50, Math.floor(limit)))}` : ""}`),
   unreadCount: () => fetchApi("/notifications/unread-count"),
   markRead: (id: string) => fetchApi(`/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH" }),
+};
+
+/** Business operations: owner-scoped inventory and CRM records. */
+export const businessOperationsApi = {
+  inventory: () => fetchApi("/business-operations/inventory"),
+  updateInventory: (itemId: string, data: {
+    trackInventory?: boolean; stockQuantity?: number; lowStockThreshold?: number;
+    sku?: string | null; adjustment?: number; reason?: string; note?: string;
+  }) => fetchApi(`/business-operations/inventory/${encodeURIComponent(itemId)}`, {
+    method: "PATCH", body: JSON.stringify(data),
+  }),
+  inventoryMovements: (itemId: string) =>
+    fetchApi(`/business-operations/inventory/${encodeURIComponent(itemId)}/movements`),
+  customers: () => fetchApi("/business-operations/customers"),
+  updateCustomer: (customerId: string, data: { notes?: string; tags?: string[]; lastContactAt?: string | null }) =>
+    fetchApi(`/business-operations/customers/${encodeURIComponent(customerId)}`, {
+      method: "PUT", body: JSON.stringify(data),
+    }),
 };

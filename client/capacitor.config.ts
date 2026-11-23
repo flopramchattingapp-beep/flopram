@@ -1,8 +1,8 @@
 import { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.flopram.app',
-  appName: 'Flopram',
+  appId: process.env.FLOPRAM_ADMIN_APP === 'true' ? 'com.flopram.admin' : 'com.flopram.app',
+  appName: process.env.FLOPRAM_ADMIN_APP === 'true' ? 'Flopram Admin' : 'Flopram',
   webDir: 'out',
   // Production APK/IPA bundles are self-contained (out/); no live server.
   // Keeping server.url here would make every launch require Vercel and
@@ -23,7 +23,7 @@ const config: CapacitorConfig = {
       iconColor: '#16a34a',
     },
     App: {
-      launchUrl: '/chat',
+      launchUrl: process.env.FLOPRAM_ADMIN_APP === 'true' ? '/admin' : '/chat',
     },
   },
   ios: {
