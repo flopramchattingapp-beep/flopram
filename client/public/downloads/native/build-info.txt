@@ -1,6 +1,1 @@
-package=com.flopram.app
-version=4.0.0
-versionCode=40000
-sha256=ef2eb247cb595d584c48683f2a69330df7f5e0695bc7c1835dbe4fe7426cc5aa
-commit=52c8eecd0f75c34b51f81f45b1baa2de0d4740f7
-builtAt=2026-11-23T11:56:27Z
+package=com.flopram.app\nversion=4.0.0\nversionCode=40000\nsha256=5dc749d48e6a90fe68c065c8c7c7aee0f5e4114777dc992b1ced0e9c17af84ad\ncommit=6daea62912af87089465a2384e7e8368f8db3caf\nbuiltAt=2026-11-23T11:57:36Z\n
