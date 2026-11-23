@@ -846,6 +846,7 @@ const [showGhost, setShowGhost] = useState(false);
       onChatUpdate={(chat) => selectChat(chat)}
       onBack={handleBack}
       onClose={() => setActiveChat(null)}
+      onChatDeleted={(chatId) => removeChatFromState(chatId)}
       inquiryDraft={inquiryDraft && activeChat && inquiryDraft.chatId === activeChat.id ? inquiryDraft.text : null}
       txContext={txContext && activeChat && txContext.chatId === activeChat.id ? txContext.context : null}
       onViewTransaction={(ctx) => {
