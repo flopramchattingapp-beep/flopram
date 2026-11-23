@@ -916,6 +916,7 @@ export default function ChatWindow({
       await chatsApi.deleteChat(chat.id);
       // Close this conversation in place; never restart authentication by
       // navigating/reloading the entire app after a chat mutation.
+      onChatDeleted?.(chat.id);
       onClose?.();
       addToast("Chat deleted", "The conversation was removed.");
     } catch (error: any) {
