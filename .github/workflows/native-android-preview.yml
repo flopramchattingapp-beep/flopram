@@ -48,7 +48,14 @@ jobs:
           SHA256="$(sha256sum release-output/Flopram-native-Android-preview.apk | awk '{print $1}')"
           VERSION="$(echo "$BADGING" | sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" | head -n1)"
           VERSION_CODE="$(echo "$BADGING" | sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n1)"
-          printf 'package=com.flopram.app\\nversion=%s\\nversionCode=%s\\nsha256=%s\\ncommit=%s\\nbuiltAt=%s\\n' "$VERSION" "$VERSION_CODE" "$SHA256" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > release-output/build-info.txt
+          cat > release-output/build-info.txt <<EOF
+          package=com.flopram.app
+          version=$VERSION
+          versionCode=$VERSION_CODE
+          sha256=$SHA256
+          commit=$GITHUB_SHA
+          builtAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          EOF
           echo "Native Android package identity verified."
           cat release-output/build-info.txt
       - uses: actions/upload-artifact@v4
