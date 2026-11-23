@@ -810,7 +810,7 @@ export default function MessageBubble({
                 key={item.key}
                 role="menuitem"
                 tabIndex={-1}
-                onClick={() => { item.onTap(); setShowMenu(false); }}
+                onClick={() => { setShowMenu(false); setShowActions(false); setShowReactions(false); item.onTap(); }}
                 className={`w-full px-3 py-2 text-left text-sm hover:bg-white/[0.06] focus:bg-white/[0.08] focus:outline-none flex items-center gap-2 ${item.danger ? "text-red-400" : "text-white/85"}`}
               >
                 {item.icon}
@@ -843,7 +843,7 @@ export default function MessageBubble({
                 <button
                   key={item.key}
                   role="menuitem"
-                  onClick={() => { item.onTap(); setShowMenu(false); setShowActions(false); }}
+                  onClick={() => { setShowMenu(false); setShowActions(false); setShowReactions(false); item.onTap(); }}
                   className={`w-full px-4 py-3 text-left text-[15px] rounded-xl active:bg-white/10 flex items-center gap-3 ${item.danger ? "text-red-400" : "text-white"}`}
                 >
                   <span className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center flex-shrink-0">
