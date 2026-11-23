@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-native-android:
@@ -48,11 +48,44 @@ jobs:
           SHA256="$(sha256sum release-output/Flopram-native-Android-preview.apk | awk '{print $1}')"
           VERSION="$(echo "$BADGING" | sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" | head -n1)"
           VERSION_CODE="$(echo "$BADGING" | sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n1)"
-          printf 'package=com.flopram.app\\nversion=%s\\nversionCode=%s\\nsha256=%s\\n' "$VERSION" "$VERSION_CODE" "$SHA256" > release-output/build-info.txt
+          printf 'package=com.flopram.app\\nversion=%s\\nversionCode=%s\\nsha256=%s\\ncommit=%s\\nbuiltAt=%s\\n' "$VERSION" "$VERSION_CODE" "$SHA256" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > release-output/build-info.txt
           echo "Native Android package identity verified."
           cat release-output/build-info.txt
       - uses: actions/upload-artifact@v4
         with:
           name: flopram-native-android-preview
           path: release-output/
-          retention-days: 14
+          retention-days: 30
+
+  publish-native-preview:
+    needs: build-native-android
+    if: github.ref == 'refs/heads/feat/native-flopram-experience-20261122'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout website master
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          path: website
+          persist-credentials: true
+      - name: Download the verified native APK
+        uses: actions/download-artifact@v4
+        with:
+          name: flopram-native-android-preview
+          path: website/client/public/downloads/native
+      - name: Publish latest native test build to website
+        working-directory: website
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s client/public/downloads/native/Flopram-native-Android-preview.apk
+          test -s client/public/downloads/native/build-info.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add client/public/downloads/native/Flopram-native-Android-preview.apk client/public/downloads/native/build-info.txt
+          if git diff --cached --quiet; then
+            echo "The published native preview is already current."
+            exit 0
+          fi
+          git commit -m "chore(download): publish latest native Android test build"
+          git push origin HEAD:master
