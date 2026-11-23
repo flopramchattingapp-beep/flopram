@@ -27,8 +27,7 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 
 private enum class MainTab(val title: String) {
-    HOME("Home"), CHATS("Chats"), UPDATES("Updates"), CHANNELS("Channels"),
-    CALLS("Calls"), COMMUNITIES("Communities"), AI("AI"), YOU("You")
+    HOME("Home"), CHATS("Chats"), SPACES("Spaces"), YOU("You")
 }
 
 @Composable
@@ -53,6 +52,8 @@ internal fun FlopramMainShell(
     onSignOut: () -> Unit
 ) {
     var tab by remember { mutableStateOf(MainTab.HOME) }
+    // Secondary destinations are contextual views, not permanent dock tabs.
+    var spacesDestination by remember { mutableStateOf("overview") }
     var query by remember { mutableStateOf("") }
     var chatFilter by remember { mutableStateOf("All") }
     val visibleChats = remember(chats, query, chatFilter) {
@@ -115,7 +116,15 @@ internal fun FlopramMainShell(
                     onRetryPending = onRetryPending
                 )
             } else when (tab) {
-                MainTab.HOME -> HomeScreen(account, chats.size, onTab = { tab = it })
+                MainTab.HOME -> HomeScreen(
+                    account = account,
+                    chatCount = chats.size,
+                    onTab = { tab = it },
+                    onOpenContext = { destination ->
+                        spacesDestination = destination
+                        tab = MainTab.SPACES
+                    }
+                )
                 MainTab.CHATS -> ChatsScreen(
                     chats = visibleChats,
                     query = query,
@@ -126,32 +135,48 @@ internal fun FlopramMainShell(
                     onRefresh = onRefreshChats,
                     onOpenChat = onOpenChat
                 )
-                MainTab.UPDATES -> EmptyFeatureScreen(
-                    title = "Status",
-                    subtitle = "Share a moment with your contacts.",
-                    emptyTitle = "No recent updates",
-                    emptySubtitle = "Status updates from contacts appear here.",
-                    action = "Add status",
-                    icon = Icons.Filled.Add
-                )
-                MainTab.CHANNELS -> ChannelsScreen()
-                MainTab.CALLS -> CallsScreen(callHistory, contacts, callsLoadError)
-                MainTab.COMMUNITIES -> EmptyFeatureScreen(
-                    title = "Communities",
-                    subtitle = "Bring groups together around shared interests.",
-                    emptyTitle = "No communities yet",
-                    emptySubtitle = "Communities you join or create will appear here.",
-                    action = "Explore communities",
-                    icon = Icons.Filled.Groups
-                )
-                MainTab.AI -> EmptyFeatureScreen(
-                    title = "Flopram AI",
-                    subtitle = "Your assistant for ideas, writing and everyday tasks.",
-                    emptyTitle = "Assistant",
-                    emptySubtitle = "Connect the Flopram AI service to start a conversation.",
-                    action = null,
-                    icon = Icons.Filled.AutoAwesome
-                )
+                MainTab.SPACES -> if (spacesDestination == "overview") {
+                    SpacesScreen(onSelect = { spacesDestination = it })
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        TextButton(
+                            onClick = { spacesDestination = "overview" },
+                            modifier = Modifier.padding(start = 12.dp, top = 6.dp)
+                        ) {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Spaces")
+                        }
+                        when (spacesDestination) {
+                            "updates" -> EmptyFeatureScreen(
+                                title = "Status",
+                                subtitle = "Share a moment with your contacts.",
+                                emptyTitle = "No recent updates",
+                                emptySubtitle = "Status updates from contacts appear here.",
+                                action = "Add status",
+                                icon = Icons.Filled.Add
+                            )
+                            "channels" -> ChannelsScreen()
+                            "communities" -> EmptyFeatureScreen(
+                                title = "Communities",
+                                subtitle = "Bring groups together around shared interests.",
+                                emptyTitle = "No communities yet",
+                                emptySubtitle = "Communities you join or create appear here.",
+                                action = "Explore communities",
+                                icon = Icons.Filled.Groups
+                            )
+                            "assistant" -> EmptyFeatureScreen(
+                                title = "Flopram AI",
+                                subtitle = "Your assistant for ideas, writing and everyday tasks.",
+                                emptyTitle = "Assistant",
+                                emptySubtitle = "Connect the Flopram AI service to start a conversation.",
+                                action = null,
+                                icon = Icons.Filled.AutoAwesome
+                            )
+                            "calls" -> CallsScreen(callHistory, contacts, callsLoadError)
+                        }
+                    }
+                }
                 MainTab.YOU -> ProfileScreen(account, onSignOut)
             }
         }
@@ -255,7 +280,12 @@ private fun ConversationScreen(
 }
 
 @Composable
-private fun HomeScreen(account: Account, chatCount: Int, onTab: (MainTab) -> Unit) {
+private fun HomeScreen(
+    account: Account,
+    chatCount: Int,
+    onTab: (MainTab) -> Unit,
+    onOpenContext: (String) -> Unit
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 22.dp),
@@ -322,7 +352,7 @@ private fun HomeScreen(account: Account, chatCount: Int, onTab: (MainTab) -> Uni
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("UPDATES", color = FlopramPalette.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { onTab(MainTab.UPDATES) }) { Text("See all  →", color = FlopramPalette.textSecondary) }
+                TextButton(onClick = { onOpenContext("updates") }) { Text("See all  →", color = FlopramPalette.textSecondary) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -338,8 +368,8 @@ private fun HomeScreen(account: Account, chatCount: Int, onTab: (MainTab) -> Uni
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 HomeAction("New chat", Icons.Filled.Add, Modifier.weight(1f)) { onTab(MainTab.CHATS) }
-                HomeAction("Assistant", Icons.Filled.AutoAwesome, Modifier.weight(1f)) { onTab(MainTab.AI) }
-                HomeAction("Calls", Icons.Filled.Call, Modifier.weight(1f)) { onTab(MainTab.CALLS) }
+                HomeAction("Assistant", Icons.Filled.AutoAwesome, Modifier.weight(1f)) { onOpenContext("assistant") }
+                HomeAction("Calls", Icons.Filled.Call, Modifier.weight(1f)) { onOpenContext("calls") }
                 HomeAction("Saved", Icons.Filled.BookmarkBorder, Modifier.weight(1f)) { onTab(MainTab.YOU) }
             }
         }
@@ -449,6 +479,45 @@ private fun ChatsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SpacesScreen(onSelect: (String) -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Spaces", color = FlopramPalette.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Explore the places and communities you follow.", color = FlopramPalette.textSecondary, fontSize = 14.sp)
+        SpaceEntry("Updates", "Status from people you follow", Icons.Filled.Circle) { onSelect("updates") }
+        SpaceEntry("Channels", "Follow creators and discover posts", Icons.Filled.ViewColumn) { onSelect("channels") }
+        SpaceEntry("Communities", "Groups built around shared interests", Icons.Filled.Groups) { onSelect("communities") }
+    }
+}
+
+@Composable
+private fun SpaceEntry(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(FlopramPalette.surface)
+            .clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(FlopramPalette.elevatedSurface),
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, contentDescription = null, tint = FlopramPalette.accent) }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = FlopramPalette.textSecondary, fontSize = 12.sp)
+        }
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FlopramPalette.textSecondary)
     }
 }
 
@@ -662,12 +731,10 @@ private fun ProfileRow(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 @Composable
 private fun BottomNavigationBar(tab: MainTab, onSelect: (MainTab) -> Unit) {
     val items = listOf(
+        Triple(MainTab.HOME, Icons.Filled.Home, "Home"),
         Triple(MainTab.CHATS, Icons.Filled.ChatBubbleOutline, "Chats"),
-        Triple(MainTab.UPDATES, Icons.Filled.Circle, "Updates"),
-        Triple(MainTab.CHANNELS, Icons.Filled.ViewColumn, "Channels"),
-        Triple(MainTab.CALLS, Icons.Filled.Call, "Calls"),
-        Triple(MainTab.COMMUNITIES, Icons.Filled.Groups, "Communities"),
-        Triple(MainTab.AI, Icons.Filled.AutoAwesome, "AI")
+        Triple(MainTab.SPACES, Icons.Filled.Explore, "Spaces"),
+        Triple(MainTab.YOU, Icons.Filled.Person, "You")
     )
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
