@@ -1,6 +1,12 @@
 name: Native Android signed compatibility build
 
 on:
+  push:
+    branches:
+      - "fix/native-stability-and-signing-20261125"
+    paths:
+      - "android-native/**"
+      - ".github/workflows/native-android-signed-release.yml"
   workflow_dispatch:
 
 permissions:
