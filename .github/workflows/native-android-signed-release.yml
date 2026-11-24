@@ -84,9 +84,9 @@ jobs:
           CANDIDATE_BADGING="$("$AAPT" dump badging "$APK")"
           echo "$STABLE_BADGING" | grep -q "package: name='com.flopram.app'"
           echo "$CANDIDATE_BADGING" | grep -q "package: name='com.flopram.app'"
-          STABLE_CODE=$(echo "$STABLE_BADGING" | sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n1)
-          CANDIDATE_CODE=$(echo "$CANDIDATE_BADGING" | sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n1)
-          CANDIDATE_VERSION=$(echo "$CANDIDATE_BADGING" | sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" | head -n1)
+          STABLE_CODE=$(echo "$STABLE_BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -n1)
+          CANDIDATE_CODE=$(echo "$CANDIDATE_BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -n1)
+          CANDIDATE_VERSION=$(echo "$CANDIDATE_BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n1)
           test -n "$STABLE_CODE" && test -n "$CANDIDATE_CODE" && test -n "$CANDIDATE_VERSION"
           if [ "$CANDIDATE_CODE" -le "$STABLE_CODE" ]; then
             echo "::error::Candidate versionCode ($CANDIDATE_CODE) must be greater than stable ($STABLE_CODE)."
