@@ -4,16 +4,16 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-and-verify:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout native rebuild branch
+      - name: Checkout the exact native source branch
         uses: actions/checkout@v4
         with:
-          ref: feat/native-android-rebuild-20261120
+          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-java@v4
         with:
@@ -30,9 +30,16 @@ jobs:
       - name: Validate signing secrets and decode keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::ANDROID_KEYSTORE_BASE64 is not configured"; exit 1; }
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/flopram-release.jks"
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "::error::ANDROID_KEYSTORE_PASSWORD is not configured"; exit 1; }
+          test -n "$ANDROID_KEY_ALIAS" || { echo "::error::ANDROID_KEY_ALIAS is not configured"; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo "::error::ANDROID_KEY_PASSWORD is not configured"; exit 1; }
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/flopram-release.jks"
           test -s "$RUNNER_TEMP/flopram-release.jks"
 
       - name: Build signed native APK
@@ -43,58 +50,95 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           chmod +x ./gradlew
           ./gradlew :app:assembleRelease --no-daemon
 
-      - name: Compare signing certificate with currently published APK
-        env:
-          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/flopram-release.jks
+      - name: Verify signer, package identity, and upgrade version against stable 3.8.2
+        shell: bash
         run: |
           set -euo pipefail
           APK="android-native/app/build/outputs/apk/release/app-release.apk"
-          OLD="$RUNNER_TEMP/flopram-3.8.1.apk"
-          curl -fL "https://raw.githubusercontent.com/mark-erick/flopram/master/client/public/downloads/Flopram-3.8.1-android.apk" -o "$OLD"
+          STABLE="$RUNNER_TEMP/flopram-3.8.2-stable.apk"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          "$APKSIGNER" verify --print-certs "$OLD" > "$RUNNER_TEMP/old-cert.txt"
-          "$APKSIGNER" verify --print-certs "$APK" > "$RUNNER_TEMP/new-cert.txt"
-          OLD_CERT=$(grep -m1 'Signer #1 certificate SHA-256 digest' "$RUNNER_TEMP/old-cert.txt" | awk '{print $NF}')
-          NEW_CERT=$(grep -m1 'Signer #1 certificate SHA-256 digest' "$RUNNER_TEMP/new-cert.txt" | awk '{print $NF}')
-          test -n "$OLD_CERT" && test -n "$NEW_CERT"
-          echo "Published APK signer: $OLD_CERT"
-          echo "Native APK signer:    $NEW_CERT"
-          if [ "$OLD_CERT" != "$NEW_CERT" ]; then
-            echo "::error::Signing certificate mismatch. Do not publish this APK as an in-place update."
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          test -s "$APK"
+          curl -fL --retry 3 "https://flopram.vercel.app/downloads/Flopram-3.8.2-android.apk" -o "$STABLE"
+          test -s "$STABLE"
+          "$APKSIGNER" verify --print-certs "$STABLE" > "$RUNNER_TEMP/stable-cert.txt"
+          "$APKSIGNER" verify --print-certs "$APK" > "$RUNNER_TEMP/candidate-cert.txt"
+          STABLE_CERT=$(grep -m1 'Signer #1 certificate SHA-256 digest' "$RUNNER_TEMP/stable-cert.txt" | awk '{print $NF}')
+          CANDIDATE_CERT=$(grep -m1 'Signer #1 certificate SHA-256 digest' "$RUNNER_TEMP/candidate-cert.txt" | awk '{print $NF}')
+          test -n "$STABLE_CERT" && test -n "$CANDIDATE_CERT"
+          if [ "$STABLE_CERT" != "$CANDIDATE_CERT" ]; then
+            echo "::error::Signing certificate mismatch. Candidate must not be installed over or distributed as an update to stable Flopram."
             exit 1
           fi
-          echo "Signing certificate matches the currently published APK."
+          STABLE_BADGING="$("$AAPT" dump badging "$STABLE")"
+          CANDIDATE_BADGING="$("$AAPT" dump badging "$APK")"
+          echo "$STABLE_BADGING" | grep -q "package: name='com.flopram.app'"
+          echo "$CANDIDATE_BADGING" | grep -q "package: name='com.flopram.app'"
+          STABLE_CODE=$(echo "$STABLE_BADGING" | sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n1)
+          CANDIDATE_CODE=$(echo "$CANDIDATE_BADGING" | sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n1)
+          CANDIDATE_VERSION=$(echo "$CANDIDATE_BADGING" | sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" | head -n1)
+          test -n "$STABLE_CODE" && test -n "$CANDIDATE_CODE" && test -n "$CANDIDATE_VERSION"
+          if [ "$CANDIDATE_CODE" -le "$STABLE_CODE" ]; then
+            echo "::error::Candidate versionCode ($CANDIDATE_CODE) must be greater than stable ($STABLE_CODE)."
+            exit 1
+          fi
+          echo "Verified package com.flopram.app; version $CANDIDATE_VERSION ($CANDIDATE_CODE) is upgrade-compatible with stable $STABLE_CODE."
+          echo "candidate_version=$CANDIDATE_VERSION" >> "$GITHUB_ENV"
+          echo "candidate_code=$CANDIDATE_CODE" >> "$GITHUB_ENV"
 
-      - name: Verify package and version
+      - name: Prepare signed APK, ZIP, checksum, and build information
+        shell: bash
         run: |
-          APK="android-native/app/build/outputs/apk/release/app-release.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt"
-          grep -q "package: name='com.flopram.app' versionCode='40000'" "$RUNNER_TEMP/badging.txt"
-          grep -q "application-label:'Flopram'" "$RUNNER_TEMP/badging.txt"
-
-      - name: Prepare update manifest
-        run: |
+          set -euo pipefail
           mkdir -p release-output
-          cp android-native/app/build/outputs/apk/release/app-release.apk release-output/Flopram-4.0.0-android.apk
-          SHA=$(sha256sum release-output/Flopram-4.0.0-android.apk | awk '{print $1}')
-          cat > release-output/stable.json <<EOF
-          {
-            "channel": "stable",
-            "version": "4.0.0",
-            "versionCode": 40000,
-            "apkUrl": "https://flopram.vercel.app/downloads/Flopram-4.0.0-android.apk",
-            "sha256": "$SHA",
-            "notes": "Flopram native Android release.",
-            "publishedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          }
+          cp android-native/app/build/outputs/apk/release/app-release.apk release-output/Flopram-native-Android.apk
+          SHA=$(sha256sum release-output/Flopram-native-Android.apk | awk '{print $1}')
+          cat > release-output/build-info.txt <<EOF
+          package=com.flopram.app
+          version=$candidate_version
+          versionCode=$candidate_code
+          buildType=release-signed
+          sourceBranch=$GITHUB_REF_NAME
+          sourceCommit=$GITHUB_SHA
+          sha256=$SHA
+          builtAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          signer=verified-against-Flopram-3.8.2
           EOF
-          cat release-output/stable.json
+          cp release-output/Flopram-native-Android.apk release-output/Flopram-native-Android-${candidate_version}.apk
+          (cd release-output && zip -q Flopram-native-Android-${candidate_version}.zip Flopram-native-Android.apk build-info.txt)
+          (cd release-output && sha256sum Flopram-native-Android.apk Flopram-native-Android-${candidate_version}.apk Flopram-native-Android-${candidate_version}.zip > SHA256SUMS.txt)
+          cat release-output/build-info.txt
+          cat release-output/SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
         with:
-          name: flopram-native-android-signed-candidate
+          name: flopram-native-android-signed-${{ github.run_number }}
           path: release-output/
-          retention-days: 14
+          retention-days: 30
+
+      - name: Checkout website master for the private testing page
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          path: website
+          persist-credentials: true
+
+      - name: Publish only the verified signed native APK
+        working-directory: website
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p client/public/downloads/native
+          cp ../release-output/Flopram-native-Android.apk client/public/downloads/native/Flopram-native-Android-preview.apk
+          cp ../release-output/build-info.txt client/public/downloads/native/build-info.txt
+          cp ../release-output/SHA256SUMS.txt client/public/downloads/native/SHA256SUMS.txt
+          cp ../release-output/Flopram-native-Android-${candidate_version}.zip client/public/downloads/native/Flopram-native-Android-${candidate_version}.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add client/public/downloads/native/
+          git commit -m "chore(download): publish verified signed native Android test build"
+          git push origin HEAD:master
