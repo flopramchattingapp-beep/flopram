@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -312,6 +313,57 @@ private fun FlopramNativeApp() {
             chatError = null
         } catch (_: Exception) {
             chatError = "Offline mode: showing messages saved on this device."
+        }
+    }
+
+    LaunchedEffect(account?.id) {
+        val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
+        val realtime = NativeRealtimeClient(
+            serverUrl = BuildConfig.API_BASE_URL.substringBefore("/api/"),
+            token = token,
+            onMessage = { payload ->
+                val chatId = payload.optString("chatId")
+                scope.launch {
+                    try {
+                        val freshChats = api.getChats(token)
+                        offlineStore.cacheChats(freshChats)
+                        chats = parseChats(freshChats)
+                        if (selectedChat?.id == chatId) {
+                            val freshMessages = api.getMessages(token, chatId)
+                            offlineStore.cacheMessages(chatId, freshMessages)
+                            messages = parseMessages(freshMessages)
+                        }
+                    } catch (_: Exception) {
+                        chatError = "A new message arrived. Reconnect to sync it."
+                    }
+                }
+            },
+            onNotification = { payload ->
+                val chatId = payload.optString("chatId")
+                scope.launch {
+                    try {
+                        val freshChats = api.getChats(token)
+                        offlineStore.cacheChats(freshChats)
+                        chats = parseChats(freshChats)
+                        if (selectedChat?.id == chatId && chatId.isNotBlank()) {
+                            val freshMessages = api.getMessages(token, chatId)
+                            offlineStore.cacheMessages(chatId, freshMessages)
+                            messages = parseMessages(freshMessages)
+                        }
+                    } catch (_: Exception) {
+                        chatError = "A notification arrived. Reconnect to sync the conversation."
+                    }
+                }
+            },
+            onConnectionError = { reason ->
+                chatError = "Realtime reconnecting: $reason"
+            }
+        )
+        realtime.connect()
+        try {
+            awaitCancellation()
+        } finally {
+            realtime.close()
         }
     }
 
