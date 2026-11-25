@@ -97,7 +97,17 @@ class MainActivity : ComponentActivity() {
 
 internal data class Account(val id: String, val username: String, val email: String, val avatar: String?, val country: String? = null, val birthday: String? = null)
 internal data class NativeChat(val id: String, val title: String, val preview: String, val unreadCount: Int = 0, val isGroup: Boolean = false, val isArchived: Boolean = false, val updatedAt: String = "", val avatar: String? = null)
-internal data class NativeMessage(val id: String, val text: String, val sender: String, val time: String)
+internal data class NativeMessage(
+    val id: String,
+    val text: String,
+    val sender: String,
+    val time: String,
+    val type: String = "text",
+    val fileUrl: String? = null,
+    val fileName: String? = null,
+    val fileSize: Long? = null,
+    val duration: Int? = null
+)
 
 internal fun secureSessionPreferences(context: Context) =
     EncryptedSharedPreferences.create(
@@ -1070,10 +1080,15 @@ private fun parseMessages(array: JSONArray): List<NativeMessage> = buildList {
         val sender = item.optJSONObject("sender")
         val text = item.optString("text").ifBlank { "[Attachment]" }
         add(NativeMessage(
-            item.optString("id", "cached-$i"),
-            text,
-            sender?.optString("username").orEmpty().ifBlank { "Flopram user" },
-            item.optString("createdAt").take(16).replace("T", " ")
+            id = item.optString("id", "cached-$i"),
+            text = text,
+            sender = sender?.optString("username").orEmpty().ifBlank { "Flopram user" },
+            time = item.optString("createdAt").take(16).replace("T", " "),
+            type = item.optString("type", "text").ifBlank { "text" },
+            fileUrl = item.optString("fileUrl").takeIf { it.isNotBlank() && it != "null" },
+            fileName = item.optString("fileName").takeIf { it.isNotBlank() && it != "null" },
+            fileSize = if (item.isNull("fileSize")) null else item.optLong("fileSize"),
+            duration = if (item.isNull("duration")) null else item.optInt("duration")
         ))
     }
 }
