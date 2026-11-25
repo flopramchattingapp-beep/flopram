@@ -1,6 +1,6 @@
 package=com.flopram.app
-version=4.1.0
-versionCode=40100
-sha256=be03a191534c928ca9e5e025ed75cfcaa5e3b6b1b69c4150f18558455efb03eb
-commit=c32578f8b3a4ad3f38bbe016dc4fe19f62bfb998
-builtAt=2026-11-25T15:34:19Z
+version=4.2.0
+versionCode=40200
+sha256=163e19786af721a3509e356b4b98610ac46d2ae832670eef865560245dc6ad88
+commit=be38dc4a36fd731a439ef606a51e132d23050f12
+builtAt=2026-11-25T16:06:18Z
