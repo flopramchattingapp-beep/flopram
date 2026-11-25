@@ -543,6 +543,17 @@ model PushSubscription {
   @@index([userId])
 }
 
+/// VAPID key material used when the deployment has not supplied
+/// VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY. A single row (id = "default") is
+/// generated on first use so browser push cannot silently disappear again.
+model PushConfig {
+  id         String   @id @default("default")
+  publicKey  String
+  privateKey String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
 model Reminder {
   id        String   @id @default(uuid())
   userId    String

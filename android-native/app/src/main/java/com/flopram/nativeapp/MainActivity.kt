@@ -1,5 +1,8 @@
 package com.flopram.nativeapp
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.content.Context
 import android.net.Uri
@@ -7,6 +10,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import okhttp3.MultipartBody
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -55,7 +59,35 @@ private val Muted = Color(0xFF9AAAC2)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleNotificationIntent(intent)
         setContent { FlopramNativeApp() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppVisibility.foreground = true
+    }
+
+    override fun onPause() {
+        AppVisibility.foreground = false
+        super.onPause()
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        if (intent == null) return
+        val chatId = intent.getStringExtra(FlopramNotifications.EXTRA_CHAT_ID)
+        if (chatId.isNullOrBlank()) return
+        val title = intent.getStringExtra(FlopramNotifications.EXTRA_CHAT_TITLE).orEmpty()
+        AppNavigation.openChat.value = OpenChatRequest(chatId, title)
+        FlopramNotifications.cancelChat(this, chatId)
+        intent.removeExtra(FlopramNotifications.EXTRA_CHAT_ID)
+        intent.removeExtra(FlopramNotifications.EXTRA_CHAT_TITLE)
     }
 }
 
@@ -63,7 +95,7 @@ internal data class Account(val id: String, val username: String, val email: Str
 internal data class NativeChat(val id: String, val title: String, val preview: String, val unreadCount: Int = 0, val isGroup: Boolean = false, val isArchived: Boolean = false, val updatedAt: String = "", val avatar: String? = null)
 internal data class NativeMessage(val id: String, val text: String, val sender: String, val time: String)
 
-private fun secureSessionPreferences(context: Context) =
+internal fun secureSessionPreferences(context: Context) =
     EncryptedSharedPreferences.create(
         context,
         "flopram_secure_session",

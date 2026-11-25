@@ -6,7 +6,7 @@ import { AuthRequest } from "../types/express";
 import { getUploadedFileUrl, upload } from "../middleware/upload";
 import { assertStorageQuota, getEffectiveTier, tierAtLeast } from "../middleware/subscription";
 import { messageLimiter } from "../middleware/rateLimit";
-import { emitToUser, getIO } from "../sockets";
+import { deliverMessageNotification, emitToUser, getIO } from "../sockets";
 import { buildQuotedStatusSnapshot } from "../lib/quotedStatus";
 import { z } from "zod";
 
@@ -229,7 +229,7 @@ router.post(
       const sender = await prisma.user.findUnique({ where: { id: req.userId! }, select: { blockedUsers: true } });
       const otherMembers = await prisma.chatMember.findMany({
         where: { chatId, userId: { not: req.userId } },
-        select: { userId: true },
+        select: { userId: true, isMuted: true },
       });
       for (const om of otherMembers) {
         const other = await prisma.user.findUnique({ where: { id: om.userId }, select: { blockedUsers: true } });
@@ -335,6 +335,37 @@ router.post(
       for (const recipient of otherMembers) {
         emitToUser(recipient.userId, "receive-message", message);
       }
+
+      // Notifications are not a client-only concern. Without this, an
+      // attachment or a queued-message retry that uses REST never wakes an
+      // offline recipient, even though the same text sent over Socket.IO does.
+      const chatMeta = await prisma.chat.findUnique({
+        where: { id: chatId },
+        select: { name: true, isGroup: true },
+      });
+      const mentionedUserIds: string[] = (() => {
+        try {
+          const parsed = JSON.parse(message.mentions || "[]");
+          return Array.isArray(parsed) ? parsed.filter((id: unknown): id is string => typeof id === "string") : [];
+        } catch {
+          return [];
+        }
+      })();
+      const isUrgent = /\b(urgent|emergency|asap|sos)\b/i.test(text || "");
+      await Promise.all(
+        otherMembers.map((recipient) =>
+          deliverMessageNotification({
+            recipientId: recipient.userId,
+            message,
+            chatId,
+            chatName: chatMeta?.name || "Chat",
+            isGroup: chatMeta?.isGroup,
+            isMuted: recipient.isMuted,
+            isMentioned: mentionedUserIds.includes(recipient.userId),
+            isUrgent,
+          }).catch(() => {})
+        )
+      );
 
       return res.status(201).json(message);
     } catch {

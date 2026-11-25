@@ -52,6 +52,79 @@ const addOnlineUser = (userId: string, socketId: string) => {
   if (!onlineUsers.has(userId)) onlineUsers.set(userId, new Set());
   onlineUsers.get(userId)!.add(socketId);
 };
+
+type MessageNotificationInput = {
+  recipientId: string;
+  message: any;
+  chatId: string;
+  chatName?: string | null;
+  isGroup?: boolean;
+  isMuted?: boolean;
+  isMentioned?: boolean;
+  isUrgent?: boolean;
+};
+
+function mediaLabel(message: any): string {
+  switch (message?.type) {
+    case "image":
+      return "Photo";
+    case "video":
+      return "Video";
+    case "audio":
+      return "Voice note";
+    case "file":
+      return "Attachment";
+    default:
+      return "Message";
+  }
+}
+
+function notificationTitle(input: MessageNotificationInput): string {
+  const senderName = input.message?.sender?.username || "Someone";
+  const conversationName = (input.chatName || "").trim() || (input.isGroup ? "Group" : senderName);
+  if (input.isUrgent) return `Urgent: ${input.isMentioned ? `${senderName} mentioned you` : conversationName}`;
+  if (input.isMentioned) return `${senderName} mentioned you`;
+  return input.isGroup ? conversationName : senderName;
+}
+
+/**
+ * Single notification gate used by both transports. Online accounts receive
+ * an in-socket notification (the native background service and any open app
+ * sockets listen for it); offline accounts receive Web Push. Mute, DND and
+ * mention/urgent overrides are enforced here so REST-created media cannot
+ * bypass the rules the socket path already followed.
+ */
+export async function deliverMessageNotification(input: MessageNotificationInput): Promise<void> {
+  if (input.isMuted && !input.isUrgent) return;
+  if (!input.isUrgent && !input.isMentioned) {
+    const recipient = await prisma.user
+      .findUnique({ where: { id: input.recipientId }, select: { dndUntil: true } })
+      .catch(() => null);
+    if (recipient?.dndUntil && recipient.dndUntil > new Date()) return;
+  }
+
+  const payload = {
+    chatId: input.chatId,
+    message: input.message,
+    chatName: input.chatName || "Chat",
+    isGroup: !!input.isGroup,
+    isMentioned: !!input.isMentioned,
+    priority: input.isUrgent ? "high" : "normal",
+  };
+  const sids = onlineUsers.get(input.recipientId);
+  if (sids && sids.size > 0) {
+    sids.forEach((sid) => ioInstance?.to(sid).emit("notification", payload));
+    return;
+  }
+
+  const title = notificationTitle(input);
+  const body = input.message?.text || mediaLabel(input.message);
+  void sendPushNotification(input.recipientId, title, body, input.chatId, undefined, {
+    priority: input.isUrgent ? "high" : "normal",
+    type: "message",
+    ttlSeconds: input.isUrgent ? 60 : 60 * 60,
+  });
+}
 const removeOnlineUser = (userId: string, socketId: string) => {
   const s = onlineUsers.get(userId);
   if (!s) return;
@@ -266,33 +339,17 @@ export const setupSocket = (httpServer: HttpServer) => {
           select: { userId: true, isMuted: true },
         });
          const isUrgent = /\b(urgent|emergency|asap|sos)\b/i.test(message.text || "");
-         const now = new Date();
-         const recipients = members.length ? members : [];
-         for (const m of recipients) {
-            if (m.isMuted && !isUrgent) continue;
-            const isMentioned = mentionedUserIds.includes(m.userId);
-            if (!isUrgent && !isMentioned) {
-              const recipient = await prisma.user.findUnique({ where: { id: m.userId }, select: { dndUntil: true } });
-              if (recipient?.dndUntil && recipient.dndUntil > now) continue;
-            }
-            const sids = onlineUsers.get(m.userId);
-            if (sids) {
-              sids.forEach((sid) => io.to(sid).emit("notification", {
-                chatId: data.chatId,
-                message,
-                chatName: chat?.name || "Chat",
-                isGroup: chat?.isGroup,
-                isMentioned,
-                priority: isUrgent ? "high" : "normal",
-              }));
-            } else {
-             sendPushNotification(
-                m.userId,
-                (isUrgent ? "URGENT: " : "") + (isMentioned ? `@${userId} mentioned you` : (chat?.name || "Flopram")),
-                message.text || "Media",
-                data.chatId
-              );
-           }
+         for (const m of members) {
+           await deliverMessageNotification({
+             recipientId: m.userId,
+             message,
+             chatId: data.chatId,
+             chatName: chat?.name || "Chat",
+             isGroup: chat?.isGroup,
+             isMuted: m.isMuted,
+             isMentioned: mentionedUserIds.includes(m.userId),
+             isUrgent,
+           });
          }
       } catch (err) {
         fail("Failed to send message");
@@ -600,6 +657,18 @@ export const setupSocket = (httpServer: HttpServer) => {
           );
         } else {
           socket.emit("call-unavailable", { calleeId: data.calleeId, chatId: data.chatId, callId: call.id });
+          // Nobody is connected to receive the WebRTC signalling, so the call
+          // can only be recorded as missed. Tell the callee rather than
+          // silently dropping it. This is a missed-call alert, not an
+          // "answer this now" notification.
+          void sendPushNotification(
+            data.calleeId,
+            `Missed call from ${callerUser?.username || "someone"}`,
+            data.type === "video" ? "Missed video call" : "Missed voice call",
+            data.chatId,
+            callerUser?.avatar || undefined,
+            { type: "call", priority: "high", ttlSeconds: 3600, callId: call.id }
+          );
         }
       } catch (err) {
         console.error("Failed to create call record:", err);
@@ -646,6 +715,31 @@ export const setupSocket = (httpServer: HttpServer) => {
       }
     });
 
+    socket.on("decline-call", async (data: { chatId: string; callerId: string; callId?: string }) => {
+      try {
+        // The callee may decline from a notification while the app UI is not
+        // open. Mark the call declined rather than missed so the caller does
+        // not then receive a contradictory missed-call alert.
+        const existingCall = data.callId
+          ? await prisma.call.findUnique({ where: { id: data.callId } })
+          : await prisma.call.findFirst({
+              where: { callerId: data.callerId, calleeId: userId, status: "missed" },
+              orderBy: { createdAt: "desc" },
+            });
+        if (existingCall && existingCall.calleeId === userId) {
+          await prisma.call.update({ where: { id: existingCall.id }, data: { status: "declined" } });
+        }
+
+        const callerSids = onlineUsers.get(data.callerId);
+        if (callerSids) {
+          callerSids.forEach((sid) => io.to(sid).emit("call-ended", { userId, declined: true }));
+        }
+        socket.to(data.chatId).emit("call-ended", { userId, declined: true });
+      } catch (err) {
+        console.error("Failed to decline call:", err);
+      }
+    });
+
     socket.on("ice-candidate", (data: {
       targetUserId: string;
       candidate: any;
@@ -662,15 +756,16 @@ export const setupSocket = (httpServer: HttpServer) => {
     });
 
     socket.on("end-call", async (data: { chatId: string; calleeId?: string; duration?: number }) => {
+      let missedCall: any = null;
       try {
         const callId = (socket as any).activeCallId;
         if (callId) {
           const existingCall = await prisma.call.findUnique({ where: { id: callId } });
           if (existingCall && existingCall.status === "missed") {
-            await prisma.call.update({
-              where: { id: callId },
-              data: { status: "missed" },
-            });
+            // The caller hung up before the callee answered. Keep the record
+            // missed, but tell the callee — otherwise a ringing phone simply
+            // goes silent with no trace of the call.
+            missedCall = existingCall;
           } else if (existingCall) {
             await prisma.call.update({
               where: { id: callId },
@@ -688,6 +783,40 @@ export const setupSocket = (httpServer: HttpServer) => {
         if (calleeSids) calleeSids.forEach((sid) => io.to(sid).emit("call-ended", { userId }));
       }
       socket.to(data.chatId).emit("call-ended", { userId });
+
+      if (missedCall) {
+        try {
+          const caller = await prisma.user.findUnique({
+            where: { id: missedCall.callerId },
+            select: { username: true, avatar: true },
+          });
+          const callerName = caller?.username || "Someone";
+          const calleeSids = onlineUsers.get(missedCall.calleeId);
+          if (calleeSids && calleeSids.size > 0) {
+            calleeSids.forEach((sid) =>
+              io.to(sid).emit("call-missed", {
+                callId: missedCall.id,
+                callerId: missedCall.callerId,
+                callerName,
+                chatId: missedCall.chatId,
+                type: missedCall.type,
+                createdAt: missedCall.createdAt,
+              })
+            );
+          } else {
+            void sendPushNotification(
+              missedCall.calleeId,
+              `Missed call from ${callerName}`,
+              missedCall.type === "video" ? "Missed video call" : "Missed voice call",
+              missedCall.chatId,
+              caller?.avatar || undefined,
+              { type: "call", priority: "high", ttlSeconds: 3600, callId: missedCall.id }
+            );
+          }
+        } catch (err) {
+          console.error("Failed to notify missed call:", err);
+        }
+      }
     });
 
     const groupCallRoom = (chatId: string) => `group-call:${chatId}`;
