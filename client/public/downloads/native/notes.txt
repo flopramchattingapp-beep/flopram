@@ -1,0 +1,5 @@
+Native notification delivery: message alerts with sender and privacy-aware previews, grouped conversations, duplicate suppression, inline reply, mark read, and deep links into the conversation.
+Incoming and missed call alerts with an Answer deep link and a Decline action. Calls are alerts only; live WebRTC audio and video are not implemented yet.
+Android 13 notification permission request, notification channels, boot and app-update restart, and a notification settings screen with preview modes and a test alert.
+Background delivery runs through an authenticated foreground service while the app process is alive. If Android force-stops Flopram, delivery resumes when the app is opened again; true killed-app push still needs Firebase Cloud Messaging credentials.
+Permanent navigation is Home, Chats, Spaces and You. This is a debug test build signed with the CI debug key, not a store release.

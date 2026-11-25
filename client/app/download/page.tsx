@@ -319,21 +319,25 @@ export default function DownloadPage() {
           })}
         </div>
 
-        {/* Native Android rebuild: do not expose the previous preview as the current build. */}
+        {/* Native Android rebuild: test APKs are published separately from the stable app. */}
         <section className="mt-6 rounded-2xl border border-sky-400/20 bg-sky-400/[0.04] p-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
               <div className="text-xs font-semibold uppercase tracking-wider text-sky-300">Android • Native rebuild</div>
-              <h2 className="mt-1 text-base font-semibold text-white">A new native Flopram app is in development</h2>
+              <h2 className="mt-1 text-base font-semibold text-white">Native Flopram test builds are available</h2>
               <p className="mt-1 max-w-2xl text-xs leading-5 text-white/50">
-                We are rebuilding Flopram as a fully native Android experience. The earlier test APK is outdated and is
-                intentionally not offered here. The new APK will appear on this page after feature checks, device testing,
-                and release-signing verification are complete. Your existing stable installation remains separate.
+                Flopram is being rebuilt as a fully native Kotlin and Jetpack Compose app. Test APKs are published on the
+                unlisted test page after each successful CI build, with the version, build time and SHA-256 shown before
+                you install. These are debug test builds, separate from the Capacitor 3.8.x APK; release signing is still
+                being verified.
               </p>
             </div>
-            <span className="shrink-0 rounded-xl border border-sky-300/20 bg-sky-300/10 px-5 py-3 text-center text-sm font-semibold text-sky-200">
-              In development
-            </span>
+            <Link
+              href="/native-test"
+              className="shrink-0 rounded-xl border border-sky-300/20 bg-sky-300/10 px-5 py-3 text-center text-sm font-semibold text-sky-200 hover:bg-sky-300/15"
+            >
+              Open test build page
+            </Link>
           </div>
         </section>
 
