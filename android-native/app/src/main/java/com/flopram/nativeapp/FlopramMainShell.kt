@@ -259,6 +259,7 @@ private fun ConversationScreen(
             }
             items(messages, key = { it.id }) { message ->
                 val mine = message.sender.equals(account.username, ignoreCase = true)
+                val mediaUrl = message.fileUrl
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                     Column(
                         Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp))
@@ -267,9 +268,9 @@ private fun ConversationScreen(
                     ) {
                         if (!mine && chat.isGroup) Text(message.sender, color = FlopramPalette.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         when {
-                            message.fileUrl != null && message.type.equals("image", true) -> {
+                            mediaUrl != null && message.type.equals("image", true) -> {
                                 AsyncImage(
-                                    model = absoluteMediaUrl(message.fileUrl),
+                                    model = absoluteMediaUrl(mediaUrl),
                                     contentDescription = message.fileName ?: "Shared image",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.widthIn(max = 240.dp).heightIn(max = 260.dp)
@@ -303,7 +304,7 @@ private fun ConversationScreen(
                                     }
                                 }
                             }
-                            message.fileUrl != null -> {
+                            mediaUrl != null -> {
                                 Row(
                                     Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33101827))
                                         .clickable {
