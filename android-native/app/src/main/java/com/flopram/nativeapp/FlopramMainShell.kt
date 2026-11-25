@@ -984,6 +984,7 @@ private fun StatusViewerDialog(
     var confirmDelete by remember { mutableStateOf(false) }
     val safeIndex = index.coerceIn(0, group.statuses.lastIndex)
     val status = group.statuses[safeIndex]
+    val context = LocalContext.current
 
     LaunchedEffect(group.userId, safeIndex, confirmDelete) {
         if (confirmDelete) return@LaunchedEffect
@@ -1112,6 +1113,17 @@ private fun StatusViewerDialog(
                         }
                     }
                     Spacer(Modifier.weight(1f))
+                    IconButton(onClick = {
+                        val sharedValue = status.mediaUrl?.let { absoluteMediaUrl(it) }
+                            ?: status.text.ifBlank { "A Flopram status update" }
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, sharedValue)
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share update")) }
+                    }) {
+                        Icon(Icons.Filled.Share, contentDescription = "Share update", tint = Color.White)
+                    }
                     if (group.isMine) {
                         IconButton(onClick = { confirmDelete = true }) {
                             Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete status", tint = Color.White)
@@ -1148,6 +1160,7 @@ private fun StatusVideo(url: String, modifier: Modifier = Modifier, onCompleted:
             VideoView(context).apply {
                 setOnPreparedListener { player ->
                     player.isLooping = false
+                    player.setVolume(1f, 1f)
                     start()
                 }
                 setOnCompletionListener { onCompleted() }
