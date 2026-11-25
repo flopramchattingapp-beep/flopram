@@ -1363,6 +1363,8 @@ private fun ProfileScreen(account: Account, onSignOut: () -> Unit) {
         ProfileRow(Icons.Filled.Notifications, "Notifications", onClick = { showNotifications = true })
         ProfileRow(Icons.Filled.Tune, "Advanced & diagnostics", onClick = { activeSection = "Advanced & diagnostics" })
         ProfileRow(Icons.Filled.BookmarkBorder, "Saved", onClick = { activeSection = "Saved" })
+        Spacer(Modifier.height(12.dp))
+        NativeUpdateCard()
         Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
             Text("Sign out", color = FlopramPalette.textPrimary)
