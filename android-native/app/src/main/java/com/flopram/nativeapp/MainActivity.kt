@@ -3,6 +3,7 @@ package com.flopram.nativeapp
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.content.Context
 import android.net.Uri
@@ -260,6 +261,7 @@ private fun FlopramNativeApp() {
     var businessAddress by remember { mutableStateOf("") }
     var businessWebsite by remember { mutableStateOf("") }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { selectedAvatar = it }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var password by remember { mutableStateOf("") }
     var twoFactorPin by remember { mutableStateOf("") }
     var resetToken by remember { mutableStateOf("") }
@@ -278,6 +280,7 @@ private fun FlopramNativeApp() {
     var pendingMessages by remember { mutableStateOf(listOf<JSONObject>()) }
     var messageDraft by remember { mutableStateOf("") }
     var chatError by remember { mutableStateOf<String?>(null) }
+    val openChatRequest by AppNavigation.openChat.collectAsState()
 
     LaunchedEffect(Unit) {
         val savedToken = sessionPrefs.getString("access_token", null)
@@ -332,7 +335,7 @@ private fun FlopramNativeApp() {
         }
     }
 
-    LaunchedEffect(selectedChat?.id) {
+    LaunchedEffect(selectedChat?.id, account?.id) {
         val chat = selectedChat ?: return@LaunchedEffect
         val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
         messages = parseMessages(offlineStore.readMessages(chat.id))
@@ -344,6 +347,90 @@ private fun FlopramNativeApp() {
             chatError = null
         } catch (_: Exception) {
             chatError = "Offline mode: showing messages saved on this device."
+        }
+    }
+
+    LaunchedEffect(account?.id) {
+        if (account == null) return@LaunchedEffect
+        FlopramNotificationService.start(context, forceReconnect = true)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    LaunchedEffect(openChatRequest, chats) {
+        val request = openChatRequest ?: return@LaunchedEffect
+        selectedChat = chats.firstOrNull { it.id == request.chatId }
+            ?: NativeChat(
+                id = request.chatId,
+                title = request.title.ifBlank { "Conversation" },
+                preview = ""
+            )
+        chatError = null
+        AppNavigation.openChat.value = null
+    }
+
+    DisposableEffect(selectedChat?.id) {
+        val chatId = selectedChat?.id
+        AppVisibility.activeChatId = chatId
+        if (chatId != null) {
+            FlopramNotifications.cancelChat(context, chatId)
+            FlopramNotificationService.markRead(chatId)
+        }
+        onDispose {
+            if (AppVisibility.activeChatId == chatId) AppVisibility.activeChatId = null
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        AppEvents.messages.collect { payload ->
+            val chatId = payload.optString("chatId")
+            if (chatId.isBlank()) return@collect
+            val message = payload.optJSONObject("message") ?: return@collect
+            val text = message.optString("text").ifBlank { "[Attachment]" }
+            val senderName = message.optJSONObject("sender")
+                ?.optString("username")
+                .orEmpty()
+                .ifBlank { "Flopram user" }
+            val createdAt = message.optString("createdAt")
+            val isActive = selectedChat?.id == chatId
+
+            if (isActive) {
+                val messageId = message.optString("id")
+                if (messageId.isNotBlank() && messages.none { it.id == messageId }) {
+                    messages = messages + NativeMessage(
+                        messageId,
+                        text,
+                        senderName,
+                        createdAt.take(16).replace("T", " ")
+                    )
+                }
+            }
+
+            if (chats.any { it.id == chatId }) {
+                chats = chats.map { chat ->
+                    if (chat.id != chatId) {
+                        chat
+                    } else {
+                        chat.copy(
+                            preview = text,
+                            updatedAt = createdAt,
+                            unreadCount = if (isActive) 0 else chat.unreadCount + 1
+                        )
+                    }
+                }.sortedByDescending { it.updatedAt }
+            } else {
+                val token = sessionPrefs.getString("access_token", null)
+                if (token != null) {
+                    runCatching { api.getChats(token) }.onSuccess { fresh ->
+                        offlineStore.cacheChats(fresh)
+                        chats = parseChats(fresh)
+                    }
+                }
+            }
         }
     }
 
@@ -433,6 +520,9 @@ private fun FlopramNativeApp() {
                         }
                     },
                     onSignOut = {
+                        FlopramNotificationService.stop(context)
+                        FlopramNotifications.cancelMessageNotifications(context)
+                        FlopramNotifications.cancelActiveCall(context)
                         sessionPrefs.edit().clear().apply()
                         offlineStore.clearAll()
                         account = null

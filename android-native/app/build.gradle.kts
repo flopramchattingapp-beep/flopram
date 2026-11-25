@@ -54,7 +54,11 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("io.socket:socket.io-client:2.1.1")
+    implementation("io.socket:socket.io-client:2.1.1") {
+        // Android supplies org.json; bundling the desktop artifact causes
+        // duplicate-class warnings and inconsistent behaviour on device.
+        exclude(group = "org.json", module = "json")
+    }
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     debugImplementation("androidx.compose.ui:ui-tooling")

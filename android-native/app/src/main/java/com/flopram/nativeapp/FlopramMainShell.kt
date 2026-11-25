@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,11 +20,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Intent
+import android.provider.Settings
 import org.json.JSONObject
 
 private enum class MainTab(val title: String) {
@@ -692,6 +696,7 @@ private fun EmptyFeatureScreen(
 
 @Composable
 private fun ProfileScreen(account: Account, onSignOut: () -> Unit) {
+    var showNotifications by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(24.dp))
         Box(Modifier.size(92.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))), contentAlignment = Alignment.Center) {
@@ -703,7 +708,7 @@ private fun ProfileScreen(account: Account, onSignOut: () -> Unit) {
         Spacer(Modifier.height(28.dp))
         ProfileRow(Icons.Filled.Person, "Account")
         ProfileRow(Icons.Filled.Lock, "Privacy and security")
-        ProfileRow(Icons.Filled.Notifications, "Notifications")
+        ProfileRow(Icons.Filled.Notifications, "Notifications", onClick = { showNotifications = true })
         ProfileRow(Icons.Filled.Tune, "Advanced & diagnostics")
         ProfileRow(Icons.Filled.BookmarkBorder, "Saved")
         Spacer(Modifier.weight(1f))
@@ -711,13 +716,145 @@ private fun ProfileScreen(account: Account, onSignOut: () -> Unit) {
             Text("Sign out", color = FlopramPalette.textPrimary)
         }
     }
+    if (showNotifications) {
+        NotificationSettingsDialog(onDismiss = { showNotifications = false })
+    }
 }
 
 @Composable
-private fun ProfileRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
+private fun NotificationSettingsDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var messagesEnabled by remember { mutableStateOf(NotificationPreferences.messagesEnabled(context)) }
+    var callsEnabled by remember { mutableStateOf(NotificationPreferences.callsEnabled(context)) }
+    var previewMode by remember { mutableStateOf(NotificationPreferences.previewMode(context)) }
+    val connected by NotificationServiceStatus.connected.collectAsState()
+    val running by NotificationServiceStatus.running.collectAsState()
+    val allowed = FlopramNotifications.areNotificationsEnabled(context)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Notifications") },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    if (allowed) {
+                        "Controls what this phone shows and how much of a message appears on the lock screen."
+                    } else {
+                        "Android is blocking Flopram notifications. Allow them in system settings to receive messages and calls."
+                    },
+                    color = FlopramPalette.textSecondary,
+                    fontSize = 13.sp
+                )
+
+                NotificationSwitch(
+                    title = "Message notifications",
+                    subtitle = "New messages from your conversations",
+                    checked = messagesEnabled
+                ) {
+                    messagesEnabled = it
+                    NotificationPreferences.setMessagesEnabled(context, it)
+                }
+                NotificationSwitch(
+                    title = "Call notifications",
+                    subtitle = "Incoming and missed calls",
+                    checked = callsEnabled
+                ) {
+                    callsEnabled = it
+                    NotificationPreferences.setCallsEnabled(context, it)
+                }
+
+                Text("Message previews", color = FlopramPalette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NotificationPreviewMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = previewMode == mode,
+                            onClick = {
+                                previewMode = mode
+                                NotificationPreferences.setPreviewMode(context, mode)
+                            },
+                            label = { Text(mode.label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color.White,
+                                selectedLabelColor = Color(0xFF101522),
+                                labelColor = FlopramPalette.textSecondary
+                            )
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = FlopramPalette.divider)
+                Text(
+                    when {
+                        !allowed -> "Background delivery: blocked by Android"
+                        connected -> "Background delivery: connected"
+                        running -> "Background delivery: reconnecting"
+                        else -> "Background delivery: stopped"
+                    },
+                    color = if (connected) FlopramPalette.success else FlopramPalette.textSecondary,
+                    fontSize = 12.sp
+                )
+                Text(
+                    "Delivery uses a secure background connection. A force-stopped app resumes when you open it again.",
+                    color = FlopramPalette.textSecondary,
+                    fontSize = 11.sp
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { FlopramNotifications.showTestNotification(context) }) {
+                        Text("Send test")
+                    }
+                    TextButton(onClick = {
+                        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(intent) }
+                    }) {
+                        Text("System settings")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Done") }
+        }
+    )
+}
+
+@Composable
+private fun NotificationSwitch(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+            onCheckedChange(!checked)
+        }.padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = FlopramPalette.textSecondary, fontSize = 11.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun ProfileRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: (() -> Unit)? = null
+) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp))
-            .background(FlopramPalette.surface).padding(16.dp),
+            .background(FlopramPalette.surface)
+            .clickable(enabled = onClick != null) { onClick?.invoke() }
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = null, tint = FlopramPalette.textSecondary)
