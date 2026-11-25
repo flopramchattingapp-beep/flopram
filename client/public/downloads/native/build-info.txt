@@ -1,6 +1,9 @@
 package=com.flopram.app
 version=4.2.0
 versionCode=40200
-sha256=163e19786af721a3509e356b4b98610ac46d2ae832670eef865560245dc6ad88
-commit=be38dc4a36fd731a439ef606a51e132d23050f12
-builtAt=2026-11-25T16:06:18Z
+buildType=release-signed
+sourceBranch=fix/native-ui-media-status-settings-20261126
+sourceCommit=2b5daaba1cf23e0bb0d14f475c165e9494b84a11
+sha256=1524cd776611eaed581e73b33a60d055bee2eb252251ee340e96117d80a292bb
+builtAt=2026-11-25T21:43:22Z
+signer=verified-against-Flopram-3.8.2
