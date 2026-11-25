@@ -1,6 +1,7 @@
 package com.flopram.nativeapp
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -20,14 +21,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import coil.compose.AsyncImage
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
+import android.widget.MediaController
+import android.widget.VideoView
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 private enum class MainTab(val title: String) {
@@ -47,11 +59,19 @@ internal fun FlopramMainShell(
     messageDraft: String,
     busy: Boolean,
     chatError: String?,
+    statusGroups: List<NativeStatusGroup>,
+    statusesLoading: Boolean,
+    statusesError: String?,
     onMessageDraft: (String) -> Unit,
     onBackFromChat: () -> Unit,
     onSendMessage: () -> Unit,
     onRetryPending: () -> Unit,
     onOpenChat: (NativeChat) -> Unit,
+    onRefreshStatuses: () -> Unit,
+    onCreateStatus: (String, String, Uri?) -> Unit,
+    onViewStatus: (String) -> Unit,
+    onLikeStatus: (String) -> Unit,
+    onDeleteStatus: (String) -> Unit,
     onRefreshChats: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -123,7 +143,12 @@ internal fun FlopramMainShell(
                 MainTab.HOME -> HomeScreen(
                     account = account,
                     chatCount = chats.size,
+                    updateCount = statusGroups.size,
                     onTab = { tab = it },
+                    onOpenUpdates = {
+                        spacesDestination = "updates"
+                        tab = MainTab.SPACES
+                    },
                     onOpenContext = { destination ->
                         spacesDestination = destination
                         tab = MainTab.SPACES
@@ -152,13 +177,16 @@ internal fun FlopramMainShell(
                             Text("Spaces")
                         }
                         when (spacesDestination) {
-                            "updates" -> EmptyFeatureScreen(
-                                title = "Status",
-                                subtitle = "Share a moment with your contacts.",
-                                emptyTitle = "No recent updates",
-                                emptySubtitle = "Status updates from contacts appear here.",
-                                action = "Add status",
-                                icon = Icons.Filled.Add
+                            "updates" -> UpdatesScreen(
+                                account = account,
+                                groups = statusGroups,
+                                loading = statusesLoading,
+                                error = statusesError,
+                                onRefresh = onRefreshStatuses,
+                                onCreateStatus = onCreateStatus,
+                                onViewStatus = onViewStatus,
+                                onLikeStatus = onLikeStatus,
+                                onDeleteStatus = onDeleteStatus
                             )
                             "channels" -> ChannelsScreen()
                             "communities" -> EmptyFeatureScreen(
@@ -287,7 +315,9 @@ private fun ConversationScreen(
 private fun HomeScreen(
     account: Account,
     chatCount: Int,
+    updateCount: Int,
     onTab: (MainTab) -> Unit,
+    onOpenUpdates: () -> Unit,
     onOpenContext: (String) -> Unit
 ) {
     LazyColumn(
@@ -346,7 +376,7 @@ private fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
                         HomeMetric("▢", chatCount.toString(), "CHATS")
-                        HomeMetric("◉", "0", "UPDATES")
+                        HomeMetric("◉", updateCount.toString(), "UPDATES")
                         HomeMetric("☎", "Calls", "HISTORY")
                     }
                 }
@@ -359,11 +389,22 @@ private fun HomeScreen(
                 TextButton(onClick = { onOpenContext("updates") }) { Text("See all  →", color = FlopramPalette.textSecondary) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier.size(68.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))),
-                        contentAlignment = Alignment.Center
-                    ) { Text(account.username.take(1).uppercase(), color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold) }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onOpenUpdates)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.size(68.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))),
+                            contentAlignment = Alignment.Center
+                        ) { Text(account.username.take(1).uppercase(), color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold) }
+                        Box(
+                            Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape)
+                                .background(FlopramPalette.primary)
+                                .border(2.dp, Color(0xFF0B1427), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Filled.Add, contentDescription = "Add status", tint = Color.White, modifier = Modifier.size(16.dp)) }
+                    }
                     Spacer(Modifier.height(5.dp))
                     Text("My status", color = FlopramPalette.textSecondary, fontSize = 12.sp)
                 }
@@ -523,6 +564,522 @@ private fun SpaceEntry(
         }
         Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FlopramPalette.textSecondary)
     }
+}
+
+private val StatusColors = listOf(
+    "#16A34A", "#0EA5E9", "#6366F1", "#DB2777", "#F59E0B", "#0F172A"
+)
+
+private fun statusBackgroundColor(value: String): Color =
+    runCatching { Color(android.graphics.Color.parseColor(value)) }
+        .getOrDefault(Color(0xFF16A34A))
+
+private fun statusAge(createdAt: String): String {
+    if (createdAt.isBlank()) return ""
+    return runCatching {
+        val created = java.time.Instant.parse(createdAt)
+        val minutes = java.time.Duration.between(created, java.time.Instant.now()).toMinutes()
+        when {
+            minutes < 1 -> "now"
+            minutes < 60 -> "${minutes}m ago"
+            minutes < 1440 -> "${minutes / 60}h ago"
+            else -> "${minutes / 1440}d ago"
+        }
+    }.getOrDefault("")
+}
+
+@Composable
+private fun StatusAvatar(
+    avatar: String?,
+    name: String,
+    viewed: Boolean,
+    size: Int,
+    modifier: Modifier = Modifier
+) {
+    val ringColor = if (viewed) FlopramPalette.divider else FlopramPalette.accent
+    Box(
+        modifier.size(size.dp).clip(CircleShape).border(2.dp, ringColor, CircleShape).padding(3.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!avatar.isNullOrBlank()) {
+            AsyncImage(
+                model = absoluteMediaUrl(avatar),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().clip(CircleShape)
+            )
+        } else {
+            Box(
+                Modifier.fillMaxSize().clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdatesScreen(
+    account: Account,
+    groups: List<NativeStatusGroup>,
+    loading: Boolean,
+    error: String?,
+    onRefresh: () -> Unit,
+    onCreateStatus: (String, String, Uri?) -> Unit,
+    onViewStatus: (String) -> Unit,
+    onLikeStatus: (String) -> Unit,
+    onDeleteStatus: (String) -> Unit
+) {
+    val mine = groups.firstOrNull { it.isMine }
+    val others = groups.filterNot { it.isMine }
+    var showComposer by remember { mutableStateOf(false) }
+    var viewerUserId by remember { mutableStateOf<String?>(null) }
+    var viewerIndex by remember { mutableStateOf(0) }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Updates", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+                Text("Status from your contacts, gone in 24 hours", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+            }
+            IconButton(onClick = onRefresh, enabled = !loading) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Refresh updates", tint = FlopramPalette.textPrimary)
+            }
+            IconButton(onClick = { showComposer = true }) {
+                Icon(Icons.Filled.Add, contentDescription = "Add status", tint = FlopramPalette.textPrimary)
+            }
+        }
+        if (loading) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
+                color = FlopramPalette.accent,
+                trackColor = FlopramPalette.surface
+            )
+        }
+        error?.let {
+            Text(
+                it,
+                color = FlopramPalette.textSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
+            )
+        }
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                        .background(FlopramPalette.surface)
+                        .clickable { showComposer = true }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        StatusAvatar(
+                            avatar = account.avatar,
+                            name = account.username,
+                            viewed = mine == null || mine.allViewed,
+                            size = 58
+                        )
+                        Box(
+                            Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape)
+                                .background(FlopramPalette.primary)
+                                .border(2.dp, FlopramPalette.surface, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("My status", color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (mine == null) "Share a photo or a note" else "${mine.statuses.size} active · tap to add another",
+                            color = FlopramPalette.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                    if (mine != null) {
+                        TextButton(onClick = { viewerIndex = 0; viewerUserId = mine.userId }) {
+                            Text("View", color = FlopramPalette.accent)
+                        }
+                    } else {
+                        TextButton(onClick = { showComposer = true }) {
+                            Text("Add", color = FlopramPalette.accent)
+                        }
+                    }
+                }
+            }
+            item {
+                Text(
+                    "RECENT UPDATES",
+                    color = FlopramPalette.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.sp,
+                    modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 2.dp)
+                )
+            }
+            if (others.isEmpty()) {
+                item {
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 42.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            Icons.Filled.Circle,
+                            contentDescription = null,
+                            tint = FlopramPalette.textSecondary,
+                            modifier = Modifier.size(38.dp)
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text("No recent updates", color = FlopramPalette.textPrimary, fontSize = 18.sp)
+                        Text(
+                            "Status updates from your contacts will appear here.",
+                            color = FlopramPalette.textSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            } else {
+                items(others, key = { it.userId }) { group ->
+                    val latest = group.statuses.firstOrNull()
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                            .background(FlopramPalette.surface)
+                            .clickable { viewerIndex = 0; viewerUserId = group.userId }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StatusAvatar(
+                            avatar = group.avatar,
+                            name = group.username,
+                            viewed = group.allViewed,
+                            size = 58
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(group.username, color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${group.statuses.size} update" + (if (group.statuses.size == 1) "" else "s") +
+                                    (latest?.let { " · " + statusAge(it.createdAt) } ?: ""),
+                                color = FlopramPalette.textSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        if (!group.allViewed) {
+                            Box(Modifier.size(9.dp).clip(CircleShape).background(FlopramPalette.accent))
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FlopramPalette.textSecondary)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showComposer) {
+        StatusComposerDialog(
+            onDismiss = { showComposer = false },
+            onCreate = { text, background, media ->
+                onCreateStatus(text, background, media)
+                showComposer = false
+            }
+        )
+    }
+
+    val activeViewer = viewerUserId?.let { id -> groups.firstOrNull { it.userId == id } }
+    if (activeViewer != null) {
+        StatusViewerDialog(
+            group = activeViewer,
+            startIndex = viewerIndex,
+            onClose = { viewerUserId = null },
+            onViewStatus = onViewStatus,
+            onLikeStatus = onLikeStatus,
+            onDeleteStatus = { statusId ->
+                onDeleteStatus(statusId)
+                viewerUserId = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun StatusComposerDialog(
+    onDismiss: () -> Unit,
+    onCreate: (String, String, Uri?) -> Unit
+) {
+    var text by remember { mutableStateOf("") }
+    var background by remember { mutableStateOf(StatusColors.first()) }
+    var media by remember { mutableStateOf<Uri?>(null) }
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { media = it }
+    val canShare = text.isNotBlank() || media != null
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New status") },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { if (it.length <= 700) text = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("What is on your mind?", color = FlopramPalette.textSecondary) },
+                    minLines = 3,
+                    maxLines = 6,
+                    shape = RoundedCornerShape(16.dp)
+                )
+                Text("Background", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StatusColors.forEach { hex ->
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape)
+                                .background(statusBackgroundColor(hex))
+                                .border(
+                                    if (background == hex) 2.dp else 1.dp,
+                                    if (background == hex) Color.White else FlopramPalette.divider,
+                                    CircleShape
+                                )
+                                .clickable { background = hex }
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = { mediaPicker.launch(arrayOf("image/*", "video/*")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (media == null) "Add a photo or video" else "Media selected")
+                }
+                if (media != null) {
+                    TextButton(onClick = { media = null }) { Text("Remove attachment") }
+                }
+                Text(
+                    "Statuses are visible to people on Flopram and disappear after 24 hours.",
+                    color = FlopramPalette.textSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onCreate(text.trim(), background, media) },
+                enabled = canShare
+            ) { Text("Share") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun StatusViewerDialog(
+    group: NativeStatusGroup,
+    startIndex: Int,
+    onClose: () -> Unit,
+    onViewStatus: (String) -> Unit,
+    onLikeStatus: (String) -> Unit,
+    onDeleteStatus: (String) -> Unit
+) {
+    if (group.statuses.isEmpty()) return
+    var index by remember(group.userId) {
+        mutableStateOf(startIndex.coerceIn(0, group.statuses.lastIndex))
+    }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val safeIndex = index.coerceIn(0, group.statuses.lastIndex)
+    val status = group.statuses[safeIndex]
+
+    LaunchedEffect(group.userId, safeIndex, confirmDelete) {
+        if (confirmDelete) return@LaunchedEffect
+        onViewStatus(status.id)
+        delay(6000)
+        if (safeIndex < group.statuses.lastIndex) {
+            index = safeIndex + 1
+        } else {
+            onClose()
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Box(Modifier.fillMaxSize().background(statusBackgroundColor(status.backgroundColor))) {
+            val mediaUrl = status.mediaUrl
+            if (mediaUrl != null) {
+                if (status.mediaType == "video") {
+                    StatusVideo(
+                        url = absoluteMediaUrl(mediaUrl),
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    AsyncImage(
+                        model = absoluteMediaUrl(mediaUrl),
+                        contentDescription = "Status media",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.55f),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.7f)
+                        )
+                    )
+                )
+            )
+            Row(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            if (safeIndex > 0) index = safeIndex - 1
+                        }
+                )
+                Box(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            if (safeIndex < group.statuses.lastIndex) {
+                                index = safeIndex + 1
+                            } else {
+                                onClose()
+                            }
+                        }
+                )
+            }
+            Column(
+                Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    group.statuses.forEachIndexed { segment, _ ->
+                        Box(
+                            Modifier.weight(1f).height(3.dp).clip(CircleShape)
+                                .background(Color.White.copy(alpha = if (segment <= safeIndex) 0.95f else 0.28f))
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusAvatar(
+                        avatar = group.avatar,
+                        name = group.username,
+                        viewed = true,
+                        size = 40
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(group.username, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(statusAge(status.createdAt), color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                    }
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close status", tint = Color.White)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                if (status.text.isNotBlank()) {
+                    Text(
+                        status.text,
+                        color = Color.White,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 18.dp)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (group.isMine) {
+                        Icon(Icons.Filled.Visibility, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(status.viewCount.toString(), color = Color.White, fontSize = 13.sp)
+                    } else {
+                        IconButton(onClick = { onLikeStatus(status.id) }) {
+                            Icon(
+                                if (status.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                contentDescription = if (status.liked) "Unlike status" else "Like status",
+                                tint = if (status.liked) FlopramPalette.danger else Color.White
+                            )
+                        }
+                        if (status.likeCount > 0) {
+                            Text(status.likeCount.toString(), color = Color.White, fontSize = 13.sp)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (group.isMine) {
+                        IconButton(onClick = { confirmDelete = true }) {
+                            Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete status", tint = Color.White)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete status?") },
+            text = { Text("This update will be removed for everyone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    onDeleteStatus(status.id)
+                }) { Text("Delete", color = FlopramPalette.danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun StatusVideo(url: String, modifier: Modifier = Modifier) {
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            VideoView(context).apply {
+                val controller = MediaController(context)
+                controller.setAnchorView(this)
+                setMediaController(controller)
+                setOnPreparedListener { player ->
+                    player.isLooping = true
+                    start()
+                }
+                setVideoURI(Uri.parse(url))
+                tag = url
+            }
+        },
+        update = { view ->
+            if (view.tag != url) {
+                view.tag = url
+                view.setVideoURI(Uri.parse(url))
+            }
+        }
+    )
 }
 
 @Composable

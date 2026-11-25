@@ -120,3 +120,34 @@ internal data class NativeContact(
     val avatar: String?,
     val online: Boolean
 )
+
+internal data class NativeStatusItem(
+    val id: String,
+    val text: String,
+    val mediaUrl: String?,
+    val mediaType: String?,
+    val backgroundColor: String,
+    val createdAt: String,
+    val viewed: Boolean,
+    val liked: Boolean,
+    val likeCount: Int,
+    val viewCount: Int
+)
+
+internal data class NativeStatusGroup(
+    val userId: String,
+    val username: String,
+    val avatar: String?,
+    val statuses: List<NativeStatusItem>,
+    val allViewed: Boolean,
+    val isMine: Boolean
+)
+
+/**
+ * Uploads can be stored as an absolute Cloudinary URL or as a path relative
+ * to the API origin. Coil needs an absolute URL for both cases.
+ */
+internal fun absoluteMediaUrl(value: String): String {
+    if (value.startsWith("http://") || value.startsWith("https://")) return value
+    return BuildConfig.SOCKET_BASE_URL.trimEnd('/') + "/" + value.trimStart('/')
+}

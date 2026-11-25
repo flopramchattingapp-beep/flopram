@@ -46,9 +46,12 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import org.json.JSONArray
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 private val Navy = Color(0xFF080D1A)
@@ -201,14 +204,98 @@ private class FlopramApi {
     suspend fun getMessages(token: String, chatId: String): JSONArray = getArray(token, "messages/$chatId")
     suspend fun getCallHistory(token: String): JSONArray = getArray(token, "calls")
     suspend fun getUsers(token: String): JSONArray = getArray(token, "chats/users")
+    suspend fun getStatuses(token: String): JSONArray = getArray(token, "statuses", "Could not load updates.")
 
-    private suspend fun getArray(token: String, path: String): JSONArray = withContext(Dispatchers.IO) {
+    private suspend fun getArray(
+        token: String,
+        path: String,
+        errorMessage: String = "Could not sync conversations."
+    ): JSONArray = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(BuildConfig.API_BASE_URL + path)
             .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile").get().build()
         client.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IllegalStateException("Could not sync conversations.")
+            if (!response.isSuccessful) throw IllegalStateException(errorMessage)
             JSONArray(raw.ifBlank { "[]" })
+        }
+    }
+
+    suspend fun createStatus(
+        token: String,
+        context: Context,
+        text: String,
+        backgroundColor: String,
+        mediaUri: Uri?
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val builder = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("text", text)
+            .addFormDataPart("backgroundColor", backgroundColor)
+        var temporaryFile: File? = null
+        try {
+            if (mediaUri != null) {
+                val mediaType = (context.contentResolver.getType(mediaUri) ?: "application/octet-stream")
+                    .toMediaType()
+                // Stream through a cache file instead of reading the whole
+                // selection into memory: status videos can be tens of MB.
+                val file = File.createTempFile("flopram-status-", ".media", context.cacheDir)
+                temporaryFile = file
+                context.contentResolver.openInputStream(mediaUri)?.use { input ->
+                    file.outputStream().use { output -> input.copyTo(output) }
+                } ?: throw IllegalStateException("Could not read the selected media.")
+                builder.addFormDataPart("media", "status-media", file.asRequestBody(mediaType))
+            }
+            val request = Request.Builder().url(BuildConfig.API_BASE_URL + "statuses")
+                .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
+                .post(builder.build()).build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                val json = JSONObject(raw.ifBlank { "{}" })
+                if (!response.isSuccessful) {
+                    throw IllegalStateException(json.optString("error", "Status could not be shared."))
+                }
+                json
+            }
+        } finally {
+            temporaryFile?.delete()
+        }
+    }
+
+    suspend fun markStatusViewed(token: String, statusId: String) {
+        postJson(token, "statuses/$statusId/view", JSONObject(), "Could not mark the update as viewed.")
+    }
+
+    suspend fun likeStatus(token: String, statusId: String): JSONObject =
+        postJson(token, "statuses/$statusId/like", JSONObject(), "Could not update the like.")
+
+    suspend fun deleteStatus(token: String, statusId: String) = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + "statuses/$statusId")
+            .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
+            .delete().build()
+        client.newCall(request).execute().use { response ->
+            val json = JSONObject(response.body?.string().orEmpty().ifBlank { "{}" })
+            if (!response.isSuccessful) {
+                throw IllegalStateException(json.optString("error", "Status could not be deleted."))
+            }
+        }
+    }
+
+    private suspend fun postJson(
+        token: String,
+        path: String,
+        payload: JSONObject,
+        errorMessage: String
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val body = payload.toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + path)
+            .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
+            .post(body).build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = JSONObject(raw.ifBlank { "{}" })
+            if (!response.isSuccessful) {
+                throw IllegalStateException(json.optString("error", errorMessage))
+            }
+            json
         }
     }
 
@@ -280,6 +367,9 @@ private fun FlopramNativeApp() {
     var pendingMessages by remember { mutableStateOf(listOf<JSONObject>()) }
     var messageDraft by remember { mutableStateOf("") }
     var chatError by remember { mutableStateOf<String?>(null) }
+    var statusGroups by remember { mutableStateOf(listOf<NativeStatusGroup>()) }
+    var statusesLoading by remember { mutableStateOf(false) }
+    var statusesError by remember { mutableStateOf<String?>(null) }
     val openChatRequest by AppNavigation.openChat.collectAsState()
 
     LaunchedEffect(Unit) {
@@ -332,6 +422,19 @@ private fun FlopramNativeApp() {
             contacts = parseContacts(api.getUsers(token), account?.id.orEmpty())
         } catch (e: Exception) {
             if (callsLoadError == null) callsLoadError = e.message ?: "Could not load contacts."
+        }
+    }
+
+    LaunchedEffect(account?.id) {
+        val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
+        statusesLoading = true
+        try {
+            statusGroups = parseStatusGroups(api.getStatuses(token), account?.id.orEmpty())
+            statusesError = null
+        } catch (e: Exception) {
+            statusesError = e.message ?: "Could not load updates."
+        } finally {
+            statusesLoading = false
         }
     }
 
@@ -454,6 +557,9 @@ private fun FlopramNativeApp() {
                     messageDraft = messageDraft,
                     busy = busy,
                     chatError = chatError,
+                    statusGroups = statusGroups,
+                    statusesLoading = statusesLoading,
+                    statusesError = statusesError,
                     onMessageDraft = { messageDraft = it },
                     onBackFromChat = { selectedChat = null; chatError = null },
                     onSendMessage = {
@@ -506,6 +612,88 @@ private fun FlopramNativeApp() {
                         }
                     },
                     onOpenChat = { selectedChat = it; chatError = null },
+                    onRefreshStatuses = {
+                        scope.launch {
+                            val token = sessionPrefs.getString("access_token", null) ?: return@launch
+                            statusesLoading = true
+                            try {
+                                statusGroups = parseStatusGroups(api.getStatuses(token), account?.id.orEmpty())
+                                statusesError = null
+                            } catch (e: Exception) {
+                                statusesError = e.message ?: "Could not refresh updates."
+                            } finally {
+                                statusesLoading = false
+                            }
+                        }
+                    },
+                    onCreateStatus = { text, background, mediaUri ->
+                        scope.launch {
+                            val token = sessionPrefs.getString("access_token", null) ?: return@launch
+                            statusesLoading = true
+                            try {
+                                api.createStatus(token, context, text, background, mediaUri)
+                                statusGroups = parseStatusGroups(api.getStatuses(token), account?.id.orEmpty())
+                                statusesError = null
+                            } catch (e: Exception) {
+                                statusesError = e.message ?: "Status could not be shared."
+                            } finally {
+                                statusesLoading = false
+                            }
+                        }
+                    },
+                    onViewStatus = { statusId ->
+                        statusGroups = statusGroups.map { group ->
+                            val updated = group.statuses.map { item ->
+                                if (item.id == statusId) item.copy(viewed = true) else item
+                            }
+                            group.copy(statuses = updated, allViewed = updated.all { it.viewed })
+                        }
+                        scope.launch {
+                            val token = sessionPrefs.getString("access_token", null) ?: return@launch
+                            runCatching { api.markStatusViewed(token, statusId) }
+                        }
+                    },
+                    onLikeStatus = { statusId ->
+                        scope.launch {
+                            val token = sessionPrefs.getString("access_token", null) ?: return@launch
+                            try {
+                                val result = api.likeStatus(token, statusId)
+                                val liked = result.optBoolean("liked")
+                                val count = result.optInt("count")
+                                statusGroups = statusGroups.map { group ->
+                                    group.copy(statuses = group.statuses.map { item ->
+                                        if (item.id == statusId) {
+                                            item.copy(liked = liked, likeCount = count)
+                                        } else {
+                                            item
+                                        }
+                                    })
+                                }
+                                statusesError = null
+                            } catch (e: Exception) {
+                                statusesError = e.message ?: "Could not update the like."
+                            }
+                        }
+                    },
+                    onDeleteStatus = { statusId ->
+                        scope.launch {
+                            val token = sessionPrefs.getString("access_token", null) ?: return@launch
+                            try {
+                                api.deleteStatus(token, statusId)
+                                statusGroups = statusGroups.mapNotNull { group ->
+                                    val remaining = group.statuses.filterNot { it.id == statusId }
+                                    if (remaining.isEmpty()) {
+                                        null
+                                    } else {
+                                        group.copy(statuses = remaining, allViewed = remaining.all { it.viewed })
+                                    }
+                                }
+                                statusesError = null
+                            } catch (e: Exception) {
+                                statusesError = e.message ?: "Status could not be deleted."
+                            }
+                        }
+                    },
                     onRefreshChats = {
                         scope.launch {
                             val token = sessionPrefs.getString("access_token", null)
@@ -530,6 +718,8 @@ private fun FlopramNativeApp() {
                         chats = emptyList()
                         messages = emptyList()
                         pendingMessages = emptyList()
+                        statusGroups = emptyList()
+                        statusesError = null
                         page = "welcome"
                         password = ""
                         email = ""
@@ -828,6 +1018,49 @@ private fun parseContacts(array: JSONArray, currentUserId: String): List<NativeC
             avatar = item.optString("avatar").takeIf { it.isNotBlank() && it != "null" },
             online = item.optBoolean("online", false)
         ))
+    }
+}
+
+private fun parseStatusGroups(array: JSONArray, currentUserId: String): List<NativeStatusGroup> = buildList {
+    for (i in 0 until array.length()) {
+        val group = array.optJSONObject(i) ?: continue
+        val user = group.optJSONObject("user") ?: JSONObject()
+        val userId = group.optString("userId").ifBlank { user.optString("id") }
+        if (userId.isBlank()) continue
+        val statusArray = group.optJSONArray("statuses") ?: JSONArray()
+        val items = buildList {
+            for (j in 0 until statusArray.length()) {
+                val item = statusArray.optJSONObject(j) ?: continue
+                val id = item.optString("id")
+                if (id.isBlank()) continue
+                val counts = item.optJSONObject("_count") ?: JSONObject()
+                add(
+                    NativeStatusItem(
+                        id = id,
+                        text = item.optString("text").takeIf { it.isNotBlank() && it != "null" }.orEmpty(),
+                        mediaUrl = item.optString("mediaUrl").takeIf { it.isNotBlank() && it != "null" },
+                        mediaType = item.optString("mediaType").takeIf { it.isNotBlank() && it != "null" },
+                        backgroundColor = item.optString("backgroundColor", "#16A34A"),
+                        createdAt = item.optString("createdAt"),
+                        viewed = item.optBoolean("viewed", false),
+                        liked = item.optBoolean("liked", false),
+                        likeCount = counts.optInt("likes", 0),
+                        viewCount = counts.optInt("views", 0)
+                    )
+                )
+            }
+        }
+        if (items.isEmpty()) continue
+        add(
+            NativeStatusGroup(
+                userId = userId,
+                username = user.optString("username").ifBlank { "Flopram user" },
+                avatar = user.optString("avatar").takeIf { it.isNotBlank() && it != "null" },
+                statuses = items,
+                allViewed = group.optBoolean("allViewed", items.all { it.viewed }),
+                isMine = userId == currentUserId
+            )
+        )
     }
 }
 
