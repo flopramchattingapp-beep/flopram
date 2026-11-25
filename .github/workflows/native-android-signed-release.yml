@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - "fix/native-stability-and-signing-20261125"
-      - "fix/native-ui-media-status-settings-20261126"
     paths:
       - "android-native/**"
       - ".github/workflows/native-android-signed-release.yml"
