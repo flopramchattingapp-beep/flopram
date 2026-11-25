@@ -367,7 +367,19 @@ private fun FlopramNativeApp() {
     var visiblePassword by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var account by remember { mutableStateOf<Account?>(null) }
+    // Hydrate the last known account immediately when a token is present so
+    // a slow or temporarily unreachable profile endpoint cannot send users
+    // back to the welcome/login screen on every app launch.
+    var account by remember(sessionPrefs) {
+        mutableStateOf(
+            runCatching {
+                if (!sessionPrefs.getString("access_token", null).isNullOrBlank()) {
+                    loadCachedAccount(sessionPrefs)
+                } else null
+            }.getOrNull()
+        )
+    }
+    var sessionRestoreComplete by remember { mutableStateOf(false) }
     var chats by remember { mutableStateOf(listOf<NativeChat>()) }
     var callHistory by remember { mutableStateOf(listOf<NativeCallRecord>()) }
     var contacts by remember { mutableStateOf(listOf<NativeContact>()) }
@@ -384,26 +396,26 @@ private fun FlopramNativeApp() {
 
     LaunchedEffect(Unit) {
         val savedToken = sessionPrefs.getString("access_token", null)
-        if (!savedToken.isNullOrBlank()) {
-            busy = true
-            try {
-                val restored = api.profile(savedToken)
-                account = restored
-                saveCachedAccount(sessionPrefs, restored)
-            } catch (_: Exception) {
-                val cachedId = sessionPrefs.getString("account_id", null)
-                val cachedName = sessionPrefs.getString("account_username", null)
-                val cachedEmail = sessionPrefs.getString("account_email", null)
-                if (!cachedId.isNullOrBlank() && !cachedName.isNullOrBlank() && !cachedEmail.isNullOrBlank()) {
-                    account = Account(cachedId, cachedName, cachedEmail,
-                        sessionPrefs.getString("account_avatar", null),
-                        sessionPrefs.getString("account_country", null),
-                        sessionPrefs.getString("account_birthday", null))
-                    chatError = "Offline mode: showing conversations saved on this device."
-                }
-            } finally {
-                busy = false
+        if (savedToken.isNullOrBlank()) {
+            account = null
+            sessionRestoreComplete = true
+            return@LaunchedEffect
+        }
+        busy = true
+        try {
+            val restored = api.profile(savedToken)
+            account = restored
+            saveCachedAccount(sessionPrefs, restored)
+        } catch (_: Exception) {
+            val cached = loadCachedAccount(sessionPrefs)
+            if (cached != null) {
+                account = cached
+                chatError = "Offline mode: showing conversations saved on this device."
             }
+            // Keep the token. A temporary API outage must not sign the user out.
+        } finally {
+            busy = false
+            sessionRestoreComplete = true
         }
     }
 
@@ -735,6 +747,16 @@ private fun FlopramNativeApp() {
                         email = ""
                     }
                 )
+            } else if (!sessionRestoreComplete) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        BrandMark()
+                        Spacer(Modifier.height(16.dp))
+                        CircularProgressIndicator(color = Cyan)
+                        Spacer(Modifier.height(12.dp))
+                        Text("Restoring your Flopram session…", color = Muted, fontSize = 14.sp)
+                    }
+                }
             } else {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 36.dp),
@@ -960,6 +982,21 @@ private fun FlopramNativeApp() {
 }
 
 
+
+private fun loadCachedAccount(prefs: android.content.SharedPreferences): Account? {
+    val id = prefs.getString("account_id", null)
+    val username = prefs.getString("account_username", null)
+    val email = prefs.getString("account_email", null)
+    if (id.isNullOrBlank() || username.isNullOrBlank() || email.isNullOrBlank()) return null
+    return Account(
+        id = id,
+        username = username,
+        email = email,
+        avatar = prefs.getString("account_avatar", null),
+        country = prefs.getString("account_country", null),
+        birthday = prefs.getString("account_birthday", null)
+    )
+}
 
 private fun saveCachedAccount(prefs: android.content.SharedPreferences, account: Account) {
     prefs.edit()
