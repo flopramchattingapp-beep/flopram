@@ -12,8 +12,8 @@ android {
         applicationId = "com.flopram.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 40200
-        versionName = "4.2.0"
+        versionCode = (project.findProperty("nativeVersionCode") as String?)?.toInt() ?: 40200
+        versionName = project.findProperty("nativeVersionName") as String? ?: "4.2.0"
         buildConfigField("String", "API_BASE_URL", "\"https://flopram.onrender.com/api/\"")
         buildConfigField("String", "SOCKET_BASE_URL", "\"https://flopram.onrender.com\"")
     }
