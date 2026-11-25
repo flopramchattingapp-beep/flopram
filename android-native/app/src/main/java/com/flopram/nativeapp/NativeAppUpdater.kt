@@ -84,7 +84,7 @@ private suspend fun downloadNativeUpdate(update: NativeUpdate, destination: File
         }
         val body = response.body ?: error("The update server returned an empty file.")
         val expectedLength = body.contentLength()
-        require(expectedLength in 1..MAX_APK_BYTES) { "The update package size is invalid." }
+        require(expectedLength == -1L || expectedLength in 1..MAX_APK_BYTES) { "The update package size is invalid." }
         destination.parentFile?.mkdirs()
         val digest = MessageDigest.getInstance("SHA-256")
         var total = 0L
