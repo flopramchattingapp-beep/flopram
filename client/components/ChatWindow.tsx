@@ -887,29 +887,41 @@ export default function ChatWindow({
     setSelectedIds(new Set());
   };
   const handleBulkDelete = async () => {
-    for (const id of selectedIds) {
+    const ids = Array.from(selectedIds);
+    for (const id of ids) {
       try {
         await messagesApi.delete(id, "me");
+        onRemoveMessage?.(id);
       } catch {}
     }
     exitSelectMode();
-    window.location.reload();
   };
   const handleClearChat = async () => {
     setShowChatMenu(false);
     if (!window.confirm("Clear all messages in this chat?")) return;
     try {
       await messagesApi.clearChat(chat.id);
-      window.location.reload();
-    } catch {}
+      // Update in-memory messages and the per-user cache without reloading
+      // the document (which can race authentication hydration on mobile).
+      messages.forEach((message) => onRemoveMessage?.(message.id));
+      addToast("Chat cleared", "Your conversation history was cleared.");
+    } catch (error: any) {
+      addToast("Could not clear chat", error?.message || "Please try again.");
+    }
   };
   const handleDeleteChat = async () => {
     setShowChatMenu(false);
     if (!window.confirm(`Delete chat with ${getChatName()}?`)) return;
     try {
       await chatsApi.deleteChat(chat.id);
-      window.location.href = "/chat";
-    } catch {}
+      // Close this conversation in place; never restart authentication by
+      // navigating/reloading the entire app after a chat mutation.
+      onChatDeleted?.(chat.id);
+      onClose?.();
+      addToast("Chat deleted", "The conversation was removed.");
+    } catch (error: any) {
+      addToast("Could not delete chat", error?.message || "Please try again.");
+    }
   };
   const scrollToMessage = (msgId: string) => {
     setHighlightedMsgId(msgId);
