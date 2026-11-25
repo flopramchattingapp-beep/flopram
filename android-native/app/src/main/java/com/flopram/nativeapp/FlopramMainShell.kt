@@ -419,10 +419,7 @@ private fun HomeScreen(
                     modifier = Modifier.size(48.dp).clip(CircleShape).background(FlopramPalette.surface)
                 ) { Icon(Icons.Filled.GridView, contentDescription = "More", tint = FlopramPalette.textPrimary) }
                 Spacer(Modifier.width(10.dp))
-                Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(FlopramPalette.elevatedSurface),
-                    contentAlignment = Alignment.Center
-                ) { Text(account.username.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+                StatusAvatar(account.avatar, account.username, viewed = true, size = 48)
             }
         }
         item {
@@ -684,21 +681,22 @@ private fun StatusAvatar(
         modifier.size(size.dp).clip(CircleShape).border(2.dp, ringColor, CircleShape).padding(3.dp),
         contentAlignment = Alignment.Center
     ) {
+        // Keep a branded fallback underneath the image so failed or slow
+        // avatar requests never leave an empty circle.
+        Box(
+            Modifier.fillMaxSize().clip(CircleShape)
+                .background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+        }
         if (!avatar.isNullOrBlank()) {
             AsyncImage(
                 model = absoluteMediaUrl(avatar),
-                contentDescription = null,
+                contentDescription = "${name} profile picture",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().clip(CircleShape)
             )
-        } else {
-            Box(
-                Modifier.fillMaxSize().clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
-            }
         }
     }
 }
@@ -1258,9 +1256,7 @@ private fun CallsScreen(
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     items(rows.filterIsInstance<NativeCallRecord>(), key = { it.id }) { call ->
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(FlopramPalette.surface).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(48.dp).clip(CircleShape).background(FlopramPalette.elevatedSurface), contentAlignment = Alignment.Center) {
-                                Text(call.peerName.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
-                            }
+                            StatusAvatar(call.peerAvatar, call.peerName, viewed = true, size = 48)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(call.peerName, color = FlopramPalette.textPrimary, fontWeight = FontWeight.SemiBold)
@@ -1281,9 +1277,7 @@ private fun CallsScreen(
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(rows.filterIsInstance<NativeContact>(), key = { it.id }) { contact ->
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(FlopramPalette.surface).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(46.dp).clip(CircleShape).background(FlopramPalette.elevatedSurface), contentAlignment = Alignment.Center) {
-                                Text(contact.username.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
-                            }
+                            StatusAvatar(contact.avatar, contact.username, viewed = true, size = 46)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(contact.username, color = FlopramPalette.textPrimary, fontWeight = FontWeight.SemiBold)
