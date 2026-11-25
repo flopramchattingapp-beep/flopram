@@ -1,9 +1,6 @@
 package=com.flopram.app
-version=4.0.0
-versionCode=40000
-buildType=release-signed
-sourceBranch=fix/native-stability-and-signing-20261125
-sourceCommit=8ebbf9ece6562b9edaed3a61c5bccf004a921b7a
-sha256=7b8acc3e354bf1a671ee590e027b049d09c42a0037ad7e4ea1a22cdc78bd6f18
-builtAt=2026-11-24T22:37:11Z
-signer=verified-against-Flopram-3.8.2
+version=4.1.0
+versionCode=40100
+sha256=be03a191534c928ca9e5e025ed75cfcaa5e3b6b1b69c4150f18558455efb03eb
+commit=c32578f8b3a4ad3f38bbe016dc4fe19f62bfb998
+builtAt=2026-11-25T15:34:19Z
