@@ -396,7 +396,7 @@ internal object FlopramNotifications {
             return
         }
         val style = NotificationCompat.InboxStyle().setBigContentTitle("${messageSnapshots.size} conversations")
-        messageSnapshots.values.takeLast(6).forEach { snapshot ->
+        messageSnapshots.values.toList().takeLast(6).forEach { snapshot ->
             style.addLine("${snapshot.chatName}: ${snapshot.body}")
         }
         val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
@@ -511,14 +511,14 @@ internal object FlopramNotifications {
     @Synchronized
     private fun claimMessage(context: Context, messageId: String): Boolean {
         val prefs = context.getSharedPreferences(DEDUPE_PREFS, Context.MODE_PRIVATE)
-        val recent = runCatching { JSONArray(prefs.getString(DEDUPE_KEY, "[]").orEmpty()) }
-            .getOrElse { JSONArray() }
-        for (index in 0 until recent.length()) {
-            if (recent.optString(index) == messageId) return false
-        }
-        recent.put(messageId.take(200))
-        while (recent.length() > DEDUPE_LIMIT) recent.remove(0)
-        prefs.edit().putString(DEDUPE_KEY, recent.toString()).apply()
+        val recent = runCatching {
+            val stored = JSONArray(prefs.getString(DEDUPE_KEY, "[]").orEmpty())
+            MutableList(stored.length()) { index -> stored.optString(index) }
+        }.getOrElse { mutableListOf() }
+        if (recent.any { it == messageId }) return false
+        recent.add(messageId.take(200))
+        while (recent.size > DEDUPE_LIMIT) recent.removeAt(0)
+        prefs.edit().putString(DEDUPE_KEY, JSONArray(recent).toString()).apply()
         return true
     }
 }
