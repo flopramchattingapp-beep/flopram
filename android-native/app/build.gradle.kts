@@ -14,6 +14,8 @@ android {
         targetSdk = 35
         versionCode = 40200
         versionName = "4.2.0"
+        buildConfigField("String", "VERSION_NAME", "\"4.2.0\"")
+        buildConfigField("int", "VERSION_CODE", "40200")
         buildConfigField("String", "API_BASE_URL", "\"https://flopram.onrender.com/api/\"")
         buildConfigField("String", "SOCKET_BASE_URL", "\"https://flopram.onrender.com\"")
     }
