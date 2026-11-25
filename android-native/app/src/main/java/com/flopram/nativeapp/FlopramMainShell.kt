@@ -231,6 +231,7 @@ private fun ConversationScreen(
     onSend: () -> Unit,
     onRetryPending: () -> Unit
 ) {
+    val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -265,7 +266,67 @@ private fun ConversationScreen(
                             .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         if (!mine && chat.isGroup) Text(message.sender, color = FlopramPalette.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text(message.text, color = Color.White, fontSize = 15.sp)
+                        when {
+                            message.fileUrl != null && message.type.equals("image", true) -> {
+                                AsyncImage(
+                                    model = absoluteMediaUrl(message.fileUrl),
+                                    contentDescription = message.fileName ?: "Shared image",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.widthIn(max = 240.dp).heightIn(max = 260.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                )
+                                if (message.text.isNotBlank() && message.text != "[Attachment]") {
+                                    Text(message.text, color = Color.White, fontSize = 14.sp)
+                                }
+                            }
+                            message.fileUrl != null && message.type.equals("video", true) -> {
+                                InlineMessageVideo(absoluteMediaUrl(message.fileUrl))
+                                if (message.text.isNotBlank() && message.text != "[Attachment]") {
+                                    Text(message.text, color = Color.White, fontSize = 14.sp)
+                                }
+                            }
+                            message.fileUrl != null && message.type.equals("audio", true) -> {
+                                Row(
+                                    Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33101827))
+                                        .clickable {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(absoluteMediaUrl(message.fileUrl))))
+                                            }
+                                        }.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Filled.PlayCircle, contentDescription = "Open audio", tint = FlopramPalette.accent)
+                                    Spacer(Modifier.width(8.dp))
+                                    Column {
+                                        Text(message.fileName ?: "Audio message", color = Color.White, fontSize = 14.sp)
+                                        Text("Tap to play audio", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                            message.fileUrl != null -> {
+                                Row(
+                                    Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33101827))
+                                        .clickable {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(absoluteMediaUrl(message.fileUrl))))
+                                            }
+                                        }.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Filled.AttachFile, contentDescription = null, tint = FlopramPalette.accent)
+                                    Spacer(Modifier.width(8.dp))
+                                    Column {
+                                        Text(message.fileName ?: "Shared file", color = Color.White, fontSize = 14.sp)
+                                        Text(message.fileSize?.let { "${it / 1024} KB · Tap to open" } ?: "Tap to open",
+                                            color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                            message.text.isNotBlank() && message.text != "[Attachment]" -> {
+                                Text(message.text, color = Color.White, fontSize = 15.sp)
+                            }
+                            else -> Text("Unsupported attachment", color = Color.White, fontSize = 13.sp)
+                        }
                         Text(message.time, color = Color(0xFFB8C8DD), fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
                     }
                 }
@@ -309,6 +370,28 @@ private fun ConversationScreen(
             }
         }
     }
+}
+
+@Composable
+private fun InlineMessageVideo(url: String) {
+    AndroidView(
+        modifier = Modifier.widthIn(max = 240.dp).height(190.dp).clip(RoundedCornerShape(12.dp)),
+        factory = { context ->
+            VideoView(context).apply {
+                val controller = MediaController(context)
+                controller.setAnchorView(this)
+                setMediaController(controller)
+                setVideoURI(Uri.parse(url))
+                tag = url
+            }
+        },
+        update = { view ->
+            if (view.tag != url) {
+                view.tag = url
+                view.setVideoURI(Uri.parse(url))
+            }
+        }
+    )
 }
 
 @Composable
@@ -907,11 +990,11 @@ private fun StatusViewerDialog(
     LaunchedEffect(group.userId, safeIndex, confirmDelete) {
         if (confirmDelete) return@LaunchedEffect
         onViewStatus(status.id)
-        delay(6000)
-        if (safeIndex < group.statuses.lastIndex) {
-            index = safeIndex + 1
-        } else {
-            onClose()
+        // Photo/text updates advance after a short reading window. Videos
+        // remain visible until playback completes or the viewer taps forward.
+        if (status.mediaType != "video") {
+            delay(6000)
+            if (safeIndex < group.statuses.lastIndex) index = safeIndex + 1 else onClose()
         }
     }
 
@@ -925,7 +1008,10 @@ private fun StatusViewerDialog(
                 if (status.mediaType == "video") {
                     StatusVideo(
                         url = absoluteMediaUrl(mediaUrl),
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        onCompleted = {
+                            if (safeIndex < group.statuses.lastIndex) index = safeIndex + 1 else onClose()
+                        }
                     )
                 } else {
                     AsyncImage(
@@ -1057,18 +1143,16 @@ private fun StatusViewerDialog(
 }
 
 @Composable
-private fun StatusVideo(url: String, modifier: Modifier = Modifier) {
+private fun StatusVideo(url: String, modifier: Modifier = Modifier, onCompleted: () -> Unit) {
     AndroidView(
         modifier = modifier,
         factory = { context ->
             VideoView(context).apply {
-                val controller = MediaController(context)
-                controller.setAnchorView(this)
-                setMediaController(controller)
                 setOnPreparedListener { player ->
-                    player.isLooping = true
+                    player.isLooping = false
                     start()
                 }
+                setOnCompletionListener { onCompleted() }
                 setVideoURI(Uri.parse(url))
                 tag = url
             }
@@ -1076,6 +1160,7 @@ private fun StatusVideo(url: String, modifier: Modifier = Modifier) {
         update = { view ->
             if (view.tag != url) {
                 view.tag = url
+                view.setOnCompletionListener { onCompleted() }
                 view.setVideoURI(Uri.parse(url))
             }
         }
@@ -1253,21 +1338,23 @@ private fun EmptyFeatureScreen(
 
 @Composable
 private fun ProfileScreen(account: Account, onSignOut: () -> Unit) {
+    val context = LocalContext.current
     var showNotifications by remember { mutableStateOf(false) }
+    var activeSection by remember { mutableStateOf<String?>(null) }
+    val serviceConnected by NotificationServiceStatus.connected.collectAsState()
+    val serviceRunning by NotificationServiceStatus.running.collectAsState()
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(24.dp))
-        Box(Modifier.size(92.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))), contentAlignment = Alignment.Center) {
-            Text(account.username.take(1).uppercase(), color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold)
-        }
+        StatusAvatar(account.avatar, account.username, viewed = true, size = 92)
         Spacer(Modifier.height(14.dp))
         Text(account.username, color = FlopramPalette.textPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
         Text(account.email, color = FlopramPalette.textSecondary, fontSize = 14.sp)
         Spacer(Modifier.height(28.dp))
-        ProfileRow(Icons.Filled.Person, "Account")
-        ProfileRow(Icons.Filled.Lock, "Privacy and security")
+        ProfileRow(Icons.Filled.Person, "Account", onClick = { activeSection = "Account" })
+        ProfileRow(Icons.Filled.Lock, "Privacy and security", onClick = { activeSection = "Privacy and security" })
         ProfileRow(Icons.Filled.Notifications, "Notifications", onClick = { showNotifications = true })
-        ProfileRow(Icons.Filled.Tune, "Advanced & diagnostics")
-        ProfileRow(Icons.Filled.BookmarkBorder, "Saved")
+        ProfileRow(Icons.Filled.Tune, "Advanced & diagnostics", onClick = { activeSection = "Advanced & diagnostics" })
+        ProfileRow(Icons.Filled.BookmarkBorder, "Saved", onClick = { activeSection = "Saved" })
         Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
             Text("Sign out", color = FlopramPalette.textPrimary)
@@ -1275,6 +1362,45 @@ private fun ProfileScreen(account: Account, onSignOut: () -> Unit) {
     }
     if (showNotifications) {
         NotificationSettingsDialog(onDismiss = { showNotifications = false })
+    }
+    activeSection?.let { section ->
+        AlertDialog(
+            onDismissRequest = { activeSection = null },
+            title = { Text(section) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (section) {
+                        "Account" -> {
+                            Text("Username: ${account.username}")
+                            Text("Email: ${account.email}")
+                            Text("Profile photo: ${if (account.avatar.isNullOrBlank()) "Not set" else "Available"}")
+                        }
+                        "Privacy and security" -> {
+                            Text("Manage Android permissions and app access for Flopram.")
+                            Text("Account privacy controls and Ghost Mode are not yet connected in this native build.")
+                        }
+                        "Advanced & diagnostics" -> {
+                            Text("Notification service: ${if (serviceRunning) "Running" else "Stopped"}")
+                            Text("Realtime connection: ${if (serviceConnected) "Connected" else "Disconnected"}")
+                            Text("This diagnostic reports the current notification socket state.")
+                        }
+                        "Saved" -> Text("Saved items are not yet implemented in this native build.")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { activeSection = null }) { Text("Done") }
+            },
+            dismissButton = {
+                if (section == "Privacy and security" || section == "Advanced & diagnostics") {
+                    TextButton(onClick = {
+                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                            .setData(Uri.parse("package:${context.packageName}"))
+                        runCatching { context.startActivity(intent) }
+                    }) { Text("App permissions") }
+                }
+            }
+        )
     }
 }
 
