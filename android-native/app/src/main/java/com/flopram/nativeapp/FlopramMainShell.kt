@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +41,8 @@ import android.provider.Settings
 import android.widget.MediaController
 import android.widget.VideoView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 
 private enum class MainTab(val title: String) {
@@ -2955,6 +2958,13 @@ private data class SettingsDevice(
     val isCurrent: Boolean
 )
 
+private data class PrivacyVisibilityRule(
+    val label: String,
+    val selection: String,
+    val update: (String) -> Unit,
+    val field: String
+)
+
 @Composable
 private fun PrivacySecuritySettingsContent(
     account: Account,
@@ -2991,24 +3001,24 @@ private fun PrivacySecuritySettingsContent(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Who can see my personal info", color = FlopramPalette.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         listOf(
-            Triple("Last seen and online", lastSeen, { v: String -> lastSeen = v }, "lastSeenVisibility"),
-            Triple("Profile picture", profilePhoto, { v: String -> profilePhoto = v }, "profilePicVisibility"),
-            Triple("About", about, { v: String -> about = v }, "aboutVisibility"),
-            Triple("Status", status, { v: String -> status = v }, "statusVisibility")
-        ).forEach { row ->
+            PrivacyVisibilityRule("Last seen and online", lastSeen, { value -> lastSeen = value }, "lastSeenVisibility"),
+            PrivacyVisibilityRule("Profile picture", profilePhoto, { value -> profilePhoto = value }, "profilePicVisibility"),
+            PrivacyVisibilityRule("About", about, { value -> about = value }, "aboutVisibility"),
+            PrivacyVisibilityRule("Status", status, { value -> status = value }, "statusVisibility")
+        ).forEach { rule ->
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                     .background(Color(0xFF111827)).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Text(row.first, color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(rule.label, color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     listOf("everyone", "contacts", "nobody").forEach { option ->
                         FilterChip(
-                            selected = row.second == option,
+                            selected = rule.selection == option,
                             onClick = {
-                                row.third(option)
-                                save(row.fourth, option)
+                                rule.update(option)
+                                save(rule.field, option)
                             },
                             label = { Text(option.replaceFirstChar { it.uppercase() }, fontSize = 10.sp) }
                         )
