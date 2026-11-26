@@ -112,6 +112,13 @@ class MainActivity : ComponentActivity() {
 internal data class Account(
     val id: String, val username: String, val email: String, val avatar: String?,
     val country: String? = null, val birthday: String? = null,
+    val phone: String? = null,
+    val securityNotifications: Boolean = true,
+    val twoFactorEnabled: Boolean = false,
+    val recoveryEmail: String? = null,
+    val blockedUsers: String = "[]",
+    val appLockEnabled: Boolean = false,
+    val customStatus: String? = null,
     val showReadReceipts: Boolean = true,
     val lastSeenVisibility: String = "everyone",
     val profilePicVisibility: String = "everyone",
@@ -432,6 +439,55 @@ private class FlopramApi {
             accountFromJson(json)
         }
     }
+
+    private suspend fun authJson(
+        token: String,
+        path: String,
+        method: String,
+        payload: JSONObject? = null,
+        fallback: String = "Account settings could not be updated."
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val body = payload?.toString()?.toRequestBody("application/json".toMediaType())
+        val builder = Request.Builder()
+            .url(BuildConfig.API_BASE_URL + "auth/" + path)
+            .header("Authorization", "Bearer $token")
+            .header("X-Device-Type", "mobile")
+        val request = when (method) {
+            "GET" -> builder.get().build()
+            "DELETE" -> builder.method("DELETE", null).build()
+            else -> builder.method(method, body ?: JSONObject().toString().toRequestBody("application/json".toMediaType())).build()
+        }
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = JSONObject(raw.ifBlank { "{}" })
+            if (!response.isSuccessful) throw IllegalStateException(json.optString("error", fallback))
+            json
+        }
+    }
+
+    suspend fun setSecurityNotifications(token: String, enabled: Boolean) =
+        authJson(token, "security/notifications", "PUT", JSONObject().put("enabled", enabled))
+
+    suspend fun setTwoFactor(token: String, enabled: Boolean, pin: String = "", recoveryEmail: String = "") =
+        authJson(
+            token,
+            "security/two-factor",
+            "PUT",
+            JSONObject().put("enabled", enabled).put("pin", pin).put("recoveryEmail", recoveryEmail)
+        )
+
+    suspend fun changeNumber(token: String, phone: String) =
+        authJson(token, "security/change-number", "PUT", JSONObject().put("phone", phone))
+
+    suspend fun requestAccountInfo(token: String) =
+        authJson(token, "security/request-info", "GET", fallback = "Account report could not be created.")
+
+    suspend fun getLinkedDevices(token: String): JSONArray =
+        getArray(token, "auth/devices", "Could not load linked devices.")
+
+    suspend fun revokeLinkedDevice(token: String, deviceId: String) =
+        authJson(token, "devices/" + Uri.encode(deviceId), "DELETE", fallback = "Linked device could not be removed.")
+
 }
 
 @Composable
@@ -1233,6 +1289,13 @@ private fun accountFromJson(json: JSONObject) = Account(
     avatar = json.optString("avatar").takeIf { it.isNotBlank() && it != "null" },
     country = json.optString("localeCountry").takeIf { it.isNotBlank() && it != "null" },
     birthday = json.optString("dateOfBirth").takeIf { it.isNotBlank() && it != "null" },
+    phone = json.optString("phone").takeIf { it.isNotBlank() && it != "null" },
+    securityNotifications = json.optBoolean("securityNotifications", true),
+    twoFactorEnabled = json.optBoolean("twoFactorEnabled", false),
+    recoveryEmail = json.optString("recoveryEmail").takeIf { it.isNotBlank() && it != "null" },
+    blockedUsers = json.optString("blockedUsers", "[]").ifBlank { "[]" },
+    appLockEnabled = json.optBoolean("appLockEnabled", false),
+    customStatus = json.optString("customStatus").takeIf { it.isNotBlank() && it != "null" },
     showReadReceipts = json.optBoolean("showReadReceipts", true),
     lastSeenVisibility = json.optString("lastSeenVisibility", "everyone"),
     profilePicVisibility = json.optString("profilePicVisibility", "everyone"),
@@ -1256,6 +1319,13 @@ private fun loadCachedAccount(prefs: android.content.SharedPreferences): Account
         avatar = prefs.getString("account_avatar", null),
         country = prefs.getString("account_country", null),
         birthday = prefs.getString("account_birthday", null),
+        phone = prefs.getString("account_phone", null),
+        securityNotifications = prefs.getBoolean("account_security_notifications", true),
+        twoFactorEnabled = prefs.getBoolean("account_two_factor", false),
+        recoveryEmail = prefs.getString("account_recovery_email", null),
+        blockedUsers = prefs.getString("account_blocked_users", "[]") ?: "[]",
+        appLockEnabled = prefs.getBoolean("account_app_lock", false),
+        customStatus = prefs.getString("account_custom_status", null),
         showReadReceipts = prefs.getBoolean("privacy_read_receipts", true),
         lastSeenVisibility = prefs.getString("privacy_last_seen", "everyone") ?: "everyone",
         profilePicVisibility = prefs.getString("privacy_profile_pic", "everyone") ?: "everyone",
@@ -1276,6 +1346,13 @@ private fun saveCachedAccount(prefs: android.content.SharedPreferences, account:
         .putString("account_avatar", account.avatar)
         .putString("account_country", account.country)
         .putString("account_birthday", account.birthday)
+        .putString("account_phone", account.phone)
+        .putBoolean("account_security_notifications", account.securityNotifications)
+        .putBoolean("account_two_factor", account.twoFactorEnabled)
+        .putString("account_recovery_email", account.recoveryEmail)
+        .putString("account_blocked_users", account.blockedUsers)
+        .putBoolean("account_app_lock", account.appLockEnabled)
+        .putString("account_custom_status", account.customStatus)
         .putBoolean("privacy_read_receipts", account.showReadReceipts)
         .putString("privacy_last_seen", account.lastSeenVisibility)
         .putString("privacy_profile_pic", account.profilePicVisibility)
