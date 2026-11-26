@@ -125,9 +125,16 @@ private suspend fun downloadNativeUpdate(update: NativeUpdate, destination: File
 }
 
 
-private fun packageVersionCode(info: PackageInfo): Long =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode
-    else @Suppress("DEPRECATION") info.versionCode.toLong()
+@Suppress("DEPRECATION")
+private fun packageVersionCode(info: PackageInfo): Long {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode
+    else info.versionCode.toLong()
+}
+
+@Suppress("DEPRECATION")
+private fun packageSigningFlags(): Int =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES
+    else PackageManager.GET_SIGNATURES
 
 @Suppress("DEPRECATION")
 private fun packageSigningCertificateDigests(info: PackageInfo): Set<String> {
@@ -149,11 +156,7 @@ private fun packageSigningCertificateDigests(info: PackageInfo): Set<String> {
  */
 private fun verifyDownloadedUpdate(context: android.content.Context, update: NativeUpdate, apk: File) {
     val packageManager = context.packageManager
-    val signingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        PackageManager.GET_SIGNING_CERTIFICATES
-    } else {
-        @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
-    }
+    val signingFlags = packageSigningFlags()
 
     val candidate = packageManager.getPackageArchiveInfo(apk.absolutePath, signingFlags)
         ?: error("The downloaded file is not a valid Android application package.")
