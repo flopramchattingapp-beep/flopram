@@ -97,6 +97,7 @@ internal fun FlopramMainShell(
     onRefreshChannels: () -> Unit,
     onRefreshChats: () -> Unit,
     onUpdatePrivacy: (JSONObject) -> Unit,
+    onSettingsAction: suspend (String, JSONObject) -> JSONObject,
     onSignOut: () -> Unit
 ) {
     var tab by remember { mutableStateOf(MainTab.HOME) }
@@ -230,7 +231,7 @@ internal fun FlopramMainShell(
                         action = null,
                         icon = Icons.Filled.AutoAwesome
                     )
-                    MainTab.YOU -> ProfileScreen(account, onSignOut, onUpdatePrivacy)
+                    MainTab.YOU -> ProfileScreen(account, onSignOut, onUpdatePrivacy, onSettingsAction)
                 }
             }
             BottomNavigationBar(tab = tab, onSelect = { destination ->
@@ -1816,7 +1817,12 @@ private fun SettingsMenuRow(item: SettingsSectionItem, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ProfileScreen(account: Account, onSignOut: () -> Unit, onUpdatePrivacy: (JSONObject) -> Unit) {
+private fun ProfileScreen(
+    account: Account,
+    onSignOut: () -> Unit,
+    onUpdatePrivacy: (JSONObject) -> Unit,
+    onSettingsAction: suspend (String, JSONObject) -> JSONObject
+) {
     var search by remember { mutableStateOf("") }
     var activeSection by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -1933,7 +1939,8 @@ private fun ProfileScreen(account: Account, onSignOut: () -> Unit, onUpdatePriva
             account = account,
             cacheUsage = cacheUsage,
             onBack = { activeSection = null },
-            onUpdatePrivacy = onUpdatePrivacy
+            onUpdatePrivacy = onUpdatePrivacy,
+            onSettingsAction = onSettingsAction
         )
     }
 
@@ -1955,7 +1962,8 @@ private fun SettingsDetailScreen(
     account: Account,
     cacheUsage: String,
     onBack: () -> Unit,
-    onUpdatePrivacy: (JSONObject) -> Unit
+    onUpdatePrivacy: (JSONObject) -> Unit,
+    onSettingsAction: suspend (String, JSONObject) -> JSONObject
 ) {
     val context = LocalContext.current
     val serviceConnected by NotificationServiceStatus.connected.collectAsState()
