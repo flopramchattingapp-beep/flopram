@@ -1970,6 +1970,28 @@ private fun SettingsDetailScreen(
     var twoFactorRecoveryEmail by remember(account.id) { mutableStateOf(account.recoveryEmail.orEmpty()) }
     var accountMessage by remember { mutableStateOf<String?>(null) }
     var accountBusy by remember { mutableStateOf(false) }
+    var storageInfo by remember(account.id) { mutableStateOf<JSONObject?>(null) }
+    var storageBusy by remember { mutableStateOf(false) }
+    var storageError by remember { mutableStateOf<String?>(null) }
+    var callNotifications by remember(context) { mutableStateOf(NotificationPreferences.callsEnabled(context)) }
+    var callRingtone by remember(context) { mutableStateOf(NotificationPreferences.ringtoneEnabled(context)) }
+    var callVibration by remember(context) { mutableStateOf(NotificationPreferences.vibrationEnabled(context)) }
+    var linkPreviewsDisabled by remember(account.id) { mutableStateOf(account.linkPreviewsDisabled) }
+
+    LaunchedEffect(section, account.id) {
+        if (section == "Data & Storage") {
+            storageBusy = true
+            storageError = null
+            try {
+                storageInfo = onSettingsAction("storage", JSONObject())
+            } catch (e: Exception) {
+                storageError = e.message ?: "Storage usage could not be loaded."
+            } finally {
+                storageBusy = false
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
@@ -2219,11 +2241,92 @@ private fun SettingsDetailScreen(
                     )
                 }
                 "Data & Storage" -> {
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF111827)).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Media storage", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                TextButton(
+                                    enabled = !storageBusy,
+                                    onClick = {
+                                        scope.launch {
+                                            storageBusy = true
+                                            storageError = null
+                                            try {
+                                                storageInfo = onSettingsAction("storage", JSONObject())
+                                            } catch (e: Exception) {
+                                                storageError = e.message ?: "Storage usage could not be refreshed."
+                                            } finally { storageBusy = false }
+                                        }
+                                    }
+                                ) { Text(if (storageBusy) "Loading…" else "Refresh") }
+                            }
+                            val usedBytes = storageInfo?.optLong("used", 0L)?.coerceAtLeast(0L) ?: 0L
+                            val limitValue = storageInfo?.opt("limit")
+                            val limitBytes = if (limitValue == null || limitValue == JSONObject.NULL) null else storageInfo?.optLong("limit")?.takeIf { it > 0L }
+                            fun formatBytes(bytes: Long): String = when {
+                                bytes < 1024L -> "$bytes B"
+                                bytes < 1024L * 1024L -> String.format(java.util.Locale.getDefault(), "%.1f KB", bytes / 1024.0)
+                                bytes < 1024L * 1024L * 1024L -> String.format(java.util.Locale.getDefault(), "%.1f MB", bytes / (1024.0 * 1024.0))
+                                else -> String.format(java.util.Locale.getDefault(), "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
+                            }
+                            if (storageInfo == null && storageBusy) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth())
+                            } else if (storageInfo != null) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        if (limitBytes != null) formatBytes(usedBytes) + " of " + formatBytes(limitBytes) else formatBytes(usedBytes) + " used",
+                                        color = FlopramPalette.textPrimary,
+                                        fontSize = 14.sp,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(storageInfo?.optString("tier", "free")?.replaceFirstChar { it.uppercase() }.orEmpty(),
+                                        color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                                }
+                                if (limitBytes != null) {
+                                    val progress = (usedBytes.toDouble() / limitBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+                                    LinearProgressIndicator(
+                                        progress = progress,
+                                        modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
+                                        color = FlopramPalette.primary,
+                                        trackColor = Color(0xFF273449)
+                                    )
+                                    Text("${(progress * 100).toInt()}% of plan storage used", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                                } else {
+                                    Text("Your current plan has no fixed media-storage limit.", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                                }
+                            } else {
+                                Text("Storage usage is unavailable.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                            }
+                            storageError?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp) }
+                        }
+                    }
+                    item {
+                        SettingsSwitchRow(
+                            "Link previews",
+                            "Allow rich previews and remote page content in messages",
+                            !linkPreviewsDisabled
+                        ) { enabled ->
+                            val previous = linkPreviewsDisabled
+                            linkPreviewsDisabled = !enabled
+                            scope.launch {
+                                try {
+                                    onSettingsAction("profile", JSONObject().put("linkPreviewsDisabled", !enabled))
+                                } catch (e: Exception) {
+                                    linkPreviewsDisabled = previous
+                                    storageError = e.message ?: "Link preview preference could not be saved."
+                                }
+                            }
+                        }
+                    }
                     item { SettingsValueRow("Device cache", cacheUsage) }
                     item {
                         SettingsInfoCard(
-                            "Media and downloads",
-                            "Photos, videos and files shared in chats load from your Flopram conversations. Per-type download controls are not connected in this native build yet."
+                            "Downloads and media",
+                            "Photos, videos and files stored by Flopram count toward your account media quota. Clearing Android's app cache is separate from deleting your account media."
                         )
                     }
                 }
@@ -2231,25 +2334,64 @@ private fun SettingsDetailScreen(
                     item {
                         SettingsInfoCard(
                             "Call privacy",
-                            "Protect IP in calls is saved to your Flopram account and used by supported calling clients."
+                            "Protect IP in calls is saved to your Flopram account. Relay protection still depends on a configured TURN service."
+                        )
+                    }
+                    item {
+                        SettingsSwitchRow(
+                            "Call notifications",
+                            "Show incoming and missed call notifications on this device",
+                            callNotifications
+                        ) { enabled ->
+                            callNotifications = enabled
+                            NotificationPreferences.setCallsEnabled(context, enabled)
+                        }
+                    }
+                    item {
+                        SettingsSwitchRow(
+                            "Ringtone",
+                            "Play the system ringtone while the incoming-call screen is open",
+                            callRingtone
+                        ) { enabled ->
+                            callRingtone = enabled
+                            NotificationPreferences.setRingtoneEnabled(context, enabled)
+                        }
+                    }
+                    item {
+                        SettingsSwitchRow(
+                            "Vibration",
+                            "Vibrate while the incoming-call screen is open",
+                            callVibration
+                        ) { enabled ->
+                            callVibration = enabled
+                            NotificationPreferences.setVibrationEnabled(context, enabled)
+                        }
+                    }
+                    item {
+                        OutlinedButton(
+                            onClick = { NativeCallRingtonePreview.play(context) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Filled.MusicNote, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Test ringtone")
+                        }
+                    }
+                    item {
+                        SettingsInfoCard(
+                            "Background call alerts",
+                            "When Flopram is closed, sound and vibration for incoming-call notifications follow Android Settings → Apps → Flopram → Notifications → Incoming calls."
                         )
                     }
                     item {
                         var protectIp by remember(account.id) { mutableStateOf(account.protectIpInCalls) }
                         SettingsSwitchRow(
                             "Protect IP in calls",
-                            "Use the privacy preference for supported calls",
+                            "Use the account privacy preference for supported calls",
                             protectIp
                         ) {
                             protectIp = it
                             onUpdatePrivacy(JSONObject().put("protectIpInCalls", it))
-                        }
-                    }
-                    item {
-                        var callsEnabled by remember { mutableStateOf(NotificationPreferences.callsEnabled(context)) }
-                        SettingsSwitchRow("Call notifications", "Show incoming and missed call alerts", callsEnabled) {
-                            callsEnabled = it
-                            NotificationPreferences.setCallsEnabled(context, it)
                         }
                     }
                     item {
