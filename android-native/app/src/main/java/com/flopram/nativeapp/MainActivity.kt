@@ -267,8 +267,57 @@ private class FlopramApi {
     suspend fun getCallHistory(token: String): JSONArray = getArray(token, "calls")
     suspend fun getUsers(token: String): JSONArray = getArray(token, "chats/users")
 
-    suspend fun getStorage(token: String): JSONObject = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url(BuildConfig.API_BASE_URL + "launch/storage")
+    suspend fun getStorage(token: String): JSONObject = getJson(
+        token,
+        "launch/storage",
+        "Storage usage could not be loaded."
+    )
+
+    suspend fun createGhostRoom(token: String, name: String, expiryMinutes: Int): JSONObject =
+        postJson(
+            token,
+            "ghost/create",
+            JSONObject().put("name", name).put("expiryMinutes", expiryMinutes),
+            "Ghost room could not be created."
+        )
+
+    suspend fun joinGhostRoom(token: String, roomId: String, code: String): JSONObject =
+        postJson(
+            token,
+            "ghost/join",
+            JSONObject().put("roomId", roomId).put("ghostCode", code),
+            "Could not join this Ghost room."
+        )
+
+    suspend fun getGhostMessages(token: String, roomId: String): JSONObject =
+        getJson(
+            token,
+            "ghost/${Uri.encode(roomId)}/messages",
+            "Ghost room messages could not be loaded."
+        )
+
+    suspend fun sendGhostMessage(token: String, roomId: String, text: String): JSONObject =
+        postJson(
+            token,
+            "ghost/${Uri.encode(roomId)}/send",
+            JSONObject().put("text", text),
+            "Ghost message could not be sent."
+        )
+
+    suspend fun revealGhostRoom(token: String, roomId: String): JSONObject =
+        postJson(
+            token,
+            "ghost/${Uri.encode(roomId)}/reveal",
+            JSONObject(),
+            "Ghost room identities could not be revealed."
+        )
+
+    private suspend fun getJson(
+        token: String,
+        path: String,
+        errorMessage: String
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + path)
             .header("Authorization", "Bearer $token")
             .header("X-Device-Type", "mobile")
             .get().build()
@@ -276,7 +325,7 @@ private class FlopramApi {
             val raw = response.body?.string().orEmpty()
             val json = JSONObject(raw.ifBlank { "{}" })
             if (!response.isSuccessful) {
-                throw IllegalStateException(json.optString("error", "Storage usage could not be loaded."))
+                throw IllegalStateException(json.optString("error", errorMessage))
             }
             json
         }
@@ -1060,6 +1109,23 @@ private fun FlopramNativeApp() {
                             "revoke-device" -> api.revokeLinkedDevice(token, payload.optString("id"))
                             "users" -> JSONObject().put("users", api.getUsers(token))
                             "storage" -> api.getStorage(token)
+                            "ghost-create" -> api.createGhostRoom(
+                                token,
+                                payload.optString("name", "My Ghost Room"),
+                                payload.optInt("expiryMinutes", 60)
+                            )
+                            "ghost-join" -> api.joinGhostRoom(
+                                token,
+                                payload.optString("roomId"),
+                                payload.optString("code")
+                            )
+                            "ghost-messages" -> api.getGhostMessages(token, payload.optString("roomId"))
+                            "ghost-send" -> api.sendGhostMessage(
+                                token,
+                                payload.optString("roomId"),
+                                payload.optString("text")
+                            )
+                            "ghost-reveal" -> api.revealGhostRoom(token, payload.optString("roomId"))
                             "blocked-users" -> api.updatePrivacy(
                                 token,
                                 JSONObject().put("blockedUsers", payload.optString("blockedUsers", "[]"))
