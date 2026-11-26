@@ -1966,8 +1966,17 @@ private fun SettingsDetailScreen(
     onSettingsAction: suspend (String, JSONObject) -> JSONObject
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val serviceConnected by NotificationServiceStatus.connected.collectAsState()
     val serviceRunning by NotificationServiceStatus.running.collectAsState()
+    var accountStatusDraft by remember(account.id) { mutableStateOf(account.customStatus.orEmpty()) }
+    var accountPhoneDraft by remember(account.id) { mutableStateOf(account.phone.orEmpty()) }
+    var securityNotifications by remember(account.id) { mutableStateOf(account.securityNotifications) }
+    var twoFactorEnabled by remember(account.id) { mutableStateOf(account.twoFactorEnabled) }
+    var twoFactorPin by remember(account.id) { mutableStateOf("") }
+    var twoFactorRecoveryEmail by remember(account.id) { mutableStateOf(account.recoveryEmail.orEmpty()) }
+    var accountMessage by remember { mutableStateOf<String?>(null) }
+    var accountBusy by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
@@ -2001,11 +2010,205 @@ private fun SettingsDetailScreen(
                             Spacer(Modifier.height(12.dp))
                             Text(account.username, color = FlopramPalette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                             Text(account.email, color = FlopramPalette.textSecondary, fontSize = 14.sp)
+                            Text(account.phone ?: "No phone number added", color = FlopramPalette.textSecondary, fontSize = 12.sp)
                         }
                     }
-                    item { SettingsValueRow("Account ID", account.id) }
-                    item { SettingsValueRow("Country", account.country ?: "Not set") }
-                    item { SettingsValueRow("Birthday", account.birthday ?: "Not set") }
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF111827)).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Custom status", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            OutlinedTextField(
+                                value = accountStatusDraft,
+                                onValueChange = { if (it.length <= 100) accountStatusDraft = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("What's happening?") },
+                                supportingText = { Text("${accountStatusDraft.length}/100") },
+                                singleLine = true
+                            )
+                            Button(
+                                enabled = !accountBusy,
+                                onClick = {
+                                    scope.launch {
+                                        accountBusy = true
+                                        try {
+                                            onSettingsAction("profile", JSONObject().put("customStatus", accountStatusDraft.trim().ifBlank { JSONObject.NULL }))
+                                            accountMessage = "Status updated."
+                                        } catch (e: Exception) {
+                                            accountMessage = e.message ?: "Status could not be saved."
+                                        } finally { accountBusy = false }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Save status") }
+                        }
+                    }
+                    item {
+                        SettingsSwitchRow(
+                            "Security notifications",
+                            "Alert when a security setting changes",
+                            securityNotifications
+                        ) { enabled ->
+                            val previous = securityNotifications
+                            securityNotifications = enabled
+                            scope.launch {
+                                accountBusy = true
+                                try {
+                                    onSettingsAction("security-notifications", JSONObject().put("enabled", enabled))
+                                    accountMessage = "Security notifications updated."
+                                } catch (e: Exception) {
+                                    securityNotifications = previous
+                                    accountMessage = e.message ?: "Security notifications could not be updated."
+                                } finally { accountBusy = false }
+                            }
+                        }
+                    }
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF111827)).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Two-step verification", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            if (twoFactorEnabled) {
+                                Text("Enabled", color = FlopramPalette.success, fontSize = 13.sp)
+                                OutlinedButton(
+                                    enabled = !accountBusy,
+                                    onClick = {
+                                        scope.launch {
+                                            accountBusy = true
+                                            try {
+                                                onSettingsAction("two-factor", JSONObject().put("enabled", false))
+                                                twoFactorEnabled = false
+                                                twoFactorPin = ""
+                                                accountMessage = "Two-step verification disabled."
+                                            } catch (e: Exception) {
+                                                accountMessage = e.message ?: "Could not disable two-step verification."
+                                            } finally { accountBusy = false }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Disable two-step verification") }
+                            } else {
+                                Text("Add a six-digit PIN and an optional recovery email.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                                OutlinedTextField(
+                                    value = twoFactorPin,
+                                    onValueChange = { value -> twoFactorPin = value.filter(Char::isDigit).take(6) },
+                                    label = { Text("Six-digit PIN") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = twoFactorRecoveryEmail,
+                                    onValueChange = { twoFactorRecoveryEmail = it.take(254) },
+                                    label = { Text("Recovery email (optional)") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Button(
+                                    enabled = !accountBusy && twoFactorPin.length == 6,
+                                    onClick = {
+                                        scope.launch {
+                                            accountBusy = true
+                                            try {
+                                                onSettingsAction(
+                                                    "two-factor",
+                                                    JSONObject().put("enabled", true)
+                                                        .put("pin", twoFactorPin)
+                                                        .put("recoveryEmail", twoFactorRecoveryEmail.trim())
+                                                )
+                                                twoFactorEnabled = true
+                                                twoFactorPin = ""
+                                                accountMessage = "Two-step verification enabled."
+                                            } catch (e: Exception) {
+                                                accountMessage = e.message ?: "Could not enable two-step verification."
+                                            } finally { accountBusy = false }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Enable two-step verification") }
+                            }
+                        }
+                    }
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF111827)).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Phone number", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(account.phone ?: "No phone number added", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                            OutlinedTextField(
+                                value = accountPhoneDraft,
+                                onValueChange = { accountPhoneDraft = it.take(32) },
+                                label = { Text("New phone number") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Button(
+                                enabled = !accountBusy && accountPhoneDraft.isNotBlank() && accountPhoneDraft != account.phone,
+                                onClick = {
+                                    scope.launch {
+                                        accountBusy = true
+                                        try {
+                                            onSettingsAction("change-number", JSONObject().put("phone", accountPhoneDraft.trim()))
+                                            accountMessage = "Phone number updated."
+                                        } catch (e: Exception) {
+                                            accountMessage = e.message ?: "Phone number could not be updated."
+                                        } finally { accountBusy = false }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Save phone number") }
+                        }
+                    }
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF111827)).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("Request account information", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Create a JSON report of your account details and activity counts.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                            OutlinedButton(
+                                enabled = !accountBusy,
+                                onClick = {
+                                    scope.launch {
+                                        accountBusy = true
+                                        try {
+                                            val report = onSettingsAction("request-info", JSONObject())
+                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "application/json"
+                                                putExtra(Intent.EXTRA_SUBJECT, "Flopram account information")
+                                                putExtra(Intent.EXTRA_TEXT, report.toString(2))
+                                            }
+                                            context.startActivity(Intent.createChooser(shareIntent, "Share account report"))
+                                            accountMessage = "Account report is ready to share."
+                                        } catch (e: Exception) {
+                                            accountMessage = e.message ?: "Account report could not be created."
+                                        } finally { accountBusy = false }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Create account report") }
+                        }
+                    }
+                    item {
+                        SettingsValueRow("Account ID", account.id)
+                        SettingsValueRow("Country", account.country ?: "Not set")
+                        SettingsValueRow("Birthday", account.birthday ?: "Not set")
+                    }
+                    if (accountMessage != null) {
+                        item {
+                            Text(accountMessage.orEmpty(), color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                        }
+                    }
                 }
                 "Appearance" -> item {
                     SettingsInfoCard(
