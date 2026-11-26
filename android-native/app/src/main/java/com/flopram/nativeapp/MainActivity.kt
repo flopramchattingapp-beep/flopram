@@ -296,6 +296,23 @@ private class FlopramApi {
         }
     }
 
+    suspend fun searchBusinesses(token: String, query: String, category: String): JSONArray = withContext(Dispatchers.IO) {
+        val params = listOfNotNull(
+            query.trim().takeIf { it.isNotEmpty() }?.let { "q=" + java.net.URLEncoder.encode(it, "UTF-8") },
+            category.trim().takeIf { it.isNotEmpty() }?.let { "category=" + java.net.URLEncoder.encode(it, "UTF-8") }
+        ).joinToString("&")
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + "launch/businesses" + if (params.isEmpty()) "" else "?$params")
+            .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile").get().build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(JSONObject(raw.ifBlank { "{}" }).optString("error", "Business discovery could not be loaded."))
+            JSONArray(raw.ifBlank { "[]" })
+        }
+    }
+    suspend fun createDirectChat(token: String, peerId: String): String =
+        postJson(token, "chats", JSONObject().put("participantId", peerId).put("isGroup", false), "Could not start a chat with this business.")
+            .optString("id").takeIf { it.isNotBlank() } ?: throw IllegalStateException("The server did not return a conversation id.")
+
     suspend fun getChats(token: String): JSONArray = getArray(token, "chats/")
     suspend fun getMessages(token: String, chatId: String): JSONArray = getArray(token, "messages/$chatId")
     suspend fun getCallHistory(token: String): JSONArray = getArray(token, "calls")
@@ -1288,6 +1305,7 @@ private fun FlopramNativeApp() {
                             "chat-archive" -> api.performChatListAction(token, payload.optString("chatId"), "archive", payload.optBoolean("enabled"))
                             "chat-clear" -> api.performChatListAction(token, payload.optString("chatId"), "clear")
                             "chat-delete" -> api.performChatListAction(token, payload.optString("chatId"), "delete")
+                            "business-search" -> JSONObject().put("businesses", api.searchBusinesses(token, payload.optString("query"), payload.optString("category")))
                             "security-notifications" -> api.setSecurityNotifications(
                                 token,
                                 payload.optBoolean("enabled")
