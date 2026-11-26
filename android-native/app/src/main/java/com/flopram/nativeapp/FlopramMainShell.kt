@@ -48,6 +48,7 @@ import org.json.JSONObject
 
 private enum class MainTab(val title: String) {
     HOME("Home"),
+    BUSINESSES("Discover businesses"),
     CHATS("Chats"),
     UPDATES("Updates"),
     CHANNELS("Channels"),
@@ -103,6 +104,7 @@ internal fun FlopramMainShell(
     onRefreshChats: () -> Unit,
     onUpdatePrivacy: (JSONObject) -> Unit,
     onSettingsAction: suspend (String, JSONObject) -> JSONObject,
+    onOpenBusinessChat: (String, String, String?) -> Unit,
     onSignOut: () -> Unit
 ) {
     val appearanceContext = LocalContext.current
@@ -168,6 +170,7 @@ internal fun FlopramMainShell(
                         },
                         onOpenChat = onOpenChat
                     )
+                    MainTab.BUSINESSES -> BusinessDiscoveryScreen(onSettingsAction = onSettingsAction, onOpenChat = onOpenBusinessChat)
                     MainTab.CHATS -> ChatsScreen(
                         chats = visibleChats,
                         query = query,
@@ -671,6 +674,7 @@ private fun HomeScreen(
                 HomeAction("Assistant", Icons.Filled.AutoAwesome, Modifier.weight(1f)) { onOpenContext("assistant") }
                 HomeAction("Calls", Icons.Filled.Call, Modifier.weight(1f)) { onOpenContext("calls") }
                 HomeAction("Saved", Icons.Filled.BookmarkBorder, Modifier.weight(1f)) { onOpenContext("saved") }
+                HomeAction("Discover", Icons.Filled.Storefront, Modifier.weight(1f)) { onTab(MainTab.BUSINESSES) }
             }
         }
         if (continueChats.isNotEmpty()) {
