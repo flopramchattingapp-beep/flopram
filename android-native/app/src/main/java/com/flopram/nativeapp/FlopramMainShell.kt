@@ -288,7 +288,7 @@ private fun ConversationScreen(
                 if (!chat.avatar.isNullOrBlank()) {
                     AsyncImage(
                         model = absoluteMediaUrl(chat.avatar),
-                        contentDescription = "\${chat.title} profile picture",
+                        contentDescription = "Profile picture",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().clip(CircleShape)
                     )
