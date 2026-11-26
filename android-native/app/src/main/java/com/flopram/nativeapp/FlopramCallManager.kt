@@ -93,6 +93,7 @@ internal object FlopramCallManager {
     private const val STREAM_ID = "flopram-stream"
     private const val RING_TIMEOUT_MS = 45_000L
     private const val MAX_QUEUED_SIGNALS = 80
+    private const val MAX_PENDING_ICE_CANDIDATES = 128
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -125,7 +126,9 @@ internal object FlopramCallManager {
 
     private var pendingOffer: SessionDescription? = null
     private var remoteDescriptionSet = false
-    private val pendingCandidates = mutableListOf<IceCandidate>()
+    // ICE can arrive before the matching incoming-call event or before the peer connection exists.
+    // Keep the sender with each candidate so early traffic from another peer cannot leak into this call.
+    private val pendingCandidates = mutableListOf<Pair<String, IceCandidate>>()
     private val queuedSignals = ArrayDeque<Pair<String, JSONObject>>()
 
     private var ringtone: MediaPlayer? = null
@@ -441,6 +444,10 @@ internal object FlopramCallManager {
         mainHandler.post {
             if (!active) return@post
             val current = _state.value ?: return@post
+            val remoteUserId = payload.optString("userId")
+                .takeIf { it.isNotBlank() && it != "null" }
+            // The socket is account-wide. Ignore end events for another peer's call.
+            if (remoteUserId != null && remoteUserId != current.peerId) return@post
             val declined = payload.optBoolean("declined", false)
             val reason = when {
                 declined -> "Call declined"
@@ -454,6 +461,13 @@ internal object FlopramCallManager {
     fun handleMissedFromService(payload: JSONObject) {
         mainHandler.post {
             if (!active) return@post
+            val current = _state.value ?: return@post
+            val callerId = payload.optString("callerId")
+                .takeIf { it.isNotBlank() && it != "null" }
+            if (callerId != null && callerId != current.peerId) return@post
+            val eventCallId = payload.optString("callId")
+                .takeIf { it.isNotBlank() && it != "null" }
+            if (eventCallId != null && current.callId.isNotBlank() && eventCallId != current.callId) return@post
             finishLocally("Missed call", emitEnd = false)
         }
     }
@@ -613,7 +627,11 @@ internal object FlopramCallManager {
         callGeneration++
         pendingOffer = parseSignal(signal)
         remoteDescriptionSet = false
-        pendingCandidates.clear()
+        // Preserve candidates that arrived just before incoming-call, but only
+        // those from this caller. The queue is capped while no call is active.
+        pendingCandidates.removeAll { (senderId, _) ->
+            senderId.isNotBlank() && senderId != callerId
+        }
         speakerOn = payload.optString("type") == "video"
         muted = false
         videoEnabled = payload.optString("type") == "video"
@@ -672,6 +690,12 @@ internal object FlopramCallManager {
         val candidate = payload.optJSONObject("candidate") ?: return
         val sdp = candidate.optString("candidate")
         if (sdp.isBlank()) return
+        val senderId = payload.optString("fromUserId")
+            .takeIf { it.isNotBlank() && it != "null" }
+            .orEmpty()
+        val current = _state.value
+        if (current != null && senderId.isNotBlank() && senderId != current.peerId) return
+
         val ice = IceCandidate(
             candidate.optString("sdpMid").takeIf { it.isNotBlank() },
             candidate.optInt("sdpMLineIndex", 0),
@@ -679,7 +703,10 @@ internal object FlopramCallManager {
         )
         val pc = peerConnection
         if (pc == null || !remoteDescriptionSet) {
-            pendingCandidates.add(ice)
+            if (pendingCandidates.size >= MAX_PENDING_ICE_CANDIDATES) {
+                pendingCandidates.removeAt(0)
+            }
+            pendingCandidates.add(senderId to ice)
         } else {
             runCatching { pc.addIceCandidate(ice) }
         }
@@ -687,8 +714,11 @@ internal object FlopramCallManager {
 
     private fun flushCandidates() {
         val pc = peerConnection ?: return
-        pendingCandidates.forEach { candidate ->
-            runCatching { pc.addIceCandidate(candidate) }
+        val peerId = _state.value?.peerId.orEmpty()
+        pendingCandidates.forEach { (senderId, candidate) ->
+            if (senderId.isBlank() || senderId == peerId) {
+                runCatching { pc.addIceCandidate(candidate) }
+            }
         }
         pendingCandidates.clear()
     }
