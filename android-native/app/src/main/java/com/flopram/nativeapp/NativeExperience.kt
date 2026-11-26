@@ -26,6 +26,28 @@ internal object FlopramPalette {
     val success = Color(0xFF28C994)
 }
 
+internal object NativeLauncherIconPreferences {
+    data class Choice(val id: String, val label: String, val component: String, val description: String)
+    val choices = listOf(
+        Choice("classic", "Flopram", "com.flopram.nativeapp.LauncherFlopram", "Original Flopram logo"),
+        Choice("minimal", "Flopram Minimal", "com.flopram.nativeapp.LauncherFlopramMinimal", "Minimal Flopram monogram"),
+        Choice("night", "Flopram Night", "com.flopram.nativeapp.LauncherFlopramNight", "Dark Flopram monogram")
+    )
+    private const val PREFS = "flopram_appearance"
+    private const val KEY_ICON = "launcher_icon"
+    fun selected(context: Context): String = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ICON, "classic") ?: "classic"
+    fun select(context: Context, id: String) {
+        val choice = choices.firstOrNull { it.id == id } ?: return
+        val pm = context.packageManager
+        choices.forEach { item ->
+            pm.setComponentEnabledSetting(android.content.ComponentName(context, item.component),
+                if (item.id == choice.id) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP)
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_ICON, id).apply()
+    }
+}
+
 /** Accent selection is local to this device, matching the original web client's local theme preference. */
 internal object NativeAppearancePreferences {
     private const val PREFS = "flopram_appearance"
