@@ -1875,7 +1875,7 @@ private fun ProfileScreen(account: Account, onSignOut: () -> Unit, onUpdatePriva
                 )
             )
             LazyColumn(
-                Modifier.fillMaxSize().padding(horizontal = 18.dp),
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp),
                 contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
@@ -1977,7 +1977,7 @@ private fun SettingsDetailScreen(
             Text(section, color = FlopramPalette.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
         }
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
