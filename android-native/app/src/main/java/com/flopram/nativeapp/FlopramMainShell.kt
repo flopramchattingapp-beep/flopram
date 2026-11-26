@@ -36,6 +36,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import coil.compose.AsyncImage
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -542,23 +545,18 @@ private fun ConversationScreen(
 
 @Composable
 private fun InlineMessageVideo(url: String) {
-    AndroidView(
-        modifier = Modifier.widthIn(max = 240.dp).height(190.dp).clip(RoundedCornerShape(12.dp)),
-        factory = { context ->
-            VideoView(context).apply {
-                val controller = MediaController(context)
-                controller.setAnchorView(this)
-                setMediaController(controller)
-                setVideoURI(Uri.parse(url))
-                tag = url
-            }
-        },
-        update = { view ->
-            if (view.tag != url) {
-                view.tag = url
-                view.setVideoURI(Uri.parse(url))
-            }
+    val context = LocalContext.current
+    val player = remember(url) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(url))
+            prepare()
         }
+    }
+    DisposableEffect(player) { onDispose { player.release() } }
+    AndroidView(
+        modifier = Modifier.widthIn(max = 280.dp).height(210.dp).clip(RoundedCornerShape(12.dp)),
+        factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
+        update = { view -> if (view.player !== player) view.player = player }
     )
 }
 
