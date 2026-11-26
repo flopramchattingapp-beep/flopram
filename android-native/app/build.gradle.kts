@@ -14,7 +14,12 @@ android {
         targetSdk = 35
         versionCode = (project.findProperty("nativeVersionCode") as String?)?.toInt() ?: 40200
         versionName = project.findProperty("nativeVersionName") as String? ?: "4.2.0"
-        buildConfigField("String", "API_BASE_URL", "\"https://flopram.onrender.com/api/\"")
+        // Match the existing Capacitor client's API route: phones use Vercel's
+        // same-origin API rewrite to avoid device-side Render DNS failures.
+        buildConfigField("String", "API_BASE_URL", "\"https://flopram.vercel.app/api/\"")
+        // Multipart uploads above 4 MiB bypass Vercel's proxy body limit.
+        buildConfigField("String", "UPLOAD_API_BASE_URL", "\"https://flopram.onrender.com/api/\"")
+        // Socket.IO stays direct: the Vercel socket rewrite has a known 308 upgrade issue.
         buildConfigField("String", "SOCKET_BASE_URL", "\"https://flopram.onrender.com\"")
     }
 
