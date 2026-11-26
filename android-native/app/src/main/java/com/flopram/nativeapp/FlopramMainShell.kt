@@ -3591,7 +3591,13 @@ private fun SettingsDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(Color(0xFF071426)), contentAlignment = Alignment.Center) {
-                                    Text("F", color = FlopramPalette.accent, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                                    when (choice.id) {
+                                        "calculator" -> Icon(Icons.Filled.Calculate, contentDescription = null, tint = FlopramPalette.accent)
+                                        "weather" -> Icon(Icons.Filled.Cloud, contentDescription = null, tint = FlopramPalette.accent)
+                                        "notes" -> Icon(Icons.Filled.Description, contentDescription = null, tint = FlopramPalette.accent)
+                                        "night" -> Icon(Icons.Filled.DarkMode, contentDescription = null, tint = FlopramPalette.accent)
+                                        else -> Text("F", color = FlopramPalette.accent, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                                    }
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
