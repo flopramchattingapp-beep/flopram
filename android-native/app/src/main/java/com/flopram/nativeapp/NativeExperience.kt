@@ -1,5 +1,10 @@
 package com.flopram.nativeapp
 
+import android.content.Context
+import android.graphics.Color as AndroidColor
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -12,13 +17,54 @@ internal object FlopramPalette {
     val background = Color(0xFF070B14)
     val surface = Color(0xFF101827)
     val elevatedSurface = Color(0xFF172338)
-    val primary = Color(0xFF3985FF)
-    val accent = Color(0xFF25C7D9)
+    var primary by mutableStateOf(Color(0xFF3985FF))
+    var accent by mutableStateOf(Color(0xFF25C7D9))
     val textPrimary = Color(0xFFF5F7FC)
     val textSecondary = Color(0xFF9AAAC2)
     val divider = Color(0x263A5273)
     val danger = Color(0xFFFF4965)
     val success = Color(0xFF28C994)
+}
+
+/** Accent selection is local to this device, matching the original web client's local theme preference. */
+internal object NativeAppearancePreferences {
+    private const val PREFS = "flopram_appearance"
+    private const val KEY_ACCENT = "accent_color"
+    const val DEFAULT_ACCENT = "#3985FF"
+    val accents = listOf(
+        "Green" to "#059669",
+        "Blue" to "#2F7BFF",
+        "Purple" to "#9333EA",
+        "Red" to "#DC2626",
+        "Orange" to "#EA580C",
+        "Pink" to "#DB2777",
+        "Teal" to "#0D9488",
+        "Indigo" to "#4F46E5",
+        "Yellow" to "#CA8A04",
+        "Gray" to "#6B7280"
+    )
+
+    fun selectedAccent(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_ACCENT, DEFAULT_ACCENT) ?: DEFAULT_ACCENT
+
+    fun load(context: Context) {
+        apply(selectedAccent(context))
+    }
+
+    fun setAccent(context: Context, hex: String) {
+        val valid = accents.any { it.second.equals(hex, ignoreCase = true) }
+        if (!valid) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_ACCENT, hex.uppercase()).apply()
+        apply(hex)
+    }
+
+    private fun apply(hex: String) {
+        val parsed = runCatching { Color(AndroidColor.parseColor(hex)) }.getOrDefault(Color(0xFF3985FF))
+        FlopramPalette.primary = parsed
+        FlopramPalette.accent = parsed
+    }
 }
 
 internal enum class FlopramDestination(val label: String) {
