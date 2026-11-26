@@ -1,6 +1,12 @@
 package com.flopram.nativeapp
 
 import android.content.Context
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.os.Handler
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONObject
@@ -51,6 +57,8 @@ internal object NotificationPreferences {
     private const val KEY_MESSAGES = "messages_enabled"
     private const val KEY_CALLS = "calls_enabled"
     private const val KEY_PREVIEW = "preview_mode"
+    private const val KEY_RINGTONE = "call_ringtone_enabled"
+    private const val KEY_VIBRATE = "call_vibration_enabled"
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -66,6 +74,18 @@ internal object NotificationPreferences {
         prefs(context).edit().putBoolean(KEY_CALLS, enabled).apply()
     }
 
+    fun ringtoneEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_RINGTONE, true)
+
+    fun setRingtoneEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_RINGTONE, enabled).apply()
+    }
+
+    fun vibrationEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_VIBRATE, true)
+
+    fun setVibrationEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_VIBRATE, enabled).apply()
+    }
+
     fun previewMode(context: Context): NotificationPreviewMode {
         val stored = prefs(context).getString(KEY_PREVIEW, NotificationPreviewMode.FULL.name)
         return NotificationPreviewMode.entries.firstOrNull { it.name == stored } ?: NotificationPreviewMode.FULL
@@ -76,4 +96,46 @@ internal object NotificationPreferences {
     }
 
     fun backgroundDeliveryEnabled(context: Context): Boolean = messagesEnabled(context) || callsEnabled(context)
+}
+
+
+/** Device-local ringtone preview for the Calls settings screen. */
+internal object NativeCallRingtonePreview {
+    private val handler = Handler(Looper.getMainLooper())
+    private var ringtone: Ringtone? = null
+    private var vibrator: Vibrator? = null
+    private val stopRunnable = Runnable { stop() }
+
+    @Synchronized
+    fun play(context: Context) {
+        stop()
+        if (NotificationPreferences.ringtoneEnabled(context)) {
+            runCatching {
+                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                if (uri != null) {
+                    ringtone = RingtoneManager.getRingtone(context.applicationContext, uri)?.also { it.play() }
+                }
+            }
+        }
+        if (NotificationPreferences.vibrationEnabled(context)) {
+            runCatching {
+                val systemVibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                if (systemVibrator != null && systemVibrator.hasVibrator()) {
+                    systemVibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 450, 250, 450), -1))
+                    vibrator = systemVibrator
+                }
+            }
+        }
+        handler.postDelayed(stopRunnable, 2600L)
+    }
+
+    @Synchronized
+    fun stop() {
+        handler.removeCallbacks(stopRunnable)
+        runCatching { ringtone?.stop() }
+        ringtone = null
+        runCatching { vibrator?.cancel() }
+        vibrator = null
+    }
 }
