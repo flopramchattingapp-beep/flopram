@@ -287,6 +287,7 @@ private fun ConversationScreen(
 ) {
     val context = LocalContext.current
     var showProfilePreview by remember(chat.id) { mutableStateOf(false) }
+    var showConversationOptions by remember(chat.id) { mutableStateOf(false) }
     val peer = contacts.firstOrNull { it.id == chat.peerId }
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -298,7 +299,7 @@ private fun ConversationScreen(
                 Text(chat.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
                 if (!chat.avatar.isNullOrBlank()) {
                     AsyncImage(
-                        model = absoluteMediaUrl(chat.avatar),
+                        model = absoluteMediaUrl(chat.avatar?.takeIf { it.isNotBlank() } ?: peer?.avatar.orEmpty()),
                         contentDescription = "Profile picture",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().clip(CircleShape)
@@ -325,7 +326,7 @@ private fun ConversationScreen(
                     Icon(Icons.Filled.Videocam, contentDescription = "Video call", tint = FlopramPalette.accent)
                 }
             }
-            IconButton(onClick = { }) { Icon(Icons.Filled.MoreHoriz, contentDescription = "Conversation options", tint = FlopramPalette.textSecondary) }
+            IconButton(onClick = { showConversationOptions = true }) { Icon(Icons.Filled.MoreHoriz, contentDescription = "Conversation options", tint = FlopramPalette.textSecondary) }
         }
         if (showProfilePreview) {
             AlertDialog(
@@ -368,6 +369,37 @@ private fun ConversationScreen(
                         }
                         TextButton(onClick = { showProfilePreview = false }) { Text("Done") }
                     }
+                }
+            )
+        }
+        if (showConversationOptions) {
+            AlertDialog(
+                onDismissRequest = { showConversationOptions = false },
+                title = { Text("Conversation options") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { showConversationOptions = false; showProfilePreview = true }) {
+                            Text(if (chat.isGroup) "Group information" else "View profile")
+                        }
+                        if (!chat.isGroup && chat.peerId != null) {
+                            TextButton(onClick = { showConversationOptions = false; onStartCall(CallMediaType.VOICE) }) { Text("Start voice call") }
+                            TextButton(onClick = { showConversationOptions = false; onStartCall(CallMediaType.VIDEO) }) { Text("Start video call") }
+                        }
+                        TextButton(onClick = {
+                            showConversationOptions = false
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, buildString {
+                                    append(chat.title)
+                                    if (!peer?.username.isNullOrBlank()) append(" (@").append(peer?.username).append(")")
+                                })
+                            }
+                            context.startActivity(Intent.createChooser(share, "Share contact"))
+                        }) { Text("Share contact") }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showConversationOptions = false }) { Text("Close") }
                 }
             )
         }
