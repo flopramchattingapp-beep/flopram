@@ -50,6 +50,7 @@ private enum class MainTab(val title: String) {
     CALLS("Calls"),
     COMMUNITIES("Communities"),
     AI("AI"),
+    GHOST("Ghost Mode"),
     YOU("Settings")
 }
 
@@ -232,6 +233,10 @@ internal fun FlopramMainShell(
                         emptySubtitle = "The native AI conversation service is not connected yet.",
                         action = null,
                         icon = Icons.Filled.AutoAwesome
+                    )
+                    MainTab.GHOST -> GhostModeScreen(
+                        onBack = { tab = MainTab.HOME },
+                        onAction = onSettingsAction
                     )
                     MainTab.YOU -> ProfileScreen(account, onSignOut, onUpdatePrivacy, onSettingsAction)
                 }
@@ -3177,6 +3182,7 @@ private fun FlopramTopBar(
                 DropdownMenuItem(text = { Text("Calls") }, onClick = { menuExpanded = false; onSelect(MainTab.CALLS) })
                 DropdownMenuItem(text = { Text("Communities") }, onClick = { menuExpanded = false; onSelect(MainTab.COMMUNITIES) })
                 DropdownMenuItem(text = { Text("AI") }, onClick = { menuExpanded = false; onSelect(MainTab.AI) })
+                DropdownMenuItem(text = { Text("Ghost Mode") }, onClick = { menuExpanded = false; onSelect(MainTab.GHOST) })
                 HorizontalDivider()
                 DropdownMenuItem(text = { Text("Settings") }, onClick = { menuExpanded = false; onOpenSettings() })
             }
