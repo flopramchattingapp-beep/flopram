@@ -147,7 +147,8 @@ internal data class NativeChat(
     val isArchived: Boolean = false,
     val updatedAt: String = "",
     val avatar: String? = null,
-    val peerId: String? = null
+    val peerId: String? = null,
+    val isMuted: Boolean = false
 )
 internal data class NativeMessage(
     val id: String,
@@ -268,6 +269,29 @@ private class FlopramApi {
                 val json = JSONObject(response.body?.string().orEmpty().ifBlank { "{}" })
                 throw IllegalStateException(json.optString("error", "Profile photo upload failed."))
             }
+        }
+    }
+
+    suspend fun performChatListAction(token: String, chatId: String, action: String, enabled: Boolean = false) = withContext(Dispatchers.IO) {
+        val path: String
+        val method: String
+        val payload: JSONObject?
+        when (action) {
+            "mute" -> { path = "messages/mute/${Uri.encode(chatId)}"; method = "PUT"; payload = JSONObject().put("isMuted", enabled) }
+            "archive" -> { path = "chats/${Uri.encode(chatId)}/archive"; method = "PUT"; payload = JSONObject().put("archived", enabled) }
+            "clear" -> { path = "messages/clear/${Uri.encode(chatId)}"; method = "DELETE"; payload = null }
+            "delete" -> { path = "chats/${Uri.encode(chatId)}"; method = "DELETE"; payload = null }
+            else -> throw IllegalArgumentException("Unknown chat action.")
+        }
+        val body = payload?.toString()?.toRequestBody("application/json".toMediaType())
+        val builder = Request.Builder().url(BuildConfig.API_BASE_URL + path)
+            .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
+        val request = builder.method(method, body).build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = JSONObject(raw.ifBlank { "{}" })
+            if (!response.isSuccessful) throw IllegalStateException(json.optString("error", "Chat action could not be completed."))
+            json
         }
     }
 
@@ -1259,6 +1283,10 @@ private fun FlopramNativeApp() {
                                 api.updatePrivacy(token, payload)
                                 JSONObject().put("success", true)
                             }
+                            "chat-mute" -> api.performChatListAction(token, payload.optString("chatId"), "mute", payload.optBoolean("enabled"))
+                            "chat-archive" -> api.performChatListAction(token, payload.optString("chatId"), "archive", payload.optBoolean("enabled"))
+                            "chat-clear" -> api.performChatListAction(token, payload.optString("chatId"), "clear")
+                            "chat-delete" -> api.performChatListAction(token, payload.optString("chatId"), "delete")
                             "security-notifications" -> api.setSecurityNotifications(
                                 token,
                                 payload.optBoolean("enabled")
@@ -1708,6 +1736,8 @@ private fun parseChats(array: JSONArray, currentUserId: String = ""): List<Nativ
             } ?: memberObjects.firstOrNull()
         }
         val otherName = other?.optString("username").orEmpty()
+        val self = memberObjects.firstOrNull { it.optString("id") == currentUserId }
+        val isMuted = self?.optBoolean("isMuted", false) ?: false
         val title = item.optString("name").takeIf { it.isNotBlank() && it != "null" }
             ?: otherName.takeIf { it.isNotBlank() } ?: "Conversation"
         val last = item.optJSONObject("lastMessage")
@@ -1727,7 +1757,8 @@ private fun parseChats(array: JSONArray, currentUserId: String = ""): List<Nativ
                 isArchived = isArchived,
                 updatedAt = updatedAt,
                 avatar = avatar,
-                peerId = other?.optString("id")?.takeIf { it.isNotBlank() && it != currentUserId }
+                peerId = other?.optString("id")?.takeIf { it.isNotBlank() && it != currentUserId },
+                isMuted = isMuted
             )
         )
     }
