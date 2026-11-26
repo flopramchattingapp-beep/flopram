@@ -100,6 +100,8 @@ internal fun FlopramMainShell(
     onSettingsAction: suspend (String, JSONObject) -> JSONObject,
     onSignOut: () -> Unit
 ) {
+    val appearanceContext = LocalContext.current
+    LaunchedEffect(Unit) { NativeAppearancePreferences.load(appearanceContext) }
     var tab by remember { mutableStateOf(MainTab.HOME) }
     var previousTab by remember { mutableStateOf(MainTab.HOME) }
     var query by remember { mutableStateOf("") }
@@ -2235,9 +2237,61 @@ private fun SettingsDetailScreen(
                     }
                 }
                 "Appearance" -> item {
+                    var selectedAccent by remember { mutableStateOf(NativeAppearancePreferences.selectedAccent(context)) }
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xFF111827)).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("Chat theme colour", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Choose an accent used by Flopram controls and highlights on this device.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                        NativeAppearancePreferences.accents.chunked(5).forEach { row ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceAround
+                            ) {
+                                row.forEach { (name, hex) ->
+                                    val color = Color(android.graphics.Color.parseColor(hex))
+                                    Column(
+                                        Modifier.weight(1f).clickable {
+                                            selectedAccent = hex
+                                            NativeAppearancePreferences.setAccent(context, hex)
+                                        }.padding(vertical = 5.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Box(
+                                            Modifier.size(38.dp).clip(CircleShape)
+                                                .background(color)
+                                                .then(
+                                                    if (selectedAccent.equals(hex, true)) {
+                                                        Modifier.border(2.dp, Color.White, CircleShape)
+                                                    } else Modifier
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (selectedAccent.equals(hex, true)) {
+                                                Icon(Icons.Filled.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(20.dp))
+                                            }
+                                        }
+                                        Spacer(Modifier.height(5.dp))
+                                        Text(name, color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                        }
+                        Text("Accent colour is saved on this device.", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                    }
                     SettingsInfoCard(
-                        "Appearance",
-                        "This native build currently uses Flopram's dark navy visual theme."
+                        "App theme",
+                        "This native build currently follows Flopram's original dark navy theme. Light mode has not yet been ported, so it is not offered as a non-working switch."
+                    )
+                    SettingsInfoCard(
+                        "App icon",
+                        "The original Flopram logo is included as this build's app branding."
+                    )
+                    SettingsInfoCard(
+                        "Language",
+                        "The native interface is currently available in English. Additional language packs have not yet been ported."
                     )
                 }
                 "Data & Storage" -> {
