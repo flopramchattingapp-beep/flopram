@@ -1997,41 +1997,6 @@ private fun CallsScreen(
     }
 }
 
-@Composable
-private fun EmptyFeatureScreen(
-    title: String,
-    subtitle: String,
-    emptyTitle: String,
-    emptySubtitle: String,
-    action: String?,
-    icon: androidx.compose.ui.graphics.vector.ImageVector
-) {
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, color = FlopramPalette.textSecondary, fontSize = 13.sp)
-            }
-            if (action != null) {
-                IconButton(onClick = { }) {
-                    Icon(Icons.Filled.Add, contentDescription = action, tint = FlopramPalette.textPrimary)
-                }
-            }
-        }
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(28.dp)) {
-                Box(Modifier.size(76.dp).clip(CircleShape).background(FlopramPalette.surface), contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(34.dp))
-                }
-                Spacer(Modifier.height(18.dp))
-                Text(emptyTitle, color = FlopramPalette.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Medium)
-                Text(emptySubtitle, color = FlopramPalette.textSecondary, fontSize = 13.sp)
-            }
-        }
-    }
-}
-
-
 private data class GhostRoomMessage(
     val id: String,
     val text: String,
