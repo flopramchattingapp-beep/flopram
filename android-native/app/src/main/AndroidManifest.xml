@@ -18,6 +18,8 @@
     <application
         android:allowBackup="false"
         android:label="Flopram"
+        android:icon="@drawable/flopram_logo"
+        android:roundIcon="@drawable/flopram_logo"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
         <provider
@@ -37,10 +39,6 @@
             android:turnScreenOn="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
@@ -56,6 +54,24 @@
             </intent-filter>
         </activity>
 
+        <activity-alias android:name=".LauncherFlopram" android:targetActivity=".MainActivity" android:enabled="true" android:exported="true" android:icon="@drawable/flopram_logo" android:label="Flopram">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherFlopramMinimal" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/ic_flopram_minimal" android:label="Flopram Minimal">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherFlopramNight" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/ic_flopram_night" android:label="Flopram Night">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <!-- Keeps the messaging socket alive outside the UI and posts native
              notifications. remoteMessaging is the Android 14+ foreground
              service type intended for this; it is also allowed to restart
