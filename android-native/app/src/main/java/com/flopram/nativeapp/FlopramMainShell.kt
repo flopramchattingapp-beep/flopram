@@ -1790,80 +1790,352 @@ private fun EmptyFeatureScreen(
     }
 }
 
+private data class SettingsSectionItem(
+    val title: String,
+    val subtitle: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val tint: Color
+)
+
 @Composable
-private fun ProfileScreen(account: Account, onSignOut: () -> Unit, onUpdatePrivacy: (JSONObject) -> Unit) {
-    val context = LocalContext.current
-    var showNotifications by remember { mutableStateOf(false) }
-    var showPrivacySettings by remember { mutableStateOf(false) }
-    var activeSection by remember { mutableStateOf<String?>(null) }
-    val serviceConnected by NotificationServiceStatus.connected.collectAsState()
-    val serviceRunning by NotificationServiceStatus.running.collectAsState()
-    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(24.dp))
-        StatusAvatar(account.avatar, account.username, viewed = true, size = 92)
-        Spacer(Modifier.height(14.dp))
-        Text(account.username, color = FlopramPalette.textPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        Text(account.email, color = FlopramPalette.textSecondary, fontSize = 14.sp)
-        Spacer(Modifier.height(28.dp))
-        ProfileRow(Icons.Filled.Person, "Account", onClick = { activeSection = "Account" })
-        ProfileRow(Icons.Filled.Lock, "Privacy and security", onClick = { showPrivacySettings = true })
-        ProfileRow(Icons.Filled.Notifications, "Notifications", onClick = { showNotifications = true })
-        ProfileRow(Icons.Filled.Tune, "Advanced & diagnostics", onClick = { activeSection = "Advanced & diagnostics" })
-        ProfileRow(Icons.Filled.BookmarkBorder, "Saved", onClick = { activeSection = "Saved" })
-        Spacer(Modifier.height(12.dp))
-        NativeUpdateCard()
-        Spacer(Modifier.weight(1f))
-        OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-            Text("Sign out", color = FlopramPalette.textPrimary)
+private fun SettingsMenuRow(item: SettingsSectionItem, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 76.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(item.icon, contentDescription = null, tint = item.tint, modifier = Modifier.size(27.dp))
+        Spacer(Modifier.width(18.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(item.title, color = FlopramPalette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            Text(item.subtitle, color = FlopramPalette.textSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-    }
-    if (showNotifications) {
-        NotificationSettingsDialog(onDismiss = { showNotifications = false })
-    }
-    if (showPrivacySettings) {
-        NativePrivacySettingsDialog(account, { showPrivacySettings = false }, onUpdatePrivacy)
-    }
-    activeSection?.let { section ->
-        AlertDialog(
-            onDismissRequest = { activeSection = null },
-            title = { Text(section) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    when (section) {
-                        "Account" -> {
-                            Text("Username: ${account.username}")
-                            Text("Email: ${account.email}")
-                            Text("Profile photo: ${if (account.avatar.isNullOrBlank()) "Not set" else "Available"}")
-                        }
-                        "Privacy and security" -> {
-                            Text("Manage Android permissions and app access for Flopram.")
-                            Text("Account privacy controls and Ghost Mode are not yet connected in this native build.")
-                        }
-                        "Advanced & diagnostics" -> {
-                            Text("Notification service: ${if (serviceRunning) "Running" else "Stopped"}")
-                            Text("Realtime connection: ${if (serviceConnected) "Connected" else "Disconnected"}")
-                            Text("This diagnostic reports the current notification socket state.")
-                        }
-                        "Saved" -> Text("Saved items are not yet implemented in this native build.")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { activeSection = null }) { Text("Done") }
-            },
-            dismissButton = {
-                if (section == "Privacy and security" || section == "Advanced & diagnostics") {
-                    TextButton(onClick = {
-                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                            .setData(Uri.parse("package:${context.packageName}"))
-                        runCatching { context.startActivity(intent) }
-                    }) { Text("App permissions") }
-                }
-            }
-        )
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Color(0xFF697181), modifier = Modifier.size(22.dp))
     }
 }
 
+@Composable
+private fun ProfileScreen(account: Account, onSignOut: () -> Unit, onUpdatePrivacy: (JSONObject) -> Unit) {
+    var search by remember { mutableStateOf("") }
+    var activeSection by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val sections = remember {
+        listOf(
+            SettingsSectionItem("Account", "Profile, name, phone", Icons.Filled.Person, Color(0xFF75D3FF)),
+            SettingsSectionItem("Privacy & Security", "Visibility and locks", Icons.Filled.Shield, Color(0xFFC8A8FF)),
+            SettingsSectionItem("Notifications", "Banners and sounds", Icons.Filled.Notifications, Color(0xFFFFD64A)),
+            SettingsSectionItem("Appearance", "Theme and style", Icons.Filled.Palette, Color(0xFFFF9BCB)),
+            SettingsSectionItem("Data & Storage", "Usage and space", Icons.Filled.Storage, Color(0xFF55DCEB)),
+            SettingsSectionItem("Calls", "Ringtone and IP", Icons.Filled.Call, Color(0xFF6BE2B9)),
+            SettingsSectionItem("AI", "Smart replies, translate", Icons.Filled.AutoAwesome, Color(0xFF75D3FF)),
+            SettingsSectionItem("Payments", "Balance and history", Icons.Filled.CreditCard, Color(0xFFFFD64A)),
+            SettingsSectionItem("Help & Support", "Help and feedback", Icons.Filled.HelpOutline, Color(0xFFB9C3D1))
+        )
+    }
+    val filtered = remember(search, sections) {
+        val normalized = search.trim()
+        if (normalized.isBlank()) sections
+        else sections.filter {
+            it.title.contains(normalized, ignoreCase = true) ||
+                it.subtitle.contains(normalized, ignoreCase = true)
+        }
+    }
+    val cacheBytes = remember(context) {
+        runCatching {
+            context.cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        }.getOrDefault(0L)
+    }
+    val cacheUsage = when {
+        cacheBytes < 1024L -> cacheBytes.toString() + " B"
+        cacheBytes < 1024L * 1024L -> String.format("%.1f KB", cacheBytes / 1024.0)
+        else -> String.format("%.1f MB", cacheBytes / (1024.0 * 1024.0))
+    }
+
+    if (activeSection == null) {
+        Column(Modifier.fillMaxSize()) {
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                singleLine = true,
+                shape = RoundedCornerShape(32.dp),
+                placeholder = { Text("Search settings...", color = Color(0xFF737987), fontSize = 16.sp) },
+                leadingIcon = {
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFF737987))
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = FlopramPalette.textPrimary,
+                    unfocusedTextColor = FlopramPalette.textPrimary,
+                    focusedContainerColor = Color(0xFF171C2B),
+                    unfocusedContainerColor = Color(0xFF171C2B),
+                    focusedBorderColor = Color(0xFF303647),
+                    unfocusedBorderColor = Color(0xFF252C3A),
+                    cursorColor = FlopramPalette.accent
+                )
+            )
+            LazyColumn(
+                Modifier.fillMaxSize().padding(horizontal = 18.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                if (filtered.isNotEmpty()) {
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color(0x33101827))
+                                .border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(18.dp))
+                        ) {
+                            filtered.forEachIndexed { index, item ->
+                                SettingsMenuRow(item) { activeSection = item.title }
+                                if (index != filtered.lastIndex) {
+                                    HorizontalDivider(color = Color(0x1FFFFFFF), thickness = 1.dp)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item {
+                        Text(
+                            "No settings match “" + search.trim() + "”.",
+                            color = FlopramPalette.textSecondary,
+                            fontSize = 13.sp,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+                item {
+                    Spacer(Modifier.height(18.dp))
+                    NativeUpdateCard()
+                    Spacer(Modifier.height(18.dp))
+                    OutlinedButton(
+                        onClick = onSignOut,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp)
+                    ) {
+                        Text("Sign out", color = FlopramPalette.textPrimary)
+                    }
+                    Text(
+                        "Flopram",
+                        color = Color(0xFF606B7C),
+                        fontSize = 11.sp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            }
+        }
+    } else if (activeSection != "Privacy & Security" && activeSection != "Notifications") {
+        SettingsDetailScreen(
+            section = activeSection!!,
+            account = account,
+            cacheUsage = cacheUsage,
+            onBack = { activeSection = null },
+            onUpdatePrivacy = onUpdatePrivacy
+        )
+    }
+
+    if (activeSection == "Privacy & Security") {
+        NativePrivacySettingsDialog(
+            account = account,
+            onDismiss = { activeSection = null },
+            onSave = onUpdatePrivacy
+        )
+    }
+    if (activeSection == "Notifications") {
+        NotificationSettingsDialog(onDismiss = { activeSection = null })
+    }
+}
+
+@Composable
+private fun SettingsDetailScreen(
+    section: String,
+    account: Account,
+    cacheUsage: String,
+    onBack: () -> Unit,
+    onUpdatePrivacy: (JSONObject) -> Unit
+) {
+    val context = LocalContext.current
+    val serviceConnected by NotificationServiceStatus.connected.collectAsState()
+    val serviceRunning by NotificationServiceStatus.running.collectAsState()
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(42.dp).clip(CircleShape)
+                    .background(Color(0xFF171C2B))
+                    .border(1.dp, Color(0x2FFFFFFF), CircleShape)
+            ) {
+                Icon(Icons.Filled.ChevronLeft, contentDescription = "Back to Settings", tint = FlopramPalette.textPrimary)
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(section, color = FlopramPalette.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+        }
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            when (section) {
+                "Account" -> {
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                                .background(Color(0xFF111827)).padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            StatusAvatar(account.avatar, account.username, viewed = true, size = 88)
+                            Spacer(Modifier.height(12.dp))
+                            Text(account.username, color = FlopramPalette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text(account.email, color = FlopramPalette.textSecondary, fontSize = 14.sp)
+                        }
+                    }
+                    item { SettingsValueRow("Account ID", account.id) }
+                    item { SettingsValueRow("Country", account.country ?: "Not set") }
+                    item { SettingsValueRow("Birthday", account.birthday ?: "Not set") }
+                }
+                "Appearance" -> item {
+                    SettingsInfoCard(
+                        "Appearance",
+                        "This native build currently uses Flopram's dark navy visual theme."
+                    )
+                }
+                "Data & Storage" -> {
+                    item { SettingsValueRow("Device cache", cacheUsage) }
+                    item {
+                        SettingsInfoCard(
+                            "Media and downloads",
+                            "Photos, videos and files shared in chats load from your Flopram conversations. Per-type download controls are not connected in this native build yet."
+                        )
+                    }
+                }
+                "Calls" -> {
+                    item {
+                        SettingsInfoCard(
+                            "Call privacy",
+                            "Protect IP in calls is saved to your Flopram account and used by supported calling clients."
+                        )
+                    }
+                    item {
+                        var protectIp by remember(account.id) { mutableStateOf(account.protectIpInCalls) }
+                        SettingsSwitchRow(
+                            "Protect IP in calls",
+                            "Use the privacy preference for supported calls",
+                            protectIp
+                        ) {
+                            protectIp = it
+                            onUpdatePrivacy(JSONObject().put("protectIpInCalls", it))
+                        }
+                    }
+                    item {
+                        var callsEnabled by remember { mutableStateOf(NotificationPreferences.callsEnabled(context)) }
+                        SettingsSwitchRow("Call notifications", "Show incoming and missed call alerts", callsEnabled) {
+                            callsEnabled = it
+                            NotificationPreferences.setCallsEnabled(context, it)
+                        }
+                    }
+                    item {
+                        Text(
+                            when {
+                                serviceConnected -> "Realtime connection: Connected"
+                                serviceRunning -> "Realtime connection: Reconnecting"
+                                else -> "Realtime connection: Stopped"
+                            },
+                            color = FlopramPalette.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+                "AI" -> item {
+                    SettingsInfoCard(
+                        "Flopram AI",
+                        "Smart replies and translation belong to the Flopram AI experience. The native AI service connection is not enabled in this build yet."
+                    )
+                }
+                "Payments" -> item {
+                    SettingsInfoCard(
+                        "Payments",
+                        "Balance and payment history are not available in the current native client yet. No sample balance is shown."
+                    )
+                }
+                "Help & Support" -> {
+                    item {
+                        SettingsInfoCard("Help centre", "Visit help.flopram.com for support information.")
+                    }
+                    item {
+                        Button(
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://help.flopram.com"))
+                                runCatching { context.startActivity(intent) }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Open help centre") }
+                    }
+                    item {
+                        OutlinedButton(
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:support@flopram.com"))
+                                runCatching { context.startActivity(intent) }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Email support") }
+                    }
+                }
+                else -> item { SettingsInfoCard(section, "This section is not available in the current native build yet.") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsValueRow(title: String, value: String) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF111827)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(title, color = FlopramPalette.textSecondary, fontSize = 12.sp)
+        Text(value, color = FlopramPalette.textPrimary, fontSize = 15.sp)
+    }
+}
+
+@Composable
+private fun SettingsInfoCard(title: String, body: String) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(Color(0xFF111827)).padding(17.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(title, color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(body, color = FlopramPalette.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF111827)).clickable { onCheckedChange(!checked) }
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = FlopramPalette.textPrimary, fontSize = 14.sp)
+            Text(subtitle, color = FlopramPalette.textSecondary, fontSize = 11.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
 @Composable
 private fun NativePrivacySettingsDialog(
     account: Account,
