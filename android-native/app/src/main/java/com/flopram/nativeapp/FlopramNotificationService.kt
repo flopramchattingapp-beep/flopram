@@ -173,6 +173,14 @@ class FlopramNotificationService : Service() {
         })
         newSocket.on("incoming-call", Emitter.Listener { args ->
             val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            if (!NotificationPreferences.callsEnabled(this)) {
+                declineCall(
+                    payload.optString("chatId"),
+                    payload.optString("callerId"),
+                    payload.optString("callId")
+                )
+                return@Listener
+            }
             if (AppVisibility.foreground && FlopramCallManager.handleIncomingFromService(payload)) {
                 return@Listener
             }
