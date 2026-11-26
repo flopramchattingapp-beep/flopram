@@ -1018,6 +1018,41 @@ private fun FlopramNativeApp() {
                             }
                         }
                     },
+                    onSettingsAction = { action, payload ->
+                        val token = sessionPrefs.getString("access_token", null)
+                            ?: throw IllegalStateException("Your Flopram session has expired. Sign in again.")
+                        val result = when (action) {
+                            "security-notifications" -> api.setSecurityNotifications(
+                                token,
+                                payload.optBoolean("enabled")
+                            )
+                            "two-factor" -> api.setTwoFactor(
+                                token,
+                                payload.optBoolean("enabled"),
+                                payload.optString("pin"),
+                                payload.optString("recoveryEmail")
+                            )
+                            "change-number" -> api.changeNumber(
+                                token,
+                                payload.optString("phone")
+                            )
+                            "request-info" -> api.requestAccountInfo(token)
+                            "linked-devices" -> JSONObject().put("devices", api.getLinkedDevices(token))
+                            "revoke-device" -> api.revokeLinkedDevice(token, payload.optString("id"))
+                            "users" -> JSONObject().put("users", api.getUsers(token))
+                            "blocked-users" -> api.updatePrivacy(
+                                token,
+                                JSONObject().put("blockedUsers", payload.optString("blockedUsers", "[]"))
+                            ).let { JSONObject().put("success", true) }
+                            else -> throw IllegalArgumentException("Unsupported account setting.")
+                        }
+                        if (action in setOf("security-notifications", "two-factor", "change-number", "blocked-users")) {
+                            val refreshed = api.profile(token)
+                            account = refreshed
+                            saveCachedAccount(sessionPrefs, refreshed)
+                        }
+                        result
+                    },
                     onSignOut = {
                         FlopramCallManager.shutdown()
                         FlopramNotificationService.stop(context)
