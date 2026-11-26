@@ -2992,6 +2992,10 @@ private fun PrivacySecuritySettingsContent(
     var showBlocked by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var appLockEnabled by remember(account.id) { mutableStateOf(account.appLockEnabled) }
+    var appLockPin by remember { mutableStateOf("") }
+    var appLockBusy by remember { mutableStateOf(false) }
+    var appLockMessage by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun save(field: String, value: String) {
@@ -3157,14 +3161,74 @@ private fun PrivacySecuritySettingsContent(
             Text("Linked devices")
         }
 
-        SettingsInfoCard(
-            "App lock",
-            if (account.appLockEnabled) {
-                "A PIN is registered for this account. Native app-lock enforcement is not yet enabled in this Android build, so it is not presented as an active protection."
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF111827)).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Text("App lock", color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            if (appLockEnabled) {
+                Text(
+                    "Enabled. Flopram will ask for your PIN when you return to the app after it leaves the foreground.",
+                    color = FlopramPalette.textSecondary,
+                    fontSize = 12.sp
+                )
+                OutlinedButton(
+                    enabled = !appLockBusy,
+                    onClick = {
+                        scope.launch {
+                            appLockBusy = true
+                            appLockMessage = null
+                            try {
+                                onSettingsAction("app-lock", JSONObject().put("enabled", false))
+                                appLockEnabled = false
+                                appLockMessage = "App lock disabled."
+                            } catch (e: Exception) {
+                                appLockMessage = e.message ?: "App lock could not be disabled."
+                            } finally { appLockBusy = false }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Disable app lock") }
             } else {
-                "The account supports app-lock settings, but the native launch and background lock gate still needs implementation before this can be enabled safely."
+                Text(
+                    "Use a six-digit PIN to protect Flopram whenever you return to the app. Your PIN is stored as a server-side hash and is not saved on this device.",
+                    color = FlopramPalette.textSecondary,
+                    fontSize = 12.sp
+                )
+                OutlinedTextField(
+                    value = appLockPin,
+                    onValueChange = { appLockPin = it.filter(Char::isDigit).take(6) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Choose a six-digit PIN") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    visualTransformation = PasswordVisualTransformation()
+                )
+                Button(
+                    enabled = !appLockBusy && appLockPin.length == 6,
+                    onClick = {
+                        scope.launch {
+                            appLockBusy = true
+                            appLockMessage = null
+                            try {
+                                onSettingsAction(
+                                    "app-lock",
+                                    JSONObject().put("enabled", true).put("pin", appLockPin)
+                                )
+                                appLockEnabled = true
+                                appLockPin = ""
+                                appLockMessage = "App lock enabled. Enter your PIN to continue."
+                            } catch (e: Exception) {
+                                appLockMessage = e.message ?: "App lock could not be enabled."
+                            } finally { appLockBusy = false }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (appLockBusy) "Saving…" else "Enable app lock") }
             }
-        )
+            appLockMessage?.let { Text(it, color = FlopramPalette.textSecondary, fontSize = 11.sp) }
+        }
         error?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp) }
     }
 
