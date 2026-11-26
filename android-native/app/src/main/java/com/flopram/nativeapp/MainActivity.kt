@@ -340,6 +340,30 @@ private class FlopramApi {
         }
     }
     suspend fun getStatuses(token: String): JSONArray = getArray(token, "statuses", "Could not load updates.")
+    suspend fun analyzeAi(token: String, message: String, context: String): JSONObject =
+        postJson(
+            token,
+            "ai/analyze",
+            JSONObject().put("message", message).put("context", context),
+            "Flopram AI could not analyze this message."
+        )
+
+    suspend fun suggestAi(token: String, messages: JSONArray): JSONObject =
+        postJson(
+            token,
+            "ai/suggest",
+            JSONObject().put("messages", messages),
+            "Smart replies could not be generated."
+        )
+
+    suspend fun translateAi(token: String, message: String, targetLanguage: String): JSONObject =
+        postJson(
+            token,
+            "ai/translate",
+            JSONObject().put("message", message).put("targetLanguage", targetLanguage),
+            "Translation is unavailable. This feature may require a Premium plan."
+        )
+
     suspend fun getCommunities(token: String): JSONObject =
         getJson(token, "communities", "Could not load communities.")
 
@@ -1283,6 +1307,20 @@ private fun FlopramNativeApp() {
                             )
                             "community-join" -> api.joinCommunity(token, payload.optString("id"))
                             "community-leave" -> api.leaveCommunity(token, payload.optString("id"))
+                            "ai-analyze" -> api.analyzeAi(
+                                token,
+                                payload.optString("message"),
+                                payload.optString("context")
+                            )
+                            "ai-suggest" -> api.suggestAi(
+                                token,
+                                payload.optJSONArray("messages") ?: JSONArray()
+                            )
+                            "ai-translate" -> api.translateAi(
+                                token,
+                                payload.optString("message"),
+                                payload.optString("targetLanguage")
+                            )
                             "blocked-users" -> api.updatePrivacy(
                                 token,
                                 JSONObject().put("blockedUsers", payload.optString("blockedUsers", "[]"))
