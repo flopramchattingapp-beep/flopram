@@ -1156,33 +1156,37 @@ internal object FlopramCallManager {
     private fun startRinging() {
         stopRinging()
         val context = appContext ?: return
-        val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        manager?.let {
-            audioManager = it
+        val playRingtone = NotificationPreferences.ringtoneEnabled(context)
+        val vibrateOnCall = NotificationPreferences.vibrationEnabled(context)
+        if (playRingtone) {
+            val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            manager?.let {
+                audioManager = it
+                runCatching {
+                    it.mode = AudioManager.MODE_RINGTONE
+                    it.isSpeakerphoneOn = true
+                }
+            }
             runCatching {
-                it.mode = AudioManager.MODE_RINGTONE
-                it.isSpeakerphoneOn = true
+                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                if (uri != null) {
+                    val player = MediaPlayer()
+                    player.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    player.setDataSource(context, uri)
+                    player.isLooping = true
+                    player.prepare()
+                    player.start()
+                    ringtone = player
+                }
             }
         }
-        runCatching {
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            if (uri != null) {
-                val player = MediaPlayer()
-                player.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                player.setDataSource(context, uri)
-                player.isLooping = true
-                player.prepare()
-                player.start()
-                ringtone = player
-            }
-        }
-        runCatching {
+        if (vibrateOnCall) runCatching {
             val systemVibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
             } else {
