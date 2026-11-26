@@ -739,6 +739,8 @@ private fun FlopramNativeApp() {
         try {
             val restored = api.profile(savedToken)
             account = restored
+            // The server is authoritative: don't trust an older cached "off" value.
+            appLockUnlocked = !restored.appLockEnabled
             saveCachedAccount(sessionPrefs, restored)
         } catch (_: Exception) {
             val cached = loadCachedAccount(sessionPrefs)
@@ -1330,6 +1332,10 @@ private fun FlopramNativeApp() {
                         if (action in setOf("profile", "security-notifications", "two-factor", "change-number", "app-lock", "blocked-users")) {
                             val refreshed = api.profile(token)
                             account = refreshed
+                            // Enabling/disabling from Settings should leave this
+                            // already-authenticated foreground session usable;
+                            // the next background transition enforces the lock.
+                            if (action == "app-lock") appLockUnlocked = true
                             saveCachedAccount(sessionPrefs, refreshed)
                         }
                         result
@@ -1418,6 +1424,7 @@ private fun FlopramNativeApp() {
                                                 val refreshed = api.profile(token)
                                                 sessionPrefs.edit().putString("access_token", token).apply()
                                                 account = refreshed
+                                                appLockUnlocked = !refreshed.appLockEnabled
                                                 saveCachedAccount(sessionPrefs, refreshed)
                                             } catch (e: Exception) {
                                                 error = e.message ?: "Verification failed."
@@ -1560,6 +1567,7 @@ private fun FlopramNativeApp() {
                                                     val refreshed = api.profile(token)
                                                     sessionPrefs.edit().putString("access_token", token).apply()
                                                     account = if (refreshed.id.isNotBlank()) refreshed else returned
+                                                    appLockUnlocked = !account!!.appLockEnabled
                                                     saveCachedAccount(sessionPrefs, account!!)
                                                 } catch (e: TwoFactorRequired) {
                                                     pendingTwoFactorUserId = e.userId
