@@ -441,6 +441,9 @@ private class FlopramApi {
             }
         }
 
+    suspend fun getUserPersonalChannel(token: String, userId: String): JSONObject =
+        getJson(token, "channels/user/${Uri.encode(userId)}/personal", "Could not load this user's channel.")
+
     suspend fun getMyChannels(token: String): JSONArray =
         getArray(token, "channels/my", "Could not load your channels.")
     suspend fun getChannelMessages(token: String, channelId: String): JSONArray =
@@ -1309,6 +1312,7 @@ private fun FlopramNativeApp() {
                             "chat-delete" -> api.performChatListAction(token, payload.optString("chatId"), "delete")
                             "business-search" -> JSONObject().put("businesses", api.searchBusinesses(token, payload.optString("query"), payload.optString("category")))
                             "business-categories" -> JSONObject().put("categories", api.getBusinessCategories(token))
+                            "user-personal-channel" -> JSONObject().put("channel", api.getUserPersonalChannel(token, payload.optString("userId")))
                             "security-notifications" -> api.setSecurityNotifications(
                                 token,
                                 payload.optBoolean("enabled")
