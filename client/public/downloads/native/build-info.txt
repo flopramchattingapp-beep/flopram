@@ -1,9 +1,9 @@
 package=com.flopram.app
-version=4.2.41
-versionCode=50041
+version=4.2.42
+versionCode=50042
 buildType=release-signed
 sourceBranch=fix/native-ui-media-status-settings-20261126
-sourceCommit=bfadd22239c4f19cc4062c4089635ea1811266bd
-sha256=57e13c3097e6f8d89b7c00c4411f5aee143be8ac33cfea1a3d34626a08578399
-builtAt=2026-11-26T13:27:11Z
+sourceCommit=d26dcf60a8811fa6b31e6b2f5cfe24900bd819e3
+sha256=24dd2273f33d90d1233f074c5aab4bd92a015fea163509023706f062ac48b56c
+builtAt=2026-11-26T13:30:12Z
 signer=verified-against-Flopram-3.8.2

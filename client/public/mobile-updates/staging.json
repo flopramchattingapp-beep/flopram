@@ -1,9 +1,9 @@
 {
   "channel": "staging",
-  "version": "4.2.41",
-  "versionCode": 50041,
+  "version": "4.2.42",
+  "versionCode": 50042,
   "apkUrl": "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk",
-  "sha256": "57e13c3097e6f8d89b7c00c4411f5aee143be8ac33cfea1a3d34626a08578399",
+  "sha256": "24dd2273f33d90d1233f074c5aab4bd92a015fea163509023706f062ac48b56c",
   "notes": "Verified native Android test build. Install over an existing Flopram app only when Android confirms the production signing certificate.",
-  "publishedAt": "2026-11-26T13:27:13Z"
+  "publishedAt": "2026-11-26T13:30:15Z"
 }
