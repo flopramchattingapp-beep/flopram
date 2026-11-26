@@ -1120,6 +1120,40 @@ private fun FlopramNativeApp() {
                             }
                         }
                     },
+                    onSendAttachment = { uri ->
+                        val currentChat = selectedChat
+                        val token = sessionPrefs.getString("access_token", null)
+                        if (currentChat != null && token != null) {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    api.sendAttachmentUri(token, currentChat.id, context, uri)
+                                    val fresh = api.getMessages(token, currentChat.id)
+                                    offlineStore.cacheMessages(currentChat.id, fresh)
+                                    messages = parseMessages(fresh)
+                                    chatError = null
+                                } catch (e: Exception) { chatError = e.message ?: "Media could not be shared." }
+                                finally { busy = false }
+                            }
+                        }
+                    },
+                    onSendVoiceNote = { file, duration ->
+                        val currentChat = selectedChat
+                        val token = sessionPrefs.getString("access_token", null)
+                        if (currentChat != null && token != null) {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    api.sendAttachmentFile(token, currentChat.id, file, "audio/mp4", duration)
+                                    val fresh = api.getMessages(token, currentChat.id)
+                                    offlineStore.cacheMessages(currentChat.id, fresh)
+                                    messages = parseMessages(fresh)
+                                    chatError = null
+                                } catch (e: Exception) { chatError = e.message ?: "Voice note could not be sent." }
+                                finally { busy = false; file.delete() }
+                            }
+                        } else file.delete()
+                    },
                     onRetryPending = {
                         val currentChat = selectedChat
                         val token = sessionPrefs.getString("access_token", null)
