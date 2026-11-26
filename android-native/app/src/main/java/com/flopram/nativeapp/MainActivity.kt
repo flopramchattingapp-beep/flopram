@@ -575,6 +575,36 @@ private class FlopramApi {
         }
     }
 
+    suspend fun sendAttachmentFile(token: String, chatId: String, file: File, mimeType: String, voiceDuration: Int? = null): JSONObject = withContext(Dispatchers.IO) {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", file.name, file.asRequestBody(mimeType.toMediaType()))
+        if (voiceDuration != null) form.addFormDataPart("voiceDuration", voiceDuration.toString())
+        val uploadBase = if (file.length() <= maxVercelUploadBytes) BuildConfig.API_BASE_URL else BuildConfig.UPLOAD_API_BASE_URL
+        val request = Request.Builder().url(uploadBase + "messages/" + Uri.encode(chatId))
+            .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
+            .post(form.build()).build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = JSONObject(raw.ifBlank { "{}" })
+            if (!response.isSuccessful) throw IllegalStateException(json.optString("error", "Attachment could not be sent."))
+            json
+        }
+    }
+
+    suspend fun sendAttachmentUri(token: String, chatId: String, context: Context, uri: Uri): JSONObject = withContext(Dispatchers.IO) {
+        val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+        val name = runCatching {
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull() ?: "shared-file"
+        val temp = File.createTempFile("flopram-share-", ".upload", context.cacheDir)
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
+                ?: throw IllegalStateException("Could not read the selected file.")
+            sendAttachmentFile(token, chatId, temp, mime)
+        } finally { temp.delete() }
+    }
     suspend fun sendMessage(token: String, chatId: String, text: String): JSONObject = withContext(Dispatchers.IO) {
         val body = JSONObject().put("text", text).put("type", "text")
             .toString().toRequestBody("application/json".toMediaType())
