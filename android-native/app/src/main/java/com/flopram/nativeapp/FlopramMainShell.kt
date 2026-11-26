@@ -607,9 +607,9 @@ private fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        HomeMetric("▢", totalUnread.toString(), "UNREAD")
-                        HomeMetric("◉", unseenUpdates.toString(), "UPDATES")
-                        HomeMetric("☎", missedCalls.toString(), "MISSED")
+                        HomeMetric(Icons.Filled.ChatBubbleOutline, totalUnread.toString(), "UNREAD")
+                        HomeMetric(Icons.Filled.Circle, unseenUpdates.toString(), "UPDATES")
+                        HomeMetric(Icons.Filled.CallMissed, missedCalls.toString(), "MISSED")
                     }
                 }
             }
@@ -707,9 +707,9 @@ private fun HomeScreen(
     }
 }
 @Composable
-private fun HomeMetric(symbol: String, value: String, label: String) {
+private fun HomeMetric(icon: androidx.compose.ui.graphics.vector.ImageVector, value: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(symbol, color = FlopramPalette.textSecondary, fontSize = 20.sp)
+        Icon(icon, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(20.dp))
         Text(value, color = FlopramPalette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text(label, color = FlopramPalette.textSecondary, fontSize = 10.sp)
     }
