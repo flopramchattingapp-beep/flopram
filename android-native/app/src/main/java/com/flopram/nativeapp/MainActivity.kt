@@ -95,7 +95,19 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-internal data class Account(val id: String, val username: String, val email: String, val avatar: String?, val country: String? = null, val birthday: String? = null)
+internal data class Account(
+    val id: String, val username: String, val email: String, val avatar: String?,
+    val country: String? = null, val birthday: String? = null,
+    val showReadReceipts: Boolean = true,
+    val lastSeenVisibility: String = "everyone",
+    val profilePicVisibility: String = "everyone",
+    val aboutVisibility: String = "everyone",
+    val statusVisibility: String = "everyone",
+    val defaultDisappearingDuration: Int = 0,
+    val groupsVisibility: String = "everyone",
+    val protectIpInCalls: Boolean = false,
+    val linkPreviewsDisabled: Boolean = false
+)
 internal data class NativeChat(val id: String, val title: String, val preview: String, val unreadCount: Int = 0, val isGroup: Boolean = false, val isArchived: Boolean = false, val updatedAt: String = "", val avatar: String? = null)
 internal data class NativeMessage(
     val id: String,
@@ -323,6 +335,20 @@ private class FlopramApi {
         }
     }
 
+    suspend fun updatePrivacy(token: String, payload: JSONObject): Account = withContext(Dispatchers.IO) {
+        val body = payload.toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder()
+            .url(BuildConfig.API_BASE_URL + "auth/profile")
+            .header("Authorization", "Bearer $token")
+            .header("X-Device-Type", "mobile")
+            .put(body).build()
+        client.newCall(request).execute().use { response ->
+            val json = JSONObject(response.body?.string().orEmpty().ifBlank { "{}" })
+            if (!response.isSuccessful) throw IllegalStateException(json.optString("error", "Privacy settings could not be saved."))
+            accountFromJson(json)
+        }
+    }
+
     suspend fun profile(token: String): Account = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(BuildConfig.API_BASE_URL + "auth/me")
@@ -333,7 +359,7 @@ private class FlopramApi {
             val raw = response.body?.string().orEmpty()
             val json = JSONObject(raw.ifBlank { "{}" })
             if (!response.isSuccessful) throw IllegalStateException("Signed in, but account details could not be refreshed.")
-            Account(json.optString("id"), json.optString("username"), json.optString("email"), json.optString("avatar").takeIf { it.isNotBlank() && it != "null" }, json.optString("localeCountry").takeIf { it.isNotBlank() && it != "null" }, json.optString("dateOfBirth").takeIf { it.isNotBlank() && it != "null" })
+            accountFromJson(json)
         }
     }
 }
@@ -729,6 +755,19 @@ private fun FlopramNativeApp() {
                             }
                         }
                     },
+                    onUpdatePrivacy = { payload ->
+                        scope.launch {
+                            val token = sessionPrefs.getString("access_token", null) ?: return@launch
+                            try {
+                                val updated = api.updatePrivacy(token, payload)
+                                account = updated
+                                saveCachedAccount(sessionPrefs, updated)
+                                chatError = null
+                            } catch (e: Exception) {
+                                chatError = e.message ?: "Privacy settings could not be saved."
+                            }
+                        }
+                    },
                     onSignOut = {
                         FlopramNotificationService.stop(context)
                         FlopramNotifications.cancelMessageNotifications(context)
@@ -983,6 +1022,24 @@ private fun FlopramNativeApp() {
 
 
 
+private fun accountFromJson(json: JSONObject) = Account(
+    id = json.optString("id"),
+    username = json.optString("username"),
+    email = json.optString("email"),
+    avatar = json.optString("avatar").takeIf { it.isNotBlank() && it != "null" },
+    country = json.optString("localeCountry").takeIf { it.isNotBlank() && it != "null" },
+    birthday = json.optString("dateOfBirth").takeIf { it.isNotBlank() && it != "null" },
+    showReadReceipts = json.optBoolean("showReadReceipts", true),
+    lastSeenVisibility = json.optString("lastSeenVisibility", "everyone"),
+    profilePicVisibility = json.optString("profilePicVisibility", "everyone"),
+    aboutVisibility = json.optString("aboutVisibility", "everyone"),
+    statusVisibility = json.optString("statusVisibility", "everyone"),
+    defaultDisappearingDuration = json.optInt("defaultDisappearingDuration", 0),
+    groupsVisibility = json.optString("groupsVisibility", "everyone"),
+    protectIpInCalls = json.optBoolean("protectIpInCalls", false),
+    linkPreviewsDisabled = json.optBoolean("linkPreviewsDisabled", false)
+)
+
 private fun loadCachedAccount(prefs: android.content.SharedPreferences): Account? {
     val id = prefs.getString("account_id", null)
     val username = prefs.getString("account_username", null)
@@ -994,7 +1051,16 @@ private fun loadCachedAccount(prefs: android.content.SharedPreferences): Account
         email = email,
         avatar = prefs.getString("account_avatar", null),
         country = prefs.getString("account_country", null),
-        birthday = prefs.getString("account_birthday", null)
+        birthday = prefs.getString("account_birthday", null),
+        showReadReceipts = prefs.getBoolean("privacy_read_receipts", true),
+        lastSeenVisibility = prefs.getString("privacy_last_seen", "everyone") ?: "everyone",
+        profilePicVisibility = prefs.getString("privacy_profile_pic", "everyone") ?: "everyone",
+        aboutVisibility = prefs.getString("privacy_about", "everyone") ?: "everyone",
+        statusVisibility = prefs.getString("privacy_status", "everyone") ?: "everyone",
+        defaultDisappearingDuration = prefs.getInt("privacy_disappearing", 0),
+        groupsVisibility = prefs.getString("privacy_groups", "everyone") ?: "everyone",
+        protectIpInCalls = prefs.getBoolean("privacy_protect_ip", false),
+        linkPreviewsDisabled = prefs.getBoolean("privacy_link_previews", false)
     )
 }
 
@@ -1006,6 +1072,15 @@ private fun saveCachedAccount(prefs: android.content.SharedPreferences, account:
         .putString("account_avatar", account.avatar)
         .putString("account_country", account.country)
         .putString("account_birthday", account.birthday)
+        .putBoolean("privacy_read_receipts", account.showReadReceipts)
+        .putString("privacy_last_seen", account.lastSeenVisibility)
+        .putString("privacy_profile_pic", account.profilePicVisibility)
+        .putString("privacy_about", account.aboutVisibility)
+        .putString("privacy_status", account.statusVisibility)
+        .putInt("privacy_disappearing", account.defaultDisappearingDuration)
+        .putString("privacy_groups", account.groupsVisibility)
+        .putBoolean("privacy_protect_ip", account.protectIpInCalls)
+        .putBoolean("privacy_link_previews", account.linkPreviewsDisabled)
         .apply()
 }
 
