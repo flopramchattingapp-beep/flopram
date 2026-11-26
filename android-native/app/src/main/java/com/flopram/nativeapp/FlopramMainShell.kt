@@ -2418,25 +2418,29 @@ private fun PrivacySecuritySettingsContent(
         ) {
             Text("Default disappearing messages", color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Text("Applies to new chats only.", color = FlopramPalette.textSecondary, fontSize = 11.sp)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf(0, 60, 300, 900, 3600, 86400).forEach { seconds ->
-                    FilterChip(
-                        selected = disappearing == seconds,
-                        onClick = {
-                            disappearing = seconds
-                            onUpdatePrivacy(JSONObject().put("defaultDisappearingDuration", seconds))
-                        },
-                        label = {
-                            Text(when (seconds) {
-                                0 -> "Off"
-                                60 -> "1 minute"
-                                300 -> "5 minutes"
-                                900 -> "15 minutes"
-                                3600 -> "1 hour"
-                                else -> "24 hours"
-                            }, fontSize = 10.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(listOf(0, 60, 300), listOf(900, 3600, 86400)).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        row.forEach { seconds ->
+                            FilterChip(
+                                selected = disappearing == seconds,
+                                onClick = {
+                                    disappearing = seconds
+                                    onUpdatePrivacy(JSONObject().put("defaultDisappearingDuration", seconds))
+                                },
+                                label = {
+                                    Text(when (seconds) {
+                                        0 -> "Off"
+                                        60 -> "1 minute"
+                                        300 -> "5 minutes"
+                                        900 -> "15 minutes"
+                                        3600 -> "1 hour"
+                                        else -> "24 hours"
+                                    }, fontSize = 10.sp)
+                                }
+                            )
                         }
-                    )
+                    }
                 }
             }
         }
