@@ -2353,29 +2353,131 @@ private fun ProfileRow(
 @Composable
 private fun BottomNavigationBar(tab: MainTab, onSelect: (MainTab) -> Unit) {
     val items = listOf(
-        Triple(MainTab.HOME, Icons.Filled.Home, "Home"),
         Triple(MainTab.CHATS, Icons.Filled.ChatBubbleOutline, "Chats"),
-        Triple(MainTab.SPACES, Icons.Filled.Explore, "Spaces"),
-        Triple(MainTab.YOU, Icons.Filled.Person, "You")
+        Triple(MainTab.UPDATES, Icons.Filled.Circle, "Updates"),
+        Triple(MainTab.CHANNELS, Icons.Filled.GridView, "Channels"),
+        Triple(MainTab.CALLS, Icons.Filled.Call, "Calls"),
+        Triple(MainTab.COMMUNITIES, Icons.Filled.Groups, "Communities"),
+        Triple(MainTab.AI, Icons.Filled.AutoAwesome, "AI")
     )
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(30.dp)).background(Color(0xF9080D17))
-            .padding(horizontal = 5.dp, vertical = 9.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(30.dp))
+            .background(Color(0xF9080D17))
+            .border(1.dp, Color(0x263A5273), RoundedCornerShape(30.dp))
+            .padding(horizontal = 4.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
         items.forEach { (destination, icon, label) ->
             val selected = tab == destination
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { onSelect(destination) }.padding(vertical = 4.dp),
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                    .clickable { onSelect(destination) }
+                    .padding(vertical = 4.dp, horizontal = 1.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(icon, contentDescription = label, tint = if (selected) Color(0xFF9EDFFF) else Color(0xFF747D8D), modifier = Modifier.size(25.dp))
+                Icon(
+                    icon,
+                    contentDescription = label,
+                    tint = if (selected) Color(0xFF9EDFFF) else Color(0xFF747D8D),
+                    modifier = Modifier.size(25.dp)
+                )
                 Spacer(Modifier.height(4.dp))
-                Text(label, color = if (selected) Color(0xFFBCEBFF) else Color(0xFF7B8494), fontSize = 10.sp, maxLines = 1)
+                Text(
+                    label,
+                    color = if (selected) Color(0xFFBCEBFF) else Color(0xFF7B8494),
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
                 Spacer(Modifier.height(3.dp))
-                Box(Modifier.width(if (selected) 22.dp else 4.dp).height(3.dp).clip(CircleShape).background(if (selected) Color(0xFF57C8FF) else Color.Transparent))
+                Box(
+                    Modifier.width(if (selected) 22.dp else 4.dp)
+                        .height(3.dp).clip(CircleShape)
+                        .background(if (selected) Color(0xFF57C8FF) else Color.Transparent)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlopramTopBar(
+    account: Account,
+    tab: MainTab,
+    onBack: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onSelect: (MainTab) -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 18.dp, top = 13.dp, bottom = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (tab == MainTab.HOME) {
+            AsyncImage(
+                model = R.drawable.flopram_logo,
+                contentDescription = "Flopram logo",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(15.dp))
+            )
+            Spacer(Modifier.width(13.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("F L O P R A M", color = Color(0xFF9CAEC6), fontSize = 10.sp, letterSpacing = 2.4.sp)
+                Text("Home", color = FlopramPalette.textPrimary, fontSize = 29.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp)
+            }
+        } else {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(52.dp).clip(CircleShape)
+                    .background(Color(0xFF151B28))
+                    .border(1.dp, Color(0x263A5273), CircleShape)
+            ) {
+                Icon(Icons.Filled.ChevronLeft, contentDescription = "Back", tint = FlopramPalette.textPrimary, modifier = Modifier.size(30.dp))
+            }
+            Spacer(Modifier.width(15.dp))
+            Text(tab.title, color = FlopramPalette.textPrimary, fontSize = 27.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        Spacer(Modifier.weight(1f))
+        Box {
+            IconButton(
+                onClick = { menuExpanded = true },
+                modifier = Modifier.size(50.dp).clip(CircleShape)
+                    .background(Color(0xFF151B28))
+                    .border(1.dp, Color(0x263A5273), CircleShape)
+            ) {
+                Icon(Icons.Filled.GridView, contentDescription = "Explore Flopram", tint = FlopramPalette.textPrimary, modifier = Modifier.size(26.dp))
+            }
+            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                DropdownMenuItem(text = { Text("Home") }, onClick = { menuExpanded = false; onSelect(MainTab.HOME) })
+                DropdownMenuItem(text = { Text("Chats") }, onClick = { menuExpanded = false; onSelect(MainTab.CHATS) })
+                DropdownMenuItem(text = { Text("Updates") }, onClick = { menuExpanded = false; onSelect(MainTab.UPDATES) })
+                DropdownMenuItem(text = { Text("Channels") }, onClick = { menuExpanded = false; onSelect(MainTab.CHANNELS) })
+                DropdownMenuItem(text = { Text("Calls") }, onClick = { menuExpanded = false; onSelect(MainTab.CALLS) })
+                DropdownMenuItem(text = { Text("Communities") }, onClick = { menuExpanded = false; onSelect(MainTab.COMMUNITIES) })
+                DropdownMenuItem(text = { Text("AI") }, onClick = { menuExpanded = false; onSelect(MainTab.AI) })
+                HorizontalDivider()
+                DropdownMenuItem(text = { Text("Settings") }, onClick = { menuExpanded = false; onOpenSettings() })
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Box(
+            Modifier.size(50.dp).clip(CircleShape)
+                .background(FlopramPalette.elevatedSurface)
+                .border(1.dp, Color(0x333A5273), CircleShape)
+                .clickable(onClick = onOpenSettings),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!account.avatar.isNullOrBlank()) {
+                AsyncImage(
+                    model = absoluteMediaUrl(account.avatar),
+                    contentDescription = "Open Settings",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Text(account.username.take(1).uppercase(), color = FlopramPalette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
