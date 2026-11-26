@@ -173,9 +173,11 @@ private fun ActiveCallScreen(call: NativeCallUiState) {
             }
         } else {
             Column(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 54.dp),
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 46.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                CallAvatar(call.peerAvatar, call.peerName, 46)
+                Spacer(Modifier.height(6.dp))
                 Text(call.peerName, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     formatCallDuration(connectedSeconds),
