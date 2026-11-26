@@ -604,6 +604,12 @@ internal object FlopramCallManager {
 
     private fun handleIncoming(payload: JSONObject, autoAnswer: Boolean) {
         val context = appContext ?: return
+        // The original Flopram Calls preference means "Receive calls".
+        // Decline at the signaling layer, not just by suppressing the notification.
+        if (!NotificationPreferences.callsEnabled(context)) {
+            declineIncoming(payload)
+            return
+        }
         val callId = payload.optString("callId")
         val existing = _state.value
         if (existing != null && existing.phase != NativeCallPhase.ENDED && existing.phase != NativeCallPhase.FAILED) {
