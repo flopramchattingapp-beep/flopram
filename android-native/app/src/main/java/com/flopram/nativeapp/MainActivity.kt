@@ -296,6 +296,8 @@ private class FlopramApi {
         }
     }
 
+    suspend fun getBusinessCategories(token: String): JSONArray = getArray(token, "launch/businesses/categories", "Business categories could not be loaded.")
+
     suspend fun searchBusinesses(token: String, query: String, category: String): JSONArray = withContext(Dispatchers.IO) {
         val params = listOfNotNull(
             query.trim().takeIf { it.isNotEmpty() }?.let { "q=" + java.net.URLEncoder.encode(it, "UTF-8") },
@@ -1306,6 +1308,7 @@ private fun FlopramNativeApp() {
                             "chat-clear" -> api.performChatListAction(token, payload.optString("chatId"), "clear")
                             "chat-delete" -> api.performChatListAction(token, payload.optString("chatId"), "delete")
                             "business-search" -> JSONObject().put("businesses", api.searchBusinesses(token, payload.optString("query"), payload.optString("category")))
+                            "business-categories" -> JSONObject().put("categories", api.getBusinessCategories(token))
                             "security-notifications" -> api.setSecurityNotifications(
                                 token,
                                 payload.optBoolean("enabled")
