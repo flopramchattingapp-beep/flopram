@@ -364,11 +364,13 @@ private fun ConversationScreen(
             delay(500)
         }
     }
-    val peerAvatar = chat.avatar?.takeIf { it.isNotBlank() } ?: peer?.avatar?.takeIf { it.isNotBlank() }
+    val peer = contacts.firstOrNull { it.id == chat.peerId }
+    val peerAvatar: String? = chat.avatar?.takeIf { it.isNotBlank() } ?: peer?.avatar?.takeIf { it.isNotBlank() }
+    val profileScope = rememberCoroutineScope()
+    var profileActionError by remember(chat.id) { mutableStateOf<String?>(null) }
     DisposableEffect(Unit) { onDispose { runCatching { recorder?.stop() }; runCatching { recorder?.release() }; recordFile?.delete() } }
     var showProfilePreview by remember(chat.id) { mutableStateOf(false) }
     var showConversationOptions by remember(chat.id) { mutableStateOf(false) }
-    val peer = contacts.firstOrNull { it.id == chat.peerId }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
