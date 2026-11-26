@@ -148,7 +148,8 @@ internal data class NativeChat(
     val updatedAt: String = "",
     val avatar: String? = null,
     val peerId: String? = null,
-    val isMuted: Boolean = false
+    val isMuted: Boolean = false,
+    val memberIds: List<String> = emptyList()
 )
 internal data class NativeMessage(
     val id: String,
@@ -1758,7 +1759,8 @@ private fun parseChats(array: JSONArray, currentUserId: String = ""): List<Nativ
                 updatedAt = updatedAt,
                 avatar = avatar,
                 peerId = other?.optString("id")?.takeIf { it.isNotBlank() && it != currentUserId },
-                isMuted = isMuted
+                isMuted = isMuted,
+                memberIds = memberObjects.mapNotNull { it.optString("id").takeIf(String::isNotBlank) }
             )
         )
     }
