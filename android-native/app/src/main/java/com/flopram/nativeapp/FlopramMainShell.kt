@@ -1798,6 +1798,440 @@ private fun EmptyFeatureScreen(
     }
 }
 
+
+private data class GhostRoomMessage(
+    val id: String,
+    val text: String,
+    val alias: String,
+    val mine: Boolean,
+    val createdAt: String
+)
+
+@Composable
+private fun GhostModeScreen(
+    onBack: () -> Unit,
+    onAction: suspend (String, JSONObject) -> JSONObject
+) {
+    val scope = rememberCoroutineScope()
+    var roomName by remember { mutableStateOf("My Ghost Room") }
+    var expiryMinutes by remember { mutableIntStateOf(60) }
+    var joinRoomId by remember { mutableStateOf("") }
+    var joinCode by remember { mutableStateOf("") }
+    var roomId by remember { mutableStateOf("") }
+    var ghostCode by remember { mutableStateOf("") }
+    var myAlias by remember { mutableStateOf("") }
+    var roomTitle by remember { mutableStateOf("") }
+    var expiresAt by remember { mutableStateOf("") }
+    var draft by remember { mutableStateOf("") }
+    var messages by remember { mutableStateOf<List<GhostRoomMessage>>(emptyList()) }
+    var identities by remember { mutableStateOf<List<String>>(emptyList()) }
+    var revealed by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var info by remember { mutableStateOf<String?>(null) }
+    var confirmReveal by remember { mutableStateOf(false) }
+
+    fun applyRoomSnapshot(response: JSONObject) {
+        val room = response.optJSONObject("room")
+        if (room != null) {
+            roomTitle = room.optString("name", roomTitle)
+            expiresAt = room.optString("expiresAt", expiresAt)
+            revealed = room.optBoolean("revealed", revealed)
+        }
+        myAlias = response.optString("myAlias", myAlias)
+        val array = response.optJSONArray("messages") ?: JSONArray()
+        messages = buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                add(
+                    GhostRoomMessage(
+                        id = item.optString("id", i.toString()),
+                        text = item.optString("text"),
+                        alias = item.optString("alias", "Anonymous"),
+                        mine = item.optBoolean("mine", false),
+                        createdAt = item.optString("createdAt")
+                    )
+                )
+            }
+        }
+        val people = response.optJSONArray("identities")
+        if (people != null) {
+            identities = buildList {
+                for (i in 0 until people.length()) {
+                    val person = people.optJSONObject(i) ?: continue
+                    val user = person.optString("username", "Flopram user")
+                    val alias = person.optString("alias")
+                    add(if (alias.isBlank()) user else alias + " → " + user)
+                }
+            }
+        }
+    }
+
+    fun refreshRoom() {
+        if (roomId.isBlank()) return
+        scope.launch {
+            loading = true
+            error = null
+            try {
+                val response = onAction("ghost-messages", JSONObject().put("roomId", roomId))
+                applyRoomSnapshot(response)
+            } catch (e: Exception) {
+                error = e.message ?: "Ghost room could not be refreshed."
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    fun createRoom() {
+        scope.launch {
+            loading = true
+            error = null
+            info = null
+            try {
+                val created = onAction(
+                    "ghost-create",
+                    JSONObject().put("name", roomName.trim().ifBlank { "My Ghost Room" })
+                        .put("expiryMinutes", expiryMinutes)
+                )
+                roomId = created.optString("roomId")
+                ghostCode = created.optString("ghostToken", created.optString("ghostCode"))
+                myAlias = created.optString("myAlias")
+                expiresAt = created.optString("expiresAt")
+                if (roomId.isBlank() || ghostCode.isBlank()) {
+                    throw IllegalStateException("The server did not return the room details.")
+                }
+                val snapshot = onAction("ghost-messages", JSONObject().put("roomId", roomId))
+                applyRoomSnapshot(snapshot)
+                info = "Room created. Share the room ID and code with the person you want to invite."
+            } catch (e: Exception) {
+                error = e.message ?: "Ghost room could not be created."
+                roomId = ""
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    fun joinRoom() {
+        scope.launch {
+            loading = true
+            error = null
+            info = null
+            try {
+                val id = joinRoomId.trim()
+                val code = joinCode.trim()
+                if (id.isBlank() || code.isBlank()) {
+                    throw IllegalArgumentException("Enter both the room ID and its code.")
+                }
+                val joined = onAction(
+                    "ghost-join",
+                    JSONObject().put("roomId", id).put("code", code)
+                )
+                roomId = joined.optString("roomId", id)
+                ghostCode = code
+                myAlias = joined.optString("myAlias")
+                expiresAt = joined.optString("expiresAt")
+                revealed = joined.optBoolean("revealed", false)
+                val snapshot = onAction("ghost-messages", JSONObject().put("roomId", roomId))
+                applyRoomSnapshot(snapshot)
+                info = "You joined the room as " + myAlias + "."
+            } catch (e: Exception) {
+                error = e.message ?: "Could not join this Ghost room."
+                roomId = ""
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    fun sendMessage() {
+        val text = draft.trim()
+        if (text.isBlank() || roomId.isBlank() || sending) return
+        scope.launch {
+            sending = true
+            error = null
+            try {
+                onAction("ghost-send", JSONObject().put("roomId", roomId).put("text", text))
+                draft = ""
+                val snapshot = onAction("ghost-messages", JSONObject().put("roomId", roomId))
+                applyRoomSnapshot(snapshot)
+            } catch (e: Exception) {
+                error = e.message ?: "Ghost message could not be sent."
+            } finally {
+                sending = false
+            }
+        }
+    }
+
+    fun revealIdentities() {
+        scope.launch {
+            loading = true
+            error = null
+            try {
+                val response = onAction("ghost-reveal", JSONObject().put("roomId", roomId))
+                revealed = response.optBoolean("revealed", true)
+                val people = response.optJSONArray("identities")
+                identities = if (people == null) emptyList() else buildList {
+                    for (i in 0 until people.length()) {
+                        val person = people.optJSONObject(i) ?: continue
+                        val alias = person.optString("alias")
+                        val username = person.optString("username", "Flopram user")
+                        add(if (alias.isBlank()) username else alias + " → " + username)
+                    }
+                }
+                info = "Room identities have been revealed to all participants."
+                val snapshot = onAction("ghost-messages", JSONObject().put("roomId", roomId))
+                applyRoomSnapshot(snapshot)
+            } catch (e: Exception) {
+                error = e.message ?: "Identities could not be revealed."
+            } finally {
+                loading = false
+                confirmReveal = false
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            "Temporary rooms with rotating-style aliases",
+            color = FlopramPalette.textSecondary,
+            fontSize = 12.sp
+        )
+        SettingsInfoCard(
+            "Important privacy limits",
+            "Ghost Mode masks participant names with aliases inside the room and sets an expiry time. The server still authenticates accounts and processes/stores messages. It is not end-to-end encrypted and does not guarantee anonymity. Revealing identities is irreversible for everyone in the room."
+        )
+
+        if (roomId.isBlank()) {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xFF111827)).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("Create a Ghost room", color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        OutlinedTextField(
+                            value = roomName,
+                            onValueChange = { roomName = it.take(50) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Room name") }
+                        )
+                        Text("Room expiry", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            listOf(listOf(15, 60, 180), listOf(720, 1440)).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    row.forEach { minutes ->
+                                        FilterChip(
+                                            selected = expiryMinutes == minutes,
+                                            onClick = { expiryMinutes = minutes },
+                                            label = { Text(when (minutes) {
+                                                15 -> "15 min"
+                                                60 -> "1 hour"
+                                                180 -> "3 hours"
+                                                720 -> "12 hours"
+                                                else -> "24 hours"
+                                            }) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Button(
+                            enabled = !loading && roomName.trim().isNotBlank(),
+                            onClick = { createRoom() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Icon(Icons.Filled.Add, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Create room")
+                        }
+                    }
+                }
+                item {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xFF111827)).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("Join a Ghost room", color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        OutlinedTextField(
+                            value = joinRoomId,
+                            onValueChange = { joinRoomId = it.take(100) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Room ID") }
+                        )
+                        OutlinedTextField(
+                            value = joinCode,
+                            onValueChange = { joinCode = it.filter(Char::isLetterOrDigit).take(8) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Room code") }
+                        )
+                        Button(
+                            enabled = !loading && joinRoomId.isNotBlank() && joinCode.length == 8,
+                            onClick = { joinRoom() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Filled.Login, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Join room")
+                        }
+                    }
+                }
+            }
+        } else {
+            Column(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFF111827)).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(roomTitle.ifBlank { "Ghost room" }, color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text("You appear as " + myAlias, color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                        }
+                        IconButton(onClick = { refreshRoom() }, enabled = !loading) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh room", tint = FlopramPalette.textPrimary)
+                        }
+                    }
+                    Text("Room ID: " + roomId, color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                    Text("Room code: " + ghostCode, color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                    if (expiresAt.isNotBlank()) Text("Expires: " + expiresAt, color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                }
+
+                if (revealed) {
+                    SettingsInfoCard("Identities revealed", "All participants can now see the account identities associated with their aliases.")
+                    if (identities.isNotEmpty()) {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFF111827)).padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            identities.forEach { Text(it, color = FlopramPalette.textPrimary, fontSize = 12.sp) }
+                        }
+                    }
+                }
+
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(Color(0x66101827)).padding(10.dp),
+                    contentPadding = PaddingValues(vertical = 5.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (messages.isEmpty()) {
+                        item {
+                            Text(
+                                if (loading) "Loading messages…" else "No messages yet. Share the room code to invite a participant.",
+                                color = FlopramPalette.textSecondary,
+                                fontSize = 12.sp,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 25.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
+                    }
+                    items(messages, key = { it.id }) { message ->
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start
+                        ) {
+                            Text(
+                                if (message.mine) "You · " + message.alias else message.alias,
+                                color = FlopramPalette.textSecondary,
+                                fontSize = 10.sp
+                            )
+                            Box(
+                                Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(14.dp))
+                                    .background(if (message.mine) Color(0x332F7BFF) else Color(0xFF172338))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                            ) {
+                                Text(message.text, color = FlopramPalette.textPrimary, fontSize = 14.sp)
+                            }
+                        }
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { if (it.length <= 2000) draft = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text("Message this room…") },
+                        maxLines = 4
+                    )
+                    IconButton(
+                        enabled = draft.isNotBlank() && !sending,
+                        onClick = { sendMessage() }
+                    ) {
+                        Icon(Icons.Filled.Send, contentDescription = "Send Ghost message", tint = FlopramPalette.primary)
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        enabled = !loading,
+                        onClick = {
+                            roomId = ""
+                            ghostCode = ""
+                            myAlias = ""
+                            roomTitle = ""
+                            expiresAt = ""
+                            messages = emptyList()
+                            identities = emptyList()
+                            revealed = false
+                            draft = ""
+                            info = "You left this room on this device. The server room remains until it expires."
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Leave on this device") }
+                    if (!revealed) {
+                        OutlinedButton(
+                            enabled = !loading,
+                            onClick = { confirmReveal = true },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Reveal identities") }
+                    }
+                }
+            }
+        }
+
+        error?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp) }
+        info?.let { Text(it, color = FlopramPalette.success, fontSize = 12.sp) }
+    }
+
+    if (confirmReveal) {
+        AlertDialog(
+            onDismissRequest = { confirmReveal = false },
+            title = { Text("Reveal all identities?") },
+            text = {
+                Text("This permanently reveals the Flopram accounts behind participant aliases to everyone in this room. The action cannot be undone.")
+            },
+            confirmButton = {
+                TextButton(onClick = { revealIdentities() }) { Text("Reveal identities") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReveal = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
 private data class SettingsSectionItem(
     val title: String,
     val subtitle: String,
