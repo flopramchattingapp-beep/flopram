@@ -692,7 +692,7 @@ private fun FlopramNativeApp() {
     val lockActivityResumed by remember(lockActivity) {
         derivedStateOf { lockActivity?.isResumedForAppLock ?: true }
     }
-    var appLockUnlocked by remember(account?.id, account?.appLockEnabled) {
+    var appLockUnlocked by remember(account?.id) {
         mutableStateOf(account?.appLockEnabled != true)
     }
     var appLockPin by remember { mutableStateOf("") }
