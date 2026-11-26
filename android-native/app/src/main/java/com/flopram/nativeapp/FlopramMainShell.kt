@@ -287,21 +287,9 @@ private fun ConversationScreen(
                                 }
                             }
                             message.fileUrl != null && message.type.equals("audio", true) -> {
-                                Row(
-                                    Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33101827))
-                                        .clickable {
-                                            runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(absoluteMediaUrl(message.fileUrl))))
-                                            }
-                                        }.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Filled.PlayCircle, contentDescription = "Open audio", tint = FlopramPalette.accent)
-                                    Spacer(Modifier.width(8.dp))
-                                    Column {
-                                        Text(message.fileName ?: "Audio message", color = Color.White, fontSize = 14.sp)
-                                        Text("Tap to play audio", color = FlopramPalette.textSecondary, fontSize = 11.sp)
-                                    }
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(message.fileName ?: "Audio message", color = Color.White, fontSize = 13.sp)
+                                    InlineMessageAudio(absoluteMediaUrl(message.fileUrl), message.fileName ?: "Audio message")
                                 }
                             }
                             mediaUrl != null -> {
