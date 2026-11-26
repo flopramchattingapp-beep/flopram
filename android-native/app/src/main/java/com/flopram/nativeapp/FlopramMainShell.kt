@@ -1338,6 +1338,7 @@ private fun ProfileScreen(account: Account, onSignOut: () -> Unit, onUpdatePriva
     val context = LocalContext.current
     var showNotifications by remember { mutableStateOf(false) }
     var showPrivacySettings by remember { mutableStateOf(false) }
+    var activeSection by remember { mutableStateOf<String?>(null) }
     val serviceConnected by NotificationServiceStatus.connected.collectAsState()
     val serviceRunning by NotificationServiceStatus.running.collectAsState()
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
