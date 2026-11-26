@@ -1390,6 +1390,21 @@ private fun FlopramNativeApp() {
                         }
                         result
                     },
+                    onOpenBusinessChat = { userId, username, avatar ->
+                        scope.launch {
+                            val token = sessionPrefs.getString("access_token", null) ?: return@launch
+                            try {
+                                val chatId = api.createDirectChat(token, userId)
+                                val fresh = api.getChats(token)
+                                offlineStore.cacheChats(fresh)
+                                chats = parseChats(fresh, account?.id.orEmpty())
+                                selectedChat = chats.firstOrNull { it.id == chatId } ?: NativeChat(
+                                    id = chatId, title = username, preview = "", avatar = avatar, peerId = userId
+                                )
+                                chatError = null
+                            } catch (e: Exception) { chatError = e.message ?: "Could not open a business conversation." }
+                        }
+                    },
                     onSignOut = {
                         FlopramCallManager.shutdown()
                         FlopramNotificationService.stop(context)
