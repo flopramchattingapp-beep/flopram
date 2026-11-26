@@ -57,6 +57,9 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
+    // WebRTC is bundled with a prebuilt libjingle so calls do not depend on a
+    // system WebView or an external calling provider.
+    implementation("io.getstream:stream-webrtc-android:1.3.8")
     implementation("io.socket:socket.io-client:2.1.1") {
         // Android supplies org.json; bundling the desktop artifact causes
         // duplicate-class warnings and inconsistent behaviour on device.

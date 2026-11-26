@@ -63,6 +63,17 @@ private val Muted = Color(0xFF9AAAC2)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            )
+        }
+        FlopramCallManager.initialize(this)
         handleNotificationIntent(intent)
         setContent { FlopramNativeApp() }
     }
@@ -85,6 +96,9 @@ class MainActivity : ComponentActivity() {
 
     private fun handleNotificationIntent(intent: Intent?) {
         if (intent == null) return
+        // Call intents must be consumed first: they also carry a chatId, but
+        // opening the conversation must not replace the incoming-call screen.
+        if (FlopramCallManager.handleCallIntent(this, intent)) return
         val chatId = intent.getStringExtra(FlopramNotifications.EXTRA_CHAT_ID)
         if (chatId.isNullOrBlank()) return
         val title = intent.getStringExtra(FlopramNotifications.EXTRA_CHAT_TITLE).orEmpty()
@@ -108,7 +122,17 @@ internal data class Account(
     val protectIpInCalls: Boolean = false,
     val linkPreviewsDisabled: Boolean = false
 )
-internal data class NativeChat(val id: String, val title: String, val preview: String, val unreadCount: Int = 0, val isGroup: Boolean = false, val isArchived: Boolean = false, val updatedAt: String = "", val avatar: String? = null)
+internal data class NativeChat(
+    val id: String,
+    val title: String,
+    val preview: String,
+    val unreadCount: Int = 0,
+    val isGroup: Boolean = false,
+    val isArchived: Boolean = false,
+    val updatedAt: String = "",
+    val avatar: String? = null,
+    val peerId: String? = null
+)
 internal data class NativeMessage(
     val id: String,
     val text: String,
@@ -488,11 +512,11 @@ private fun FlopramNativeApp() {
 
     LaunchedEffect(account?.id) {
         val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
-        chats = parseChats(offlineStore.readChats())
+        chats = parseChats(offlineStore.readChats(), account?.id.orEmpty())
         try {
             val fresh = api.getChats(token)
             offlineStore.cacheChats(fresh)
-            chats = parseChats(fresh)
+            chats = parseChats(fresh, account?.id.orEmpty())
             chatError = null
         } catch (_: Exception) {
             chatError = "Showing saved conversations. Connect to the internet to sync."
@@ -572,6 +596,7 @@ private fun FlopramNativeApp() {
 
     LaunchedEffect(account?.id) {
         if (account == null) return@LaunchedEffect
+        FlopramCallManager.initialize(context)
         FlopramNotificationService.start(context, forceReconnect = true)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -647,7 +672,7 @@ private fun FlopramNativeApp() {
                 if (token != null) {
                     runCatching { api.getChats(token) }.onSuccess { fresh ->
                         offlineStore.cacheChats(fresh)
-                        chats = parseChats(fresh)
+                        chats = parseChats(fresh, account?.id.orEmpty())
                     }
                 }
             }
@@ -738,6 +763,16 @@ private fun FlopramNativeApp() {
                         }
                     },
                     onOpenChat = { selectedChat = it; chatError = null },
+                    onStartCall = { chatId, peerId, peerName, peerAvatar, media ->
+                        FlopramCallManager.startCall(
+                            context = context,
+                            chatId = chatId,
+                            peerId = peerId,
+                            peerName = peerName,
+                            peerAvatar = peerAvatar,
+                            media = media
+                        )
+                    },
                     onRefreshStatuses = {
                         scope.launch {
                             val token = sessionPrefs.getString("access_token", null) ?: return@launch
@@ -893,7 +928,7 @@ private fun FlopramNativeApp() {
                             if (token != null) try {
                                 val fresh = api.getChats(token)
                                 offlineStore.cacheChats(fresh)
-                                chats = parseChats(fresh)
+                                chats = parseChats(fresh, account?.id.orEmpty())
                                 chatError = null
                             } catch (_: Exception) {
                                 chatError = "Could not refresh. Saved chats remain available."
@@ -914,6 +949,7 @@ private fun FlopramNativeApp() {
                         }
                     },
                     onSignOut = {
+                        FlopramCallManager.shutdown()
                         FlopramNotificationService.stop(context)
                         FlopramNotifications.cancelMessageNotifications(context)
                         FlopramNotifications.cancelActiveCall(context)
@@ -1166,6 +1202,10 @@ private fun FlopramNativeApp() {
                     Text("By continuing, you agree to use Flopram responsibly.", color = Muted, fontSize = 11.sp)
                 }
             }
+            // The call overlay sits above every authenticated and signed-out
+            // screen so a notification answer can render immediately, even
+            // before the session/profile request finishes.
+            FlopramCallOverlay(onClosed = {})
         }
     }
 }
@@ -1234,23 +1274,47 @@ private fun saveCachedAccount(prefs: android.content.SharedPreferences, account:
         .apply()
 }
 
-private fun parseChats(array: JSONArray): List<NativeChat> = buildList {
+private fun parseChats(array: JSONArray, currentUserId: String = ""): List<NativeChat> = buildList {
     for (i in 0 until array.length()) {
         val item = array.optJSONObject(i) ?: continue
         val id = item.optString("id")
         if (id.isBlank()) continue
         val members = item.optJSONArray("members")
-        val otherName = members?.optJSONObject(0)?.optString("username").orEmpty()
+        val memberObjects = buildList {
+            for (index in 0 until (members?.length() ?: 0)) {
+                members?.optJSONObject(index)?.let { add(it) }
+            }
+        }
+        val isGroup = item.optBoolean("isGroup", false)
+        val other = if (isGroup) null else {
+            memberObjects.firstOrNull { member ->
+                val memberId = member.optString("id")
+                memberId.isNotBlank() && memberId != currentUserId
+            } ?: memberObjects.firstOrNull()
+        }
+        val otherName = other?.optString("username").orEmpty()
         val title = item.optString("name").takeIf { it.isNotBlank() && it != "null" }
             ?: otherName.takeIf { it.isNotBlank() } ?: "Conversation"
         val last = item.optJSONObject("lastMessage")
         val preview = last?.optString("text").orEmpty().ifBlank { "No messages yet" }
         val unread = item.optInt("unreadCount", item.optInt("unread", 0)).coerceAtLeast(0)
-        val isGroup = item.optBoolean("isGroup", false)
         val isArchived = item.optBoolean("isArchived", item.optBoolean("archived", false))
         val updatedAt = item.optString("updatedAt", last?.optString("createdAt").orEmpty())
-        val avatar = item.optString("avatar").takeIf { it.isNotBlank() && it != "null" }
-        add(NativeChat(id, title, preview, unread, isGroup, isArchived, updatedAt, avatar))
+        val avatar = other?.optString("avatar")?.takeIf { it.isNotBlank() && it != "null" }
+            ?: item.optString("avatar").takeIf { it.isNotBlank() && it != "null" }
+        add(
+            NativeChat(
+                id = id,
+                title = title,
+                preview = preview,
+                unreadCount = unread,
+                isGroup = isGroup,
+                isArchived = isArchived,
+                updatedAt = updatedAt,
+                avatar = avatar,
+                peerId = other?.optString("id")?.takeIf { it.isNotBlank() && it != currentUserId }
+            )
+        )
     }
 }
 

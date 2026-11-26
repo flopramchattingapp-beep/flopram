@@ -30,12 +30,19 @@ internal object FlopramNotifications {
     const val EXTRA_CHAT_TITLE = "com.flopram.nativeapp.extra.CHAT_TITLE"
     const val EXTRA_CALL_ID = "com.flopram.nativeapp.extra.CALL_ID"
     const val EXTRA_CALLER_ID = "com.flopram.nativeapp.extra.CALLER_ID"
+    const val EXTRA_CALLER_NAME = "com.flopram.nativeapp.extra.CALLER_NAME"
+    const val EXTRA_CALLER_AVATAR = "com.flopram.nativeapp.extra.CALLER_AVATAR"
+    const val EXTRA_CALL_TYPE = "com.flopram.nativeapp.extra.CALL_TYPE"
+    const val EXTRA_SIGNAL_DATA = "com.flopram.nativeapp.extra.SIGNAL_DATA"
+    const val EXTRA_INCOMING_CALL = "com.flopram.nativeapp.extra.INCOMING_CALL"
+    const val EXTRA_AUTO_ANSWER = "com.flopram.nativeapp.extra.AUTO_ANSWER"
     const val EXTRA_NOTIFICATION_ID = "com.flopram.nativeapp.extra.NOTIFICATION_ID"
     const val EXTRA_REPLY_TEXT = "com.flopram.nativeapp.extra.REPLY_TEXT"
 
     const val ACTION_REPLY = "com.flopram.nativeapp.action.REPLY"
     const val ACTION_MARK_READ = "com.flopram.nativeapp.action.MARK_READ"
     const val ACTION_DECLINE_CALL = "com.flopram.nativeapp.action.DECLINE_CALL"
+    const val ACTION_END_CALL = "com.flopram.nativeapp.action.END_CALL"
 
     private const val CHANNEL_MESSAGES = "flopram_messages"
     private const val CHANNEL_CALLS = "flopram_calls"
@@ -248,12 +255,15 @@ internal object FlopramNotifications {
             declineIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val answerPending = callActivityPending(context, payload, autoAnswer = true, notificationId + 2)
+        val openPending = callActivityPending(context, payload, autoAnswer = false, notificationId + 3)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_CALLS)
             .setSmallIcon(R.drawable.ic_flopram_notification)
             .setContentTitle(callerName)
             .setContentText(if (isVideo) "Incoming video call" else "Incoming voice call")
-            .setContentIntent(contentIntent(context, chatId, callerName, notificationId))
+            .setContentIntent(openPending)
+            .setFullScreenIntent(openPending, true)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setGroup(GROUP_CALLS)
@@ -262,11 +272,42 @@ internal object FlopramNotifications {
             .setAutoCancel(false)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setTimeoutAfter(90_000)
+            .addAction(R.drawable.ic_flopram_notification, "Answer", answerPending)
             .addAction(R.drawable.ic_flopram_notification, "Decline", declinePending)
             .build()
 
         activeCall = ActiveCall(notificationId, chatId, callerId, callId, callerName)
         runCatching { NotificationManagerCompat.from(context).notify(notificationId, notification) }
+    }
+
+    private fun callActivityPending(
+        context: Context,
+        payload: JSONObject,
+        autoAnswer: Boolean,
+        requestCode: Int
+    ): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_INCOMING_CALL, true)
+            putExtra(EXTRA_AUTO_ANSWER, autoAnswer)
+            putExtra(EXTRA_CALL_ID, payload.optString("callId"))
+            putExtra(EXTRA_CHAT_ID, payload.optString("chatId"))
+            putExtra(EXTRA_CALLER_ID, payload.optString("callerId"))
+            putExtra(EXTRA_CALLER_NAME, payload.optString("callerName"))
+            putExtra(EXTRA_CALLER_AVATAR, payload.optString("callerAvatar"))
+            putExtra(EXTRA_CALL_TYPE, payload.optString("type"))
+            payload.optJSONObject("signalData")?.let {
+                putExtra(EXTRA_SIGNAL_DATA, it.toString())
+            }
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode and 0x00FFFFFF,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     @Synchronized

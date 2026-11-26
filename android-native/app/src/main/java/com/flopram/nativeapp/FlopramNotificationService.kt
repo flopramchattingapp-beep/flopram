@@ -173,18 +173,25 @@ class FlopramNotificationService : Service() {
         })
         newSocket.on("incoming-call", Emitter.Listener { args ->
             val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            if (AppVisibility.foreground && FlopramCallManager.handleIncomingFromService(payload)) {
+                return@Listener
+            }
             AppEvents.calls.tryEmit(payload)
             FlopramNotifications.showIncomingCall(this, payload)
         })
         newSocket.on("call-ended", Emitter.Listener { args ->
             val payload = args.firstOrNull() as? JSONObject ?: return@Listener
             AppEvents.calls.tryEmit(payload)
+            FlopramCallManager.handleEndedFromService(payload)
             FlopramNotifications.cancelActiveCall(this, payload.optString("userId").ifBlank { null })
         })
         newSocket.on("call-missed", Emitter.Listener { args ->
             val payload = args.firstOrNull() as? JSONObject ?: return@Listener
             AppEvents.calls.tryEmit(payload)
-            FlopramNotifications.showMissedCall(this, payload)
+            FlopramCallManager.handleMissedFromService(payload)
+            if (!AppVisibility.foreground) {
+                FlopramNotifications.showMissedCall(this, payload)
+            }
         })
 
         socket = newSocket

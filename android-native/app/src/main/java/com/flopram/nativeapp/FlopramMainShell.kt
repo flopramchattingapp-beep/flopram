@@ -76,6 +76,7 @@ internal fun FlopramMainShell(
     onSendMessage: () -> Unit,
     onRetryPending: () -> Unit,
     onOpenChat: (NativeChat) -> Unit,
+    onStartCall: (String?, String, String, String?, CallMediaType) -> Unit,
     onRefreshStatuses: () -> Unit,
     onCreateStatus: (String, String, Uri?) -> Unit,
     onViewStatus: (String) -> Unit,
@@ -153,7 +154,13 @@ internal fun FlopramMainShell(
                     onDraft = onMessageDraft,
                     onBack = onBackFromChat,
                     onSend = onSendMessage,
-                    onRetryPending = onRetryPending
+                    onRetryPending = onRetryPending,
+                    onStartCall = { media ->
+                        val peerId = selectedChat.peerId
+                        if (peerId != null) {
+                            onStartCall(selectedChat.id, peerId, selectedChat.title, selectedChat.avatar, media)
+                        }
+                    }
                 )
             } else when (tab) {
                 MainTab.HOME -> HomeScreen(
@@ -248,7 +255,7 @@ internal fun FlopramMainShell(
                                 action = null,
                                 icon = Icons.Filled.AutoAwesome
                             )
-                            "calls" -> CallsScreen(callHistory, contacts, callsLoadError)
+                            "calls" -> CallsScreen(callHistory, contacts, callsLoadError, onStartCall)
                         }
                     }
                 }
@@ -272,7 +279,8 @@ private fun ConversationScreen(
     onDraft: (String) -> Unit,
     onBack: () -> Unit,
     onSend: () -> Unit,
-    onRetryPending: () -> Unit
+    onRetryPending: () -> Unit,
+    onStartCall: (CallMediaType) -> Unit
 ) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
@@ -283,7 +291,23 @@ private fun ConversationScreen(
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
             Column(Modifier.weight(1f)) {
                 Text(chat.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text(if (chat.isGroup) "Group conversation" else "Conversation", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                Text(
+                    when {
+                        chat.isGroup -> "Group conversation"
+                        chat.peerId != null -> "Tap to call"
+                        else -> "Conversation"
+                    },
+                    color = FlopramPalette.textSecondary,
+                    fontSize = 12.sp
+                )
+            }
+            if (!chat.isGroup && chat.peerId != null) {
+                IconButton(onClick = { onStartCall(CallMediaType.VOICE) }) {
+                    Icon(Icons.Filled.Call, contentDescription = "Voice call", tint = FlopramPalette.accent)
+                }
+                IconButton(onClick = { onStartCall(CallMediaType.VIDEO) }) {
+                    Icon(Icons.Filled.Videocam, contentDescription = "Video call", tint = FlopramPalette.accent)
+                }
             }
             IconButton(onClick = { }) { Icon(Icons.Filled.MoreHoriz, contentDescription = "Conversation options", tint = FlopramPalette.textSecondary) }
         }
@@ -1540,7 +1564,8 @@ private fun ChannelDetailScreen(
 private fun CallsScreen(
     callHistory: List<NativeCallRecord>,
     contacts: List<NativeContact>,
-    loadError: String?
+    loadError: String?,
+    onStartCall: (String?, String, String, String?, CallMediaType) -> Unit
 ) {
     var section by remember { mutableStateOf("Recent") }
     var search by remember { mutableStateOf("") }
@@ -1604,6 +1629,12 @@ private fun CallsScreen(
                                 Text(call.createdAt.take(16).replace("T", " ") + " · " + (call.durationSeconds?.let { it.toString() + "s" } ?: call.status), color = FlopramPalette.textSecondary, fontSize = 11.sp)
                             }
                             Icon(if (call.outgoing) Icons.Filled.CallMade else Icons.Filled.CallReceived, contentDescription = null, tint = FlopramPalette.accent)
+                            IconButton(onClick = { onStartCall(null, call.peerId, call.peerName, call.peerAvatar, CallMediaType.VOICE) }) {
+                                Icon(Icons.Filled.Call, contentDescription = "Call back", tint = FlopramPalette.textPrimary)
+                            }
+                            IconButton(onClick = { onStartCall(null, call.peerId, call.peerName, call.peerAvatar, CallMediaType.VIDEO) }) {
+                                Icon(Icons.Filled.Videocam, contentDescription = "Video call back", tint = FlopramPalette.textPrimary)
+                            }
                         }
                     }
                 }
@@ -1626,8 +1657,12 @@ private fun CallsScreen(
                             IconButton(onClick = { if (contact.id in favorites) favorites.remove(contact.id) else favorites.add(contact.id) }) {
                                 Icon(if (contact.id in favorites) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = "Toggle favorite", tint = FlopramPalette.accent)
                             }
-                            IconButton(onClick = { }, enabled = false) { Icon(Icons.Filled.Call, contentDescription = "Voice calling is being implemented", tint = FlopramPalette.textSecondary) }
-                            IconButton(onClick = { }, enabled = false) { Icon(Icons.Filled.Videocam, contentDescription = "Video calling is being implemented", tint = FlopramPalette.textSecondary) }
+                            IconButton(onClick = { onStartCall(null, contact.id, contact.username, contact.avatar, CallMediaType.VOICE) }) {
+                                Icon(Icons.Filled.Call, contentDescription = "Voice call ${contact.username}", tint = FlopramPalette.accent)
+                            }
+                            IconButton(onClick = { onStartCall(null, contact.id, contact.username, contact.avatar, CallMediaType.VIDEO) }) {
+                                Icon(Icons.Filled.Videocam, contentDescription = "Video call ${contact.username}", tint = FlopramPalette.accent)
+                            }
                         }
                     }
                 }
