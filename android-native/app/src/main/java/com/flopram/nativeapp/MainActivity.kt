@@ -266,6 +266,21 @@ private class FlopramApi {
     suspend fun getMessages(token: String, chatId: String): JSONArray = getArray(token, "messages/$chatId")
     suspend fun getCallHistory(token: String): JSONArray = getArray(token, "calls")
     suspend fun getUsers(token: String): JSONArray = getArray(token, "chats/users")
+
+    suspend fun getStorage(token: String): JSONObject = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + "launch/storage")
+            .header("Authorization", "Bearer $token")
+            .header("X-Device-Type", "mobile")
+            .get().build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = JSONObject(raw.ifBlank { "{}" })
+            if (!response.isSuccessful) {
+                throw IllegalStateException(json.optString("error", "Storage usage could not be loaded."))
+            }
+            json
+        }
+    }
     suspend fun getStatuses(token: String): JSONArray = getArray(token, "statuses", "Could not load updates.")
     suspend fun getMyChannels(token: String): JSONArray =
         getArray(token, "channels/my", "Could not load your channels.")
@@ -1044,6 +1059,7 @@ private fun FlopramNativeApp() {
                             "linked-devices" -> JSONObject().put("devices", api.getLinkedDevices(token))
                             "revoke-device" -> api.revokeLinkedDevice(token, payload.optString("id"))
                             "users" -> JSONObject().put("users", api.getUsers(token))
+                            "storage" -> api.getStorage(token)
                             "blocked-users" -> api.updatePrivacy(
                                 token,
                                 JSONObject().put("blockedUsers", payload.optString("blockedUsers", "[]"))
