@@ -1337,7 +1337,6 @@ private fun EmptyFeatureScreen(
 private fun ProfileScreen(account: Account, onSignOut: () -> Unit, onUpdatePrivacy: (JSONObject) -> Unit) {
     val context = LocalContext.current
     var showNotifications by remember { mutableStateOf(false) }
-    var activeSection by remember { mutableStateOf<String?>(null) }
     var showPrivacySettings by remember { mutableStateOf(false) }
     val serviceConnected by NotificationServiceStatus.connected.collectAsState()
     val serviceRunning by NotificationServiceStatus.running.collectAsState()
@@ -1365,8 +1364,6 @@ private fun ProfileScreen(account: Account, onSignOut: () -> Unit, onUpdatePriva
     }
     if (showPrivacySettings) {
         NativePrivacySettingsDialog(account, { showPrivacySettings = false }, onUpdatePrivacy)
-    }
-    if (false) {
     }
     activeSection?.let { section ->
         AlertDialog(
