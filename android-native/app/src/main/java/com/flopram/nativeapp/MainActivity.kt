@@ -340,6 +340,39 @@ private class FlopramApi {
         }
     }
     suspend fun getStatuses(token: String): JSONArray = getArray(token, "statuses", "Could not load updates.")
+    suspend fun getCommunities(token: String): JSONObject =
+        getJson(token, "communities", "Could not load communities.")
+
+    suspend fun getCommunity(token: String, id: String): JSONObject =
+        getJson(token, "communities/${Uri.encode(id)}", "Could not load this community.")
+
+    suspend fun joinCommunity(token: String, id: String): JSONObject =
+        postJson(token, "communities/${Uri.encode(id)}/join", JSONObject(), "Could not join this community.")
+
+    suspend fun leaveCommunity(token: String, id: String): JSONObject =
+        postJson(token, "communities/${Uri.encode(id)}/leave", JSONObject(), "Could not leave this community.")
+
+    suspend fun createCommunity(token: String, name: String, description: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+                .addFormDataPart("name", name.trim())
+                .addFormDataPart("description", description.trim())
+                .build()
+            val request = Request.Builder()
+                .url(BuildConfig.API_BASE_URL + "communities")
+                .header("Authorization", "Bearer $token")
+                .header("X-Device-Type", "mobile")
+                .post(form)
+                .build()
+            client.newCall(request).execute().use { response ->
+                val json = JSONObject(response.body?.string().orEmpty().ifBlank { "{}" })
+                if (!response.isSuccessful) {
+                    throw IllegalStateException(json.optString("error", "Community could not be created."))
+                }
+                json
+            }
+        }
+
     suspend fun getMyChannels(token: String): JSONArray =
         getArray(token, "channels/my", "Could not load your channels.")
     suspend fun getChannelMessages(token: String, channelId: String): JSONArray =
@@ -1241,6 +1274,15 @@ private fun FlopramNativeApp() {
                                 payload.optString("text")
                             )
                             "ghost-reveal" -> api.revealGhostRoom(token, payload.optString("roomId"))
+                            "communities-list" -> api.getCommunities(token)
+                            "community-detail" -> api.getCommunity(token, payload.optString("id"))
+                            "community-create" -> api.createCommunity(
+                                token,
+                                payload.optString("name"),
+                                payload.optString("description")
+                            )
+                            "community-join" -> api.joinCommunity(token, payload.optString("id"))
+                            "community-leave" -> api.leaveCommunity(token, payload.optString("id"))
                             "blocked-users" -> api.updatePrivacy(
                                 token,
                                 JSONObject().put("blockedUsers", payload.optString("blockedUsers", "[]"))
