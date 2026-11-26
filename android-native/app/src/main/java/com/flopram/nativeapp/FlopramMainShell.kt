@@ -3,6 +3,7 @@ package com.flopram.nativeapp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -175,7 +176,8 @@ internal fun FlopramMainShell(
                         onFilter = { chatFilter = it },
                         chatError = chatError,
                         onRefresh = onRefreshChats,
-                        onOpenChat = onOpenChat
+                        onOpenChat = onOpenChat,
+                        onSettingsAction = onSettingsAction
                     )
                     MainTab.UPDATES -> UpdatesScreen(
                         account = account,
@@ -686,8 +688,29 @@ private fun ChatsScreen(
     onFilter: (String) -> Unit,
     chatError: String?,
     onRefresh: () -> Unit,
-    onOpenChat: (NativeChat) -> Unit
+    onOpenChat: (NativeChat) -> Unit,
+    onSettingsAction: suspend (String, JSONObject) -> JSONObject
 ) {
+    val scope = rememberCoroutineScope()
+    var actionChat by remember { mutableStateOf<NativeChat?>(null) }
+    var confirmAction by remember { mutableStateOf<String?>(null) }
+    var actionBusy by remember { mutableStateOf(false) }
+    var actionError by remember { mutableStateOf<String?>(null) }
+    fun performAction(action: String, chat: NativeChat) {
+        scope.launch {
+            actionBusy = true
+            actionError = null
+            try {
+                val key = when (action) { "mute" -> "chat-mute"; "archive" -> "chat-archive"; "clear" -> "chat-clear"; else -> "chat-delete" }
+                onSettingsAction(key, JSONObject().put("chatId", chat.id).put("enabled", when (action) { "mute" -> !chat.isMuted; "archive" -> !chat.isArchived; else -> false }))
+                actionChat = null
+                confirmAction = null
+                onRefresh()
+            } catch (e: Exception) {
+                actionError = e.message ?: "The chat action could not be completed."
+            } finally { actionBusy = false }
+        }
+    }
     val filters = listOf("All", "Unread", "Groups", "Archived", "Contacts")
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -740,7 +763,10 @@ private fun ChatsScreen(
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
                             .background(Brush.horizontalGradient(listOf(Color(0xFF111A2B), Color(0xFF0C1422))))
-                            .clickable { onOpenChat(chat) }.padding(16.dp),
+                            .combinedClickable(
+                                onClick = { onOpenChat(chat) },
+                                onLongClick = { actionChat = chat; actionError = null }
+                            ).padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(Modifier.size(54.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF2469E8), Color(0xFF24B8CB)))), contentAlignment = Alignment.Center) {
@@ -764,6 +790,38 @@ private fun ChatsScreen(
                     }
                 }
             }
+        }
+    }
+    actionChat?.let { target ->
+        AlertDialog(
+            onDismissRequest = { if (!actionBusy) actionChat = null },
+            title = { Text(target.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(if (target.isGroup) "Group conversation" else "Conversation actions", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                    TextButton(enabled = !actionBusy, onClick = { actionChat = null; onOpenChat(target) }) { Text("Open chat") }
+                    TextButton(enabled = !actionBusy, onClick = { performAction("mute", target) }) { Text(if (target.isMuted) "Unmute notifications" else "Mute notifications") }
+                    TextButton(enabled = !actionBusy, onClick = { performAction("archive", target) }) { Text(if (target.isArchived) "Unarchive chat" else "Archive chat") }
+                    TextButton(enabled = !actionBusy, onClick = { confirmAction = "clear" }) { Text("Clear chat history") }
+                    TextButton(enabled = !actionBusy, onClick = { confirmAction = "delete" }) { Text("Delete chat", color = FlopramPalette.danger) }
+                    actionError?.let { Text(it, color = FlopramPalette.danger, fontSize = 11.sp) }
+                    if (actionBusy) CircularProgressIndicator(Modifier.size(20.dp))
+                }
+            },
+            confirmButton = { TextButton(onClick = { actionChat = null }) { Text("Close") } }
+        )
+        confirmAction?.let { action ->
+            AlertDialog(
+                onDismissRequest = { if (!actionBusy) confirmAction = null },
+                title = { Text(if (action == "clear") "Clear chat history?" else "Delete chat?") },
+                text = { Text(if (action == "clear") "This removes the messages from this conversation." else "This removes this conversation from your chat list.") },
+                confirmButton = {
+                    TextButton(enabled = !actionBusy, onClick = { performAction(action, target) }) {
+                        Text(if (action == "clear") "Clear" else "Delete", color = FlopramPalette.danger)
+                    }
+                },
+                dismissButton = { TextButton(onClick = { confirmAction = null }) { Text("Cancel") } }
+            )
         }
     }
 }
