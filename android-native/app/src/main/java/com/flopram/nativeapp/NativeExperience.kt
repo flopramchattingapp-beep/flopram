@@ -31,7 +31,10 @@ internal object NativeLauncherIconPreferences {
     val choices = listOf(
         Choice("classic", "Flopram", "com.flopram.nativeapp.LauncherFlopram", "Original Flopram logo"),
         Choice("minimal", "Flopram Minimal", "com.flopram.nativeapp.LauncherFlopramMinimal", "Minimal Flopram monogram"),
-        Choice("night", "Flopram Night", "com.flopram.nativeapp.LauncherFlopramNight", "Dark Flopram monogram")
+        Choice("night", "Flopram Night", "com.flopram.nativeapp.LauncherFlopramNight", "Dark Flopram monogram"),
+        Choice("calculator", "Calculator", "com.flopram.nativeapp.LauncherCalculator", "Discreet calculator-style launcher"),
+        Choice("weather", "Weather", "com.flopram.nativeapp.LauncherWeather", "Discreet weather-style launcher"),
+        Choice("notes", "Notes", "com.flopram.nativeapp.LauncherNotes", "Discreet notes-style launcher")
     )
     private const val PREFS = "flopram_appearance"
     private const val KEY_ICON = "launcher_icon"
