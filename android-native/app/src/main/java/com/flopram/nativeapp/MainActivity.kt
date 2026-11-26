@@ -1022,6 +1022,10 @@ private fun FlopramNativeApp() {
                         val token = sessionPrefs.getString("access_token", null)
                             ?: throw IllegalStateException("Your Flopram session has expired. Sign in again.")
                         val result = when (action) {
+                            "profile" -> {
+                                api.updatePrivacy(token, payload)
+                                JSONObject().put("success", true)
+                            }
                             "security-notifications" -> api.setSecurityNotifications(
                                 token,
                                 payload.optBoolean("enabled")
@@ -1046,7 +1050,7 @@ private fun FlopramNativeApp() {
                             ).let { JSONObject().put("success", true) }
                             else -> throw IllegalArgumentException("Unsupported account setting.")
                         }
-                        if (action in setOf("security-notifications", "two-factor", "change-number", "blocked-users")) {
+                        if (action in setOf("profile", "security-notifications", "two-factor", "change-number", "blocked-users")) {
                             val refreshed = api.profile(token)
                             account = refreshed
                             saveCachedAccount(sessionPrefs, refreshed)
