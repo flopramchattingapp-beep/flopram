@@ -36,10 +36,16 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import coil.compose.AsyncImage
+import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.MediaRecorder
+import android.os.Build
 import android.net.Uri
 import android.provider.Settings
 import android.widget.MediaController
@@ -305,6 +311,43 @@ private fun ConversationScreen(
     onStartCall: (CallMediaType) -> Unit
 ) {
     val context = LocalContext.current
+    var showAttachmentOptions by remember { mutableStateOf(false) }
+    var isRecording by remember { mutableStateOf(false) }
+    var recordStartedAt by remember { mutableLongStateOf(0L) }
+    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var recordFile by remember { mutableStateOf<java.io.File?>(null) }
+    var recordError by remember { mutableStateOf<String?>(null) }
+    fun beginVoiceRecording() {
+        val file = java.io.File.createTempFile("flopram-voice-", ".m4a", context.cacheDir)
+        val activeRecorder = createNativeMediaRecorder(context)
+        try {
+            activeRecorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            activeRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            activeRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            activeRecorder.setOutputFile(file.absolutePath)
+            activeRecorder.prepare()
+            activeRecorder.start()
+            recorder = activeRecorder
+            recordFile = file
+            recordStartedAt = System.currentTimeMillis()
+            recordError = null
+            isRecording = true
+        } catch (e: Exception) { runCatching { activeRecorder.release() }; file.delete(); recordError = e.message ?: "Voice recording could not start." }
+    }
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) onSendAttachment(uri) }
+    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) beginVoiceRecording() else recordError = "Microphone permission is needed to record a voice note."
+    }
+    fun finishVoiceRecording() {
+        val file = recordFile
+        val duration = ((System.currentTimeMillis() - recordStartedAt) / 1000L).toInt().coerceAtLeast(1)
+        val stopped = runCatching { recorder?.stop() }.isSuccess
+        runCatching { recorder?.release() }
+        recorder = null; recordFile = null; isRecording = false
+        if (stopped && file != null && file.exists() && file.length() > 0L) onSendVoiceNote(file, duration)
+        else { file?.delete(); recordError = "The voice note was too short. Record it again." }
+    }
+    DisposableEffect(Unit) { onDispose { runCatching { recorder?.stop() }; runCatching { recorder?.release() }; recordFile?.delete() } }
     var showProfilePreview by remember(chat.id) { mutableStateOf(false) }
     var showConversationOptions by remember(chat.id) { mutableStateOf(false) }
     val peer = contacts.firstOrNull { it.id == chat.peerId }
@@ -521,10 +564,12 @@ private fun ConversationScreen(
         if (pendingMessages.isNotEmpty()) {
             TextButton(onClick = onRetryPending, modifier = Modifier.align(Alignment.End)) { Text("Retry pending messages") }
         }
+        recordError?.let { Text(it, color = FlopramPalette.danger, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            IconButton(onClick = { showAttachmentOptions = true }, enabled = !busy && !isRecording) { Icon(Icons.Filled.AttachFile, contentDescription = "Share media", tint = FlopramPalette.textSecondary) }
             OutlinedTextField(
                 value = draft,
                 onValueChange = onDraft,
@@ -537,17 +582,35 @@ private fun ConversationScreen(
                 )
             )
             Spacer(Modifier.width(8.dp))
-            IconButton(
-                onClick = onSend,
-                enabled = draft.isNotBlank() && !busy,
-                modifier = Modifier.size(50.dp).clip(CircleShape).background(FlopramPalette.primary)
-            ) {
-                if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                else Icon(Icons.Filled.Send, contentDescription = "Send message", tint = Color.White)
+            if (isRecording) {
+                IconButton(onClick = { finishVoiceRecording() }, modifier = Modifier.size(50.dp).clip(CircleShape).background(FlopramPalette.danger)) { Icon(Icons.Filled.Stop, contentDescription = "Stop and send voice note", tint = Color.White) }
+            } else if (draft.isBlank()) {
+                IconButton(onClick = {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording()
+                    else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                }, enabled = !busy, modifier = Modifier.size(50.dp).clip(CircleShape).background(FlopramPalette.primary)) { Icon(Icons.Filled.Mic, contentDescription = "Record voice note", tint = Color.White) }
+            } else {
+                IconButton(onClick = onSend, enabled = draft.isNotBlank() && !busy, modifier = Modifier.size(50.dp).clip(CircleShape).background(FlopramPalette.primary)) {
+                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                    else Icon(Icons.Filled.Send, contentDescription = "Send message", tint = Color.White)
+                }
             }
+        }
+        if (showAttachmentOptions) {
+            AlertDialog(onDismissRequest = { showAttachmentOptions = false }, title = { Text("Share with Flopram") },
+                text = { Column {
+                    TextButton(onClick = { showAttachmentOptions = false; attachmentPicker.launch("image/*") }) { Text("Photo") }
+                    TextButton(onClick = { showAttachmentOptions = false; attachmentPicker.launch("video/*") }) { Text("Video") }
+                    TextButton(onClick = { showAttachmentOptions = false; attachmentPicker.launch("*/*") }) { Text("File") }
+                    TextButton(onClick = { showAttachmentOptions = false; if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording() else microphonePermission.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Voice note") }
+                } }, confirmButton = { TextButton(onClick = { showAttachmentOptions = false }) { Text("Close") } })
         }
     }
 }
+
+@Suppress("DEPRECATION")
+private fun createNativeMediaRecorder(context: Context): MediaRecorder =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else MediaRecorder()
 
 @Composable
 private fun InlineMessageVideo(url: String) {
