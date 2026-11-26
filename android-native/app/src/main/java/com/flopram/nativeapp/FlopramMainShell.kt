@@ -347,6 +347,24 @@ private fun ConversationScreen(
         if (stopped && file != null && file.exists() && file.length() > 0L) onSendVoiceNote(file, duration)
         else { file?.delete(); recordError = "The voice note was too short. Record it again." }
     }
+    fun cancelVoiceRecording() {
+        val file = recordFile
+        runCatching { recorder?.stop() }
+        runCatching { recorder?.release() }
+        recorder = null
+        recordFile = null
+        isRecording = false
+        file?.delete()
+        recordError = null
+    }
+    var recordingElapsedSeconds by remember { mutableIntStateOf(0) }
+    LaunchedEffect(isRecording, recordStartedAt) {
+        while (isRecording) {
+            recordingElapsedSeconds = ((System.currentTimeMillis() - recordStartedAt) / 1000L).toInt()
+            delay(500)
+        }
+    }
+    val peerAvatar = chat.avatar?.takeIf { it.isNotBlank() } ?: peer?.avatar?.takeIf { it.isNotBlank() }
     DisposableEffect(Unit) { onDispose { runCatching { recorder?.stop() }; runCatching { recorder?.release() }; recordFile?.delete() } }
     var showProfilePreview by remember(chat.id) { mutableStateOf(false) }
     var showConversationOptions by remember(chat.id) { mutableStateOf(false) }
@@ -359,9 +377,9 @@ private fun ConversationScreen(
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
             Box(Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))).clickable { showProfilePreview = true }, contentAlignment = Alignment.Center) {
                 Text(chat.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
-                if (!chat.avatar.isNullOrBlank()) {
+                if (!peerAvatar.isNullOrBlank()) {
                     AsyncImage(
-                        model = absoluteMediaUrl(chat.avatar?.takeIf { it.isNotBlank() } ?: peer?.avatar.orEmpty()),
+                        model = absoluteMediaUrl(peerAvatar),
                         contentDescription = "Profile picture",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().clip(CircleShape)
@@ -397,7 +415,7 @@ private fun ConversationScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.size(54.dp).clip(CircleShape).background(FlopramPalette.elevatedSurface), contentAlignment = Alignment.Center) {
                             Text(chat.title.take(1).uppercase(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            if (!chat.avatar.isNullOrBlank()) AsyncImage(model = absoluteMediaUrl(chat.avatar), contentDescription = "Profile picture", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
+                            if (!peerAvatar.isNullOrBlank()) AsyncImage(model = absoluteMediaUrl(peerAvatar), contentDescription = "Profile picture", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
                         }
                         Column {
                             Text(chat.title, color = FlopramPalette.textPrimary, fontSize = 18.sp)
@@ -583,7 +601,16 @@ private fun ConversationScreen(
             )
             Spacer(Modifier.width(8.dp))
             if (isRecording) {
-                IconButton(onClick = { finishVoiceRecording() }, modifier = Modifier.size(50.dp).clip(CircleShape).background(FlopramPalette.danger)) { Icon(Icons.Filled.Stop, contentDescription = "Stop and send voice note", tint = Color.White) }
+                Text(
+                    "%d:%02d".format(recordingElapsedSeconds / 60, recordingElapsedSeconds % 60),
+                    color = FlopramPalette.textSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 5.dp)
+                )
+                TextButton(onClick = { cancelVoiceRecording() }, enabled = !busy) {
+                    Text("Cancel", color = FlopramPalette.danger, fontSize = 12.sp)
+                }
+                IconButton(onClick = { finishVoiceRecording() }, enabled = !busy, modifier = Modifier.size(50.dp).clip(CircleShape).background(FlopramPalette.danger)) { Icon(Icons.Filled.Stop, contentDescription = "Stop and send voice note", tint = Color.White) }
             } else if (draft.isBlank()) {
                 IconButton(onClick = {
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording()
