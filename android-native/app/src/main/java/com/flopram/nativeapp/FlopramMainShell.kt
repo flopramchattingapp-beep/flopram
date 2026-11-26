@@ -2835,8 +2835,8 @@ private fun SettingsDetailScreen(
                     }
                     item {
                         SettingsSwitchRow(
-                            "Call notifications",
-                            "Show incoming and missed call notifications on this device",
+                            "Receive calls",
+                            "Off silently declines incoming calls",
                             callNotifications
                         ) { enabled ->
                             callNotifications = enabled
