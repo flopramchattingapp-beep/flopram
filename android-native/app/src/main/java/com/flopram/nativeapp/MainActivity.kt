@@ -61,6 +61,9 @@ private val Cyan = Color(0xFF25C7D9)
 private val Muted = Color(0xFF9AAAC2)
 
 class MainActivity : ComponentActivity() {
+    var isResumedForAppLock by mutableStateOf(false)
+        private set
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -86,12 +89,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isResumedForAppLock = true
         AppVisibility.foreground = true
     }
 
     override fun onPause() {
         AppVisibility.foreground = false
         super.onPause()
+    }
+
+    override fun onStop() {
+        isResumedForAppLock = false
+        super.onStop()
     }
 
     private fun handleNotificationIntent(intent: Intent?) {
@@ -542,6 +551,32 @@ private class FlopramApi {
 
     suspend fun changeNumber(token: String, phone: String) =
         authJson(token, "security/change-number", "PUT", JSONObject().put("phone", phone))
+
+    suspend fun setAppLock(token: String, enabled: Boolean, pin: String = "") =
+        authJson(
+            token,
+            "app-lock",
+            "PUT",
+            JSONObject().put("enabled", enabled).put("pin", pin)
+        )
+
+    suspend fun verifyAppLock(email: String, pin: String) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("email", email).put("pin", pin)
+            .toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder()
+            .url(BuildConfig.API_BASE_URL + "auth/app-lock/verify")
+            .header("Content-Type", "application/json")
+            .header("X-Device-Type", "mobile")
+            .post(body)
+            .build()
+        client.newCall(request).execute().use { response ->
+            val json = JSONObject(response.body?.string().orEmpty().ifBlank { "{}" })
+            if (!response.isSuccessful) {
+                throw IllegalStateException(json.optString("error", "The app-lock PIN was not accepted."))
+            }
+            if (!json.optBoolean("ok")) throw IllegalStateException("The app-lock PIN was not accepted.")
+        }
+    }
 
     suspend fun requestAccountInfo(token: String) =
         authJson(token, "security/request-info", "GET", fallback = "Account report could not be created.")
@@ -1104,6 +1139,11 @@ private fun FlopramNativeApp() {
                                 token,
                                 payload.optString("phone")
                             )
+                            "app-lock" -> api.setAppLock(
+                                token,
+                                payload.optBoolean("enabled"),
+                                payload.optString("pin")
+                            )
                             "request-info" -> api.requestAccountInfo(token)
                             "linked-devices" -> JSONObject().put("devices", api.getLinkedDevices(token))
                             "revoke-device" -> api.revokeLinkedDevice(token, payload.optString("id"))
@@ -1132,7 +1172,7 @@ private fun FlopramNativeApp() {
                             ).let { JSONObject().put("success", true) }
                             else -> throw IllegalArgumentException("Unsupported account setting.")
                         }
-                        if (action in setOf("profile", "security-notifications", "two-factor", "change-number", "blocked-users")) {
+                        if (action in setOf("profile", "security-notifications", "two-factor", "change-number", "app-lock", "blocked-users")) {
                             val refreshed = api.profile(token)
                             account = refreshed
                             saveCachedAccount(sessionPrefs, refreshed)
