@@ -283,6 +283,17 @@ private fun ConversationScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
+            Box(Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))), contentAlignment = Alignment.Center) {
+                Text(chat.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                if (!chat.avatar.isNullOrBlank()) {
+                    AsyncImage(
+                        model = absoluteMediaUrl(chat.avatar),
+                        contentDescription = "\${chat.title} profile picture",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(CircleShape)
+                    )
+                }
+            }
             Column(Modifier.weight(1f)) {
                 Text(chat.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Text(
@@ -734,6 +745,14 @@ private fun ChatsScreen(
                     ) {
                         Box(Modifier.size(54.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF2469E8), Color(0xFF24B8CB)))), contentAlignment = Alignment.Center) {
                             Text(chat.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                            if (!chat.avatar.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = absoluteMediaUrl(chat.avatar),
+                                    contentDescription = "\${chat.title} profile picture",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                )
+                            }
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
