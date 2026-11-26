@@ -157,6 +157,10 @@ internal fun secureSessionPreferences(context: Context) =
 private class TwoFactorRequired(val userId: String) : Exception("Enter your two-step verification PIN.")
 
 private class FlopramApi {
+    // External Vercel API rewrites are limited to about 4.5 MiB per request.
+    // Keep margin for multipart boundaries and form fields.
+    private val maxVercelUploadBytes = 4L * 1024L * 1024L
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(25, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
@@ -235,7 +239,12 @@ private class FlopramApi {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("avatar", "profile-image", bytes.toRequestBody(mediaType))
             .build()
-        val request = Request.Builder().url(BuildConfig.API_BASE_URL + "auth/avatar")
+        val uploadBaseUrl = if (bytes.size.toLong() <= maxVercelUploadBytes) {
+            BuildConfig.API_BASE_URL
+        } else {
+            BuildConfig.UPLOAD_API_BASE_URL
+        }
+        val request = Request.Builder().url(uploadBaseUrl + "auth/avatar")
             .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
             .put(body).build()
         client.newCall(request).execute().use { response ->
@@ -322,7 +331,12 @@ private class FlopramApi {
                 } ?: throw IllegalStateException("Could not read the selected media.")
                 builder.addFormDataPart("media", "status-media", file.asRequestBody(mediaType))
             }
-            val request = Request.Builder().url(BuildConfig.API_BASE_URL + "statuses")
+            val uploadBaseUrl = if ((temporaryFile?.length() ?: 0L) <= maxVercelUploadBytes) {
+                BuildConfig.API_BASE_URL
+            } else {
+                BuildConfig.UPLOAD_API_BASE_URL
+            }
+            val request = Request.Builder().url(uploadBaseUrl + "statuses")
                 .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
                 .post(builder.build()).build()
             client.newCall(request).execute().use { response ->
