@@ -226,14 +226,7 @@ internal fun FlopramMainShell(
                         onOpenChat = onOpenChat,
                         onAction = onSettingsAction
                     )
-                    MainTab.AI -> EmptyFeatureScreen(
-                        title = "Flopram AI",
-                        subtitle = "Smart replies, translation and help with everyday tasks.",
-                        emptyTitle = "Assistant",
-                        emptySubtitle = "The native AI conversation service is not connected yet.",
-                        action = null,
-                        icon = Icons.Filled.AutoAwesome
-                    )
+                    MainTab.AI -> AiToolsScreen(onAction = onSettingsAction)
                     MainTab.GHOST -> GhostModeScreen(
                         onBack = { tab = MainTab.HOME },
                         onAction = onSettingsAction
@@ -2232,6 +2225,232 @@ private fun GhostModeScreen(
     }
 }
 
+
+
+@Composable
+private fun AiToolsScreen(
+    onAction: suspend (String, JSONObject) -> JSONObject
+) {
+    val scope = rememberCoroutineScope()
+    val languages = listOf("English", "Spanish", "French", "German", "Portuguese", "Arabic", "Hindi", "Chinese", "Japanese")
+    var selectedTool by remember { mutableStateOf("Smart replies") }
+    var message by remember { mutableStateOf("") }
+    var contextText by remember { mutableStateOf("") }
+    var language by remember { mutableStateOf("English") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<JSONObject?>(null) }
+    var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var translated by remember { mutableStateOf("") }
+
+    fun runTool() {
+        val input = message.trim()
+        if (input.isBlank() || busy) return
+        scope.launch {
+            busy = true
+            error = null
+            result = null
+            suggestions = emptyList()
+            translated = ""
+            try {
+                when (selectedTool) {
+                    "Smart replies" -> {
+                        val transcript = JSONArray().put(
+                            JSONObject().put("senderName", "Them").put("text", input)
+                        )
+                        val response = onAction("ai-suggest", JSONObject().put("messages", transcript))
+                        val array = response.optJSONArray("suggestions") ?: JSONArray()
+                        suggestions = buildList {
+                            for (i in 0 until array.length()) {
+                                val suggestion = array.optString(i).trim()
+                                if (suggestion.isNotBlank()) add(suggestion)
+                            }
+                        }
+                        if (suggestions.isEmpty()) error = "Flopram AI did not return any suggestions."
+                    }
+                    "Analyze" -> {
+                        result = onAction(
+                            "ai-analyze",
+                            JSONObject().put("message", input).put("context", contextText.trim())
+                        ).optJSONObject("analysis")
+                        if (result == null) error = "Flopram AI did not return an analysis."
+                    }
+                    "Translate" -> {
+                        translated = onAction(
+                            "ai-translate",
+                            JSONObject().put("message", input).put("targetLanguage", language)
+                        ).optString("translated")
+                        if (translated.isBlank()) error = "No translation was returned."
+                    }
+                }
+            } catch (e: Exception) {
+                error = e.message ?: "Flopram AI could not complete this request."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Flopram AI", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("Smart replies, message insights and translation.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+            }
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                listOf("Smart replies", "Analyze", "Translate").forEach { tool ->
+                    FilterChip(
+                        selected = selectedTool == tool,
+                        onClick = {
+                            selectedTool = tool
+                            result = null
+                            suggestions = emptyList()
+                            translated = ""
+                            error = null
+                        },
+                        label = { Text(tool) }
+                    )
+                }
+            }
+        }
+        item {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFF111827)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    when (selectedTool) {
+                        "Smart replies" -> "Message to reply to"
+                        "Analyze" -> "Message to analyze"
+                        else -> "Text to translate"
+                    },
+                    color = FlopramPalette.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                OutlinedTextField(
+                    value = message,
+                    onValueChange = { if (it.length <= 5000) message = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3,
+                    maxLines = 7,
+                    placeholder = { Text("Paste or type a message…") }
+                )
+                if (selectedTool == "Analyze") {
+                    OutlinedTextField(
+                        value = contextText,
+                        onValueChange = { if (it.length <= 5000) contextText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 5,
+                        label = { Text("Recent conversation context (optional)") }
+                    )
+                }
+                if (selectedTool == "Translate") {
+                    Text("Translate to", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        languages.chunked(3).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                row.forEach { item ->
+                                    FilterChip(
+                                        selected = language == item,
+                                        onClick = { language = item },
+                                        label = { Text(item, fontSize = 10.sp) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Text("Translation uses Flopram's Premium AI endpoint.", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                }
+                Button(
+                    enabled = !busy && message.trim().isNotBlank(),
+                    onClick = { runTool() },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Filled.AutoAwesome, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(when {
+                        busy -> "Working…"
+                        selectedTool == "Smart replies" -> "Suggest replies"
+                        selectedTool == "Analyze" -> "Analyze message"
+                        else -> "Translate"
+                    })
+                }
+            }
+        }
+        error?.let { messageText ->
+            item {
+                Text(messageText, color = Color(0xFFFF9C9C), fontSize = 12.sp)
+            }
+        }
+        if (suggestions.isNotEmpty()) {
+            item {
+                Text("SUGGESTED REPLIES", color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+            }
+            items(suggestions) { suggestion ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF111827)).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(suggestion, color = FlopramPalette.textPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    IconButton(onClick = {
+                        message = suggestion
+                        selectedTool = "Smart replies"
+                    }) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = "Use suggestion", tint = FlopramPalette.textSecondary)
+                    }
+                }
+            }
+        }
+        if (result != null) {
+            item {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFF111827)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text("MESSAGE INSIGHTS", color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                    Text("Sentiment: " + result!!.optString("sentiment", "neutral"), color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Intent: " + result!!.optString("intent", "info"), color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                    Text("Urgency: " + result!!.optString("urgency", "low"), color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                    Text("Confidence: " + (result!!.optDouble("confidence", 0.0) * 100).toInt() + "%", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                    Text("Escalation: " + if (result!!.optBoolean("escalation")) "Suggested" else "Not suggested", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                    val advice = result!!.optJSONArray("suggestions")
+                    if (advice != null) {
+                        for (index in 0 until advice.length()) {
+                            Text("• " + advice.optString(index), color = FlopramPalette.textPrimary, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+        if (translated.isNotBlank()) {
+            item {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFF111827)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("TRANSLATION · " + language.uppercase(), color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Text(translated, color = FlopramPalette.textPrimary, fontSize = 15.sp, lineHeight = 22.sp)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun CommunitiesScreen(
