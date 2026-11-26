@@ -248,6 +248,15 @@ internal fun FlopramMainShell(
                 chat = selectedChat,
                 contacts = contacts,
                 commonGroups = chats.filter { it.isGroup && selectedChat.peerId != null && selectedChat.peerId in it.memberIds },
+                onViewUserChannel = { userId ->
+                    val response = onSettingsAction("user-personal-channel", JSONObject().put("userId", userId))
+                    val ch = response.optJSONObject("channel") ?: error("This user has no channel yet.")
+                    val creator = ch.optJSONObject("creator") ?: JSONObject()
+                    val counts = ch.optJSONObject("_count") ?: JSONObject()
+                    onOpenChannel(NativeChannel(id = ch.optString("id"), name = ch.optString("name").ifBlank { "User channel" }, description = ch.optString("description"), avatar = ch.optString("avatar").takeIf { it.isNotBlank() && it != "null" }, creatorName = creator.optString("username").ifBlank { "Flopram user" }, followerCount = counts.optInt("followers"), messageCount = counts.optInt("messages"), isFollowing = ch.optBoolean("isFollowing"), isOwner = false))
+                    tab = MainTab.CHANNELS
+                    onBackFromChat()
+                },
                 messages = messages,
                 pendingMessages = pendingMessages,
                 draft = messageDraft,
@@ -274,6 +283,7 @@ private fun ConversationScreen(
     chat: NativeChat,
     contacts: List<NativeContact>,
     commonGroups: List<NativeChat>,
+    onViewUserChannel: suspend (String) -> Unit,
     messages: List<NativeMessage>,
     pendingMessages: List<JSONObject>,
     draft: String,
@@ -358,6 +368,16 @@ private fun ConversationScreen(
                                     Text(group.title, color = FlopramPalette.textPrimary, fontSize = 13.sp)
                                 }
                             }
+                            if (chat.peerId != null) {
+                                TextButton(onClick = {
+                                    profileScope.launch {
+                                        profileActionError = null
+                                        try { onViewUserChannel(chat.peerId) }
+                                        catch (e: Exception) { profileActionError = e.message ?: "Could not open this user channel." }
+                                    }
+                                }) { Text("View channel") }
+                            }
+                            profileActionError?.let { Text(it, color = FlopramPalette.danger, fontSize = 11.sp) }
                         }
                     }
                 },
