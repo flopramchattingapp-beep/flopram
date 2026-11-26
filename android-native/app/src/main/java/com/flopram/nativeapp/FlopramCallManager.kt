@@ -329,7 +329,7 @@ internal object FlopramCallManager {
     fun toggleSpeaker() {
         val current = _state.value ?: return
         speakerOn = !speakerOn
-        runCatching { audioManager?.isSpeakerphoneOn = speakerOn }
+        audioManager?.let { routeCommunicationAudio(it, speakerOn) }
         _state.value = current.copy(speakerOn = speakerOn)
     }
 
@@ -1159,14 +1159,35 @@ internal object FlopramCallManager {
             manager.requestAudioFocus(request)
             audioFocusRequest = request
             manager.mode = AudioManager.MODE_IN_COMMUNICATION
-            manager.isSpeakerphoneOn = speakerOn
+            routeCommunicationAudio(manager, speakerOn)
+        }
+    }
+
+    private fun routeCommunicationAudio(manager: AudioManager, useSpeaker: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val wantedType = if (useSpeaker) android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+            val device = manager.availableCommunicationDevices.firstOrNull { it.type == wantedType }
+            if (device != null) {
+                val routed = manager.setCommunicationDevice(device)
+                if (!routed) Log.w(TAG, "Android rejected requested call audio route: $wantedType")
+            } else if (!useSpeaker) {
+                Log.w(TAG, "No built-in earpiece route; retaining Android's current communication route")
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            manager.isSpeakerphoneOn = useSpeaker
         }
     }
 
     private fun abandonAudioFocus() {
         val manager = audioManager
         if (manager != null) {
-            runCatching { manager.isSpeakerphoneOn = false }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching { manager.clearCommunicationDevice() }
+            } else {
+                @Suppress("DEPRECATION")
+                runCatching { manager.isSpeakerphoneOn = false }
+            }
             runCatching { manager.mode = AudioManager.MODE_NORMAL }
             val request = audioFocusRequest
             if (request != null) runCatching { manager.abandonAudioFocusRequest(request) }
