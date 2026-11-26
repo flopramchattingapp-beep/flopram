@@ -1,6 +1,8 @@
 package com.flopram.nativeapp
 
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -51,7 +53,8 @@ private val updateHttp by lazy {
     OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
-        .followRedirects(false)
+        .followRedirects(true)
+        .followSslRedirects(true)
         .build()
 }
 
@@ -59,6 +62,10 @@ private suspend fun fetchNativeUpdate(): NativeUpdate? = withContext(Dispatchers
     val request = Request.Builder().url(UPDATE_FEED).header("Cache-Control", "no-cache").get().build()
     updateHttp.newCall(request).execute().use { response ->
         if (!response.isSuccessful) error("Update check failed (HTTP ${response.code}).")
+        require(response.request.url.isHttps && response.request.url.host == TRUSTED_HOST &&
+            response.request.url.encodedPath == "/mobile-updates/staging.json") {
+            "The update feed redirected to an untrusted address."
+        }
         val json = JSONObject(response.body?.string().orEmpty())
         val version = json.optString("version")
         val versionCode = json.optInt("versionCode", 0)
@@ -83,6 +90,14 @@ private suspend fun downloadNativeUpdate(update: NativeUpdate, destination: File
             "The APK download redirected to an untrusted address."
         }
         val body = response.body ?: error("The update server returned an empty file.")
+        require(response.request.url.isHttps && response.request.url.host == TRUSTED_HOST &&
+            response.request.url.encodedPath == "/downloads/native/Flopram-native-Android-preview.apk") {
+            "The APK download redirected to an untrusted address."
+        }
+        val contentType = body.contentType()?.toString()?.lowercase().orEmpty()
+        require(!contentType.contains("text/html")) {
+            "The update server returned a web page instead of an APK."
+        }
         val expectedLength = body.contentLength()
         require(expectedLength == -1L || expectedLength in 1..MAX_APK_BYTES) { "The update package size is invalid." }
         destination.parentFile?.mkdirs()
@@ -106,6 +121,64 @@ private suspend fun downloadNativeUpdate(update: NativeUpdate, destination: File
         require(actual == update.sha256) { "The downloaded APK failed its SHA-256 check. It was not opened." }
         require(total > 0L) { "The downloaded APK is empty." }
         destination
+    }
+}
+
+
+private fun packageVersionCode(info: PackageInfo): Long =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode
+    else @Suppress("DEPRECATION") info.versionCode.toLong()
+
+@Suppress("DEPRECATION")
+private fun packageSigningCertificateDigests(info: PackageInfo): Set<String> {
+    val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        info.signingInfo?.apkContentsSigners?.toList().orEmpty()
+    } else {
+        info.signatures?.toList().orEmpty()
+    }
+    return signatures.map { signature ->
+        MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }.toSet()
+}
+
+/**
+ * Check the APK before Android's installer opens. This gives a useful error
+ * inside Flopram if the download is stale, mislabelled or signed by a key
+ * different from the currently installed app.
+ */
+private fun verifyDownloadedUpdate(context: android.content.Context, update: NativeUpdate, apk: File) {
+    val packageManager = context.packageManager
+    val signingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        PackageManager.GET_SIGNING_CERTIFICATES
+    } else {
+        @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
+    }
+
+    val candidate = packageManager.getPackageArchiveInfo(apk.absolutePath, signingFlags)
+        ?: error("The downloaded file is not a valid Android application package.")
+    require(candidate.packageName == context.packageName) {
+        "This update is for a different app and cannot update Flopram."
+    }
+    require(candidate.versionName == update.version) {
+        "The downloaded APK version does not match the update feed."
+    }
+    val candidateCode = packageVersionCode(candidate)
+    require(candidateCode == update.versionCode.toLong()) {
+        "The downloaded APK version code does not match the update feed."
+    }
+
+    val installed = packageManager.getPackageInfo(context.packageName, signingFlags)
+    val installedCode = packageVersionCode(installed)
+    require(candidateCode > installedCode) {
+        "The downloaded APK is not newer than the installed app."
+    }
+
+    val currentCertificates = packageSigningCertificateDigests(installed)
+    val candidateCertificates = packageSigningCertificateDigests(candidate)
+    require(currentCertificates.isNotEmpty() && candidateCertificates.isNotEmpty() &&
+        currentCertificates == candidateCertificates) {
+        "This update was signed with a different certificate from your installed Flopram app. Installation was stopped to protect your app and data."
     }
 }
 
@@ -161,6 +234,7 @@ internal fun NativeUpdateCard() {
                         try {
                             val file = File(context.cacheDir, "updates/Flopram-${available.version}.apk")
                             downloadNativeUpdate(available, file)
+                            verifyDownloadedUpdate(context, available, file)
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                                 !context.packageManager.canRequestPackageInstalls()
                             ) {
