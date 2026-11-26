@@ -3293,6 +3293,7 @@ private fun SettingsDetailScreen(
                 }
                 "Appearance" -> item {
                     var selectedAccent by remember { mutableStateOf(NativeAppearancePreferences.selectedAccent(context)) }
+                    var selectedLauncherIcon by remember { mutableStateOf(NativeLauncherIconPreferences.selected(context)) }
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
                             .background(Color(0xFF111827)).padding(16.dp),
@@ -3335,14 +3336,38 @@ private fun SettingsDetailScreen(
                             }
                         }
                         Text("Accent colour is saved on this device.", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+
+                        HorizontalDivider(color = FlopramPalette.divider)
+                        Text("App icon and name", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Choose a Flopram-branded launcher style. Android may take a moment to refresh the home-screen icon.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                        NativeLauncherIconPreferences.choices.forEach { choice ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                    .background(if (selectedLauncherIcon == choice.id) Color(0x332F7BFF) else Color(0x22101827))
+                                    .clickable {
+                                        runCatching { NativeLauncherIconPreferences.select(context, choice.id) }
+                                            .onSuccess { selectedLauncherIcon = choice.id }
+                                    }.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(Color(0xFF071426)), contentAlignment = Alignment.Center) {
+                                    Text("F", color = FlopramPalette.accent, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(choice.label, color = FlopramPalette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(choice.description, color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                                }
+                                RadioButton(selected = selectedLauncherIcon == choice.id, onClick = {
+                                    runCatching { NativeLauncherIconPreferences.select(context, choice.id) }
+                                        .onSuccess { selectedLauncherIcon = choice.id }
+                                })
+                            }
+                        }
                     }
                     SettingsInfoCard(
                         "App theme",
                         "This native build currently follows Flopram's original dark navy theme. Light mode has not yet been ported, so it is not offered as a non-working switch."
-                    )
-                    SettingsInfoCard(
-                        "App icon",
-                        "The original Flopram logo is included as this build's app branding."
                     )
                     SettingsInfoCard(
                         "Language",
