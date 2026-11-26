@@ -446,36 +446,55 @@ private fun InlineMessageVideo(url: String) {
 @Composable
 private fun HomeScreen(
     account: Account,
-    chatCount: Int,
-    updateCount: Int,
+    chats: List<NativeChat>,
+    statusGroups: List<NativeStatusGroup>,
+    callHistory: List<NativeCallRecord>,
     onTab: (MainTab) -> Unit,
     onOpenUpdates: () -> Unit,
-    onOpenContext: (String) -> Unit
+    onViewStatus: (String) -> Unit,
+    onOpenContext: (String) -> Unit,
+    onOpenChat: (NativeChat) -> Unit
 ) {
+    val totalUnread = chats.sumOf { it.unreadCount }
+    val activeChats = chats.count { it.preview.isNotBlank() && it.preview != "No messages yet" }
+    val otherStatuses = statusGroups.filter { !it.isMine }
+    val unseenUpdates = otherStatuses.count { !it.allViewed }
+    val missedCalls = callHistory.count { !it.outgoing && it.status.equals("missed", true) }
+    val headline = when {
+        unseenUpdates > 0 -> unseenUpdates.toString() + " new status update" + if (unseenUpdates == 1) "" else "s"
+        totalUnread > 0 -> totalUnread.toString() + " unread message" + if (totalUnread == 1) "" else "s"
+        else -> "You're all caught up"
+    }
+    val firstName = account.username.trim().substringBefore(" ").ifBlank { "there" }
+    val hour = java.time.LocalTime.now().hour
+    val greeting = when {
+        hour < 12 -> "Good morning"
+        hour < 17 -> "Good afternoon"
+        else -> "Good evening"
+    }
+    val dateLine = java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.getDefault())
+        .format(java.util.Date())
+    val continueChats = remember(chats) {
+        chats.filter { it.preview.isNotBlank() && it.preview != "No messages yet" }
+            .sortedWith(compareByDescending<NativeChat> { it.unreadCount }.thenByDescending { it.updatedAt })
+            .take(4)
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("F L O P R A M", color = FlopramPalette.textSecondary, fontSize = 11.sp, letterSpacing = 3.sp)
-                    Text("Home", color = FlopramPalette.textPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                }
-                IconButton(
-                    onClick = { onTab(MainTab.YOU) },
-                    modifier = Modifier.size(48.dp).clip(CircleShape).background(FlopramPalette.surface)
-                ) { Icon(Icons.Filled.GridView, contentDescription = "More", tint = FlopramPalette.textPrimary) }
-                Spacer(Modifier.width(10.dp))
-                StatusAvatar(account.avatar, account.username, viewed = true, size = 48)
-            }
-        }
-        item {
             Column {
-                Text("F L O P R A M", color = FlopramPalette.textSecondary, fontSize = 11.sp, letterSpacing = 3.sp)
-                Text("Good evening, " + account.username, color = FlopramPalette.textPrimary, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-                Text("Your conversations, all in one place.", color = FlopramPalette.textSecondary, fontSize = 15.sp)
+                Text(
+                    "$greeting, $firstName",
+                    color = FlopramPalette.textPrimary,
+                    fontSize = 29.sp,
+                    lineHeight = 35.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(dateLine, color = FlopramPalette.textSecondary, fontSize = 15.sp)
             }
         }
         item {
@@ -485,57 +504,100 @@ private fun HomeScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    Modifier.background(Brush.linearGradient(listOf(Color(0xFF142A4D), Color(0xFF101D32), Color(0xFF10353B))))
-                        .padding(20.dp)
+                    Modifier.background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF142A4D), Color(0xFF101D32), Color(0xFF10353B))
+                        )
+                    ).padding(20.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("S M A R T  D I S P L A Y", color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                            Spacer(Modifier.height(10.dp))
-                            Text("You're all caught up", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                            Text(chatCount.toString() + " active conversations", color = FlopramPalette.textSecondary, fontSize = 14.sp)
+                            Text(
+                                "SMART DISPLAY",
+                                color = FlopramPalette.textSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 2.4.sp
+                            )
+                            Spacer(Modifier.height(9.dp))
+                            Text(headline, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                activeChats.toString() + " active conversations · " +
+                                    statusGroups.sumOf { it.statuses.size }.toString() + " status posts",
+                                color = FlopramPalette.textSecondary,
+                                fontSize = 14.sp
+                            )
                         }
-                        Box(Modifier.size(54.dp).clip(RoundedCornerShape(18.dp)).background(Color(0x332D91FF)), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(27.dp))
+                        Box(
+                            Modifier.size(58.dp).clip(RoundedCornerShape(19.dp))
+                                .background(Color(0x332D91FF)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(29.dp))
                         }
                     }
                     Spacer(Modifier.height(20.dp))
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0x33101827)).padding(vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                            .background(Color(0x33101827)).padding(vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        HomeMetric("▢", chatCount.toString(), "CHATS")
-                        HomeMetric("◉", updateCount.toString(), "UPDATES")
-                        HomeMetric("☎", "Calls", "HISTORY")
+                        HomeMetric("▢", totalUnread.toString(), "UNREAD")
+                        HomeMetric("◉", unseenUpdates.toString(), "UPDATES")
+                        HomeMetric("☎", missedCalls.toString(), "MISSED")
                     }
                 }
             }
         }
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("UPDATES", color = FlopramPalette.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { onOpenContext("updates") }) { Text("See all  →", color = FlopramPalette.textSecondary) }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onOpenUpdates)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Box(
-                            Modifier.size(68.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))),
-                            contentAlignment = Alignment.Center
-                        ) { Text(account.username.take(1).uppercase(), color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold) }
-                        Box(
-                            Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape)
-                                .background(FlopramPalette.primary)
-                                .border(2.dp, Color(0xFF0B1427), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Filled.Add, contentDescription = "Add status", tint = Color.White, modifier = Modifier.size(16.dp)) }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("UPDATES", color = FlopramPalette.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onOpenUpdates, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                        Text("See all  →", color = FlopramPalette.textSecondary, fontSize = 13.sp)
                     }
-                    Spacer(Modifier.height(5.dp))
-                    Text("My status", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                }
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(17.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.width(78.dp).clickable(onClick = onOpenUpdates)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            StatusAvatar(account.avatar, account.username, viewed = true, size = 68)
+                            Box(
+                                Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape)
+                                    .background(FlopramPalette.primary)
+                                    .border(2.dp, Color(0xFF0B1427), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = "Add status", tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("My status", color = FlopramPalette.textSecondary, fontSize = 12.sp, maxLines = 1)
+                    }
+                    otherStatuses.forEach { group ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.width(78.dp).clickable { onViewStatus(group.userId) }
+                        ) {
+                            StatusAvatar(group.avatar, group.username, viewed = group.allViewed, size = 68)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                group.username,
+                                color = FlopramPalette.textSecondary,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -544,12 +606,42 @@ private fun HomeScreen(
                 HomeAction("New chat", Icons.Filled.Add, Modifier.weight(1f)) { onTab(MainTab.CHATS) }
                 HomeAction("Assistant", Icons.Filled.AutoAwesome, Modifier.weight(1f)) { onOpenContext("assistant") }
                 HomeAction("Calls", Icons.Filled.Call, Modifier.weight(1f)) { onOpenContext("calls") }
-                HomeAction("Saved", Icons.Filled.BookmarkBorder, Modifier.weight(1f)) { onTab(MainTab.YOU) }
+                HomeAction("Saved", Icons.Filled.BookmarkBorder, Modifier.weight(1f)) { onOpenContext("saved") }
+            }
+        }
+        if (continueChats.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("CONTINUE", color = FlopramPalette.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    continueChats.forEach { chat ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                .background(Color(0x66101827))
+                                .clickable { onOpenChat(chat) }
+                                .padding(horizontal = 13.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            StatusAvatar(chat.avatar, chat.title, viewed = true, size = 44)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(chat.title, color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text(chat.preview, color = FlopramPalette.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (chat.unreadCount > 0) {
+                                Box(
+                                    Modifier.size(22.dp).clip(CircleShape).background(FlopramPalette.primary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(if (chat.unreadCount > 9) "9+" else chat.unreadCount.toString(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
-
 @Composable
 private fun HomeMetric(symbol: String, value: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
