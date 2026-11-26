@@ -130,6 +130,7 @@ internal object FlopramCallManager {
     // Keep the sender with each candidate so early traffic from another peer cannot leak into this call.
     private val pendingCandidates = mutableListOf<Pair<String, IceCandidate>>()
     private val queuedSignals = ArrayDeque<Pair<String, JSONObject>>()
+    private val declinedIncomingCallIds = linkedSetOf<String>()
 
     private var ringtone: MediaPlayer? = null
     private var vibrator: Vibrator? = null
@@ -604,12 +605,7 @@ internal object FlopramCallManager {
 
     private fun handleIncoming(payload: JSONObject, autoAnswer: Boolean) {
         val context = appContext ?: return
-        // The original Flopram Calls preference means "Receive calls".
-        // Decline at the signaling layer, not just by suppressing the notification.
-        if (!NotificationPreferences.callsEnabled(context)) {
-            declineIncoming(payload)
-            return
-        }
+        if (declineIncomingIfDisabled(context, payload)) return
         val callId = payload.optString("callId")
         val existing = _state.value
         if (existing != null && existing.phase != NativeCallPhase.ENDED && existing.phase != NativeCallPhase.FAILED) {
@@ -664,6 +660,26 @@ internal object FlopramCallManager {
             }
         }
         if (autoAnswer) accept(context)
+    }
+
+    /**
+     * Shared by the activity and background notification service. Incoming-call
+     * can arrive on both sockets, so disabled calls must emit only one decline.
+     */
+    fun declineIncomingIfDisabled(context: Context, payload: JSONObject): Boolean {
+        if (NotificationPreferences.callsEnabled(context)) return false
+        val callId = payload.optString("callId").ifBlank {
+            payload.optString("chatId") + ":" + payload.optString("callerId")
+        }
+        synchronized(declinedIncomingCallIds) {
+            if (!declinedIncomingCallIds.add(callId)) return true
+            while (declinedIncomingCallIds.size > 128) {
+                val first = declinedIncomingCallIds.firstOrNull() ?: break
+                declinedIncomingCallIds.remove(first)
+            }
+        }
+        declineIncoming(payload)
+        return true
     }
 
     private fun declineIncoming(payload: JSONObject) {
