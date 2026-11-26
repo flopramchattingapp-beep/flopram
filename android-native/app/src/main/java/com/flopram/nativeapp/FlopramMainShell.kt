@@ -243,6 +243,8 @@ internal fun FlopramMainShell(
             ConversationScreen(
                 account = account,
                 chat = selectedChat,
+                contacts = contacts,
+                commonGroups = chats.filter { it.isGroup && selectedChat.peerId != null && selectedChat.peerId in it.memberIds },
                 messages = messages,
                 pendingMessages = pendingMessages,
                 draft = messageDraft,
@@ -267,6 +269,8 @@ internal fun FlopramMainShell(
 private fun ConversationScreen(
     account: Account,
     chat: NativeChat,
+    contacts: List<NativeContact>,
+    commonGroups: List<NativeChat>,
     messages: List<NativeMessage>,
     pendingMessages: List<JSONObject>,
     draft: String,
@@ -279,13 +283,15 @@ private fun ConversationScreen(
     onStartCall: (CallMediaType) -> Unit
 ) {
     val context = LocalContext.current
+    var showProfilePreview by remember(chat.id) { mutableStateOf(false) }
+    val peer = contacts.firstOrNull { it.id == chat.peerId }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
-            Box(Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))).clickable { showProfilePreview = true }, contentAlignment = Alignment.Center) {
                 Text(chat.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
                 if (!chat.avatar.isNullOrBlank()) {
                     AsyncImage(
@@ -297,7 +303,7 @@ private fun ConversationScreen(
                 }
             }
             Column(Modifier.weight(1f)) {
-                Text(chat.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(chat.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { showProfilePreview = true })
                 Text(
                     when {
                         chat.isGroup -> "Group conversation"
@@ -317,6 +323,50 @@ private fun ConversationScreen(
                 }
             }
             IconButton(onClick = { }) { Icon(Icons.Filled.MoreHoriz, contentDescription = "Conversation options", tint = FlopramPalette.textSecondary) }
+        }
+        if (showProfilePreview) {
+            AlertDialog(
+                onDismissRequest = { showProfilePreview = false },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(54.dp).clip(CircleShape).background(FlopramPalette.elevatedSurface), contentAlignment = Alignment.Center) {
+                            Text(chat.title.take(1).uppercase(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            if (!chat.avatar.isNullOrBlank()) AsyncImage(model = absoluteMediaUrl(chat.avatar), contentDescription = "Profile picture", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
+                        }
+                        Column {
+                            Text(chat.title, color = FlopramPalette.textPrimary, fontSize = 18.sp)
+                            Text(if (chat.isGroup) "Group conversation" else peer?.username?.let { "@$it" } ?: "Flopram user", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                            if (!chat.isGroup) Text(if (peer?.online == true) "Online" else "Offline", color = if (peer?.online == true) FlopramPalette.success else FlopramPalette.textSecondary, fontSize = 11.sp)
+                        }
+                    }
+                },
+                text = {
+                    Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (chat.isGroup) {
+                            Text("Members: " + chat.memberIds.size, color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                        } else {
+                            Text("Common groups", color = FlopramPalette.textPrimary, fontWeight = FontWeight.SemiBold)
+                            if (commonGroups.isEmpty()) Text("No common groups found.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                            else commonGroups.forEach { group ->
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(FlopramPalette.surface).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Filled.Groups, contentDescription = null, tint = FlopramPalette.accent)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(group.title, color = FlopramPalette.textPrimary, fontSize = 13.sp)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Row {
+                        if (!chat.isGroup && chat.peerId != null) {
+                            TextButton(onClick = { showProfilePreview = false; onStartCall(CallMediaType.VOICE) }) { Text("Voice call") }
+                            TextButton(onClick = { showProfilePreview = false; onStartCall(CallMediaType.VIDEO) }) { Text("Video call") }
+                        }
+                        TextButton(onClick = { showProfilePreview = false }) { Text("Done") }
+                    }
+                }
+            )
         }
         error?.let { Text(it, color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
         LazyColumn(
