@@ -631,6 +631,23 @@ private fun FlopramNativeApp() {
         )
     }
     var sessionRestoreComplete by remember { mutableStateOf(false) }
+    val lockActivity = context as? MainActivity
+    val lockActivityResumed by remember(lockActivity) {
+        derivedStateOf { lockActivity?.isResumedForAppLock ?: true }
+    }
+    var appLockUnlocked by remember(account?.id, account?.appLockEnabled) {
+        mutableStateOf(account?.appLockEnabled != true)
+    }
+    var appLockPin by remember { mutableStateOf("") }
+    var appLockError by remember { mutableStateOf<String?>(null) }
+    var appLockBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(lockActivityResumed, account?.appLockEnabled) {
+        if (!lockActivityResumed && account?.appLockEnabled == true) {
+            appLockUnlocked = false
+            appLockPin = ""
+            appLockError = null
+        }
+    }
     var chats by remember { mutableStateOf(listOf<NativeChat>()) }
     var callHistory by remember { mutableStateOf(listOf<NativeCallRecord>()) }
     var contacts by remember { mutableStateOf(listOf<NativeContact>()) }
@@ -855,7 +872,65 @@ private fun FlopramNativeApp() {
         Box(
             Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101D37), Navy, Color(0xFF070A12))))
         ) {
-            if (account != null) {
+            if (account != null && account!!.appLockEnabled && !appLockUnlocked) {
+                Column(
+                    Modifier.fillMaxSize()
+                        .background(Brush.verticalGradient(listOf(Color(0xFF0B1427), Navy, Color(0xFF03050A))))
+                        .padding(horizontal = 28.dp, vertical = 36.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text("Flopram", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
+                    Text("App locked", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Enter your six-digit PIN to continue.", color = Muted, fontSize = 13.sp)
+                    Spacer(Modifier.height(24.dp))
+                    OutlinedTextField(
+                        value = appLockPin,
+                        onValueChange = { appLockPin = it.filter(Char::isDigit).take(6); appLockError = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("App-lock PIN") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                    appLockError?.let {
+                        Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        enabled = !appLockBusy && appLockPin.length == 6,
+                        onClick = {
+                            val submittedPin = appLockPin
+                            val currentEmail = account!!.email
+                            scope.launch {
+                                appLockBusy = true
+                                appLockError = null
+                                try {
+                                    api.verifyAppLock(currentEmail, submittedPin)
+                                    appLockUnlocked = true
+                                    appLockPin = ""
+                                } catch (e: Exception) {
+                                    appLockPin = ""
+                                    appLockError = e.message ?: "The app-lock PIN was not accepted."
+                                } finally {
+                                    appLockBusy = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (appLockBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Text("Unlock Flopram")
+                    }
+                    Text(
+                        "PIN verification is protected by the Flopram server's attempt limits.",
+                        color = Muted,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 14.dp)
+                    )
+                }
+            } else if (account != null) {
                 FlopramMainShell(
                     account = account!!,
                     chats = chats,
