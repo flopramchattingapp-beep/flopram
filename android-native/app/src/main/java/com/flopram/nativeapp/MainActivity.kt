@@ -227,6 +227,38 @@ private class FlopramApi {
     suspend fun getCallHistory(token: String): JSONArray = getArray(token, "calls")
     suspend fun getUsers(token: String): JSONArray = getArray(token, "chats/users")
     suspend fun getStatuses(token: String): JSONArray = getArray(token, "statuses", "Could not load updates.")
+    suspend fun getMyChannels(token: String): JSONArray =
+        getArray(token, "channels/my", "Could not load your channels.")
+    suspend fun getChannelMessages(token: String, channelId: String): JSONArray =
+        getArray(token, "channels/$channelId/messages", "Could not load channel posts.")
+
+    suspend fun discoverChannels(token: String, search: String): JSONArray = withContext(Dispatchers.IO) {
+        val encoded = java.net.URLEncoder.encode(search, "UTF-8")
+        val request = Request.Builder()
+            .url(BuildConfig.API_BASE_URL + "channels?search=" + encoded)
+            .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile").get().build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException("Could not load channels.")
+            JSONObject(raw.ifBlank { "{}" }).optJSONArray("channels") ?: JSONArray()
+        }
+    }
+
+    suspend fun followChannel(token: String, channelId: String) {
+        postJson(token, "channels/$channelId/follow", JSONObject(), "Could not follow the channel.")
+    }
+
+    suspend fun unfollowChannel(token: String, channelId: String) {
+        postJson(token, "channels/$channelId/unfollow", JSONObject(), "Could not unfollow the channel.")
+    }
+
+    suspend fun sendChannelMessage(token: String, channelId: String, text: String): JSONObject =
+        postJson(
+            token,
+            "channels/$channelId/messages",
+            JSONObject().put("text", text).put("type", "text"),
+            "Post could not be sent."
+        )
 
     private suspend fun getArray(
         token: String,
@@ -418,6 +450,15 @@ private fun FlopramNativeApp() {
     var statusGroups by remember { mutableStateOf(listOf<NativeStatusGroup>()) }
     var statusesLoading by remember { mutableStateOf(false) }
     var statusesError by remember { mutableStateOf<String?>(null) }
+    var myChannels by remember { mutableStateOf(listOf<NativeChannel>()) }
+    var discoverChannels by remember { mutableStateOf(listOf<NativeChannel>()) }
+    var channelsLoading by remember { mutableStateOf(false) }
+    var channelsError by remember { mutableStateOf<String?>(null) }
+    var selectedChannel by remember { mutableStateOf<NativeChannel?>(null) }
+    var channelMessages by remember { mutableStateOf(listOf<NativeChannelMessage>()) }
+    var channelMessagesLoading by remember { mutableStateOf(false) }
+    var channelDraft by remember { mutableStateOf("") }
+    var channelError by remember { mutableStateOf<String?>(null) }
     val openChatRequest by AppNavigation.openChat.collectAsState()
 
     LaunchedEffect(Unit) {
@@ -483,6 +524,34 @@ private fun FlopramNativeApp() {
             statusesError = e.message ?: "Could not load updates."
         } finally {
             statusesLoading = false
+        }
+    }
+
+    LaunchedEffect(account?.id) {
+        val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
+        channelsLoading = true
+        try {
+            myChannels = parseChannels(api.getMyChannels(token), account?.id.orEmpty())
+            discoverChannels = parseChannels(api.discoverChannels(token, ""), account?.id.orEmpty())
+            channelsError = null
+        } catch (e: Exception) {
+            channelsError = e.message ?: "Could not load channels."
+        } finally {
+            channelsLoading = false
+        }
+    }
+
+    LaunchedEffect(selectedChannel?.id, account?.id) {
+        val channel = selectedChannel ?: return@LaunchedEffect
+        val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
+        channelMessagesLoading = true
+        try {
+            channelMessages = parseChannelMessages(api.getChannelMessages(token, channel.id))
+            channelError = null
+        } catch (e: Exception) {
+            channelError = e.message ?: "Could not load channel posts."
+        } finally {
+            channelMessagesLoading = false
         }
     }
 
@@ -608,6 +677,15 @@ private fun FlopramNativeApp() {
                     statusGroups = statusGroups,
                     statusesLoading = statusesLoading,
                     statusesError = statusesError,
+                    myChannels = myChannels,
+                    discoverChannels = discoverChannels,
+                    channelsLoading = channelsLoading,
+                    channelsError = channelsError,
+                    selectedChannel = selectedChannel,
+                    channelMessages = channelMessages,
+                    channelMessagesLoading = channelMessagesLoading,
+                    channelDraft = channelDraft,
+                    channelError = channelError,
                     onMessageDraft = { messageDraft = it },
                     onBackFromChat = { selectedChat = null; chatError = null },
                     onSendMessage = {
@@ -742,6 +820,73 @@ private fun FlopramNativeApp() {
                             }
                         }
                     },
+                    onOpenChannel = { channel ->
+                        selectedChannel = channel
+                        channelMessages = emptyList()
+                        channelDraft = ""
+                        channelError = null
+                    },
+                    onCloseChannel = { selectedChannel = null; channelError = null },
+                    onChannelDraft = { channelDraft = it },
+                    onSendChannelMessage = {
+                        val channel = selectedChannel
+                        val text = channelDraft.trim()
+                        val token = sessionPrefs.getString("access_token", null)
+                        if (channel != null && text.isNotBlank() && token != null) {
+                            scope.launch {
+                                channelMessagesLoading = true
+                                try {
+                                    api.sendChannelMessage(token, channel.id, text)
+                                    channelMessages = parseChannelMessages(api.getChannelMessages(token, channel.id))
+                                    channelDraft = ""
+                                    channelError = null
+                                } catch (e: Exception) {
+                                    channelError = e.message ?: "Post could not be sent."
+                                } finally {
+                                    channelMessagesLoading = false
+                                }
+                            }
+                        }
+                    },
+                    onToggleChannelFollow = { channel ->
+                        scope.launch {
+                            val token = sessionPrefs.getString("access_token", null) ?: return@launch
+                            try {
+                                if (channel.isFollowing) {
+                                    api.unfollowChannel(token, channel.id)
+                                } else {
+                                    api.followChannel(token, channel.id)
+                                }
+                                myChannels = parseChannels(api.getMyChannels(token), account?.id.orEmpty())
+                                discoverChannels = parseChannels(api.discoverChannels(token, ""), account?.id.orEmpty())
+                                selectedChannel = selectedChannel?.let { current ->
+                                    if (current.id == channel.id) {
+                                        current.copy(isFollowing = !channel.isFollowing)
+                                    } else {
+                                        current
+                                    }
+                                }
+                                channelsError = null
+                            } catch (e: Exception) {
+                                channelsError = e.message ?: "Could not update the channel."
+                            }
+                        }
+                    },
+                    onRefreshChannels = {
+                        scope.launch {
+                            val token = sessionPrefs.getString("access_token", null) ?: return@launch
+                            channelsLoading = true
+                            try {
+                                myChannels = parseChannels(api.getMyChannels(token), account?.id.orEmpty())
+                                discoverChannels = parseChannels(api.discoverChannels(token, ""), account?.id.orEmpty())
+                                channelsError = null
+                            } catch (e: Exception) {
+                                channelsError = e.message ?: "Could not refresh channels."
+                            } finally {
+                                channelsLoading = false
+                            }
+                        }
+                    },
                     onRefreshChats = {
                         scope.launch {
                             val token = sessionPrefs.getString("access_token", null)
@@ -781,6 +926,11 @@ private fun FlopramNativeApp() {
                         pendingMessages = emptyList()
                         statusGroups = emptyList()
                         statusesError = null
+                        myChannels = emptyList()
+                        discoverChannels = emptyList()
+                        selectedChannel = null
+                        channelMessages = emptyList()
+                        channelError = null
                         page = "welcome"
                         password = ""
                         email = ""
@@ -1185,6 +1335,45 @@ private fun parseStatusGroups(array: JSONArray, currentUserId: String): List<Nat
         )
     }
 }
+
+private fun parseChannels(array: JSONArray, currentUserId: String): List<NativeChannel> = buildList {
+    for (i in 0 until array.length()) {
+        val item = array.optJSONObject(i) ?: continue
+        val id = item.optString("id")
+        if (id.isBlank()) continue
+        val creator = item.optJSONObject("creator") ?: JSONObject()
+        val counts = item.optJSONObject("_count") ?: JSONObject()
+        add(
+            NativeChannel(
+                id = id,
+                name = item.optString("name").ifBlank { "Channel" },
+                description = item.optString("description").takeIf { it.isNotBlank() && it != "null" }.orEmpty(),
+                avatar = item.optString("avatar").takeIf { it.isNotBlank() && it != "null" },
+                creatorName = creator.optString("username").ifBlank { "Flopram" },
+                followerCount = counts.optInt("followers", 0),
+                messageCount = counts.optInt("messages", 0),
+                isFollowing = item.optBoolean("isFollowing", false),
+                isOwner = creator.optString("id") == currentUserId
+            )
+        )
+    }
+}
+
+private fun parseChannelMessages(array: JSONArray): List<NativeChannelMessage> = buildList {
+    for (i in 0 until array.length()) {
+        val item = array.optJSONObject(i) ?: continue
+        val id = item.optString("id")
+        if (id.isBlank()) continue
+        add(
+            NativeChannelMessage(
+                id = id,
+                text = item.optString("text").takeIf { it.isNotBlank() && it != "null" }.orEmpty(),
+                mediaUrl = item.optString("fileUrl").takeIf { it.isNotBlank() && it != "null" },
+                createdAt = item.optString("createdAt")
+            )
+        )
+    }
+}.reversed()
 
 private fun parseMessages(array: JSONArray): List<NativeMessage> = buildList {
     for (i in 0 until array.length()) {

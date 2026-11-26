@@ -62,6 +62,15 @@ internal fun FlopramMainShell(
     statusGroups: List<NativeStatusGroup>,
     statusesLoading: Boolean,
     statusesError: String?,
+    myChannels: List<NativeChannel>,
+    discoverChannels: List<NativeChannel>,
+    channelsLoading: Boolean,
+    channelsError: String?,
+    selectedChannel: NativeChannel?,
+    channelMessages: List<NativeChannelMessage>,
+    channelMessagesLoading: Boolean,
+    channelDraft: String,
+    channelError: String?,
     onMessageDraft: (String) -> Unit,
     onBackFromChat: () -> Unit,
     onSendMessage: () -> Unit,
@@ -72,6 +81,12 @@ internal fun FlopramMainShell(
     onViewStatus: (String) -> Unit,
     onLikeStatus: (String) -> Unit,
     onDeleteStatus: (String) -> Unit,
+    onOpenChannel: (NativeChannel) -> Unit,
+    onCloseChannel: () -> Unit,
+    onChannelDraft: (String) -> Unit,
+    onSendChannelMessage: () -> Unit,
+    onToggleChannelFollow: (NativeChannel) -> Unit,
+    onRefreshChannels: () -> Unit,
     onRefreshChats: () -> Unit,
     onUpdatePrivacy: (JSONObject) -> Unit,
     onSignOut: () -> Unit
@@ -170,7 +185,13 @@ internal fun FlopramMainShell(
                 } else {
                     Column(Modifier.fillMaxSize()) {
                         TextButton(
-                            onClick = { spacesDestination = "overview" },
+                            onClick = {
+                                if (spacesDestination == "channels" && selectedChannel != null) {
+                                    onCloseChannel()
+                                } else {
+                                    spacesDestination = "overview"
+                                }
+                            },
                             modifier = Modifier.padding(start = 12.dp, top = 6.dp)
                         ) {
                             Icon(Icons.Filled.ArrowBack, contentDescription = null)
@@ -189,7 +210,28 @@ internal fun FlopramMainShell(
                                 onLikeStatus = onLikeStatus,
                                 onDeleteStatus = onDeleteStatus
                             )
-                            "channels" -> ChannelsScreen()
+                            "channels" -> if (selectedChannel != null) {
+                                ChannelDetailScreen(
+                                    channel = selectedChannel,
+                                    messages = channelMessages,
+                                    loading = channelMessagesLoading,
+                                    draft = channelDraft,
+                                    error = channelError,
+                                    onDraft = onChannelDraft,
+                                    onSend = onSendChannelMessage,
+                                    onToggleFollow = onToggleChannelFollow
+                                )
+                            } else {
+                                ChannelsScreen(
+                                    myChannels = myChannels,
+                                    discoverChannels = discoverChannels,
+                                    loading = channelsLoading,
+                                    error = channelsError,
+                                    onRefresh = onRefreshChannels,
+                                    onOpenChannel = onOpenChannel,
+                                    onToggleFollow = onToggleChannelFollow
+                                )
+                            }
                             "communities" -> EmptyFeatureScreen(
                                 title = "Communities",
                                 subtitle = "Bring groups together around shared interests.",
@@ -1169,15 +1211,39 @@ private fun StatusVideo(url: String, modifier: Modifier = Modifier, onCompleted:
 }
 
 @Composable
-private fun ChannelsScreen() {
+private fun ChannelsScreen(
+    myChannels: List<NativeChannel>,
+    discoverChannels: List<NativeChannel>,
+    loading: Boolean,
+    error: String?,
+    onRefresh: () -> Unit,
+    onOpenChannel: (NativeChannel) -> Unit,
+    onToggleFollow: (NativeChannel) -> Unit
+) {
     var selected by remember { mutableStateOf("Following") }
+    var query by remember { mutableStateOf("") }
+    val source = if (selected == "Following") myChannels else discoverChannels
+    val visible = remember(source, query) {
+        val normalized = query.trim()
+        if (normalized.isEmpty()) source
+        else source.filter {
+            it.name.contains(normalized, true) ||
+                it.description.contains(normalized, true) ||
+                it.creatorName.contains(normalized, true)
+        }
+    }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Column(Modifier.weight(1f)) {
                 Text("Channels", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
                 Text("Follow creators and public updates", color = FlopramPalette.textSecondary, fontSize = 13.sp)
             }
-            IconButton(onClick = { selected = "Discover" }) { Icon(Icons.Filled.Add, contentDescription = "Discover channels", tint = FlopramPalette.textPrimary) }
+            IconButton(onClick = onRefresh, enabled = !loading) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Refresh channels", tint = FlopramPalette.textPrimary)
+            }
         }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
             listOf("Following", "Discover").forEachIndexed { index, value ->
@@ -1188,13 +1254,284 @@ private fun ChannelsScreen() {
                 ) { Text(value) }
             }
         }
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Filled.ViewColumn, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(44.dp))
-                Spacer(Modifier.height(12.dp))
-                Text(if (selected == "Following") "No followed channels yet" else "Discover channels", color = FlopramPalette.textPrimary, fontSize = 18.sp)
-                Text("Channels connected to your account will appear here.", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp),
+            placeholder = { Text("Search channels…", color = FlopramPalette.textSecondary) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) },
+            singleLine = true,
+            shape = RoundedCornerShape(20.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                focusedBorderColor = FlopramPalette.primary, unfocusedBorderColor = FlopramPalette.divider,
+                cursorColor = FlopramPalette.accent
+            )
+        )
+        if (loading) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
+                color = FlopramPalette.accent,
+                trackColor = FlopramPalette.surface
+            )
+        }
+        error?.let {
+            Text(
+                it,
+                color = FlopramPalette.textSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+            )
+        }
+        if (visible.isEmpty() && !loading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(28.dp)) {
+                    Icon(Icons.Filled.ViewColumn, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(44.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        when {
+                            query.isNotBlank() -> "No matching channels"
+                            selected == "Following" -> "No followed channels yet"
+                            else -> "No channels to discover yet"
+                        },
+                        color = FlopramPalette.textPrimary,
+                        fontSize = 18.sp
+                    )
+                    Text(
+                        if (selected == "Following") {
+                            "Channels you follow or create will appear here."
+                        } else {
+                            "Public channels created on Flopram appear here."
+                        },
+                        color = FlopramPalette.textSecondary,
+                        fontSize = 13.sp
+                    )
+                }
             }
+        } else {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                items(visible, key = { it.id }) { channel ->
+                    ChannelRow(
+                        channel = channel,
+                        onOpen = { onOpenChannel(channel) },
+                        onToggleFollow = { onToggleFollow(channel) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChannelRow(
+    channel: NativeChannel,
+    onOpen: () -> Unit,
+    onToggleFollow: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(FlopramPalette.surface)
+            .clickable(onClick = onOpen)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (!channel.avatar.isNullOrBlank()) {
+            AsyncImage(
+                model = absoluteMediaUrl(channel.avatar),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
+            )
+        } else {
+            Box(
+                Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
+                    .background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))),
+                contentAlignment = Alignment.Center
+            ) { Text(channel.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp) }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(channel.name, color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (channel.description.isNotBlank()) {
+                Text(channel.description, color = FlopramPalette.textSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Text(
+                channel.creatorName + " · " + channel.followerCount + " follower" + (if (channel.followerCount == 1) "" else "s"),
+                color = FlopramPalette.textSecondary,
+                fontSize = 11.sp
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        when {
+            channel.isOwner -> Text("Owner", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+            channel.isFollowing -> OutlinedButton(
+                onClick = onToggleFollow,
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+            ) { Text("Following", fontSize = 11.sp) }
+            else -> Button(
+                onClick = onToggleFollow,
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
+            ) { Text("Follow", fontSize = 11.sp) }
+        }
+    }
+}
+
+@Composable
+private fun ChannelDetailScreen(
+    channel: NativeChannel,
+    messages: List<NativeChannelMessage>,
+    loading: Boolean,
+    draft: String,
+    error: String?,
+    onDraft: (String) -> Unit,
+    onSend: () -> Unit,
+    onToggleFollow: (NativeChannel) -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (!channel.avatar.isNullOrBlank()) {
+                AsyncImage(
+                    model = absoluteMediaUrl(channel.avatar),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(46.dp).clip(RoundedCornerShape(15.dp))
+                )
+            } else {
+                Box(
+                    Modifier.size(46.dp).clip(RoundedCornerShape(15.dp))
+                        .background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))),
+                    contentAlignment = Alignment.Center
+                ) { Text(channel.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold) }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(channel.name, color = FlopramPalette.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    channel.creatorName + " · " + channel.followerCount + " follower" + (if (channel.followerCount == 1) "" else "s") + " · " + channel.messageCount + " posts",
+                    color = FlopramPalette.textSecondary,
+                    fontSize = 11.sp
+                )
+            }
+            if (!channel.isOwner) {
+                if (channel.isFollowing) {
+                    OutlinedButton(onClick = { onToggleFollow(channel) }, shape = RoundedCornerShape(14.dp)) {
+                        Text("Following", fontSize = 11.sp)
+                    }
+                } else {
+                    Button(onClick = { onToggleFollow(channel) }, shape = RoundedCornerShape(14.dp)) {
+                        Text("Follow", fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+        if (channel.description.isNotBlank()) {
+            Text(
+                channel.description,
+                color = FlopramPalette.textSecondary,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+            )
+        }
+        if (loading) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+                color = FlopramPalette.accent,
+                trackColor = FlopramPalette.surface
+            )
+        }
+        error?.let {
+            Text(it, color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        }
+        if (messages.isEmpty() && !loading) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(28.dp)) {
+                    Icon(Icons.Filled.ViewColumn, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(42.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text("No posts yet", color = FlopramPalette.textPrimary, fontSize = 18.sp)
+                    Text(
+                        if (channel.isOwner) "Share the first update with your followers." else "Posts from this channel will appear here.",
+                        color = FlopramPalette.textSecondary,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(messages, key = { it.id }) { message ->
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                            .background(FlopramPalette.surface)
+                            .padding(14.dp)
+                    ) {
+                        if (message.text.isNotBlank()) {
+                            Text(message.text, color = FlopramPalette.textPrimary, fontSize = 15.sp)
+                        }
+                        message.mediaUrl?.let { media ->
+                            Spacer(Modifier.height(8.dp))
+                            AsyncImage(
+                                model = absoluteMediaUrl(media),
+                                contentDescription = "Channel attachment",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(14.dp))
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            statusAge(message.createdAt),
+                            color = FlopramPalette.textSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+        }
+        if (channel.isOwner) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = onDraft,
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Post an update…", color = FlopramPalette.textSecondary) },
+                    maxLines = 4,
+                    shape = RoundedCornerShape(20.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = FlopramPalette.primary, unfocusedBorderColor = FlopramPalette.divider,
+                        cursorColor = FlopramPalette.accent
+                    )
+                )
+                Spacer(Modifier.width(8.dp))
+                IconButton(
+                    onClick = onSend,
+                    enabled = draft.isNotBlank() && !loading,
+                    modifier = Modifier.size(48.dp).clip(CircleShape).background(FlopramPalette.primary)
+                ) {
+                    Icon(Icons.Filled.Send, contentDescription = "Send post", tint = Color.White)
+                }
+            }
+        } else {
+            Text(
+                "Only the channel owner can post.",
+                color = FlopramPalette.textSecondary,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+            )
         }
     }
 }

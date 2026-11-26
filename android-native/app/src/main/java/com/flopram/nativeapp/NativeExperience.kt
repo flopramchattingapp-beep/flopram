@@ -143,6 +143,25 @@ internal data class NativeStatusGroup(
     val isMine: Boolean
 )
 
+internal data class NativeChannel(
+    val id: String,
+    val name: String,
+    val description: String,
+    val avatar: String?,
+    val creatorName: String,
+    val followerCount: Int,
+    val messageCount: Int,
+    val isFollowing: Boolean,
+    val isOwner: Boolean
+)
+
+internal data class NativeChannelMessage(
+    val id: String,
+    val text: String,
+    val mediaUrl: String?,
+    val createdAt: String
+)
+
 /**
  * Uploads can be stored as an absolute Cloudinary URL or as a path relative
  * to the API origin. Coil needs an absolute URL for both cases.
