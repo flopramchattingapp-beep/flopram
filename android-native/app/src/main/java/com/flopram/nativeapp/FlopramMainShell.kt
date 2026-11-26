@@ -734,6 +734,83 @@ private fun HomeAction(label: String, icon: androidx.compose.ui.graphics.vector.
 }
 
 @Composable
+private fun BusinessDiscoveryScreen(onSettingsAction: suspend (String, JSONObject) -> JSONObject, onOpenChat: (String, String, String?) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("") }
+    var categories by remember { mutableStateOf<List<String>>(emptyList()) }
+    var businesses by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var selected by remember { mutableStateOf<JSONObject?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var retry by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        runCatching { onSettingsAction("business-categories", JSONObject()) }.onSuccess { result ->
+            val arr = result.optJSONArray("categories") ?: JSONArray()
+            categories = List(arr.length()) { arr.optString(it) }.filter { it.isNotBlank() }
+        }
+    }
+    LaunchedEffect(query, category, retry) {
+        delay(250)
+        loading = true
+        error = null
+        try {
+            val result = onSettingsAction("business-search", JSONObject().put("query", query).put("category", category))
+            val arr = result.optJSONArray("businesses") ?: JSONArray()
+            businesses = List(arr.length()) { arr.optJSONObject(it) ?: JSONObject() }.filter { it.optString("userId").isNotBlank() }
+        } catch (e: Exception) { error = e.message ?: "Business discovery could not be loaded."; businesses = emptyList() }
+        finally { loading = false }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Discover businesses", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+            Text("Find businesses on Flopram by name or category.", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+            OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search businesses") })
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                FilterChip(selected = category.isBlank(), onClick = { category = "" }, label = { Text("All") })
+                categories.forEach { item -> FilterChip(selected = category == item, onClick = { category = if (category == item) "" else item }, label = { Text(item) }) }
+            }
+        }
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
+        error?.let { Text(it, color = FlopramPalette.danger, modifier = Modifier.padding(16.dp)) }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(businesses, key = { it.optString("userId") }) { business ->
+                val name = business.optString("businessName").ifBlank { business.optString("username", "Business") }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(FlopramPalette.surface).clickable { selected = business }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp).clip(CircleShape).background(FlopramPalette.elevatedSurface), contentAlignment = Alignment.Center) {
+                        Text(name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                        val avatar = business.optString("avatar")
+                        if (avatar.isNotBlank() && avatar != "null") AsyncImage(model = absoluteMediaUrl(avatar), contentDescription = "Business picture", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(name, color = FlopramPalette.textPrimary, fontWeight = FontWeight.SemiBold)
+                        Text(business.optString("category").ifBlank { "Business" }, color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                        Text(business.optString("location"), color = FlopramPalette.textSecondary, fontSize = 11.sp, maxLines = 1)
+                    }
+                    Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FlopramPalette.textSecondary)
+                }
+            }
+        }
+    }
+    selected?.let { business ->
+        val name = business.optString("businessName").ifBlank { business.optString("username", "Business") }
+        AlertDialog(onDismissRequest = { selected = null }, title = { Text(name) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(business.optString("category").ifBlank { "Business" }, color = FlopramPalette.accent)
+                Text(business.optString("description").ifBlank { "No business description provided." }, color = FlopramPalette.textSecondary)
+                Text(business.optString("location"), color = FlopramPalette.textSecondary, fontSize = 12.sp)
+            } },
+            confirmButton = { TextButton(onClick = {
+                val id = business.optString("userId")
+                val username = business.optString("username").ifBlank { name }
+                val avatar = business.optString("avatar").takeIf { it.isNotBlank() && it != "null" }
+                selected = null
+                onOpenChat(id, username, avatar)
+            }) { Text("Message business") } },
+            dismissButton = { TextButton(onClick = { selected = null }) { Text("Close") } })
+    }
+}
+@Composable
 private fun ChatsScreen(
     chats: List<NativeChat>,
     query: String,
