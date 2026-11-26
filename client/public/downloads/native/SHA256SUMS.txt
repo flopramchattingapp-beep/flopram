@@ -1,3 +1,3 @@
-f0aee18667bae8d173e0aee753fc99d7426eb4edd42564ba5f158131ac09c3f9  Flopram-native-Android.apk
-f0aee18667bae8d173e0aee753fc99d7426eb4edd42564ba5f158131ac09c3f9  Flopram-native-Android-4.2.7.apk
-9de4b71ed6602d62b6e8a789aa8a965ea09b44d862d67be18ae74b5e2d157366  Flopram-native-Android-4.2.7.zip
+2413dc0e49e3b43d1f8238dc49f2804df8f9e01c9af1aaa19b7e29f874f7071b  Flopram-native-Android.apk
+2413dc0e49e3b43d1f8238dc49f2804df8f9e01c9af1aaa19b7e29f874f7071b  Flopram-native-Android-4.2.15.apk
+444e6557e708dc1c3b909f7798c21a1d206a879111c03f7f041c0f7a470121d8  Flopram-native-Android-4.2.15.zip
