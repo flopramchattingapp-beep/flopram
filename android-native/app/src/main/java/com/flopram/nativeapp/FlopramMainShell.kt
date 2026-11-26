@@ -73,6 +73,7 @@ internal fun FlopramMainShell(
     onLikeStatus: (String) -> Unit,
     onDeleteStatus: (String) -> Unit,
     onRefreshChats: () -> Unit,
+    onUpdatePrivacy: (JSONObject) -> Unit,
     onSignOut: () -> Unit
 ) {
     var tab by remember { mutableStateOf(MainTab.HOME) }
@@ -209,7 +210,7 @@ internal fun FlopramMainShell(
                         }
                     }
                 }
-                MainTab.YOU -> ProfileScreen(account, onSignOut)
+                MainTab.YOU -> ProfileScreen(account, onSignOut, onUpdatePrivacy)
             }
         }
 
@@ -1333,10 +1334,11 @@ private fun EmptyFeatureScreen(
 }
 
 @Composable
-private fun ProfileScreen(account: Account, onSignOut: () -> Unit) {
+private fun ProfileScreen(account: Account, onSignOut: () -> Unit, onUpdatePrivacy: (JSONObject) -> Unit) {
     val context = LocalContext.current
     var showNotifications by remember { mutableStateOf(false) }
     var activeSection by remember { mutableStateOf<String?>(null) }
+    var showPrivacySettings by remember { mutableStateOf(false) }
     val serviceConnected by NotificationServiceStatus.connected.collectAsState()
     val serviceRunning by NotificationServiceStatus.running.collectAsState()
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1347,7 +1349,7 @@ private fun ProfileScreen(account: Account, onSignOut: () -> Unit) {
         Text(account.email, color = FlopramPalette.textSecondary, fontSize = 14.sp)
         Spacer(Modifier.height(28.dp))
         ProfileRow(Icons.Filled.Person, "Account", onClick = { activeSection = "Account" })
-        ProfileRow(Icons.Filled.Lock, "Privacy and security", onClick = { activeSection = "Privacy and security" })
+        ProfileRow(Icons.Filled.Lock, "Privacy and security", onClick = { showPrivacySettings = true })
         ProfileRow(Icons.Filled.Notifications, "Notifications", onClick = { showNotifications = true })
         ProfileRow(Icons.Filled.Tune, "Advanced & diagnostics", onClick = { activeSection = "Advanced & diagnostics" })
         ProfileRow(Icons.Filled.BookmarkBorder, "Saved", onClick = { activeSection = "Saved" })
@@ -1360,6 +1362,11 @@ private fun ProfileScreen(account: Account, onSignOut: () -> Unit) {
     }
     if (showNotifications) {
         NotificationSettingsDialog(onDismiss = { showNotifications = false })
+    }
+    if (showPrivacySettings) {
+        NativePrivacySettingsDialog(account, { showPrivacySettings = false }, onUpdatePrivacy)
+    }
+    if (false) {
     }
     activeSection?.let { section ->
         AlertDialog(
@@ -1400,6 +1407,76 @@ private fun ProfileScreen(account: Account, onSignOut: () -> Unit) {
             }
         )
     }
+}
+
+@Composable
+private fun NativePrivacySettingsDialog(
+    account: Account,
+    onDismiss: () -> Unit,
+    onSave: (JSONObject) -> Unit
+) {
+    var readReceipts by remember(account.id) { mutableStateOf(account.showReadReceipts) }
+    var protectIp by remember(account.id) { mutableStateOf(account.protectIpInCalls) }
+    var linkPreviewsDisabled by remember(account.id) { mutableStateOf(account.linkPreviewsDisabled) }
+    var lastSeen by remember(account.id) { mutableStateOf(account.lastSeenVisibility) }
+    var profilePhoto by remember(account.id) { mutableStateOf(account.profilePicVisibility) }
+    var about by remember(account.id) { mutableStateOf(account.aboutVisibility) }
+    var status by remember(account.id) { mutableStateOf(account.statusVisibility) }
+    var groups by remember(account.id) { mutableStateOf(account.groupsVisibility) }
+    var disappearing by remember(account.id) { mutableStateOf(account.defaultDisappearingDuration) }
+    val options = listOf("everyone", "contacts", "nobody")
+    val labels = mapOf("everyone" to "Everyone", "contacts" to "Contacts", "nobody" to "Nobody")
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Privacy and security") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Who can see your information", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                listOf(
+                    Triple("Last seen", lastSeen, { v: String -> lastSeen = v }),
+                    Triple("Profile photo", profilePhoto, { v: String -> profilePhoto = v }),
+                    Triple("About", about, { v: String -> about = v }),
+                    Triple("Status", status, { v: String -> status = v })
+                ).forEach { (label, value, change) ->
+                    Column {
+                        Text(label, color = FlopramPalette.textPrimary, fontSize = 13.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            options.forEach { option ->
+                                FilterChip(selected = value == option, onClick = { change(option) }, label = { Text(labels[option] ?: option, fontSize = 10.sp) })
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider()
+                NotificationSwitch("Read receipts", "Control message read indicators", readReceipts) { readReceipts = it }
+                NotificationSwitch("Protect IP in calls", "Use the server call privacy preference", protectIp) { protectIp = it }
+                NotificationSwitch("Disable link previews", "Do not generate previews for shared links", linkPreviewsDisabled) { linkPreviewsDisabled = it }
+                Text("Who can add you to groups", color = FlopramPalette.textPrimary, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("everyone", "contacts", "contacts_except").forEach { option ->
+                        FilterChip(selected = groups == option, onClick = { groups = option }, label = { Text(if (option == "contacts_except") "Except" else labels[option] ?: option, fontSize = 10.sp) })
+                    }
+                }
+                Text("Default disappearing messages", color = FlopramPalette.textPrimary, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(0, 60, 300, 900, 3600, 86400).forEach { seconds ->
+                        FilterChip(selected = disappearing == seconds, onClick = { disappearing = seconds }, label = { Text(when (seconds) { 0 -> "Off"; 60 -> "1m"; 300 -> "5m"; 900 -> "15m"; 3600 -> "1h"; else -> "24h" }, fontSize = 10.sp) })
+                    }
+                }
+                Text("Ghost Mode is a Labs feature and is not yet implemented in this native build.", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(JSONObject().put("showReadReceipts", readReceipts).put("protectIpInCalls", protectIp)
+                    .put("linkPreviewsDisabled", linkPreviewsDisabled).put("lastSeenVisibility", lastSeen)
+                    .put("profilePicVisibility", profilePhoto).put("aboutVisibility", about).put("statusVisibility", status)
+                    .put("groupsVisibility", groups).put("defaultDisappearingDuration", disappearing))
+                onDismiss()
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable
