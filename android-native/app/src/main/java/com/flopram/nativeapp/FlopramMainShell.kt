@@ -43,7 +43,14 @@ import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 private enum class MainTab(val title: String) {
-    HOME("Home"), CHATS("Chats"), SPACES("Spaces"), YOU("You")
+    HOME("Home"),
+    CHATS("Chats"),
+    UPDATES("Updates"),
+    CHANNELS("Channels"),
+    CALLS("Calls"),
+    COMMUNITIES("Communities"),
+    AI("AI"),
+    YOU("Settings")
 }
 
 @Composable
@@ -93,8 +100,7 @@ internal fun FlopramMainShell(
     onSignOut: () -> Unit
 ) {
     var tab by remember { mutableStateOf(MainTab.HOME) }
-    // Secondary destinations are contextual views, not permanent dock tabs.
-    var spacesDestination by remember { mutableStateOf("overview") }
+    var previousTab by remember { mutableStateOf(MainTab.HOME) }
     var query by remember { mutableStateOf("") }
     var chatFilter by remember { mutableStateOf("All") }
     val visibleChats = remember(chats, query, chatFilter) {
@@ -111,6 +117,14 @@ internal fun FlopramMainShell(
         }.sortedWith(compareByDescending<NativeChat> { it.unreadCount > 0 }.thenByDescending { it.updatedAt })
     }
 
+    val openSettings = {
+        if (tab != MainTab.YOU) previousTab = tab
+        tab = MainTab.YOU
+    }
+    val returnHome = {
+        tab = if (tab == MainTab.YOU && previousTab != MainTab.YOU) previousTab else MainTab.HOME
+    }
+
     Column(
         Modifier.fillMaxSize().background(
             Brush.verticalGradient(
@@ -118,152 +132,131 @@ internal fun FlopramMainShell(
             )
         )
     ) {
-        if (tab != MainTab.HOME) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 18.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier.size(38.dp).clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))),
-                    contentAlignment = Alignment.Center
-                ) { Text("F", color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp) }
-                Spacer(Modifier.width(12.dp))
-                Text("Flopram", color = FlopramPalette.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { tab = MainTab.YOU }) {
-                    Icon(Icons.Filled.GridView, contentDescription = "Open profile and settings", tint = FlopramPalette.textSecondary)
-                }
-                Box(
-                    Modifier.size(42.dp).clip(CircleShape).background(FlopramPalette.elevatedSurface),
-                    contentAlignment = Alignment.Center
-                ) { Text(account.username.take(1).uppercase(), color = FlopramPalette.textPrimary, fontWeight = FontWeight.Bold) }
-            }
-        }
-
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (selectedChat != null) {
-                ConversationScreen(
-                    account = account,
-                    chat = selectedChat,
-                    messages = messages,
-                    pendingMessages = pendingMessages,
-                    draft = messageDraft,
-                    busy = busy,
-                    error = chatError,
-                    onDraft = onMessageDraft,
-                    onBack = onBackFromChat,
-                    onSend = onSendMessage,
-                    onRetryPending = onRetryPending,
-                    onStartCall = { media ->
-                        val peerId = selectedChat.peerId
-                        if (peerId != null) {
-                            onStartCall(selectedChat.id, peerId, selectedChat.title, selectedChat.avatar, media)
-                        }
-                    }
-                )
-            } else when (tab) {
-                MainTab.HOME -> HomeScreen(
-                    account = account,
-                    chatCount = chats.size,
-                    updateCount = statusGroups.size,
-                    onTab = { tab = it },
-                    onOpenUpdates = {
-                        spacesDestination = "updates"
-                        tab = MainTab.SPACES
-                    },
-                    onOpenContext = { destination ->
-                        spacesDestination = destination
-                        tab = MainTab.SPACES
-                    }
-                )
-                MainTab.CHATS -> ChatsScreen(
-                    chats = visibleChats,
-                    query = query,
-                    onQuery = { query = it },
-                    filter = chatFilter,
-                    onFilter = { chatFilter = it },
-                    chatError = chatError,
-                    onRefresh = onRefreshChats,
-                    onOpenChat = onOpenChat
-                )
-                MainTab.SPACES -> if (spacesDestination == "overview") {
-                    SpacesScreen(onSelect = { spacesDestination = it })
-                } else {
-                    Column(Modifier.fillMaxSize()) {
-                        TextButton(
-                            onClick = {
-                                if (spacesDestination == "channels" && selectedChannel != null) {
-                                    onCloseChannel()
-                                } else {
-                                    spacesDestination = "overview"
-                                }
-                            },
-                            modifier = Modifier.padding(start = 12.dp, top = 6.dp)
-                        ) {
-                            Icon(Icons.Filled.ArrowBack, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Spaces")
-                        }
-                        when (spacesDestination) {
-                            "updates" -> UpdatesScreen(
-                                account = account,
-                                groups = statusGroups,
-                                loading = statusesLoading,
-                                error = statusesError,
-                                onRefresh = onRefreshStatuses,
-                                onCreateStatus = onCreateStatus,
-                                onViewStatus = onViewStatus,
-                                onLikeStatus = onLikeStatus,
-                                onDeleteStatus = onDeleteStatus
-                            )
-                            "channels" -> if (selectedChannel != null) {
-                                ChannelDetailScreen(
-                                    channel = selectedChannel,
-                                    messages = channelMessages,
-                                    loading = channelMessagesLoading,
-                                    draft = channelDraft,
-                                    error = channelError,
-                                    onDraft = onChannelDraft,
-                                    onSend = onSendChannelMessage,
-                                    onToggleFollow = onToggleChannelFollow
-                                )
-                            } else {
-                                ChannelsScreen(
-                                    myChannels = myChannels,
-                                    discoverChannels = discoverChannels,
-                                    loading = channelsLoading,
-                                    error = channelsError,
-                                    onRefresh = onRefreshChannels,
-                                    onOpenChannel = onOpenChannel,
-                                    onToggleFollow = onToggleChannelFollow
-                                )
+        if (selectedChat == null) {
+            FlopramTopBar(
+                account = account,
+                tab = tab,
+                onBack = returnHome,
+                onOpenSettings = openSettings,
+                onSelect = { destination -> tab = destination }
+            )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (tab) {
+                    MainTab.HOME -> HomeScreen(
+                        account = account,
+                        chats = chats,
+                        statusGroups = statusGroups,
+                        callHistory = callHistory,
+                        onTab = { tab = it },
+                        onOpenUpdates = { tab = MainTab.UPDATES },
+                        onViewStatus = onViewStatus,
+                        onOpenContext = { destination ->
+                            tab = when (destination) {
+                                "calls" -> MainTab.CALLS
+                                "assistant" -> MainTab.AI
+                                "saved" -> MainTab.YOU
+                                else -> MainTab.HOME
                             }
-                            "communities" -> EmptyFeatureScreen(
-                                title = "Communities",
-                                subtitle = "Bring groups together around shared interests.",
-                                emptyTitle = "No communities yet",
-                                emptySubtitle = "Communities you join or create appear here.",
-                                action = "Explore communities",
-                                icon = Icons.Filled.Groups
+                        },
+                        onOpenChat = onOpenChat
+                    )
+                    MainTab.CHATS -> ChatsScreen(
+                        chats = visibleChats,
+                        query = query,
+                        onQuery = { query = it },
+                        filter = chatFilter,
+                        onFilter = { chatFilter = it },
+                        chatError = chatError,
+                        onRefresh = onRefreshChats,
+                        onOpenChat = onOpenChat
+                    )
+                    MainTab.UPDATES -> UpdatesScreen(
+                        account = account,
+                        groups = statusGroups,
+                        loading = statusesLoading,
+                        error = statusesError,
+                        onRefresh = onRefreshStatuses,
+                        onCreateStatus = onCreateStatus,
+                        onViewStatus = onViewStatus,
+                        onLikeStatus = onLikeStatus,
+                        onDeleteStatus = onDeleteStatus
+                    )
+                    MainTab.CHANNELS -> if (selectedChannel != null) {
+                        Column(Modifier.fillMaxSize()) {
+                            TextButton(
+                                onClick = onCloseChannel,
+                                modifier = Modifier.padding(start = 14.dp, top = 2.dp)
+                            ) {
+                                Icon(Icons.Filled.ArrowBack, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Channels")
+                            }
+                            ChannelDetailScreen(
+                                channel = selectedChannel,
+                                messages = channelMessages,
+                                loading = channelMessagesLoading,
+                                draft = channelDraft,
+                                error = channelError,
+                                onDraft = onChannelDraft,
+                                onSend = onSendChannelMessage,
+                                onToggleFollow = onToggleChannelFollow
                             )
-                            "assistant" -> EmptyFeatureScreen(
-                                title = "Flopram AI",
-                                subtitle = "Your assistant for ideas, writing and everyday tasks.",
-                                emptyTitle = "Assistant",
-                                emptySubtitle = "Connect the Flopram AI service to start a conversation.",
-                                action = null,
-                                icon = Icons.Filled.AutoAwesome
-                            )
-                            "calls" -> CallsScreen(callHistory, contacts, callsLoadError, onStartCall)
                         }
+                    } else {
+                        ChannelsScreen(
+                            myChannels = myChannels,
+                            discoverChannels = discoverChannels,
+                            loading = channelsLoading,
+                            error = channelsError,
+                            onRefresh = onRefreshChannels,
+                            onOpenChannel = onOpenChannel,
+                            onToggleFollow = onToggleChannelFollow
+                        )
+                    }
+                    MainTab.CALLS -> CallsScreen(callHistory, contacts, callsLoadError, onStartCall)
+                    MainTab.COMMUNITIES -> EmptyFeatureScreen(
+                        title = "Communities",
+                        subtitle = "Bring groups together around shared interests.",
+                        emptyTitle = "No communities yet",
+                        emptySubtitle = "Communities you join or create will appear here.",
+                        action = "Explore communities",
+                        icon = Icons.Filled.Groups
+                    )
+                    MainTab.AI -> EmptyFeatureScreen(
+                        title = "Flopram AI",
+                        subtitle = "Smart replies, translation and help with everyday tasks.",
+                        emptyTitle = "Assistant",
+                        emptySubtitle = "The native AI conversation service is not connected yet.",
+                        action = null,
+                        icon = Icons.Filled.AutoAwesome
+                    )
+                    MainTab.YOU -> ProfileScreen(account, onSignOut, onUpdatePrivacy)
+                }
+            }
+            BottomNavigationBar(tab = tab, onSelect = { destination ->
+                if (destination != MainTab.YOU) tab = destination
+            })
+        } else {
+            ConversationScreen(
+                account = account,
+                chat = selectedChat,
+                messages = messages,
+                pendingMessages = pendingMessages,
+                draft = messageDraft,
+                busy = busy,
+                error = chatError,
+                onDraft = onMessageDraft,
+                onBack = onBackFromChat,
+                onSend = onSendMessage,
+                onRetryPending = onRetryPending,
+                onStartCall = { media ->
+                    val peerId = selectedChat.peerId
+                    if (peerId != null) {
+                        onStartCall(selectedChat.id, peerId, selectedChat.title, selectedChat.avatar, media)
                     }
                 }
-                MainTab.YOU -> ProfileScreen(account, onSignOut, onUpdatePrivacy)
-            }
+            )
         }
-
-        if (selectedChat == null) BottomNavigationBar(tab = tab, onSelect = { tab = it })
     }
 }
 
