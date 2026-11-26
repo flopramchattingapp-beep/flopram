@@ -451,6 +451,8 @@ router.get("/devices", authenticate, async (req: AuthRequest, res: Response) => 
       },
     });
 
+    const requestedDevice = req.headers["x-device-type"] === "mobile" ? "mobile" : "web";
+    const currentDeviceSessionId = req.deviceId || `${req.userId}:${requestedDevice}`;
     const payload = sessions.map((session) => ({
       id: session.id,
       name: session.device === "mobile" ? "Mobile device" : session.browser ? `${session.browser}` : "Web device",
@@ -458,21 +460,19 @@ router.get("/devices", authenticate, async (req: AuthRequest, res: Response) => 
       userAgent: session.browser || "Flopram Web",
       lastSeenAt: session.lastActive,
       createdAt: session.createdAt,
-      isCurrent: false,
+      isCurrent: session.id === currentDeviceSessionId,
     }));
 
     if (payload.length === 0) {
       payload.push({
-        id: `${req.userId}-current`,
-        name: "Current Device",
-        type: "web",
-        userAgent: "Flopram Web",
+        id: currentDeviceSessionId,
+        name: requestedDevice === "mobile" ? "This mobile device" : "This web browser",
+        type: requestedDevice,
+        userAgent: (req.headers["user-agent"] || (requestedDevice === "mobile" ? "Flopram Android" : "Flopram Web")).toString(),
         lastSeenAt: new Date(),
         createdAt: new Date(),
         isCurrent: true,
       });
-    } else {
-      payload[0].isCurrent = true;
     }
 
     return res.json(payload);
@@ -484,6 +484,10 @@ router.get("/devices", authenticate, async (req: AuthRequest, res: Response) => 
 router.delete("/devices/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const deviceId = req.params.id as string;
+    const currentDevice = req.deviceId || `${req.userId}:${req.headers["x-device-type"] === "mobile" ? "mobile" : "web"}`;
+    if (deviceId === currentDevice) {
+      return res.status(400).json({ error: "You cannot revoke the device session currently in use. Sign out on that device instead." });
+    }
     const session = await prisma.deviceSession.findFirst({
       where: { id: deviceId, userId: req.userId! },
     });
