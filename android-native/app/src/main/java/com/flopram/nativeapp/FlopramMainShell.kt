@@ -90,6 +90,8 @@ internal fun FlopramMainShell(
     onMessageDraft: (String) -> Unit,
     onBackFromChat: () -> Unit,
     onSendMessage: () -> Unit,
+    onSendAttachment: (Uri) -> Unit,
+    onSendVoiceNote: (java.io.File, Int) -> Unit,
     onRetryPending: () -> Unit,
     onOpenChat: (NativeChat) -> Unit,
     onStartCall: (String?, String, String, String?, CallMediaType) -> Unit,
@@ -268,6 +270,8 @@ internal fun FlopramMainShell(
                 onDraft = onMessageDraft,
                 onBack = onBackFromChat,
                 onSend = onSendMessage,
+                onSendAttachment = onSendAttachment,
+                onSendVoiceNote = onSendVoiceNote,
                 onRetryPending = onRetryPending,
                 onStartCall = { media ->
                     val peerId = selectedChat.peerId
@@ -295,6 +299,8 @@ private fun ConversationScreen(
     onDraft: (String) -> Unit,
     onBack: () -> Unit,
     onSend: () -> Unit,
+    onSendAttachment: (Uri) -> Unit,
+    onSendVoiceNote: (java.io.File, Int) -> Unit,
     onRetryPending: () -> Unit,
     onStartCall: (CallMediaType) -> Unit
 ) {
