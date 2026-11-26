@@ -221,13 +221,10 @@ internal fun FlopramMainShell(
                         )
                     }
                     MainTab.CALLS -> CallsScreen(callHistory, contacts, callsLoadError, onStartCall)
-                    MainTab.COMMUNITIES -> EmptyFeatureScreen(
-                        title = "Communities",
-                        subtitle = "Bring groups together around shared interests.",
-                        emptyTitle = "No communities yet",
-                        emptySubtitle = "Communities you join or create will appear here.",
-                        action = "Explore communities",
-                        icon = Icons.Filled.Groups
+                    MainTab.COMMUNITIES -> CommunitiesScreen(
+                        chats = chats,
+                        onOpenChat = onOpenChat,
+                        onAction = onSettingsAction
                     )
                     MainTab.AI -> EmptyFeatureScreen(
                         title = "Flopram AI",
@@ -2230,6 +2227,403 @@ private fun GhostModeScreen(
             },
             dismissButton = {
                 TextButton(onClick = { confirmReveal = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+
+@Composable
+private fun CommunitiesScreen(
+    chats: List<NativeChat>,
+    onOpenChat: (NativeChat) -> Unit,
+    onAction: suspend (String, JSONObject) -> JSONObject
+) {
+    val scope = rememberCoroutineScope()
+    var joined by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var discoverable by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var selected by remember { mutableStateOf<JSONObject?>(null) }
+    var detail by remember { mutableStateOf<JSONObject?>(null) }
+    var query by remember { mutableStateOf("") }
+    var showJoined by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
+    var creating by remember { mutableStateOf(false) }
+    var createName by remember { mutableStateOf("") }
+    var createDescription by remember { mutableStateOf("") }
+    var createBusy by remember { mutableStateOf(false) }
+    var busyCommunityId by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var info by remember { mutableStateOf<String?>(null) }
+
+    fun jsonArrayToList(array: JSONArray?): List<JSONObject> {
+        if (array == null) return emptyList()
+        return buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                add(item)
+            }
+        }
+    }
+
+    fun loadCommunities() {
+        scope.launch {
+            loading = true
+            error = null
+            try {
+                val response = onAction("communities-list", JSONObject())
+                joined = jsonArrayToList(response.optJSONArray("joined"))
+                discoverable = jsonArrayToList(response.optJSONArray("discoverable"))
+            } catch (e: Exception) {
+                error = e.message ?: "Communities could not be loaded."
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    fun openCommunity(item: JSONObject) {
+        val id = item.optString("id")
+        if (id.isBlank()) return
+        selected = item
+        detail = null
+        error = null
+        scope.launch {
+            loading = true
+            try {
+                detail = onAction("community-detail", JSONObject().put("id", id))
+            } catch (e: Exception) {
+                error = e.message ?: "Community details could not be loaded."
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    fun createCommunity() {
+        val name = createName.trim()
+        if (name.isBlank() || createBusy) return
+        scope.launch {
+            createBusy = true
+            error = null
+            info = null
+            try {
+                onAction(
+                    "community-create",
+                    JSONObject().put("name", name).put("description", createDescription.trim())
+                )
+                creating = false
+                createName = ""
+                createDescription = ""
+                showJoined = true
+                loadCommunities()
+                info = "Community created."
+            } catch (e: Exception) {
+                error = e.message ?: "Community could not be created."
+            } finally {
+                createBusy = false
+            }
+        }
+    }
+
+    fun joinCommunity(item: JSONObject) {
+        val id = item.optString("id")
+        if (id.isBlank()) return
+        scope.launch {
+            busyCommunityId = id
+            error = null
+            try {
+                onAction("community-join", JSONObject().put("id", id))
+                loadCommunities()
+                if (selected?.optString("id") == id) openCommunity(item)
+                info = "You joined " + item.optString("name", "the community") + "."
+            } catch (e: Exception) {
+                error = e.message ?: "Could not join this community."
+            } finally {
+                busyCommunityId = null
+            }
+        }
+    }
+
+    fun leaveCommunity(item: JSONObject) {
+        val id = item.optString("id")
+        if (id.isBlank()) return
+        scope.launch {
+            busyCommunityId = id
+            error = null
+            try {
+                onAction("community-leave", JSONObject().put("id", id))
+                selected = null
+                detail = null
+                loadCommunities()
+                info = "You left the community."
+            } catch (e: Exception) {
+                error = e.message ?: "Could not leave this community."
+            } finally {
+                busyCommunityId = null
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) { loadCommunities() }
+
+    val source = if (showJoined) joined else discoverable
+    val filtered = remember(source, query) {
+        val normalized = query.trim()
+        if (normalized.isBlank()) source
+        else source.filter {
+            it.optString("name").contains(normalized, true) ||
+                it.optString("description").contains(normalized, true)
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
+        if (selected == null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Communities", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text("Find people and groups around shared interests.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                }
+                IconButton(onClick = { loadCommunities() }, enabled = !loading) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh communities", tint = FlopramPalette.textSecondary)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(24.dp),
+                placeholder = { Text("Search communities", color = FlopramPalette.textSecondary) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) }
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(selected = showJoined, onClick = { showJoined = true }, label = { Text("Joined · " + joined.size) })
+                FilterChip(selected = !showJoined, onClick = { showJoined = false }, label = { Text("Discover · " + discoverable.size) })
+                Spacer(Modifier.weight(1f))
+                Button(onClick = { creating = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Create")
+                }
+            }
+            error?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+            info?.let { Text(it, color = FlopramPalette.success, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+
+            if (loading && filtered.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = FlopramPalette.primary)
+                }
+            } else if (filtered.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Filled.Groups, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(42.dp))
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            if (showJoined) "You haven't joined any communities yet." else "No communities found.",
+                            color = FlopramPalette.textPrimary,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            if (showJoined) "Explore communities or create one." else "Try another search.",
+                            color = FlopramPalette.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 12.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(filtered, key = { it.optString("id") }) { item ->
+                        val id = item.optString("id")
+                        val counts = item.optJSONObject("_count")
+                        val memberCount = counts?.optInt("members", 0) ?: 0
+                        val groupCount = counts?.optInt("groups", 0) ?: 0
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                                .background(Brush.linearGradient(listOf(Color(0xFF132B4B), Color(0xFF10202F), Color(0xFF152338))))
+                                .clickable { openCommunity(item) }
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(54.dp).clip(RoundedCornerShape(16.dp))
+                                    .background(Brush.linearGradient(listOf(Color(0xFF2469E8), Color(0xFF24B8CB)))),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(item.optString("name").take(1).uppercase(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(item.optString("name", "Community"), color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(item.optString("description").ifBlank { "A Flopram community" }, color = FlopramPalette.textSecondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("$memberCount members · $groupCount groups", color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                            }
+                            if (!showJoined) {
+                                TextButton(
+                                    enabled = busyCommunityId != id,
+                                    onClick = { joinCommunity(item) }
+                                ) {
+                                    Text(if (busyCommunityId == id) "…" else "Join")
+                                }
+                            } else {
+                                Icon(Icons.Filled.ChevronRight, contentDescription = "View community", tint = FlopramPalette.textSecondary)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { selected = null; detail = null; error = null }) {
+                    Icon(Icons.Filled.ArrowBack, contentDescription = "Back to communities", tint = FlopramPalette.textPrimary)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(detail?.optString("name")?.ifBlank { selected?.optString("name").orEmpty() } ?: selected?.optString("name").orEmpty(),
+                        color = FlopramPalette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("Community details", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                }
+                IconButton(onClick = { selected?.let { openCommunity(it) } }, enabled = !loading) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh community", tint = FlopramPalette.textSecondary)
+                }
+            }
+            error?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp) }
+            if (detail == null && loading) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = FlopramPalette.primary)
+                }
+            } else if (detail != null) {
+                val data = detail!!
+                val isMember = data.optBoolean("isMember", showJoined)
+                val isAdmin = data.optBoolean("isAdmin", false)
+                val members = jsonArrayToList(data.optJSONArray("members"))
+                val groups = jsonArrayToList(data.optJSONArray("groups"))
+                val counts = data.optJSONObject("_count")
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                                .background(Brush.linearGradient(listOf(Color(0xFF1B3D6C), Color(0xFF102C3F))))
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(data.optString("description").ifBlank { "A place to connect around shared interests." },
+                                color = FlopramPalette.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
+                            Text(
+                                (counts?.optInt("members", members.size) ?: members.size).toString() + " members · " +
+                                    (counts?.optInt("groups", groups.size) ?: groups.size).toString() + " groups",
+                                color = FlopramPalette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium
+                            )
+                            if (isMember) {
+                                Text(if (isAdmin) "You are a community admin" else "You are a member",
+                                    color = FlopramPalette.success, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    item {
+                        Text("GROUPS", color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                    }
+                    if (groups.isEmpty()) {
+                        item { Text("No groups have been linked to this community yet.", color = FlopramPalette.textSecondary, fontSize = 12.sp) }
+                    } else {
+                        items(groups, key = { it.optString("id") }) { group ->
+                            val chat = group.optJSONObject("chat")
+                            val chatId = chat?.optString("id").orEmpty()
+                            val nativeChat = chats.firstOrNull { it.id == chatId }
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+                                    .background(Color(0xFF111827))
+                                    .then(if (nativeChat != null) Modifier.clickable { onOpenChat(nativeChat) } else Modifier)
+                                    .padding(13.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.Tag, contentDescription = null, tint = FlopramPalette.accent)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(chat?.optString("name")?.ifBlank { "Group" } ?: "Group", color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                    Text(
+                                        chat?.optJSONArray("messages")?.optJSONObject(0)?.optString("text")?.ifBlank { "Group conversation" } ?: "Group conversation",
+                                        color = FlopramPalette.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (nativeChat != null) Icon(Icons.Filled.ChevronRight, contentDescription = "Open group", tint = FlopramPalette.textSecondary)
+                            }
+                        }
+                    }
+                    item { Text("MEMBERS", color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp) }
+                    if (members.isEmpty()) {
+                        item { Text("Member information is not available.", color = FlopramPalette.textSecondary, fontSize = 12.sp) }
+                    } else {
+                        items(members.take(30), key = { it.optString("id") }) { member ->
+                            val user = member.optJSONObject("user")
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0xFF111827)).padding(horizontal = 13.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                StatusAvatar(user?.optString("avatar"), user?.optString("username") ?: "U", viewed = true, size = 36)
+                                Spacer(Modifier.width(10.dp))
+                                Text(user?.optString("username") ?: "Flopram user", color = FlopramPalette.textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                Text(member.optString("role", "member"), color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+                if (isMember && !isAdmin) {
+                    OutlinedButton(
+                        enabled = busyCommunityId != data.optString("id"),
+                        onClick = { leaveCommunity(data) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (busyCommunityId == data.optString("id")) "Leaving…" else "Leave community") }
+                } else if (!isMember) {
+                    Button(
+                        enabled = busyCommunityId != data.optString("id"),
+                        onClick = { joinCommunity(data) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (busyCommunityId == data.optString("id")) "Joining…" else "Join community") }
+                }
+            }
+        }
+    }
+
+    if (creating) {
+        AlertDialog(
+            onDismissRequest = { if (!createBusy) creating = false },
+            title = { Text("Create community") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(
+                        value = createName,
+                        onValueChange = { createName = it.take(60) },
+                        label = { Text("Community name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = createDescription,
+                        onValueChange = { createDescription = it.take(240) },
+                        label = { Text("Description") },
+                        minLines = 2,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !createBusy && createName.trim().isNotBlank(), onClick = { createCommunity() }) {
+                    Text(if (createBusy) "Creating…" else "Create")
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !createBusy, onClick = { creating = false }) { Text("Cancel") }
             }
         )
     }
