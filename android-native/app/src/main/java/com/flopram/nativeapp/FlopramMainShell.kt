@@ -1933,7 +1933,7 @@ private fun ProfileScreen(
                 }
             }
         }
-    } else if (activeSection != "Privacy & Security" && activeSection != "Notifications") {
+    } else if (activeSection != "Notifications") {
         SettingsDetailScreen(
             section = activeSection!!,
             account = account,
@@ -1944,13 +1944,6 @@ private fun ProfileScreen(
         )
     }
 
-    if (activeSection == "Privacy & Security") {
-        NativePrivacySettingsDialog(
-            account = account,
-            onDismiss = { activeSection = null },
-            onSave = onUpdatePrivacy
-        )
-    }
     if (activeSection == "Notifications") {
         NotificationSettingsDialog(onDismiss = { activeSection = null })
     }
@@ -1999,6 +1992,15 @@ private fun SettingsDetailScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (section) {
+                "Privacy & Security" -> {
+                    item {
+                        PrivacySecuritySettingsContent(
+                            account = account,
+                            onUpdatePrivacy = onUpdatePrivacy,
+                            onSettingsAction = onSettingsAction
+                        )
+                    }
+                }
                 "Account" -> {
                     item {
                         Column(
@@ -2300,6 +2302,313 @@ private fun SettingsDetailScreen(
                 else -> item { SettingsInfoCard(section, "This section is not available in the current native build yet.") }
             }
         }
+    }
+}
+
+
+private data class SettingsUser(
+    val id: String,
+    val username: String,
+    val avatar: String?
+)
+
+private data class SettingsDevice(
+    val id: String,
+    val name: String,
+    val userAgent: String,
+    val lastSeenAt: String,
+    val isCurrent: Boolean
+)
+
+@Composable
+private fun PrivacySecuritySettingsContent(
+    account: Account,
+    onUpdatePrivacy: (JSONObject) -> Unit,
+    onSettingsAction: suspend (String, JSONObject) -> JSONObject
+) {
+    val scope = rememberCoroutineScope()
+    var lastSeen by remember(account.id) { mutableStateOf(account.lastSeenVisibility) }
+    var profilePhoto by remember(account.id) { mutableStateOf(account.profilePicVisibility) }
+    var about by remember(account.id) { mutableStateOf(account.aboutVisibility) }
+    var status by remember(account.id) { mutableStateOf(account.statusVisibility) }
+    var groups by remember(account.id) { mutableStateOf(account.groupsVisibility) }
+    var readReceipts by remember(account.id) { mutableStateOf(account.showReadReceipts) }
+    var disappearing by remember(account.id) { mutableIntStateOf(account.defaultDisappearingDuration) }
+    var blockedIds by remember(account.id) {
+        mutableStateOf(
+            runCatching {
+                val array = JSONArray(account.blockedUsers)
+                buildList { for (i in 0 until array.length()) add(array.optString(i)) }
+            }.getOrDefault(emptyList())
+        )
+    }
+    var users by remember { mutableStateOf<List<SettingsUser>>(emptyList()) }
+    var devices by remember { mutableStateOf<List<SettingsDevice>>(emptyList()) }
+    var showBlocked by remember { mutableStateOf(false) }
+    var showDevices by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun save(field: String, value: String) {
+        onUpdatePrivacy(JSONObject().put(field, value))
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Who can see my personal info", color = FlopramPalette.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        listOf(
+            Triple("Last seen and online", lastSeen, { v: String -> lastSeen = v }, "lastSeenVisibility"),
+            Triple("Profile picture", profilePhoto, { v: String -> profilePhoto = v }, "profilePicVisibility"),
+            Triple("About", about, { v: String -> about = v }, "aboutVisibility"),
+            Triple("Status", status, { v: String -> status = v }, "statusVisibility")
+        ).forEach { row ->
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF111827)).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text(row.first, color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf("everyone", "contacts", "nobody").forEach { option ->
+                        FilterChip(
+                            selected = row.second == option,
+                            onClick = {
+                                row.third(option)
+                                save(row.fourth, option)
+                            },
+                            label = { Text(option.replaceFirstChar { it.uppercase() }, fontSize = 10.sp) }
+                        )
+                    }
+                }
+            }
+        }
+
+        SettingsSwitchRow(
+            "Read receipts",
+            "Control message read indicators",
+            readReceipts
+        ) {
+            readReceipts = it
+            onUpdatePrivacy(JSONObject().put("showReadReceipts", it))
+        }
+
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF111827)).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Who can add me to groups", color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("everyone", "contacts", "contacts_except").forEach { option ->
+                    FilterChip(
+                        selected = groups == option,
+                        onClick = {
+                            groups = option
+                            onUpdatePrivacy(JSONObject().put("groupsVisibility", option))
+                        },
+                        label = { Text(if (option == "contacts_except") "Except" else option.replaceFirstChar { it.uppercase() }, fontSize = 10.sp) }
+                    )
+                }
+            }
+        }
+
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF111827)).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Default disappearing messages", color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text("Applies to new chats only.", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf(0, 60, 300, 900, 3600, 86400).forEach { seconds ->
+                    FilterChip(
+                        selected = disappearing == seconds,
+                        onClick = {
+                            disappearing = seconds
+                            onUpdatePrivacy(JSONObject().put("defaultDisappearingDuration", seconds))
+                        },
+                        label = {
+                            Text(when (seconds) {
+                                0 -> "Off"
+                                60 -> "1 minute"
+                                300 -> "5 minutes"
+                                900 -> "15 minutes"
+                                3600 -> "1 hour"
+                                else -> "24 hours"
+                            }, fontSize = 10.sp)
+                        }
+                    )
+                }
+            }
+        }
+
+        Button(
+            enabled = !busy,
+            onClick = {
+                showBlocked = true
+                error = null
+                scope.launch {
+                    busy = true
+                    try {
+                        val response = onSettingsAction("users", JSONObject())
+                        val array = response.optJSONArray("users") ?: JSONArray()
+                        users = buildList {
+                            for (i in 0 until array.length()) {
+                                val user = array.optJSONObject(i) ?: continue
+                                val id = user.optString("id")
+                                if (id.isNotBlank() && id != account.id) {
+                                    add(SettingsUser(id, user.optString("username", "Flopram user"), user.optString("avatar").takeIf { it.isNotBlank() && it != "null" }))
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        error = e.message ?: "Blocked contacts could not be loaded."
+                    } finally { busy = false }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF171C2B))
+        ) {
+            Icon(Icons.Filled.Block, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Blocked contacts (${blockedIds.size})")
+        }
+
+        Button(
+            enabled = !busy,
+            onClick = {
+                showDevices = true
+                error = null
+                scope.launch {
+                    busy = true
+                    try {
+                        val response = onSettingsAction("linked-devices", JSONObject())
+                        val array = response.optJSONArray("devices") ?: JSONArray()
+                        devices = buildList {
+                            for (i in 0 until array.length()) {
+                                val device = array.optJSONObject(i) ?: continue
+                                devices += SettingsDevice(
+                                    id = device.optString("id"),
+                                    name = device.optString("name", "Device"),
+                                    userAgent = device.optString("userAgent", "Flopram"),
+                                    lastSeenAt = device.optString("lastSeenAt"),
+                                    isCurrent = device.optBoolean("isCurrent")
+                                )
+                            }
+                        }
+                    } catch (e: Exception) {
+                        error = e.message ?: "Linked devices could not be loaded."
+                    } finally { busy = false }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF171C2B))
+        ) {
+            Icon(Icons.Filled.Devices, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Linked devices")
+        }
+
+        SettingsInfoCard(
+            "App lock",
+            if (account.appLockEnabled) {
+                "A PIN is registered for this account. Native app-lock enforcement is not yet enabled in this Android build, so it is not presented as an active protection."
+            } else {
+                "The account supports app-lock settings, but the native launch and background lock gate still needs implementation before this can be enabled safely."
+            }
+        )
+        error?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp) }
+    }
+
+    if (showBlocked) {
+        AlertDialog(
+            onDismissRequest = { showBlocked = false },
+            title = { Text("Blocked contacts") },
+            text = {
+                Column(
+                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (users.isEmpty()) {
+                        Text(if (busy) "Loading contacts…" else "No contacts available.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                    } else {
+                        users.forEach { user ->
+                            val isBlocked = user.id in blockedIds
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(user.username, color = FlopramPalette.textPrimary, fontSize = 13.sp)
+                                    Text(if (isBlocked) "Blocked" else "Not blocked", color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                                }
+                                TextButton(
+                                    enabled = !busy,
+                                    onClick = {
+                                        val next = if (isBlocked) blockedIds - user.id else blockedIds + user.id
+                                        scope.launch {
+                                            busy = true
+                                            try {
+                                                onSettingsAction(
+                                                    "blocked-users",
+                                                    JSONObject().put("blockedUsers", JSONArray(next))
+                                                )
+                                                blockedIds = next
+                                            } catch (e: Exception) {
+                                                error = e.message ?: "Block list could not be updated."
+                                            } finally { busy = false }
+                                        }
+                                    }
+                                ) { Text(if (isBlocked) "Unblock" else "Block") }
+                            }
+                            HorizontalDivider(color = FlopramPalette.divider)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showBlocked = false }) { Text("Done") } }
+        )
+    }
+
+    if (showDevices) {
+        AlertDialog(
+            onDismissRequest = { showDevices = false },
+            title = { Text("Linked devices") },
+            text = {
+                Column(
+                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (devices.isEmpty()) {
+                        Text(if (busy) "Loading devices…" else "No linked devices.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                    } else {
+                        devices.forEach { device ->
+                            Column {
+                                Text(device.name, color = FlopramPalette.textPrimary, fontSize = 13.sp)
+                                Text(device.userAgent, color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                                Text("Last active: ${device.lastSeenAt}", color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                                if (device.isCurrent) {
+                                    Text("This device", color = FlopramPalette.success, fontSize = 11.sp)
+                                } else {
+                                    TextButton(
+                                        enabled = !busy,
+                                        onClick = {
+                                            scope.launch {
+                                                busy = true
+                                                try {
+                                                    onSettingsAction("revoke-device", JSONObject().put("id", device.id))
+                                                    devices = devices.filterNot { it.id == device.id }
+                                                } catch (e: Exception) {
+                                                    error = e.message ?: "Device could not be removed."
+                                                } finally { busy = false }
+                                            }
+                                        }
+                                    ) { Text("Remove device", color = Color(0xFFFF9292)) }
+                                }
+                            }
+                            HorizontalDivider(color = FlopramPalette.divider)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showDevices = false }) { Text("Done") } }
+        )
     }
 }
 
