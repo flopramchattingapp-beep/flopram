@@ -4,45 +4,55 @@ dotenv.config();
 
 const prisma = new PrismaClient();
 
-async function main() {
-  const email = process.argv[2];
-  const secret = process.env.ADMIN_SECRET;
-  const adminEmail = process.env.ADMIN_EMAIL;
+function getApprovedAdminEmails(): Set<string> {
+  return new Set(
+    [process.env.ADMIN_EMAIL || "", ...(process.env.ADMIN_EMAILS || "").split(",")]
+      .map((value) => value.trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
 
-  if (!secret || !adminEmail) {
-    console.error("ADMIN_SECRET and ADMIN_EMAIL must be set in .env");
+async function main() {
+  const email = (process.argv[2] || "").trim().toLowerCase();
+  const secret = process.env.ADMIN_SECRET;
+  const approvedEmails = getApprovedAdminEmails();
+
+  if (!secret || approvedEmails.size === 0) {
+    console.error("ADMIN_SECRET and ADMIN_EMAIL or ADMIN_EMAILS must be set in the environment");
     process.exit(1);
   }
   if (!email) {
-    console.error("Usage: npx tsx scripts/make-admin.ts <email>");
-    console.error(`Only ${adminEmail} can be promoted (ADMIN_EMAIL)`);
+    console.error("Usage: npm run admin:promote -- <email>");
     process.exit(1);
   }
-  if (email !== adminEmail) {
-    console.error(`Security: only ${adminEmail} can be admin. Rejected ${email}`);
+  if (!approvedEmails.has(email)) {
+    console.error("Security: this email is not in the approved administrator allowlist");
     process.exit(1);
   }
 
-  const user = await prisma.user.findUnique({ where: { email } });
+  const user = await prisma.user.findFirst({
+    where: { email: { equals: email, mode: "insensitive" } },
+  });
   if (!user) {
-    console.error(`User not found: ${email}`);
+    console.error(`User not found: ${email}. Register the account normally before promotion.`);
     process.exit(1);
   }
   if (user.isAdmin) {
-    console.log(`Already admin: ${email} (${user.username})`);
+    console.log(`Already an administrator: ${email} (${user.username})`);
     return;
   }
-  await prisma.user.update({ where: { email }, data: { isAdmin: true } });
-  await prisma.activityLog.create({
-    data: { adminId: user.id, action: "ADMIN_PROMOTED_CLI", details: `CLI promotion for ${email} with secret` },
-  });
-  console.log(`✓ Promoted to admin: ${email} (${user.username})`);
-  console.log(`  Secret verified: ${secret.slice(0, 8)}...`);
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: user.id }, data: { isAdmin: true } }),
+    prisma.activityLog.create({
+      data: { adminId: user.id, action: "ADMIN_PROMOTED_CLI", details: "Promoted through approved administrator allowlist" },
+    }),
+  ]);
+  console.log(`Promoted to administrator: ${email} (${user.username})`);
 }
 
 main()
-  .catch((e) => {
-    console.error(e);
+  .catch((error) => {
+    console.error("Administrator promotion failed:", error instanceof Error ? error.message : "Unknown error");
     process.exit(1);
   })
   .finally(() => prisma.$disconnect());
