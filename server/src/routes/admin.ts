@@ -17,6 +17,14 @@ function getClientIp(req: AuthRequest): string {
   return (req.ip || (req as any).socket?.remoteAddress || "").replace("::ffff:", "");
 }
 
+function getApprovedAdminEmails(): Set<string> {
+  const configured = [
+    process.env.ADMIN_EMAIL || "",
+    ...(process.env.ADMIN_EMAILS || "").split(","),
+  ];
+  return new Set(configured.map((email) => email.trim().toLowerCase()).filter(Boolean));
+}
+
 function requireAdmin(req: AuthRequest, res: Response, next: Function) {
   if (!req.userId) {
     return res.status(401).json({ error: "Not authenticated" });
@@ -54,9 +62,9 @@ function requireAdmin(req: AuthRequest, res: Response, next: Function) {
 router.post("/verify", authenticate, authLimiter, throttlePin(() => "admin-verify", 10), async (req: AuthRequest, res: Response) => {
   try {
     const secret = req.headers["x-admin-secret"] as string;
-    const adminEmail = process.env.ADMIN_EMAIL;
     const adminSecret = process.env.ADMIN_SECRET;
-    if (!adminSecret || !adminEmail) {
+    const approvedEmails = getApprovedAdminEmails();
+    if (!adminSecret || approvedEmails.size === 0) {
       return res.status(403).json({ error: "Admin not configured" });
     }
     // Constant-time compare: plain === leaks prefix info to timing attacks.
@@ -65,7 +73,7 @@ router.post("/verify", authenticate, authLimiter, throttlePin(() => "admin-verif
     const match = a.length === b.length && crypto.timingSafeEqual(a, b);
     if (!match) {
       await prisma.activityLog.create({
-        data: { adminId: req.userId!, action: "ADMIN_VERIFY_FAILED", details: `Failed admin verify attempt` },
+        data: { adminId: req.userId!, action: "ADMIN_VERIFY_FAILED", details: "Failed admin verify attempt" },
       }).catch(() => {});
       return res.status(403).json({ error: "Invalid admin secret" });
     }
@@ -74,8 +82,8 @@ router.post("/verify", authenticate, authLimiter, throttlePin(() => "admin-verif
       select: { id: true, username: true, email: true, isAdmin: true },
     });
     if (!user) return res.status(404).json({ error: "User not found" });
-    if (user.email !== adminEmail) {
-      return res.status(403).json({ error: "Only the designated admin email can be promoted" });
+    if (!approvedEmails.has(user.email.trim().toLowerCase())) {
+      return res.status(403).json({ error: "This email is not approved for administrator access" });
     }
     if (!user.isAdmin) {
       await prisma.user.update({ where: { id: user.id }, data: { isAdmin: true } });
@@ -232,9 +240,9 @@ router.put("/users/:id/verify", authenticate, requireAdmin, async (req: AuthRequ
 router.put("/users/:id/admin", authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const requester = await prisma.user.findUnique({ where: { id: req.userId! }, select: { email: true } });
-    const adminEmail = process.env.ADMIN_EMAIL;
-    if (!adminEmail || requester?.email !== adminEmail) {
-      return res.status(403).json({ error: "Only the system owner can manage admins" });
+    const systemOwnerEmail = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+    if (!systemOwnerEmail || requester?.email.trim().toLowerCase() !== systemOwnerEmail) {
+      return res.status(403).json({ error: "Only the system owner can manage administrators" });
     }
     const { isAdmin } = req.body;
     if (isAdmin) {
@@ -249,7 +257,7 @@ router.put("/users/:id/admin", authenticate, requireAdmin, async (req: AuthReque
     await prisma.activityLog.create({
       data: {
         adminId: req.userId!,
-        action: isAdmin ? "GRANT_ADMIN" : "REVOKE_ADMIN",
+        action: "REVOKE_ADMIN",
         targetId: req.params.id,
       },
     });
