@@ -20,7 +20,7 @@
         android:label="Flopram"
         android:icon="@drawable/flopram_logo"
         android:roundIcon="@drawable/flopram_logo"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
         <provider
             android:name="androidx.core.content.FileProvider"

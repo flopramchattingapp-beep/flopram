@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.flopram.nativeapp
 
 import androidx.compose.foundation.background
@@ -59,6 +61,7 @@ private enum class MainTab(val title: String) {
     HOME("Home"),
     BUSINESSES("Discover businesses"),
     CHATS("Chats"),
+    SPACES("Spaces"),
     UPDATES("Updates"),
     CHANNELS("Channels"),
     CALLS("Calls"),
@@ -95,7 +98,8 @@ internal fun FlopramMainShell(
     channelError: String?,
     onMessageDraft: (String) -> Unit,
     onBackFromChat: () -> Unit,
-    onSendMessage: () -> Unit,
+    onSendMessage: (String?) -> Unit,
+    onReloadMessages: () -> Unit,
     onSendAttachment: (Uri) -> Unit,
     onSendVoiceNote: (java.io.File, Int) -> Unit,
     onRetryPending: () -> Unit,
@@ -143,7 +147,11 @@ internal fun FlopramMainShell(
         tab = MainTab.YOU
     }
     val returnHome = {
-        tab = if (tab == MainTab.YOU && previousTab != MainTab.YOU) previousTab else MainTab.HOME
+        tab = when (tab) {
+            MainTab.YOU -> if (previousTab != MainTab.YOU) previousTab else MainTab.HOME
+            MainTab.UPDATES, MainTab.CHANNELS, MainTab.COMMUNITIES -> MainTab.SPACES
+            else -> MainTab.HOME
+        }
     }
 
     Column(
@@ -181,6 +189,14 @@ internal fun FlopramMainShell(
                         },
                         onOpenChat = onOpenChat
                     )
+                    MainTab.SPACES -> SpacesScreen(onSelect = { destination ->
+                        tab = when (destination) {
+                            "updates" -> MainTab.UPDATES
+                            "channels" -> MainTab.CHANNELS
+                            "communities" -> MainTab.COMMUNITIES
+                            else -> MainTab.SPACES
+                        }
+                    })
                     MainTab.BUSINESSES -> BusinessDiscoveryScreen(onSettingsAction = onSettingsAction, onOpenChat = onOpenBusinessChat)
                     MainTab.CHATS -> ChatsScreen(
                         chats = visibleChats,
@@ -251,7 +267,7 @@ internal fun FlopramMainShell(
                 }
             }
             BottomNavigationBar(tab = tab, onSelect = { destination ->
-                if (destination != MainTab.YOU) tab = destination
+                if (destination == MainTab.YOU) openSettings() else tab = destination
             })
         } else {
             ConversationScreen(
@@ -276,6 +292,7 @@ internal fun FlopramMainShell(
                 onDraft = onMessageDraft,
                 onBack = onBackFromChat,
                 onSend = onSendMessage,
+                onReloadMessages = onReloadMessages,
                 onSendAttachment = onSendAttachment,
                 onSendVoiceNote = onSendVoiceNote,
                 onRetryPending = onRetryPending,
@@ -304,7 +321,8 @@ private fun ConversationScreen(
     error: String?,
     onDraft: (String) -> Unit,
     onBack: () -> Unit,
-    onSend: () -> Unit,
+    onSend: (String?) -> Unit,
+    onReloadMessages: () -> Unit,
     onSendAttachment: (Uri) -> Unit,
     onSendVoiceNote: (java.io.File, Int) -> Unit,
     onRetryPending: () -> Unit,
@@ -371,6 +389,55 @@ private fun ConversationScreen(
     DisposableEffect(Unit) { onDispose { runCatching { recorder?.stop() }; runCatching { recorder?.release() }; recordFile?.delete() } }
     var showProfilePreview by remember(chat.id) { mutableStateOf(false) }
     var showConversationOptions by remember(chat.id) { mutableStateOf(false) }
+    var actionMessage by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
+    var replyTo by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
+    var confirmDeleteEveryone by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
+    var actionStatus by remember(chat.id) { mutableStateOf<String?>(null) }
+    var suggestions by remember(chat.id) { mutableStateOf<List<String>>(emptyList()) }
+    var suggesting by remember(chat.id) { mutableStateOf(false) }
+    val actionScope = rememberCoroutineScope()
+
+    fun reactTo(message: NativeMessage, emoji: String) {
+        actionScope.launch {
+            try {
+                MessageActionsApi.react(context, message.id, emoji)
+                actionStatus = null
+                onReloadMessages()
+            } catch (e: Exception) {
+                actionStatus = e.message ?: "Reaction failed."
+            }
+        }
+    }
+
+    fun deleteMessage(message: NativeMessage, forEveryone: Boolean) {
+        actionScope.launch {
+            try {
+                MessageActionsApi.delete(context, message.id, forEveryone)
+                actionStatus = null
+                onReloadMessages()
+            } catch (e: Exception) {
+                actionStatus = e.message ?: "The message could not be deleted."
+            }
+        }
+    }
+
+    fun loadSuggestions() {
+        if (messages.isEmpty() || suggesting) return
+        suggesting = true
+        actionScope.launch {
+            try {
+                suggestions = MessageActionsApi.suggest(
+                    context,
+                    messages.takeLast(6).map { it.sender to it.text }
+                )
+                actionStatus = null
+            } catch (e: Exception) {
+                actionStatus = e.message ?: "Smart replies are unavailable right now."
+            } finally {
+                suggesting = false
+            }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -470,6 +537,9 @@ private fun ConversationScreen(
                 title = { Text("Conversation options") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { showConversationOptions = false; loadSuggestions() }) {
+                            Text("Suggest smart replies")
+                        }
                         TextButton(onClick = { showConversationOptions = false; showProfilePreview = true }) {
                             Text(if (chat.isGroup) "Group information" else "View profile")
                         }
@@ -496,6 +566,7 @@ private fun ConversationScreen(
             )
         }
         error?.let { Text(it, color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
+        actionStatus?.let { Text(it, color = FlopramPalette.warning, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -515,9 +586,35 @@ private fun ConversationScreen(
                     Column(
                         Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp))
                             .background(if (mine) Color(0xFF174C83) else Color(0xFF151F31))
+                            .combinedClickable(
+                                onClick = {},
+                                onLongClick = { actionMessage = message }
+                            )
                             .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         if (!mine && chat.isGroup) Text(message.sender, color = FlopramPalette.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        if (message.replyToId != null) {
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0x33000000))
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    message.replyToSender ?: "Reply",
+                                    color = FlopramPalette.accent,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    message.replyToText ?: "Original message",
+                                    color = FlopramPalette.textSecondary,
+                                    fontSize = 11.sp,
+                                    maxLines = 2
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                        }
                         when {
                             mediaUrl != null && message.type.equals("image", true) -> {
                                 AsyncImage(
@@ -568,6 +665,11 @@ private fun ConversationScreen(
                             else -> Text("Unsupported attachment", color = Color.White, fontSize = 13.sp)
                         }
                         Text(message.time, color = Color(0xFFB8C8DD), fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
+                        MessageReactionsRow(
+                            message = message,
+                            accountId = account.id,
+                            onReact = { emoji -> reactTo(message, emoji) }
+                        )
                     }
                 }
             }
@@ -583,6 +685,54 @@ private fun ConversationScreen(
         }
         if (pendingMessages.isNotEmpty()) {
             TextButton(onClick = onRetryPending, modifier = Modifier.align(Alignment.End)) { Text("Retry pending messages") }
+        }
+        if (suggesting) {
+            Text(
+                "Suggesting replies…",
+                color = FlopramPalette.textSecondary,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
+            )
+        }
+        if (suggestions.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                suggestions.forEach { suggestion ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = FlopramPalette.elevatedSurface,
+                        modifier = Modifier.clickable {
+                            onDraft(suggestion)
+                            suggestions = emptyList()
+                        }
+                    ) {
+                        Text(
+                            suggestion,
+                            color = FlopramPalette.textPrimary,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+        replyTo?.let { reply ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Replying to ${reply.sender}", color = FlopramPalette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(reply.text, color = FlopramPalette.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = { replyTo = null }) {
+                    Icon(Icons.Filled.Close, contentDescription = "Cancel reply", tint = FlopramPalette.textSecondary)
+                }
+            }
         }
         recordError?.let { Text(it, color = FlopramPalette.danger, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
         Row(
@@ -619,7 +769,7 @@ private fun ConversationScreen(
                     else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
                 }, enabled = !busy, modifier = Modifier.size(50.dp).clip(CircleShape).background(FlopramPalette.primary)) { Icon(Icons.Filled.Mic, contentDescription = "Record voice note", tint = Color.White) }
             } else {
-                IconButton(onClick = onSend, enabled = draft.isNotBlank() && !busy, modifier = Modifier.size(50.dp).clip(CircleShape).background(FlopramPalette.primary)) {
+                IconButton(onClick = { onSend(replyTo?.id); replyTo = null }, enabled = draft.isNotBlank() && !busy, modifier = Modifier.size(50.dp).clip(CircleShape).background(FlopramPalette.primary)) {
                     if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                     else Icon(Icons.Filled.Send, contentDescription = "Send message", tint = Color.White)
                 }
@@ -633,6 +783,45 @@ private fun ConversationScreen(
                     TextButton(onClick = { showAttachmentOptions = false; attachmentPicker.launch("*/*") }) { Text("File") }
                     TextButton(onClick = { showAttachmentOptions = false; if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording() else microphonePermission.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Voice note") }
                 } }, confirmButton = { TextButton(onClick = { showAttachmentOptions = false }) { Text("Close") } })
+        }
+        actionMessage?.let { message ->
+            MessageActionsDialog(
+                message = message,
+                accountId = account.id,
+                onDismiss = { actionMessage = null },
+                onReact = { emoji ->
+                    reactTo(message, emoji)
+                    actionMessage = null
+                },
+                onReply = {
+                    replyTo = message
+                    actionMessage = null
+                },
+                onDeleteForMe = {
+                    deleteMessage(message, forEveryone = false)
+                    actionMessage = null
+                },
+                onDeleteForEveryone = {
+                    actionMessage = null
+                    confirmDeleteEveryone = message
+                }
+            )
+        }
+        confirmDeleteEveryone?.let { message ->
+            AlertDialog(
+                onDismissRequest = { confirmDeleteEveryone = null },
+                title = { Text("Delete for everyone?") },
+                text = { Text("This removes the message for every member of this chat and cannot be undone.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmDeleteEveryone = null
+                        deleteMessage(message, forEveryone = true)
+                    }) { Text("Delete", color = FlopramPalette.danger) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDeleteEveryone = null }) { Text("Cancel") }
+                }
+            )
         }
     }
 }
@@ -4551,13 +4740,17 @@ private fun ProfileRow(
 @Composable
 private fun BottomNavigationBar(tab: MainTab, onSelect: (MainTab) -> Unit) {
     val items = listOf(
+        Triple(MainTab.HOME, Icons.Filled.Home, "Home"),
         Triple(MainTab.CHATS, Icons.Filled.ChatBubbleOutline, "Chats"),
-        Triple(MainTab.UPDATES, Icons.Filled.Circle, "Updates"),
-        Triple(MainTab.CHANNELS, Icons.Filled.GridView, "Channels"),
-        Triple(MainTab.CALLS, Icons.Filled.Call, "Calls"),
-        Triple(MainTab.COMMUNITIES, Icons.Filled.Groups, "Communities"),
-        Triple(MainTab.AI, Icons.Filled.AutoAwesome, "AI")
+        Triple(MainTab.SPACES, Icons.Filled.GridView, "Spaces"),
+        Triple(MainTab.YOU, Icons.Filled.Person, "You")
     )
+    val selectedTab = when (tab) {
+        MainTab.UPDATES, MainTab.CHANNELS, MainTab.COMMUNITIES -> MainTab.SPACES
+        MainTab.CALLS, MainTab.AI, MainTab.BUSINESSES -> MainTab.HOME
+        MainTab.GHOST -> MainTab.YOU
+        else -> tab
+    }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
             .clip(RoundedCornerShape(30.dp))
@@ -4568,7 +4761,7 @@ private fun BottomNavigationBar(tab: MainTab, onSelect: (MainTab) -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         items.forEach { (destination, icon, label) ->
-            val selected = tab == destination
+            val selected = selectedTab == destination
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                     .clickable { onSelect(destination) }

@@ -160,7 +160,13 @@ internal data class NativeMessage(
     val fileUrl: String? = null,
     val fileName: String? = null,
     val fileSize: Long? = null,
-    val duration: Int? = null
+    val duration: Int? = null,
+    val senderId: String? = null,
+    val reactions: Map<String, String> = emptyMap(),
+    val replyToId: String? = null,
+    val replyToText: String? = null,
+    val replyToSender: String? = null,
+    val edited: Boolean = false
 )
 
 internal fun secureSessionPreferences(context: Context) =
@@ -605,9 +611,10 @@ private class FlopramApi {
             sendAttachmentFile(token, chatId, temp, mime)
         } finally { temp.delete() }
     }
-    suspend fun sendMessage(token: String, chatId: String, text: String): JSONObject = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("text", text).put("type", "text")
-            .toString().toRequestBody("application/json".toMediaType())
+    suspend fun sendMessage(token: String, chatId: String, text: String, replyToId: String? = null): JSONObject = withContext(Dispatchers.IO) {
+        val payload = JSONObject().put("text", text).put("type", "text")
+        if (replyToId != null) payload.put("replyToId", replyToId)
+        val body = payload.toString().toRequestBody("application/json".toMediaType())
         val request = Request.Builder().url(BuildConfig.API_BASE_URL + "messages/$chatId")
             .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
             .post(body).build()
@@ -1093,7 +1100,7 @@ private fun FlopramNativeApp() {
                     channelError = channelError,
                     onMessageDraft = { messageDraft = it },
                     onBackFromChat = { selectedChat = null; chatError = null },
-                    onSendMessage = {
+                    onSendMessage = { replyToId ->
                         val currentChat = selectedChat
                         val textToSend = messageDraft.trim()
                         val token = sessionPrefs.getString("access_token", null)
@@ -1107,7 +1114,7 @@ private fun FlopramNativeApp() {
                                 busy = true
                                 scope.launch {
                                     try {
-                                        api.sendMessage(token, currentChat.id, textToSend)
+                                        api.sendMessage(token, currentChat.id, textToSend, replyToId)
                                         val fresh = api.getMessages(token, currentChat.id)
                                         offlineStore.cacheMessages(currentChat.id, fresh)
                                         messages = parseMessages(fresh)
@@ -1116,6 +1123,22 @@ private fun FlopramNativeApp() {
                                     } catch (e: Exception) {
                                         chatError = e.message ?: "Message could not be sent."
                                     } finally { busy = false }
+                                }
+                            }
+                        }
+                    },
+                    onReloadMessages = {
+                        val currentChat = selectedChat
+                        val token = sessionPrefs.getString("access_token", null)
+                        if (currentChat != null && token != null) {
+                            scope.launch {
+                                try {
+                                    val fresh = api.getMessages(token, currentChat.id)
+                                    offlineStore.cacheMessages(currentChat.id, fresh)
+                                    messages = parseMessages(fresh)
+                                    chatError = null
+                                } catch (e: Exception) {
+                                    chatError = e.message ?: "Messages could not be refreshed."
                                 }
                             }
                         }
@@ -1996,6 +2019,19 @@ private fun parseMessages(array: JSONArray): List<NativeMessage> = buildList {
         val item = array.optJSONObject(i) ?: continue
         val sender = item.optJSONObject("sender")
         val text = item.optString("text").ifBlank { "[Attachment]" }
+        val replyTo = item.optJSONObject("replyTo")
+        val reactions = buildMap {
+            val raw = item.opt("reactions")
+            val objectValue = when (raw) {
+                is JSONObject -> raw
+                is String -> runCatching { JSONObject(raw) }.getOrNull()
+                else -> null
+            }
+            objectValue?.keys()?.forEach { userId ->
+                val emoji = objectValue.optString(userId)
+                if (emoji.isNotBlank()) put(userId, emoji)
+            }
+        }
         add(NativeMessage(
             id = item.optString("id", "cached-$i"),
             text = text,
@@ -2005,7 +2041,13 @@ private fun parseMessages(array: JSONArray): List<NativeMessage> = buildList {
             fileUrl = item.optString("fileUrl").takeIf { it.isNotBlank() && it != "null" },
             fileName = item.optString("fileName").takeIf { it.isNotBlank() && it != "null" },
             fileSize = if (item.isNull("fileSize")) null else item.optLong("fileSize"),
-            duration = if (item.isNull("duration")) null else item.optInt("duration")
+            duration = if (item.isNull("duration")) null else item.optInt("duration"),
+            senderId = sender?.optString("id")?.takeIf { it.isNotBlank() },
+            reactions = reactions,
+            replyToId = replyTo?.optString("id")?.takeIf { it.isNotBlank() },
+            replyToText = replyTo?.optString("text")?.takeIf { it.isNotBlank() && it != "null" },
+            replyToSender = replyTo?.optJSONObject("sender")?.optString("username")?.takeIf { it.isNotBlank() },
+            edited = item.optBoolean("edited", false) || item.optInt("editCount", 0) > 0
         ))
     }
 }

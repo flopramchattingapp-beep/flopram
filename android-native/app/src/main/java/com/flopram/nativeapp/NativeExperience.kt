@@ -17,6 +17,7 @@ internal object FlopramPalette {
     val background = Color(0xFF070B14)
     val surface = Color(0xFF101827)
     val elevatedSurface = Color(0xFF172338)
+    val surfaceElevated get() = elevatedSurface
     var primary by mutableStateOf(Color(0xFF3985FF))
     var accent by mutableStateOf(Color(0xFF25C7D9))
     val textPrimary = Color(0xFFF5F7FC)
@@ -24,6 +25,7 @@ internal object FlopramPalette {
     val divider = Color(0x263A5273)
     val danger = Color(0xFFFF4965)
     val success = Color(0xFF28C994)
+    val warning = Color(0xFFF5A623)
 }
 
 internal object NativeLauncherIconPreferences {
