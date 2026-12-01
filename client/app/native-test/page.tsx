@@ -20,7 +20,7 @@ export default function NativeTestDownloadPage() {
           <p className="text-sm font-medium">Latest available preview</p>
           <p className="mt-1 text-xs text-white/45">
             The download, version and checksum below are replaced when a new native preview build
-            passes CI.
+            is verified and published.
           </p>
           <a
             href="/downloads/native/Flopram-native-Android-preview.apk"

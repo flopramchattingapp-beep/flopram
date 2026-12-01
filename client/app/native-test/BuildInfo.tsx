@@ -69,7 +69,7 @@ export default function NativeBuildInfo() {
     return (
       <p className="mt-4 text-xs leading-5 text-white/40">
         Build metadata is temporarily unavailable. The download above still points at the latest
-        build that passed CI.
+        verified build.
       </p>
     );
   }
@@ -82,7 +82,7 @@ export default function NativeBuildInfo() {
     ["Version", info.version ? `${info.version} (${info.versionCode ?? "?"})` : null],
     ["Built", formatBuiltAt(info.builtAt)],
     ["Package", info.package || null],
-    ["Source commit", info.commit ? info.commit.slice(0, 12) : null],
+    ["Source commit", (info.sourceCommit || info.commit) ? (info.sourceCommit || info.commit).slice(0, 12) : null],
   ];
 
   return (

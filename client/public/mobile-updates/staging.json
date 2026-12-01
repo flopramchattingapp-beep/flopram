@@ -1,9 +1,9 @@
 {
   "channel": "staging",
-  "version": "4.2.97",
-  "versionCode": 50097,
+  "version": "4.3.0",
+  "versionCode": 50100,
   "apkUrl": "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk",
-  "sha256": "5a5841c9718589137d7e6a623536d414e0714eb96d17f1036cd1c27d31518bf0",
-  "notes": "Verified native Android test build. Install over an existing Flopram app only when Android confirms the production signing certificate.",
-  "publishedAt": "2026-12-01T10:10:21Z"
+  "sha256": "ed46739b435cf201c8c470ace8fc128a3c58faaba141e38a1a337253243b9688",
+  "notes": "Flopram 4.3.0: Home/Chats/Spaces/You navigation, message reactions, replies and deletion, smart replies, photo/video/file and voice-note sharing, plus Ghost Mode under Settings -> Advanced & Diagnostics -> Labs. Signed with the Flopram production certificate.",
+  "publishedAt": "2026-12-01T10:10:07Z"
 }
