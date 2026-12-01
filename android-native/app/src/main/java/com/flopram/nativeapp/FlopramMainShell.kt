@@ -143,7 +143,9 @@ internal fun FlopramMainShell(
     }
 
     val openSettings = {
-        if (tab != MainTab.YOU) previousTab = tab
+        if (tab != MainTab.YOU) {
+            previousTab = if (tab == MainTab.GHOST) MainTab.HOME else tab
+        }
         tab = MainTab.YOU
     }
     val returnHome = {
@@ -260,10 +262,16 @@ internal fun FlopramMainShell(
                     )
                     MainTab.AI -> AiToolsScreen(onAction = onSettingsAction)
                     MainTab.GHOST -> GhostModeScreen(
-                        onBack = { tab = MainTab.HOME },
+                        onBack = { tab = MainTab.YOU },
                         onAction = onSettingsAction
                     )
-                    MainTab.YOU -> ProfileScreen(account, onSignOut, onUpdatePrivacy, onSettingsAction)
+                    MainTab.YOU -> ProfileScreen(
+                        account = account,
+                        onSignOut = onSignOut,
+                        onUpdatePrivacy = onUpdatePrivacy,
+                        onSettingsAction = onSettingsAction,
+                        onOpenGhostMode = { tab = MainTab.GHOST }
+                    )
                 }
             }
             BottomNavigationBar(tab = tab, onSelect = { destination ->
@@ -3388,7 +3396,8 @@ private fun ProfileScreen(
     account: Account,
     onSignOut: () -> Unit,
     onUpdatePrivacy: (JSONObject) -> Unit,
-    onSettingsAction: suspend (String, JSONObject) -> JSONObject
+    onSettingsAction: suspend (String, JSONObject) -> JSONObject,
+    onOpenGhostMode: () -> Unit
 ) {
     var search by remember { mutableStateOf("") }
     var activeSection by remember { mutableStateOf<String?>(null) }
@@ -3403,6 +3412,7 @@ private fun ProfileScreen(
             SettingsSectionItem("Calls", "Ringtone and IP", Icons.Filled.Call, Color(0xFF6BE2B9)),
             SettingsSectionItem("AI", "Smart replies, translate", Icons.Filled.AutoAwesome, Color(0xFF75D3FF)),
             SettingsSectionItem("Payments", "Balance and history", Icons.Filled.CreditCard, Color(0xFFFFD64A)),
+            SettingsSectionItem("Advanced & Diagnostics", "Labs and build details", Icons.Filled.DeveloperMode, Color(0xFFC8A8FF)),
             SettingsSectionItem("Help & Support", "Help and feedback", Icons.Filled.HelpOutline, Color(0xFFB9C3D1))
         )
     }
@@ -3500,6 +3510,11 @@ private fun ProfileScreen(
                 }
             }
         }
+    } else if (activeSection == "Advanced & Diagnostics") {
+        AdvancedDiagnosticsScreen(
+            onBack = { activeSection = null },
+            onOpenGhostMode = onOpenGhostMode
+        )
     } else if (activeSection != "Notifications") {
         SettingsDetailScreen(
             section = activeSection!!,
@@ -3513,6 +3528,103 @@ private fun ProfileScreen(
 
     if (activeSection == "Notifications") {
         NotificationSettingsDialog(onDismiss = { activeSection = null })
+    }
+}
+
+@Composable
+private fun AdvancedDiagnosticsScreen(
+    onBack: () -> Unit,
+    onOpenGhostMode: () -> Unit
+) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(42.dp).clip(CircleShape)
+                    .background(Color(0xFF171C2B))
+                    .border(1.dp, Color(0x2FFFFFFF), CircleShape)
+            ) {
+                Icon(Icons.Filled.ChevronLeft, contentDescription = "Back to Settings", tint = FlopramPalette.textPrimary)
+            }
+            Spacer(Modifier.width(12.dp))
+            Text("Advanced & Diagnostics", color = FlopramPalette.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+        }
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Text("LABS", color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+            }
+            item {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFF111827))
+                        .clickable(onClick = onOpenGhostMode)
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(42.dp).clip(CircleShape).background(Color(0x3325C7D9)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.VisibilityOff, contentDescription = null, tint = FlopramPalette.accent)
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Ghost Mode", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Mask participant names with server-generated aliases for a limited time.",
+                            color = FlopramPalette.textSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Icon(Icons.Filled.ChevronRight, contentDescription = "Open Ghost Mode", tint = FlopramPalette.textSecondary)
+                }
+            }
+            item {
+                Text(
+                    "Ghost Mode is an experimental Labs feature. The server still authenticates accounts, stores messages and can reveal identities. It is not end-to-end encryption and does not guarantee anonymity.",
+                    color = FlopramPalette.textSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
+            }
+            item {
+                Text("DIAGNOSTICS", color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+            }
+            item {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFF111827)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    DiagnosticRow("App version", BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")")
+                    DiagnosticRow("Package", context.packageName)
+                    DiagnosticRow("API", BuildConfig.API_BASE_URL)
+                    DiagnosticRow("Update channel", "Staging, signed")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(
+            value,
+            color = FlopramPalette.textPrimary,
+            fontSize = 11.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.padding(start = 12.dp)
+        )
     }
 }
 
@@ -4059,7 +4171,7 @@ private fun SettingsDetailScreen(
                 "AI" -> item {
                     SettingsInfoCard(
                         "Flopram AI",
-                        "Smart replies and translation belong to the Flopram AI experience. The native AI service connection is not enabled in this build yet."
+                        "Smart replies are available from a conversation's options menu. AI tools open from Home and cover smart replies, message analysis and translation through the signed-in Flopram AI endpoints."
                     )
                 }
                 "Payments" -> item {
@@ -4577,7 +4689,7 @@ private fun NativePrivacySettingsDialog(
                         FilterChip(selected = disappearing == seconds, onClick = { disappearing = seconds }, label = { Text(when (seconds) { 0 -> "Off"; 60 -> "1m"; 300 -> "5m"; 900 -> "15m"; 3600 -> "1h"; else -> "24h" }, fontSize = 10.sp) })
                     }
                 }
-                Text("Ghost Mode is a Labs feature and is not yet implemented in this native build.", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                Text("Ghost Mode is available under Advanced & Diagnostics → Labs, where its server-side behaviour and limits are explained.", color = FlopramPalette.textSecondary, fontSize = 11.sp)
             }
         },
         confirmButton = {
@@ -4848,7 +4960,6 @@ private fun FlopramTopBar(
                 DropdownMenuItem(text = { Text("Calls") }, onClick = { menuExpanded = false; onSelect(MainTab.CALLS) })
                 DropdownMenuItem(text = { Text("Communities") }, onClick = { menuExpanded = false; onSelect(MainTab.COMMUNITIES) })
                 DropdownMenuItem(text = { Text("AI") }, onClick = { menuExpanded = false; onSelect(MainTab.AI) })
-                DropdownMenuItem(text = { Text("Ghost Mode") }, onClick = { menuExpanded = false; onSelect(MainTab.GHOST) })
                 HorizontalDivider()
                 DropdownMenuItem(text = { Text("Settings") }, onClick = { menuExpanded = false; onOpenSettings() })
             }
