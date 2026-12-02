@@ -1,9 +1,9 @@
 {
   "channel": "staging",
-  "version": "4.3.0",
-  "versionCode": 50100,
+  "version": "4.3.1",
+  "versionCode": 50101,
   "apkUrl": "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk",
-  "sha256": "ed46739b435cf201c8c470ace8fc128a3c58faaba141e38a1a337253243b9688",
-  "notes": "Flopram 4.3.0: Home/Chats/Spaces/You navigation, message reactions, replies and deletion, smart replies, photo/video/file and voice-note sharing, plus Ghost Mode under Settings -> Advanced & Diagnostics -> Labs. Signed with the Flopram production certificate.",
-  "publishedAt": "2026-12-01T10:10:07Z"
+  "sha256": "6f3e3a216db33954a42ce50e24f20624bf8105f8a02ff85f34c03f11c3932998",
+  "notes": "Flopram 4.3.1: OLED surfaces, blue accents and filters, tighter chat rows, header search, green presence and a truthful encryption notice. Navigation remains Home, Chats, Spaces, You; Ghost Mode stays in Settings -> Labs. Signed with the Flopram production certificate.",
+  "publishedAt": "2026-12-02T13:46:12Z"
 }

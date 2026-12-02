@@ -1,6 +1,5 @@
-Permanent navigation is Home, Chats, Spaces and You. Spaces contains Updates, Channels and Communities; the AI assistant, calls and Labs stay contextual instead of occupying the bottom bar.
-Chats support text, photo, video, file and recorded voice-note sending, replies, reactions, edit state, delete-for-me, delete-for-everyone with confirmation, and server-generated smart replies.
-Communities, channels and status updates use the production APIs. Labs contains Ghost Mode with server-generated aliases and permanent reveal.
-Voice and video calls use native WebRTC with a foreground service, incoming-call notifications and an Answer deep link. Live call quality still needs testing on real devices.
-Message notifications support inline reply, mark read and deep links. Delivery runs through an authenticated foreground service while the app process is alive; true killed-app delivery still needs Firebase Cloud Messaging credentials.
-Signed with the production-compatible Flopram certificate and upgrade-compatible with the stable 3.8.2 release. This is a test build: it has not been exercised on a physical device or emulator by the build machine.
+Flopram 4.3.1 applies the compatible part of the UI review: OLED black surfaces with #16181D hairline cards, #1D63FF accent and selected filters, a fading edge on the chat filter row, tighter chat rows with timestamps and unread badges, a search action in the header, more room around conversation call and overflow actions, green presence dots, and a clear "not end-to-end encrypted" notice.
+Permanent navigation is still Home, Chats, Spaces and You. Spaces contains Updates, Channels and Communities; AI, calls and Ghost Mode stay contextual. Ghost Mode remains under Settings -> Advanced & Diagnostics -> Labs.
+Chats support text, photo, video, file and recorded voice-note sending, replies, reactions, delete-for-me and delete-for-everyone, plus server-generated smart replies.
+Voice and video calling uses native WebRTC with a foreground service and incoming-call notifications. Live call quality still needs testing on real devices.
+Signed with the production Flopram certificate and upgrade-compatible with the stable 3.8.2 release. This test build has not been exercised on a physical device or emulator by the build machine.
