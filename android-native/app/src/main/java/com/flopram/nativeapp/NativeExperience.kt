@@ -14,17 +14,17 @@ import androidx.compose.ui.graphics.Color
  * A screen must not claim an action succeeded until its repository reports success.
  */
 internal object FlopramPalette {
-    val background = Color(0xFF070B14)
-    val surface = Color(0xFF101827)
-    val elevatedSurface = Color(0xFF172338)
+    val background = Color(0xFF000000)
+    val surface = Color(0xFF0A0A0C)
+    val elevatedSurface = Color(0xFF16181D)
     val surfaceElevated get() = elevatedSurface
-    var primary by mutableStateOf(Color(0xFF3985FF))
-    var accent by mutableStateOf(Color(0xFF25C7D9))
-    val textPrimary = Color(0xFFF5F7FC)
-    val textSecondary = Color(0xFF9AAAC2)
-    val divider = Color(0x263A5273)
+    var primary by mutableStateOf(Color(0xFF1D63FF))
+    var accent by mutableStateOf(Color(0xFF1D63FF))
+    val textPrimary = Color(0xFFFFFFFF)
+    val textSecondary = Color(0xFF8E929B)
+    val divider = Color(0x1FFFFFFF)
     val danger = Color(0xFFFF4965)
-    val success = Color(0xFF28C994)
+    val success = Color(0xFF22C55E)
     val warning = Color(0xFFF5A623)
 }
 
@@ -57,10 +57,10 @@ internal object NativeLauncherIconPreferences {
 internal object NativeAppearancePreferences {
     private const val PREFS = "flopram_appearance"
     private const val KEY_ACCENT = "accent_color"
-    const val DEFAULT_ACCENT = "#3985FF"
+    const val DEFAULT_ACCENT = "#1D63FF"
     val accents = listOf(
         "Green" to "#059669",
-        "Blue" to "#2F7BFF",
+        "Blue" to "#1D63FF",
         "Purple" to "#9333EA",
         "Red" to "#DC2626",
         "Orange" to "#EA580C",
@@ -76,7 +76,9 @@ internal object NativeAppearancePreferences {
             .getString(KEY_ACCENT, DEFAULT_ACCENT) ?: DEFAULT_ACCENT
 
     fun load(context: Context) {
-        apply(selectedAccent(context))
+        val stored = selectedAccent(context)
+        val legacyDefault = stored.equals("#3985FF", ignoreCase = true) || stored.equals("#2F7BFF", ignoreCase = true)
+        apply(if (legacyDefault) DEFAULT_ACCENT else stored)
     }
 
     fun setAccent(context: Context, hex: String) {
@@ -88,7 +90,7 @@ internal object NativeAppearancePreferences {
     }
 
     private fun apply(hex: String) {
-        val parsed = runCatching { Color(AndroidColor.parseColor(hex)) }.getOrDefault(Color(0xFF3985FF))
+        val parsed = runCatching { Color(AndroidColor.parseColor(hex)) }.getOrDefault(Color(0xFF1D63FF))
         FlopramPalette.primary = parsed
         FlopramPalette.accent = parsed
     }

@@ -2,6 +2,7 @@
 
 package com.flopram.nativeapp
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -157,11 +159,7 @@ internal fun FlopramMainShell(
     }
 
     Column(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(
-                listOf(Color(0xFF0B1427), Color(0xFF050811), Color(0xFF03050A))
-            )
-        )
+        Modifier.fillMaxSize().background(FlopramPalette.background)
     ) {
         if (selectedChat == null) {
             FlopramTopBar(
@@ -448,42 +446,72 @@ private fun ConversationScreen(
     }
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
-            Box(Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))).clickable { showProfilePreview = true }, contentAlignment = Alignment.Center) {
-                Text(chat.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
-                if (!peerAvatar.isNullOrBlank()) {
-                    AsyncImage(
-                        model = absoluteMediaUrl(peerAvatar),
-                        contentDescription = "Profile picture",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().clip(CircleShape)
+            Box {
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))).clickable { showProfilePreview = true }, contentAlignment = Alignment.Center) {
+                    Text(chat.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                    if (!peerAvatar.isNullOrBlank()) {
+                        AsyncImage(
+                            model = absoluteMediaUrl(peerAvatar),
+                            contentDescription = "Profile picture",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(CircleShape)
+                        )
+                    }
+                }
+                if (peer?.online == true) {
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).size(12.dp).clip(CircleShape)
+                            .background(FlopramPalette.success)
+                            .border(2.dp, FlopramPalette.background, CircleShape)
                     )
                 }
             }
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(chat.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { showProfilePreview = true })
+                Text(chat.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { showProfilePreview = true })
                 Text(
                     when {
                         chat.isGroup -> "Group conversation"
+                        peer?.online == true -> "Online"
                         chat.peerId != null -> "Tap to call"
                         else -> "Conversation"
                     },
-                    color = FlopramPalette.textSecondary,
+                    color = if (peer?.online == true) FlopramPalette.success else FlopramPalette.textSecondary,
                     fontSize = 12.sp
                 )
             }
-            if (!chat.isGroup && chat.peerId != null) {
-                IconButton(onClick = { onStartCall(CallMediaType.VOICE) }) {
-                    Icon(Icons.Filled.Call, contentDescription = "Voice call", tint = FlopramPalette.accent)
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!chat.isGroup && chat.peerId != null) {
+                    IconButton(onClick = { onStartCall(CallMediaType.VOICE) }) {
+                        Icon(Icons.Filled.Call, contentDescription = "Voice call", tint = FlopramPalette.primary)
+                    }
+                    IconButton(onClick = { onStartCall(CallMediaType.VIDEO) }) {
+                        Icon(Icons.Filled.Videocam, contentDescription = "Video call", tint = FlopramPalette.primary)
+                    }
+                    Spacer(Modifier.width(4.dp))
                 }
-                IconButton(onClick = { onStartCall(CallMediaType.VIDEO) }) {
-                    Icon(Icons.Filled.Videocam, contentDescription = "Video call", tint = FlopramPalette.accent)
-                }
+                IconButton(onClick = { showConversationOptions = true }) { Icon(Icons.Filled.MoreHoriz, contentDescription = "Conversation options", tint = FlopramPalette.textSecondary) }
             }
-            IconButton(onClick = { showConversationOptions = true }) { Icon(Icons.Filled.MoreHoriz, contentDescription = "Conversation options", tint = FlopramPalette.textSecondary) }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(FlopramPalette.elevatedSurface)
+                .border(1.dp, FlopramPalette.divider, RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Outlined.LockOpen, contentDescription = null, tint = FlopramPalette.warning, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Not end-to-end encrypted. Messages are protected in transit only.",
+                color = FlopramPalette.textSecondary,
+                fontSize = 11.sp
+            )
         }
         if (showProfilePreview) {
             AlertDialog(
@@ -590,10 +618,12 @@ private fun ConversationScreen(
             items(messages, key = { it.id }) { message ->
                 val mine = message.sender.equals(account.username, ignoreCase = true)
                 val mediaUrl = message.fileUrl
+                val bubbleShape = if (mine) RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp) else RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                     Column(
-                        Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp))
-                            .background(if (mine) Color(0xFF174C83) else Color(0xFF151F31))
+                        Modifier.widthIn(max = 300.dp).clip(bubbleShape)
+                            .background(if (mine) FlopramPalette.primary else FlopramPalette.elevatedSurface)
+                            .border(1.dp, if (mine) Color.Transparent else FlopramPalette.divider, bubbleShape)
                             .combinedClickable(
                                 onClick = {},
                                 onLongClick = { actionMessage = message }
@@ -672,7 +702,7 @@ private fun ConversationScreen(
                             }
                             else -> Text("Unsupported attachment", color = Color.White, fontSize = 13.sp)
                         }
-                        Text(message.time, color = Color(0xFFB8C8DD), fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
+                        Text(message.time, color = FlopramPalette.textSecondary, fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
                         MessageReactionsRow(
                             message = message,
                             accountId = account.id,
@@ -911,17 +941,12 @@ private fun HomeScreen(
         }
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF102542)),
-                shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.cardColors(containerColor = FlopramPalette.elevatedSurface),
+                shape = RoundedCornerShape(26.dp),
+                border = BorderStroke(1.dp, FlopramPalette.divider),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    Modifier.background(
-                        Brush.linearGradient(
-                            listOf(Color(0xFF142A4D), Color(0xFF101D32), Color(0xFF10353B))
-                        )
-                    ).padding(20.dp)
-                ) {
+                Column(Modifier.padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -942,16 +967,18 @@ private fun HomeScreen(
                         }
                         Box(
                             Modifier.size(58.dp).clip(RoundedCornerShape(19.dp))
-                                .background(Color(0x332D91FF)),
+                                .background(Color(0x1F1D63FF)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(29.dp))
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = FlopramPalette.primary, modifier = Modifier.size(29.dp))
                         }
                     }
                     Spacer(Modifier.height(20.dp))
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                            .background(Color(0x33101827)).padding(vertical = 14.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                            .background(FlopramPalette.surface)
+                            .border(1.dp, FlopramPalette.divider, RoundedCornerShape(18.dp))
+                            .padding(vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -985,7 +1012,7 @@ private fun HomeScreen(
                             Box(
                                 Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape)
                                     .background(FlopramPalette.primary)
-                                    .border(2.dp, Color(0xFF0B1427), CircleShape),
+                                    .border(2.dp, FlopramPalette.background, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Filled.Add, contentDescription = "Add status", tint = Color.White, modifier = Modifier.size(16.dp))
@@ -1028,8 +1055,9 @@ private fun HomeScreen(
                     Text("CONTINUE", color = FlopramPalette.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                     continueChats.forEach { chat ->
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                .background(Color(0x66101827))
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                .background(FlopramPalette.elevatedSurface)
+                                .border(1.dp, FlopramPalette.divider, RoundedCornerShape(16.dp))
                                 .clickable { onOpenChat(chat) }
                                 .padding(horizontal = 13.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1067,11 +1095,14 @@ private fun HomeMetric(icon: androidx.compose.ui.graphics.vector.ImageVector, va
 @Composable
 private fun HomeAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(22.dp)).background(Color(0xFF111723)).clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 6.dp),
+        modifier.clip(RoundedCornerShape(20.dp))
+            .background(FlopramPalette.elevatedSurface)
+            .border(1.dp, FlopramPalette.divider, RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(17.dp)).background(Color(0xFF173A55)), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(Color(0x1F1D63FF)), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = FlopramPalette.primary, modifier = Modifier.size(23.dp))
         }
         Spacer(Modifier.height(8.dp))
         Text(label, color = FlopramPalette.textSecondary, fontSize = 11.sp, maxLines = 1)
@@ -1203,20 +1234,31 @@ private fun ChatsScreen(
             )
             IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh chats", tint = FlopramPalette.textSecondary) }
         }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            filters.forEach { label ->
-                FilterChip(
-                    selected = filter == label,
-                    onClick = { onFilter(label) },
-                    label = { Text(label) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Color.White,
-                        selectedLabelColor = Color(0xFF101522),
-                        labelColor = FlopramPalette.textSecondary
+        val filterScroll = rememberScrollState()
+        Box(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(filterScroll).padding(horizontal = 18.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                filters.forEach { label ->
+                    FilterChip(
+                        selected = filter == label,
+                        onClick = { onFilter(label) },
+                        shape = RoundedCornerShape(20.dp),
+                        label = { Text(label, fontSize = 13.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = FlopramPalette.elevatedSurface,
+                            labelColor = FlopramPalette.textSecondary,
+                            selectedContainerColor = FlopramPalette.primary,
+                            selectedLabelColor = Color.White
+                        )
                     )
+                }
+            }
+            if (filterScroll.canScrollForward) {
+                Box(
+                    Modifier.align(Alignment.CenterEnd).width(36.dp).height(44.dp)
+                        .background(Brush.horizontalGradient(listOf(Color.Transparent, FlopramPalette.background)))
                 )
             }
         }
@@ -1234,19 +1276,20 @@ private fun ChatsScreen(
                 }
             }
         } else {
-            LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(chats, key = { it.id }) { chat ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                            .background(Brush.horizontalGradient(listOf(Color(0xFF111A2B), Color(0xFF0C1422))))
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                            .background(FlopramPalette.elevatedSurface)
+                            .border(1.dp, FlopramPalette.divider, RoundedCornerShape(20.dp))
                             .combinedClickable(
                                 onClick = { onOpenChat(chat) },
                                 onLongClick = { actionChat = chat; actionError = null }
-                            ).padding(16.dp),
+                            ).padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(Modifier.size(54.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF2469E8), Color(0xFF24B8CB)))), contentAlignment = Alignment.Center) {
-                            Text(chat.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF1D63FF), Color(0xFF3B82F6)))), contentAlignment = Alignment.Center) {
+                            Text(chat.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                             if (!chat.avatar.isNullOrBlank()) {
                                 AsyncImage(
                                     model = absoluteMediaUrl(chat.avatar),
@@ -1256,13 +1299,38 @@ private fun ChatsScreen(
                                 )
                             }
                         }
-                        Spacer(Modifier.width(14.dp))
+                        Spacer(Modifier.width(13.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(chat.title, color = FlopramPalette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(4.dp))
-                            Text(chat.preview.ifBlank { "No messages yet" }, color = FlopramPalette.textSecondary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(chat.title, color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(
+                                    chatTimestamp(chat.updatedAt),
+                                    color = if (chat.unreadCount > 0) FlopramPalette.primary else FlopramPalette.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (chat.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                            }
+                            Spacer(Modifier.height(3.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    chat.preview.ifBlank { "No messages yet" },
+                                    color = if (chat.unreadCount > 0) FlopramPalette.textPrimary else FlopramPalette.textSecondary,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (chat.unreadCount > 0) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Box(
+                                        Modifier.size(20.dp).clip(CircleShape).background(FlopramPalette.primary),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(if (chat.unreadCount > 9) "9+" else chat.unreadCount.toString(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
                         }
-                        Icon(Icons.Filled.ChevronRight, contentDescription = "Open conversation", tint = FlopramPalette.textSecondary)
                     }
                 }
             }
@@ -4849,14 +4917,22 @@ private fun ProfileRow(
     }
 }
 
+private fun chatTimestamp(value: String): String {
+    if (value.isBlank()) return ""
+    return runCatching {
+        val zone = java.time.ZoneId.systemDefault()
+        val dateTime = java.time.Instant.parse(value).atZone(zone)
+        val now = java.time.ZonedDateTime.now(zone)
+        when {
+            dateTime.toLocalDate() == now.toLocalDate() -> dateTime.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+            dateTime.year == now.year -> dateTime.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
+            else -> dateTime.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yy"))
+        }
+    }.getOrDefault("")
+}
+
 @Composable
 private fun BottomNavigationBar(tab: MainTab, onSelect: (MainTab) -> Unit) {
-    val items = listOf(
-        Triple(MainTab.HOME, Icons.Filled.Home, "Home"),
-        Triple(MainTab.CHATS, Icons.Filled.ChatBubbleOutline, "Chats"),
-        Triple(MainTab.SPACES, Icons.Filled.GridView, "Spaces"),
-        Triple(MainTab.YOU, Icons.Filled.Person, "You")
-    )
     val selectedTab = when (tab) {
         MainTab.UPDATES, MainTab.CHANNELS, MainTab.COMMUNITIES -> MainTab.SPACES
         MainTab.CALLS, MainTab.AI, MainTab.BUSINESSES -> MainTab.HOME
@@ -4864,16 +4940,28 @@ private fun BottomNavigationBar(tab: MainTab, onSelect: (MainTab) -> Unit) {
         else -> tab
     }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
-            .clip(RoundedCornerShape(30.dp))
-            .background(Color(0xF9080D17))
-            .border(1.dp, Color(0x263A5273), RoundedCornerShape(30.dp))
-            .padding(horizontal = 4.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(Color(0xF20A0A0C))
+            .border(1.dp, FlopramPalette.divider, RoundedCornerShape(26.dp))
+            .padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        items.forEach { (destination, icon, label) ->
+        listOf(MainTab.HOME, MainTab.CHATS, MainTab.SPACES, MainTab.YOU).forEach { destination ->
             val selected = selectedTab == destination
+            val label = when (destination) {
+                MainTab.HOME -> "Home"
+                MainTab.CHATS -> "Chats"
+                MainTab.SPACES -> "Spaces"
+                else -> "You"
+            }
+            val icon = when (destination) {
+                MainTab.HOME -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
+                MainTab.CHATS -> if (selected) Icons.Filled.ChatBubble else Icons.Outlined.ChatBubbleOutline
+                MainTab.SPACES -> Icons.Filled.GridView
+                else -> if (selected) Icons.Filled.Person else Icons.Outlined.PersonOutline
+            }
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                     .clickable { onSelect(destination) }
@@ -4883,22 +4971,23 @@ private fun BottomNavigationBar(tab: MainTab, onSelect: (MainTab) -> Unit) {
                 Icon(
                     icon,
                     contentDescription = label,
-                    tint = if (selected) Color(0xFF9EDFFF) else Color(0xFF747D8D),
-                    modifier = Modifier.size(25.dp)
+                    tint = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
+                    modifier = Modifier.size(24.dp)
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     label,
-                    color = if (selected) Color(0xFFBCEBFF) else Color(0xFF7B8494),
-                    fontSize = 9.sp,
+                    color = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
+                    fontSize = 10.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     softWrap = false
                 )
                 Spacer(Modifier.height(3.dp))
                 Box(
-                    Modifier.width(if (selected) 22.dp else 4.dp)
+                    Modifier.width(if (selected) 18.dp else 4.dp)
                         .height(3.dp).clip(CircleShape)
-                        .background(if (selected) Color(0xFF57C8FF) else Color.Transparent)
+                        .background(if (selected) FlopramPalette.primary else Color.Transparent)
                 )
             }
         }
@@ -4915,7 +5004,7 @@ private fun FlopramTopBar(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 18.dp, top = 13.dp, bottom = 11.dp),
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 18.dp, top = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (tab == MainTab.HOME) {
@@ -4923,34 +5012,38 @@ private fun FlopramTopBar(
                 model = R.drawable.flopram_logo,
                 contentDescription = "Flopram logo",
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(15.dp))
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
             )
-            Spacer(Modifier.width(13.dp))
+            Spacer(Modifier.width(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("F L O P R A M", color = Color(0xFF9CAEC6), fontSize = 10.sp, letterSpacing = 2.4.sp)
-                Text("Home", color = FlopramPalette.textPrimary, fontSize = 29.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp)
+                Text("F L O P R A M", color = FlopramPalette.textSecondary, fontSize = 9.sp, letterSpacing = 2.2.sp)
+                Text("Home", color = FlopramPalette.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
             }
         } else {
             IconButton(
                 onClick = onBack,
-                modifier = Modifier.size(52.dp).clip(CircleShape)
-                    .background(Color(0xFF151B28))
-                    .border(1.dp, Color(0x263A5273), CircleShape)
+                modifier = Modifier.size(44.dp).clip(CircleShape)
+                    .background(FlopramPalette.elevatedSurface)
+                    .border(1.dp, FlopramPalette.divider, CircleShape)
             ) {
-                Icon(Icons.Filled.ChevronLeft, contentDescription = "Back", tint = FlopramPalette.textPrimary, modifier = Modifier.size(30.dp))
+                Icon(Icons.Filled.ChevronLeft, contentDescription = "Back", tint = FlopramPalette.textPrimary, modifier = Modifier.size(26.dp))
             }
-            Spacer(Modifier.width(15.dp))
-            Text(tab.title, color = FlopramPalette.textPrimary, fontSize = 27.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Spacer(Modifier.width(12.dp))
+            Text(tab.title, color = FlopramPalette.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.weight(1f))
+        IconButton(onClick = { onSelect(MainTab.CHATS) }, modifier = Modifier.size(44.dp)) {
+            Icon(Icons.Outlined.Search, contentDescription = "Search chats", tint = FlopramPalette.textSecondary, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.width(4.dp))
         Box {
             IconButton(
                 onClick = { menuExpanded = true },
-                modifier = Modifier.size(50.dp).clip(CircleShape)
-                    .background(Color(0xFF151B28))
-                    .border(1.dp, Color(0x263A5273), CircleShape)
+                modifier = Modifier.size(44.dp).clip(CircleShape)
+                    .background(FlopramPalette.elevatedSurface)
+                    .border(1.dp, FlopramPalette.divider, CircleShape)
             ) {
-                Icon(Icons.Filled.GridView, contentDescription = "Explore Flopram", tint = FlopramPalette.textPrimary, modifier = Modifier.size(26.dp))
+                Icon(Icons.Filled.GridView, contentDescription = "Explore Flopram", tint = FlopramPalette.textPrimary, modifier = Modifier.size(23.dp))
             }
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                 DropdownMenuItem(text = { Text("Home") }, onClick = { menuExpanded = false; onSelect(MainTab.HOME) })
@@ -4964,11 +5057,11 @@ private fun FlopramTopBar(
                 DropdownMenuItem(text = { Text("Settings") }, onClick = { menuExpanded = false; onOpenSettings() })
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(8.dp))
         Box(
-            Modifier.size(50.dp).clip(CircleShape)
+            Modifier.size(44.dp).clip(CircleShape)
                 .background(FlopramPalette.elevatedSurface)
-                .border(1.dp, Color(0x333A5273), CircleShape)
+                .border(1.dp, FlopramPalette.divider, CircleShape)
                 .clickable(onClick = onOpenSettings),
             contentAlignment = Alignment.Center
         ) {
@@ -4980,7 +5073,7 @@ private fun FlopramTopBar(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Text(account.username.take(1).uppercase(), color = FlopramPalette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(account.username.take(1).uppercase(), color = FlopramPalette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
