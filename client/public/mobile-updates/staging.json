@@ -1,9 +1,9 @@
 {
   "channel": "staging",
-  "version": "4.3.1",
-  "versionCode": 50101,
+  "version": "4.3.2",
+  "versionCode": 50102,
   "apkUrl": "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk",
-  "sha256": "6f3e3a216db33954a42ce50e24f20624bf8105f8a02ff85f34c03f11c3932998",
-  "notes": "Flopram 4.3.1: OLED surfaces, blue accents and filters, tighter chat rows, header search, green presence and a truthful encryption notice. Navigation remains Home, Chats, Spaces, You; Ghost Mode stays in Settings -> Labs. Signed with the Flopram production certificate.",
-  "publishedAt": "2026-12-02T13:46:12Z"
+  "sha256": "58650115c5313e22c034dba2f03035afea135cd46a22f5c40548918c9a1a4df9",
+  "notes": "Flopram 4.3.2 native parity preview: voice notes, message actions/search, pins/stars/read receipts, wallpaper and zoom viewer, payment/location/contact/poll/view-once/scheduled messages, Files/Payments/Orders/Saved/folders, channel and community management, and media editing. Still unverified on physical devices; calling was not re-tested.",
+  "publishedAt": "2026-12-04T02:36:49Z"
 }

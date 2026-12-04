@@ -1,5 +1,7 @@
-Flopram 4.3.1 applies the compatible part of the UI review: OLED black surfaces with #16181D hairline cards, #1D63FF accent and selected filters, a fading edge on the chat filter row, tighter chat rows with timestamps and unread badges, a search action in the header, more room around conversation call and overflow actions, green presence dots, and a clear "not end-to-end encrypted" notice.
-Permanent navigation is still Home, Chats, Spaces and You. Spaces contains Updates, Channels and Communities; AI, calls and Ghost Mode stay contextual. Ghost Mode remains under Settings -> Advanced & Diagnostics -> Labs.
-Chats support text, photo, video, file and recorded voice-note sending, replies, reactions, delete-for-me and delete-for-everyone, plus server-generated smart replies.
-Voice and video calling uses native WebRTC with a foreground service and incoming-call notifications. Live call quality still needs testing on real devices.
-Signed with the production Flopram certificate and upgrade-compatible with the stable 3.8.2 release. This test build has not been exercised on a physical device or emulator by the build machine.
+Flopram 4.3.2 native parity preview. Test build only, not a production release.
+New: real voice-note bubbles, complete message actions, forwarded/starred/pinned/read indicators, in-chat search, wallpaper picker and pinch-zoom image viewer.
+New: payment cards, shared location, contact cards, polls with live votes, view-once text and scheduled messages.
+New: Files, Payments, Orders, Saved messages, chat folders, channel create/edit/delete with attachments, and community member/group moderation.
+New: crop/rotate/flip image editing and video trim before upload, canonical Flopram palette and Plus Jakarta Sans.
+Calling remains native WebRTC with a foreground service and incoming-call notifications, but this build was not re-tested on physical devices.
+Unverified: runtime UI, keyboard/layout, media playback, notifications and two-device calls. Signed with the Flopram production certificate.
