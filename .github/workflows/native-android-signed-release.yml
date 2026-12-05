@@ -1,14 +1,16 @@
 name: Native Android signed compatibility build
 
 on:
-  push:
-    branches:
-      - "fix/native-stability-and-signing-20261125"
-      - "fix/native-ui-media-status-settings-20261126"
-    paths:
-      - "android-native/**"
-      - ".github/workflows/native-android-signed-release.yml"
   workflow_dispatch:
+    inputs:
+      versionName:
+        description: "Public version name, for example 4.4.0"
+        required: true
+        default: "4.4.0"
+      versionCode:
+        description: "Monotonic version code greater than the published build"
+        required: true
+        default: "50102"
 
 permissions:
   contents: write
@@ -62,8 +64,10 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          NATIVE_CODE=$((50000 + GITHUB_RUN_NUMBER))
-          NATIVE_VERSION="4.2.${GITHUB_RUN_NUMBER}"
+          NATIVE_CODE="${{ inputs.versionCode }}"
+          NATIVE_VERSION="${{ inputs.versionName }}"
+          test -n "$NATIVE_CODE"
+          test -n "$NATIVE_VERSION"
           gradle :app:assembleRelease --no-daemon -PnativeVersionCode="$NATIVE_CODE" -PnativeVersionName="$NATIVE_VERSION"
 
       - name: Verify signer, package identity, and upgrade version against stable 3.8.2

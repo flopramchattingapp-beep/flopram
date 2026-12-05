@@ -15,6 +15,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -26,9 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,9 +73,14 @@ private enum class MainTab(val title: String) {
     CHANNELS("Channels"),
     CALLS("Calls"),
     COMMUNITIES("Communities"),
+    SAVED("Saved"),
+    FILES("Files"),
+    PAYMENTS("Payments"),
+    ORDERS("Orders"),
+    FOLDERS("Chat folders"),
     AI("AI"),
     GHOST("Ghost Mode"),
-    YOU("Settings")
+    YOU("You")
 }
 
 @Composable
@@ -112,6 +122,12 @@ internal fun FlopramMainShell(
     onViewStatus: (String) -> Unit,
     onLikeStatus: (String) -> Unit,
     onDeleteStatus: (String) -> Unit,
+    groupStatusGroups: List<NativeStatusGroup>,
+    groupStatusesLoading: Boolean,
+    groupStatusesError: String?,
+    onRefreshGroupStatuses: () -> Unit,
+    onDeleteGroupStatus: (String) -> Unit,
+    onReplyToStatus: (String, String, String) -> Unit,
     onOpenChannel: (NativeChannel) -> Unit,
     onCloseChannel: () -> Unit,
     onChannelDraft: (String) -> Unit,
@@ -121,7 +137,14 @@ internal fun FlopramMainShell(
     onRefreshChats: () -> Unit,
     onUpdatePrivacy: (JSONObject) -> Unit,
     onSettingsAction: suspend (String, JSONObject) -> JSONObject,
+    onUploadAvatar: suspend (Uri) -> Unit,
+    onSaveChannel: suspend (String?, String, String, Uri?) -> Unit,
+    onDeleteChannel: suspend (String) -> Unit,
+    onSendChannelAttachment: (NativeChannel, Uri, String) -> Unit,
+    onUpdateCommunity: suspend (String, String, String, Uri?) -> JSONObject,
     onOpenBusinessChat: (String, String, String?) -> Unit,
+    onStartDirectChat: (String, String, String?) -> Unit,
+    onCreateGroupChat: (String, List<String>) -> Unit,
     onSignOut: () -> Unit
 ) {
     val appearanceContext = LocalContext.current
@@ -130,6 +153,7 @@ internal fun FlopramMainShell(
     var previousTab by remember { mutableStateOf(MainTab.HOME) }
     var query by remember { mutableStateOf("") }
     var chatFilter by remember { mutableStateOf("All") }
+    var newChatRequest by remember { mutableIntStateOf(0) }
     val visibleChats = remember(chats, query, chatFilter) {
         chats.filter { chat ->
             val matchesQuery = query.isBlank() || chat.title.contains(query, true) || chat.preview.contains(query, true)
@@ -141,7 +165,10 @@ internal fun FlopramMainShell(
                 else -> !chat.isArchived
             }
             matchesQuery && matchesFilter
-        }.sortedWith(compareByDescending<NativeChat> { it.unreadCount > 0 }.thenByDescending { it.updatedAt })
+        }.sortedWith(
+            compareByDescending<NativeChat> { it.pinnedMessageId != null }
+                .thenByDescending { it.updatedAt }
+        )
     }
 
     val openSettings = {
@@ -153,6 +180,7 @@ internal fun FlopramMainShell(
     val returnHome = {
         tab = when (tab) {
             MainTab.YOU -> if (previousTab != MainTab.YOU) previousTab else MainTab.HOME
+            MainTab.FILES, MainTab.PAYMENTS, MainTab.ORDERS, MainTab.FOLDERS -> MainTab.YOU
             MainTab.UPDATES, MainTab.CHANNELS, MainTab.COMMUNITIES -> MainTab.SPACES
             else -> MainTab.HOME
         }
@@ -178,16 +206,19 @@ internal fun FlopramMainShell(
                         callHistory = callHistory,
                         onTab = { tab = it },
                         onOpenUpdates = { tab = MainTab.UPDATES },
-                        onViewStatus = onViewStatus,
                         onOpenContext = { destination ->
                             tab = when (destination) {
                                 "calls" -> MainTab.CALLS
                                 "assistant" -> MainTab.AI
-                                "saved" -> MainTab.YOU
+                                "saved" -> MainTab.SAVED
                                 else -> MainTab.HOME
                             }
                         },
-                        onOpenChat = onOpenChat
+                        onOpenChat = onOpenChat,
+                        onOpenNewChat = {
+                            tab = MainTab.CHATS
+                            newChatRequest++
+                        }
                     )
                     MainTab.SPACES -> SpacesScreen(onSelect = { destination ->
                         tab = when (destination) {
@@ -207,18 +238,27 @@ internal fun FlopramMainShell(
                         chatError = chatError,
                         onRefresh = onRefreshChats,
                         onOpenChat = onOpenChat,
-                        onSettingsAction = onSettingsAction
+                        onSettingsAction = onSettingsAction,
+                        onStartDirectChat = onStartDirectChat,
+                        onCreateGroupChat = onCreateGroupChat,
+                        newChatRequest = newChatRequest
                     )
                     MainTab.UPDATES -> UpdatesScreen(
                         account = account,
                         groups = statusGroups,
+                        groupFeeds = groupStatusGroups,
                         loading = statusesLoading,
+                        groupLoading = groupStatusesLoading,
                         error = statusesError,
+                        groupError = groupStatusesError,
                         onRefresh = onRefreshStatuses,
+                        onRefreshGroups = onRefreshGroupStatuses,
                         onCreateStatus = onCreateStatus,
                         onViewStatus = onViewStatus,
                         onLikeStatus = onLikeStatus,
-                        onDeleteStatus = onDeleteStatus
+                        onDeleteStatus = onDeleteStatus,
+                        onDeleteGroupStatus = onDeleteGroupStatus,
+                        onReplyToStatus = onReplyToStatus
                     )
                     MainTab.CHANNELS -> if (selectedChannel != null) {
                         Column(Modifier.fillMaxSize()) {
@@ -238,7 +278,10 @@ internal fun FlopramMainShell(
                                 error = channelError,
                                 onDraft = onChannelDraft,
                                 onSend = onSendChannelMessage,
-                                onToggleFollow = onToggleChannelFollow
+                                onToggleFollow = onToggleChannelFollow,
+                                onSaveChannel = onSaveChannel,
+                                onDeleteChannel = onDeleteChannel,
+                                onAttach = onSendChannelAttachment
                             )
                         }
                     } else {
@@ -249,14 +292,40 @@ internal fun FlopramMainShell(
                             error = channelsError,
                             onRefresh = onRefreshChannels,
                             onOpenChannel = onOpenChannel,
-                            onToggleFollow = onToggleChannelFollow
+                            onToggleFollow = onToggleChannelFollow,
+                            onSaveChannel = onSaveChannel
                         )
                     }
                     MainTab.CALLS -> CallsScreen(callHistory, contacts, callsLoadError, onStartCall)
                     MainTab.COMMUNITIES -> CommunitiesScreen(
+                        accountId = account.id,
+                        chats = chats,
+                        onOpenChat = onOpenChat,
+                        onAction = onSettingsAction,
+                        onUpdateCommunity = onUpdateCommunity
+                    )
+                    MainTab.SAVED -> SavedMessagesScreen(
                         chats = chats,
                         onOpenChat = onOpenChat,
                         onAction = onSettingsAction
+                    )
+                    MainTab.FILES -> FilesHubScreen(
+                        chats = chats,
+                        onAction = onSettingsAction,
+                        onOpenChat = onOpenChat
+                    )
+                    MainTab.PAYMENTS -> PaymentsHubScreen(
+                        accountId = account.id,
+                        onAction = onSettingsAction
+                    )
+                    MainTab.ORDERS -> OrdersHubScreen(
+                        onAction = onSettingsAction,
+                        onChatWithBusiness = onStartDirectChat
+                    )
+                    MainTab.FOLDERS -> FoldersHubScreen(
+                        chats = chats,
+                        onAction = onSettingsAction,
+                        onOpenChat = onOpenChat
                     )
                     MainTab.AI -> AiToolsScreen(onAction = onSettingsAction)
                     MainTab.GHOST -> GhostModeScreen(
@@ -268,7 +337,9 @@ internal fun FlopramMainShell(
                         onSignOut = onSignOut,
                         onUpdatePrivacy = onUpdatePrivacy,
                         onSettingsAction = onSettingsAction,
-                        onOpenGhostMode = { tab = MainTab.GHOST }
+                        onUploadAvatar = onUploadAvatar,
+                        onOpenGhostMode = { tab = MainTab.GHOST },
+                        onOpenTab = { tab = it }
                     )
                 }
             }
@@ -280,6 +351,7 @@ internal fun FlopramMainShell(
                 account = account,
                 chat = selectedChat,
                 contacts = contacts,
+                allChats = chats,
                 commonGroups = chats.filter { it.isGroup && selectedChat.peerId != null && selectedChat.peerId in it.memberIds },
                 onViewUserChannel = { userId ->
                     val response = onSettingsAction("user-personal-channel", JSONObject().put("userId", userId))
@@ -299,6 +371,7 @@ internal fun FlopramMainShell(
                 onBack = onBackFromChat,
                 onSend = onSendMessage,
                 onReloadMessages = onReloadMessages,
+                onRefreshChats = onRefreshChats,
                 onSendAttachment = onSendAttachment,
                 onSendVoiceNote = onSendVoiceNote,
                 onRetryPending = onRetryPending,
@@ -318,6 +391,7 @@ private fun ConversationScreen(
     account: Account,
     chat: NativeChat,
     contacts: List<NativeContact>,
+    allChats: List<NativeChat>,
     commonGroups: List<NativeChat>,
     onViewUserChannel: suspend (String) -> Unit,
     messages: List<NativeMessage>,
@@ -329,6 +403,7 @@ private fun ConversationScreen(
     onBack: () -> Unit,
     onSend: (String?) -> Unit,
     onReloadMessages: () -> Unit,
+    onRefreshChats: () -> Unit,
     onSendAttachment: (Uri) -> Unit,
     onSendVoiceNote: (java.io.File, Int) -> Unit,
     onRetryPending: () -> Unit,
@@ -336,11 +411,27 @@ private fun ConversationScreen(
 ) {
     val context = LocalContext.current
     var showAttachmentOptions by remember { mutableStateOf(false) }
+    var showScheduleSheet by remember(chat.id) { mutableStateOf(false) }
+    var showPaymentSheet by remember(chat.id) { mutableStateOf(false) }
+    var showContactSheet by remember(chat.id) { mutableStateOf(false) }
+    var showPollSheet by remember(chat.id) { mutableStateOf(false) }
+    var showWallpaperSheet by remember(chat.id) { mutableStateOf(false) }
+    var wallpaper by remember(chat.id) { mutableStateOf(chat.wallpaper) }
+    var viewerUrl by remember(chat.id) { mutableStateOf<String?>(null) }
+    var showSearch by remember(chat.id) { mutableStateOf(false) }
+    var searchQuery by remember(chat.id) { mutableStateOf("") }
+    var searchResults by remember(chat.id) { mutableStateOf<List<NativeMessage>>(emptyList()) }
+    var searching by remember(chat.id) { mutableStateOf(false) }
+    var searchError by remember(chat.id) { mutableStateOf<String?>(null) }
+    var sendViewOnce by remember(chat.id) { mutableStateOf(false) }
+    var viewOnceBusy by remember(chat.id) { mutableStateOf(false) }
     var isRecording by remember { mutableStateOf(false) }
     var recordStartedAt by remember { mutableLongStateOf(0L) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordFile by remember { mutableStateOf<java.io.File?>(null) }
     var recordError by remember { mutableStateOf<String?>(null) }
+    var editorUri by remember(chat.id) { mutableStateOf<Uri?>(null) }
+    var videoEditorUri by remember(chat.id) { mutableStateOf<Uri?>(null) }
     fun beginVoiceRecording() {
         val file = java.io.File.createTempFile("flopram-voice-", ".m4a", context.cacheDir)
         val activeRecorder = createNativeMediaRecorder(context)
@@ -358,7 +449,16 @@ private fun ConversationScreen(
             isRecording = true
         } catch (e: Exception) { runCatching { activeRecorder.release() }; file.delete(); recordError = e.message ?: "Voice recording could not start." }
     }
-    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) onSendAttachment(uri) }
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val mime = context.contentResolver.getType(uri)
+            when {
+                mime?.startsWith("image/") == true -> editorUri = uri
+                mime?.startsWith("video/") == true -> videoEditorUri = uri
+                else -> onSendAttachment(uri)
+            }
+        }
+    }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) beginVoiceRecording() else recordError = "Microphone permission is needed to record a voice note."
     }
@@ -394,14 +494,71 @@ private fun ConversationScreen(
     var profileActionError by remember(chat.id) { mutableStateOf<String?>(null) }
     DisposableEffect(Unit) { onDispose { runCatching { recorder?.stop() }; runCatching { recorder?.release() }; recordFile?.delete() } }
     var showProfilePreview by remember(chat.id) { mutableStateOf(false) }
+    var showGroupInfo by remember(chat.id) { mutableStateOf(false) }
     var showConversationOptions by remember(chat.id) { mutableStateOf(false) }
     var actionMessage by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
     var replyTo by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
     var confirmDeleteEveryone by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
     var actionStatus by remember(chat.id) { mutableStateOf<String?>(null) }
+    var editingMessage by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
+    var editDraft by remember(chat.id) { mutableStateOf("") }
+    var forwardingMessage by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
+    var actionRunning by remember(chat.id) { mutableStateOf(false) }
+    var pinnedMessageId by remember(chat.id) { mutableStateOf(chat.pinnedMessageId) }
+    var pinnedText by remember(chat.id) { mutableStateOf(chat.pinnedText) }
+    var starredIds by remember(chat.id) { mutableStateOf(setOf<String>()) }
     var suggestions by remember(chat.id) { mutableStateOf<List<String>>(emptyList()) }
     var suggesting by remember(chat.id) { mutableStateOf(false) }
     val actionScope = rememberCoroutineScope()
+
+    LaunchedEffect(chat.id, searchQuery) {
+        val query = searchQuery.trim()
+        if (query.isBlank()) {
+            searchResults = emptyList()
+            searchError = null
+            searching = false
+            return@LaunchedEffect
+        }
+        searching = true
+        searchError = null
+        delay(350)
+        try {
+            searchResults = ChatExtrasApi.searchMessages(context, chat.id, query)
+        } catch (e: Exception) {
+            searchResults = emptyList()
+            searchError = e.message ?: "Messages could not be searched."
+        } finally {
+            searching = false
+        }
+    }
+
+    fun shareCurrentLocation() {
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+        val fix = listOf(
+            android.location.LocationManager.GPS_PROVIDER,
+            android.location.LocationManager.NETWORK_PROVIDER
+        ).mapNotNull { provider ->
+            runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+        }.maxByOrNull { it.time }
+        if (fix == null) {
+            actionStatus = "No location fix yet. Open Maps to get a fix, then try again."
+            return
+        }
+        actionScope.launch {
+            try {
+                RichMessagesApi.sendLocation(context, chat.id, fix.latitude, fix.longitude, "Current Location")
+                actionStatus = "Location shared."
+                onReloadMessages()
+            } catch (e: Exception) {
+                actionStatus = e.message ?: "The location could not be shared."
+            }
+        }
+    }
+
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) shareCurrentLocation()
+        else actionStatus = "Location permission is needed to share your location."
+    }
 
     fun reactTo(message: NativeMessage, emoji: String) {
         actionScope.launch {
@@ -427,6 +584,70 @@ private fun ConversationScreen(
         }
     }
 
+    fun editMessage(message: NativeMessage, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isBlank() || trimmed == message.text) return
+        actionRunning = true
+        actionScope.launch {
+            try {
+                MessageActionsApi.edit(context, message.id, trimmed)
+                actionStatus = "Message updated."
+                editingMessage = null
+                onReloadMessages()
+            } catch (e: Exception) {
+                actionStatus = e.message ?: "The message could not be edited."
+            } finally {
+                actionRunning = false
+            }
+        }
+    }
+
+    fun starMessage(message: NativeMessage) {
+        actionScope.launch {
+            try {
+                val starred = MessageActionsApi.star(context, message.id)
+                starredIds = if (starred) starredIds + message.id else starredIds - message.id
+                actionStatus = if (starred) "Message starred." else "Message removed from starred."
+            } catch (e: Exception) {
+                actionStatus = e.message ?: "The message could not be starred."
+            }
+        }
+    }
+
+    fun pinMessage(message: NativeMessage) {
+        val nextPinned = if (pinnedMessageId == message.id) null else message.id
+        actionScope.launch {
+            try {
+                val response = MessageActionsApi.pin(context, chat.id, nextPinned)
+                val pinned = response.optJSONObject("pinnedMessage")
+                pinnedMessageId = response.optString("pinnedMessageId").takeIf { it.isNotBlank() && it != "null" } ?: nextPinned
+                pinnedText = pinned?.optString("text")?.takeIf { it.isNotBlank() && it != "null" }
+                    ?: if (nextPinned == null) null else message.text
+                actionStatus = if (nextPinned == null) "Message unpinned." else "Message pinned."
+                onRefreshChats()
+            } catch (e: Exception) {
+                actionStatus = e.message ?: "The message could not be pinned."
+            }
+        }
+    }
+
+    fun forwardMessage(message: NativeMessage, targets: List<String>) {
+        if (targets.isEmpty()) return
+        actionRunning = true
+        actionScope.launch {
+            try {
+                MessageActionsApi.forward(context, message.id, targets)
+                forwardingMessage = null
+                actionStatus = if (targets.size == 1) "Message forwarded." else "Message forwarded to ${targets.size} chats."
+                onRefreshChats()
+            } catch (e: Exception) {
+                actionStatus = e.message ?: "The message could not be forwarded."
+            } finally {
+                actionRunning = false
+            }
+        }
+    }
+
     fun loadSuggestions() {
         if (messages.isEmpty() || suggesting) return
         suggesting = true
@@ -444,14 +665,16 @@ private fun ConversationScreen(
             }
         }
     }
-    Column(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
+        WallpaperBackdrop(wallpaper)
+        Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
             Box {
-                Box(Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))).clickable { showProfilePreview = true }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))).clickable { if (chat.isGroup) showGroupInfo = true else showProfilePreview = true }, contentAlignment = Alignment.Center) {
                     Text(chat.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
                     if (!peerAvatar.isNullOrBlank()) {
                         AsyncImage(
@@ -472,7 +695,7 @@ private fun ConversationScreen(
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(chat.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { showProfilePreview = true })
+                Text(chat.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { if (chat.isGroup) showGroupInfo = true else showProfilePreview = true })
                 Text(
                     when {
                         chat.isGroup -> "Group conversation"
@@ -485,6 +708,16 @@ private fun ConversationScreen(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = {
+                    showSearch = !showSearch
+                    if (!showSearch) searchQuery = ""
+                }) {
+                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = "Search messages",
+                        tint = if (showSearch) FlopramPalette.accent else FlopramPalette.textSecondary
+                    )
+                }
                 if (!chat.isGroup && chat.peerId != null) {
                     IconButton(onClick = { onStartCall(CallMediaType.VOICE) }) {
                         Icon(Icons.Filled.Call, contentDescription = "Voice call", tint = FlopramPalette.primary)
@@ -497,6 +730,39 @@ private fun ConversationScreen(
                 IconButton(onClick = { showConversationOptions = true }) { Icon(Icons.Filled.MoreHoriz, contentDescription = "Conversation options", tint = FlopramPalette.textSecondary) }
             }
         }
+        if (showSearch) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                placeholder = { Text("Search in conversation", color = FlopramPalette.textTertiary) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) },
+                trailingIcon = {
+                    if (searchQuery.isNotBlank()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = FlopramPalette.textSecondary)
+                        }
+                    } else {
+                        TextButton(onClick = { showSearch = false }) { Text("Cancel", fontSize = 12.sp) }
+                    }
+                }
+            )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when {
+                        searching -> "Searching…"
+                        searchError != null -> searchError.orEmpty()
+                        searchQuery.isBlank() -> "Type to search this conversation"
+                        else -> "${searchResults.size} result${if (searchResults.size == 1) "" else "s"}"
+                    },
+                    color = if (searchError != null) FlopramPalette.danger else FlopramPalette.textSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        }
+        if (!showSearch) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
                 .clip(RoundedCornerShape(12.dp))
@@ -513,109 +779,175 @@ private fun ConversationScreen(
                 fontSize = 11.sp
             )
         }
+        if (pinnedMessageId != null || !pinnedText.isNullOrBlank()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(FlopramPalette.primary.copy(alpha = 0.12f))
+                    .border(1.dp, FlopramPalette.primary.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.PushPin, contentDescription = null, tint = FlopramPalette.accent, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Pinned message", color = FlopramPalette.accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        pinnedText ?: "Open the conversation to view it.",
+                        color = FlopramPalette.textSecondary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (pinnedMessageId != null) {
+                    IconButton(onClick = {
+                        val pinned = messages.firstOrNull { it.id == pinnedMessageId }
+                        if (pinned != null) pinMessage(pinned)
+                    }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Filled.Close, contentDescription = "Unpin message", tint = FlopramPalette.textSecondary, modifier = Modifier.size(14.dp))
+                    }
+                }
+            }
+        }
+        }
         if (showProfilePreview) {
-            AlertDialog(
+            FlopramSheet(
                 onDismissRequest = { showProfilePreview = false },
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(54.dp).clip(CircleShape).background(FlopramPalette.elevatedSurface), contentAlignment = Alignment.Center) {
-                            Text(chat.title.take(1).uppercase(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            if (!peerAvatar.isNullOrBlank()) AsyncImage(model = absoluteMediaUrl(peerAvatar), contentDescription = "Profile picture", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
-                        }
-                        Column {
-                            Text(chat.title, color = FlopramPalette.textPrimary, fontSize = 18.sp)
-                            Text(if (chat.isGroup) "Group conversation" else peer?.username?.let { "@$it" } ?: "Flopram user", color = FlopramPalette.textSecondary, fontSize = 12.sp)
-                            if (!chat.isGroup) Text(if (peer?.online == true) "Online" else "Offline", color = if (peer?.online == true) FlopramPalette.success else FlopramPalette.textSecondary, fontSize = 11.sp)
-                        }
+                title = chat.title,
+                subtitle = if (chat.isGroup) "Group conversation" else peer?.username?.let { "@$it" } ?: "Flopram user"
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(54.dp).clip(CircleShape).background(FlopramPalette.elevatedSurface), contentAlignment = Alignment.Center) {
+                        Text(chat.title.take(1).uppercase(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        if (!peerAvatar.isNullOrBlank()) AsyncImage(model = absoluteMediaUrl(peerAvatar), contentDescription = "Profile picture", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
                     }
-                },
-                text = {
-                    Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (chat.isGroup) {
-                            Text("Members: " + chat.memberIds.size, color = FlopramPalette.textSecondary, fontSize = 13.sp)
-                        } else {
-                            Text("Common groups", color = FlopramPalette.textPrimary, fontWeight = FontWeight.SemiBold)
-                            if (commonGroups.isEmpty()) Text("No common groups found.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
-                            else commonGroups.forEach { group ->
-                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(FlopramPalette.surface).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.Groups, contentDescription = null, tint = FlopramPalette.accent)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(group.title, color = FlopramPalette.textPrimary, fontSize = 13.sp)
+                    Column(Modifier.weight(1f)) {
+                        if (!chat.isGroup) Text(if (peer?.online == true) "Online" else "Offline", color = if (peer?.online == true) FlopramPalette.success else FlopramPalette.textSecondary, fontSize = 12.sp)
+                        else Text("${chat.memberIds.size} members", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                    }
+                }
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!chat.isGroup) {
+                        Text("Common groups", color = FlopramPalette.textPrimary, fontWeight = FontWeight.SemiBold)
+                        if (commonGroups.isEmpty()) Text("No common groups found.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                        else commonGroups.forEach { group ->
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(FlopramPalette.surface).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Groups, contentDescription = null, tint = FlopramPalette.accent)
+                                Spacer(Modifier.width(8.dp))
+                                Text(group.title, color = FlopramPalette.textPrimary, fontSize = 13.sp)
+                            }
+                        }
+                        if (chat.peerId != null) {
+                            FlopramActionRow("View channel", Icons.Filled.Podcasts, {
+                                profileScope.launch {
+                                    profileActionError = null
+                                    try { onViewUserChannel(chat.peerId) }
+                                    catch (e: Exception) { profileActionError = e.message ?: "Could not open this user channel." }
                                 }
-                            }
-                            if (chat.peerId != null) {
-                                TextButton(onClick = {
-                                    profileScope.launch {
-                                        profileActionError = null
-                                        try { onViewUserChannel(chat.peerId) }
-                                        catch (e: Exception) { profileActionError = e.message ?: "Could not open this user channel." }
-                                    }
-                                }) { Text("View channel") }
-                            }
-                            profileActionError?.let { Text(it, color = FlopramPalette.danger, fontSize = 11.sp) }
+                            })
                         }
+                        profileActionError?.let { Text(it, color = FlopramPalette.danger, fontSize = 11.sp) }
                     }
-                },
-                confirmButton = {
-                    Row {
-                        if (!chat.isGroup && chat.peerId != null) {
-                            TextButton(onClick = { showProfilePreview = false; onStartCall(CallMediaType.VOICE) }) { Text("Voice call") }
-                            TextButton(onClick = { showProfilePreview = false; onStartCall(CallMediaType.VIDEO) }) { Text("Video call") }
-                        }
-                        TextButton(onClick = { showProfilePreview = false }) { Text("Done") }
+                }
+                if (!chat.isGroup && chat.peerId != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FlopramActionRow("Voice call", Icons.Filled.Call, {
+                            showProfilePreview = false
+                            onStartCall(CallMediaType.VOICE)
+                        }, modifier = Modifier.weight(1f))
+                        FlopramActionRow("Video call", Icons.Filled.Videocam, {
+                            showProfilePreview = false
+                            onStartCall(CallMediaType.VIDEO)
+                        }, modifier = Modifier.weight(1f))
                     }
+                }
+            }
+        }
+        if (showGroupInfo) {
+            GroupInfoSheet(
+                chatId = chat.id,
+                accountId = account.id,
+                contacts = contacts,
+                onDismiss = { showGroupInfo = false },
+                onChanged = { onRefreshChats() },
+                onLeft = {
+                    showGroupInfo = false
+                    onRefreshChats()
+                    onBack()
                 }
             )
         }
         if (showConversationOptions) {
-            AlertDialog(
+            FlopramSheet(
                 onDismissRequest = { showConversationOptions = false },
-                title = { Text("Conversation options") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = { showConversationOptions = false; loadSuggestions() }) {
-                            Text("Suggest smart replies")
-                        }
-                        TextButton(onClick = { showConversationOptions = false; showProfilePreview = true }) {
-                            Text(if (chat.isGroup) "Group information" else "View profile")
-                        }
-                        if (!chat.isGroup && chat.peerId != null) {
-                            TextButton(onClick = { showConversationOptions = false; onStartCall(CallMediaType.VOICE) }) { Text("Start voice call") }
-                            TextButton(onClick = { showConversationOptions = false; onStartCall(CallMediaType.VIDEO) }) { Text("Start video call") }
-                        }
-                        TextButton(onClick = {
-                            showConversationOptions = false
-                            val share = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, buildString {
-                                    append(chat.title)
-                                    if (!peer?.username.isNullOrBlank()) append(" (@").append(peer?.username).append(")")
-                                })
-                            }
-                            context.startActivity(Intent.createChooser(share, "Share contact"))
-                        }) { Text("Share contact") }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { showConversationOptions = false }) { Text("Close") }
+                title = "Conversation options"
+            ) {
+                FlopramActionRow("Search messages", Icons.Filled.Search, {
+                    showConversationOptions = false
+                    showSearch = true
+                }, supporting = "Find messages in this conversation")
+                FlopramActionRow("Polls", Icons.Filled.BarChart, {
+                    showConversationOptions = false
+                    showPollSheet = true
+                }, supporting = "Ask a question and see live votes")
+                FlopramActionRow("Chat wallpaper", Icons.Filled.Wallpaper, {
+                    showConversationOptions = false
+                    showWallpaperSheet = true
+                }, supporting = wallpaperName(wallpaper))
+                FlopramActionRow("Suggest smart replies", Icons.Filled.AutoAwesome, {
+                    showConversationOptions = false
+                    loadSuggestions()
+                }, supporting = "Ask Flopram for reply ideas from this chat")
+                FlopramActionRow(if (chat.isGroup) "Group information" else "View profile", Icons.Filled.Person, {
+                    showConversationOptions = false
+                    if (chat.isGroup) showGroupInfo = true else showProfilePreview = true
+                })
+                if (!chat.isGroup && chat.peerId != null) {
+                    FlopramActionRow("Voice call", Icons.Filled.Call, {
+                        showConversationOptions = false
+                        onStartCall(CallMediaType.VOICE)
+                    })
+                    FlopramActionRow("Video call", Icons.Filled.Videocam, {
+                        showConversationOptions = false
+                        onStartCall(CallMediaType.VIDEO)
+                    })
                 }
-            )
+                FlopramActionRow("Share contact", Icons.Filled.Share, {
+                    showConversationOptions = false
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, buildString {
+                            append(chat.title)
+                            if (!peer?.username.isNullOrBlank()) append(" (@").append(peer?.username).append(")")
+                        })
+                    }
+                    context.startActivity(Intent.createChooser(share, "Share contact"))
+                })
+            }
         }
         error?.let { Text(it, color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
         actionStatus?.let { Text(it, color = FlopramPalette.warning, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
+        val visibleMessages = if (searchQuery.isNotBlank()) searchResults else messages
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (messages.isEmpty() && pendingMessages.isEmpty()) {
+            if (searchQuery.isNotBlank() && !searching && searchError == null && searchResults.isEmpty()) {
+                item {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+                        Text("No messages match \"${searchQuery.trim()}\"", color = FlopramPalette.textSecondary)
+                    }
+                }
+            } else if (searchQuery.isBlank() && messages.isEmpty() && pendingMessages.isEmpty()) {
                 item {
                     Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
                         Text("Start the conversation", color = FlopramPalette.textSecondary)
                     }
                 }
             }
-            items(messages, key = { it.id }) { message ->
+            items(visibleMessages, key = { it.id }) { message ->
                 val mine = message.sender.equals(account.username, ignoreCase = true)
                 val mediaUrl = message.fileUrl
                 val bubbleShape = if (mine) RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp) else RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)
@@ -631,6 +963,12 @@ private fun ConversationScreen(
                             .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         if (!mine && chat.isGroup) Text(message.sender, color = FlopramPalette.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        if (!message.forwardedFrom.isNullOrBlank()) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Filled.Forward, contentDescription = null, tint = if (mine) Color.White.copy(alpha = 0.7f) else FlopramPalette.textSecondary, modifier = Modifier.size(11.dp))
+                                Text("Forwarded from ${message.forwardedFrom}", color = if (mine) Color.White.copy(alpha = 0.7f) else FlopramPalette.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
                         if (message.replyToId != null) {
                             Column(
                                 Modifier.fillMaxWidth()
@@ -653,56 +991,97 @@ private fun ConversationScreen(
                             }
                             Spacer(Modifier.height(6.dp))
                         }
-                        when {
-                            mediaUrl != null && message.type.equals("image", true) -> {
-                                AsyncImage(
-                                    model = absoluteMediaUrl(mediaUrl),
-                                    contentDescription = message.fileName ?: "Shared image",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.widthIn(max = 240.dp).heightIn(max = 260.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                )
-                                if (message.text.isNotBlank() && message.text != "[Attachment]") {
-                                    Text(message.text, color = Color.White, fontSize = 14.sp)
+                        ViewOnceContent(
+                            message = message,
+                            mine = mine,
+                            onRevealed = { onReloadMessages() }
+                        ) {
+                            when {
+                                message.type == "payment" && message.paymentAmount != null -> {
+                                    PaymentMessageCard(message = message, mine = mine)
                                 }
-                            }
-                            message.fileUrl != null && message.type.equals("video", true) -> {
-                                InlineMessageVideo(absoluteMediaUrl(message.fileUrl))
-                                if (message.text.isNotBlank() && message.text != "[Attachment]") {
-                                    Text(message.text, color = Color.White, fontSize = 14.sp)
+                                message.type == "location" && message.locationLat != null -> {
+                                    LocationMessageCard(message = message, mine = mine)
                                 }
-                            }
-                            message.fileUrl != null && message.type.equals("audio", true) -> {
-                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Text(message.fileName ?: "Audio message", color = Color.White, fontSize = 13.sp)
-                                    InlineMessageAudio(absoluteMediaUrl(message.fileUrl), message.fileName ?: "Audio message")
+                                message.type == "contact" && message.contactName != null -> {
+                                    ContactMessageCard(message = message, mine = mine)
                                 }
-                            }
-                            mediaUrl != null -> {
-                                Row(
-                                    Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33101827))
-                                        .clickable {
-                                            runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(absoluteMediaUrl(message.fileUrl))))
-                                            }
-                                        }.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Filled.AttachFile, contentDescription = null, tint = FlopramPalette.accent)
-                                    Spacer(Modifier.width(8.dp))
-                                    Column {
-                                        Text(message.fileName ?: "Shared file", color = Color.White, fontSize = 14.sp)
-                                        Text(message.fileSize?.let { "${it / 1024} KB · Tap to open" } ?: "Tap to open",
-                                            color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                                mediaUrl != null && message.type.equals("image", true) -> {
+                                    AsyncImage(
+                                        model = absoluteMediaUrl(mediaUrl),
+                                        contentDescription = message.fileName ?: "Shared image",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.widthIn(max = 240.dp).heightIn(max = 260.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { viewerUrl = absoluteMediaUrl(mediaUrl) }
+                                    )
+                                    if (message.text.isNotBlank() && message.text != "[Attachment]") {
+                                        Text(message.text, color = Color.White, fontSize = 14.sp)
                                     }
                                 }
+                                message.fileUrl != null && message.type.equals("video", true) -> {
+                                    InlineMessageVideo(absoluteMediaUrl(message.fileUrl))
+                                    if (message.text.isNotBlank() && message.text != "[Attachment]") {
+                                        Text(message.text, color = Color.White, fontSize = 14.sp)
+                                    }
+                                }
+                                message.fileUrl != null && message.type.equals("audio", true) -> {
+                                    VoiceNoteBubble(
+                                        url = absoluteMediaUrl(message.fileUrl),
+                                        durationSeconds = message.voiceDuration ?: message.duration,
+                                        waveform = message.voiceWaveform,
+                                        primaryText = Color.White,
+                                        secondaryText = Color.White.copy(alpha = 0.72f),
+                                        accent = Color.White
+                                    )
+                                }
+                                mediaUrl != null -> {
+                                    Row(
+                                        Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33101827))
+                                            .clickable {
+                                                runCatching {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(absoluteMediaUrl(message.fileUrl))))
+                                                }
+                                            }.padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Filled.AttachFile, contentDescription = null, tint = FlopramPalette.accent)
+                                        Spacer(Modifier.width(8.dp))
+                                        Column {
+                                            Text(message.fileName ?: "Shared file", color = Color.White, fontSize = 14.sp)
+                                            Text(message.fileSize?.let { "${it / 1024} KB · Tap to open" } ?: "Tap to open",
+                                                color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                                message.text.isNotBlank() && message.text != "[Attachment]" -> {
+                                    Text(message.text, color = Color.White, fontSize = 15.sp)
+                                }
+                                else -> Text("Unsupported attachment", color = Color.White, fontSize = 13.sp)
                             }
-                            message.text.isNotBlank() && message.text != "[Attachment]" -> {
-                                Text(message.text, color = Color.White, fontSize = 15.sp)
-                            }
-                            else -> Text("Unsupported attachment", color = Color.White, fontSize = 13.sp)
                         }
-                        Text(message.time, color = FlopramPalette.textSecondary, fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
+                        Row(
+                            Modifier.align(Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (message.isStarred || message.id in starredIds) {
+                                Icon(Icons.Filled.Star, contentDescription = "Starred", tint = Color(0xFFFFD166), modifier = Modifier.size(10.dp))
+                            }
+                            if (message.edited) {
+                                Text("edited", color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                            }
+                            if (mine) {
+                                val read = message.readBy.isNotEmpty()
+                                Icon(
+                                    if (read) Icons.Filled.DoneAll else Icons.Filled.Done,
+                                    contentDescription = if (read) "Read" else "Sent",
+                                    tint = if (read) FlopramPalette.accent else Color.White.copy(alpha = 0.6f),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                            Text(message.time, color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                        }
                         MessageReactionsRow(
                             message = message,
                             accountId = account.id,
@@ -711,17 +1090,19 @@ private fun ConversationScreen(
                     }
                 }
             }
-            items(pendingMessages, key = { it.optString("id") }) { pending ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Text(
-                        "Waiting to send: " + pending.optString("text"),
-                        color = Color(0xFFFFD48A),
-                        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF352B19)).padding(12.dp)
-                    )
+            if (searchQuery.isBlank()) {
+                items(pendingMessages, key = { it.optString("id") }) { pending ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Text(
+                            "Waiting to send: " + pending.optString("text"),
+                            color = Color(0xFFFFD48A),
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF352B19)).padding(12.dp)
+                        )
+                    }
                 }
             }
         }
-        if (pendingMessages.isNotEmpty()) {
+        if (pendingMessages.isNotEmpty() && searchQuery.isBlank()) {
             TextButton(onClick = onRetryPending, modifier = Modifier.align(Alignment.End)) { Text("Retry pending messages") }
         }
         if (suggesting) {
@@ -772,6 +1153,27 @@ private fun ConversationScreen(
                 }
             }
         }
+        if (sendViewOnce) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0x3322D3EE))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.Lock, contentDescription = null, tint = FlopramPalette.accent, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "View-once is on. The next text is hidden until the recipient opens it.",
+                    color = FlopramPalette.textPrimary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { sendViewOnce = false }) {
+                    Text("Turn off", color = FlopramPalette.accent, fontSize = 11.sp)
+                }
+            }
+        }
         recordError?.let { Text(it, color = FlopramPalette.danger, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -807,25 +1209,164 @@ private fun ConversationScreen(
                     else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
                 }, enabled = !busy, modifier = Modifier.size(50.dp).clip(CircleShape).background(FlopramPalette.primary)) { Icon(Icons.Filled.Mic, contentDescription = "Record voice note", tint = Color.White) }
             } else {
-                IconButton(onClick = { onSend(replyTo?.id); replyTo = null }, enabled = draft.isNotBlank() && !busy, modifier = Modifier.size(50.dp).clip(CircleShape).background(FlopramPalette.primary)) {
-                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                IconButton(
+                    onClick = {
+                        if (sendViewOnce) {
+                            val text = draft.trim()
+                            if (text.isBlank() || viewOnceBusy) return@IconButton
+                            val replyId = replyTo?.id
+                            actionScope.launch {
+                                viewOnceBusy = true
+                                try {
+                                    RichMessagesApi.sendText(context, chat.id, text, replyId, viewOnce = true)
+                                    onDraft("")
+                                    replyTo = null
+                                    sendViewOnce = false
+                                    actionStatus = null
+                                    onReloadMessages()
+                                } catch (e: Exception) {
+                                    actionStatus = e.message ?: "The view-once message could not be sent."
+                                } finally {
+                                    viewOnceBusy = false
+                                }
+                            }
+                        } else {
+                            onSend(replyTo?.id)
+                            replyTo = null
+                        }
+                    },
+                    enabled = draft.isNotBlank() && !busy && !viewOnceBusy,
+                    modifier = Modifier.size(50.dp).clip(CircleShape).background(FlopramPalette.primary)
+                ) {
+                    if (busy || viewOnceBusy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                     else Icon(Icons.Filled.Send, contentDescription = "Send message", tint = Color.White)
                 }
             }
         }
         if (showAttachmentOptions) {
-            AlertDialog(onDismissRequest = { showAttachmentOptions = false }, title = { Text("Share with Flopram") },
-                text = { Column {
-                    TextButton(onClick = { showAttachmentOptions = false; attachmentPicker.launch("image/*") }) { Text("Photo") }
-                    TextButton(onClick = { showAttachmentOptions = false; attachmentPicker.launch("video/*") }) { Text("Video") }
-                    TextButton(onClick = { showAttachmentOptions = false; attachmentPicker.launch("*/*") }) { Text("File") }
-                    TextButton(onClick = { showAttachmentOptions = false; if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording() else microphonePermission.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Voice note") }
-                } }, confirmButton = { TextButton(onClick = { showAttachmentOptions = false }) { Text("Close") } })
+            FlopramSheet(
+                onDismissRequest = { showAttachmentOptions = false },
+                title = "Share with Flopram",
+                subtitle = "Photos are edited before upload. Files go straight to the conversation."
+            ) {
+                FlopramActionRow("Photo", Icons.Filled.Image, {
+                    showAttachmentOptions = false
+                    attachmentPicker.launch("image/*")
+                }, supporting = "Crop, rotate or flip before sending")
+                FlopramActionRow("Video", Icons.Filled.Videocam, {
+                    showAttachmentOptions = false
+                    attachmentPicker.launch("video/*")
+                })
+                FlopramActionRow("File", Icons.Filled.InsertDriveFile, {
+                    showAttachmentOptions = false
+                    attachmentPicker.launch("*/*")
+                })
+                FlopramActionRow("Voice note", Icons.Filled.Mic, {
+                    showAttachmentOptions = false
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording()
+                    else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                })
+                FlopramActionRow(
+                    "View-once",
+                    Icons.Filled.Lock,
+                    {
+                        showAttachmentOptions = false
+                        sendViewOnce = !sendViewOnce
+                    },
+                    supporting = if (sendViewOnce) "On · your next text is hidden until opened" else "Hide your next text until it is opened"
+                )
+                FlopramActionRow("Location", Icons.Filled.LocationOn, {
+                    showAttachmentOptions = false
+                    if (
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    ) shareCurrentLocation()
+                    else locationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                }, supporting = "Share your current position")
+                FlopramActionRow("Contact", Icons.Filled.Person, {
+                    showAttachmentOptions = false
+                    showContactSheet = true
+                }, supporting = "Send a Flopram contact card")
+                FlopramActionRow("Poll", Icons.Filled.BarChart, {
+                    showAttachmentOptions = false
+                    showPollSheet = true
+                }, supporting = "Ask a question and see live votes")
+                FlopramActionRow("Payment", Icons.Filled.AccountBalanceWallet, {
+                    showAttachmentOptions = false
+                    showPaymentSheet = true
+                }, supporting = "Send money in this conversation")
+                FlopramActionRow("Schedule message", Icons.Filled.Schedule, {
+                    showAttachmentOptions = false
+                    showScheduleSheet = true
+                }, supporting = "Write now, deliver later")
+            }
+        }
+        if (showPaymentSheet) {
+            PaymentComposerSheet(
+                chat = chat,
+                accountId = account.id,
+                onDismiss = { showPaymentSheet = false },
+                onSent = {
+                    showPaymentSheet = false
+                    actionStatus = "Payment sent."
+                    onReloadMessages()
+                }
+            )
+        }
+        if (showContactSheet) {
+            ContactShareSheet(
+                contacts = contacts,
+                onDismiss = { showContactSheet = false },
+                onShare = { contact ->
+                    showContactSheet = false
+                    actionScope.launch {
+                        try {
+                            RichMessagesApi.sendContact(context, chat.id, contact.username, "")
+                            actionStatus = "Contact shared."
+                            onReloadMessages()
+                        } catch (e: Exception) {
+                            actionStatus = e.message ?: "The contact could not be shared."
+                        }
+                    }
+                }
+            )
+        }
+        if (showPollSheet) {
+            PollsSheet(
+                chatId = chat.id,
+                currentUserId = account.id,
+                onDismiss = { showPollSheet = false }
+            )
+        }
+        if (showWallpaperSheet) {
+            ChatWallpaperSheet(
+                chatId = chat.id,
+                current = wallpaper,
+                onDismiss = { showWallpaperSheet = false },
+                onSaved = { value ->
+                    wallpaper = value
+                    onRefreshChats()
+                }
+            )
+        }
+        viewerUrl?.let { url ->
+            FullScreenImageViewer(url = url, onDismiss = { viewerUrl = null })
+        }
+        if (showScheduleSheet) {
+            ScheduleMessageSheet(
+                chatId = chat.id,
+                onDismiss = { showScheduleSheet = false },
+                onScheduled = {
+                    showScheduleSheet = false
+                    actionStatus = "Message scheduled."
+                }
+            )
         }
         actionMessage?.let { message ->
             MessageActionsDialog(
                 message = message,
                 accountId = account.id,
+                isPinned = pinnedMessageId == message.id,
                 onDismiss = { actionMessage = null },
                 onReact = { emoji ->
                     reactTo(message, emoji)
@@ -833,6 +1374,23 @@ private fun ConversationScreen(
                 },
                 onReply = {
                     replyTo = message
+                    actionMessage = null
+                },
+                onEdit = {
+                    editDraft = message.text
+                    editingMessage = message
+                    actionMessage = null
+                },
+                onForward = {
+                    forwardingMessage = message
+                    actionMessage = null
+                },
+                onStar = {
+                    starMessage(message)
+                    actionMessage = null
+                },
+                onPin = {
+                    pinMessage(message)
                     actionMessage = null
                 },
                 onDeleteForMe = {
@@ -845,22 +1403,136 @@ private fun ConversationScreen(
                 }
             )
         }
-        confirmDeleteEveryone?.let { message ->
-            AlertDialog(
-                onDismissRequest = { confirmDeleteEveryone = null },
-                title = { Text("Delete for everyone?") },
-                text = { Text("This removes the message for every member of this chat and cannot be undone.") },
-                confirmButton = {
+        editingMessage?.let { message ->
+            FlopramDialog(
+                title = "Edit message",
+                onDismissRequest = { if (!actionRunning) editingMessage = null },
+                confirmLabel = if (actionRunning) "Saving…" else "Save",
+                onConfirm = { editMessage(message, editDraft) },
+                confirmEnabled = editDraft.isNotBlank() && !actionRunning
+            ) {
+                OutlinedTextField(
+                    value = editDraft,
+                    onValueChange = { editDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Message", color = FlopramPalette.textSecondary) },
+                    shape = RoundedCornerShape(14.dp),
+                    minLines = 3,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = FlopramPalette.textPrimary,
+                        unfocusedTextColor = FlopramPalette.textPrimary,
+                        focusedBorderColor = FlopramPalette.primary,
+                        unfocusedBorderColor = FlopramPalette.divider
+                    )
+                )
+            }
+        }
+        forwardingMessage?.let { message ->
+            var selected by remember(message.id) { mutableStateOf(setOf<String>()) }
+            FlopramSheet(onDismissRequest = { if (!actionRunning) forwardingMessage = null }) {
+                Text(
+                    "Forward message",
+                    color = FlopramPalette.textPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                )
+                Text(
+                    "Choose one or more conversations.",
+                    color = FlopramPalette.textSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+                )
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    allChats.filter { it.id != chat.id }.forEach { target ->
+                        val checked = target.id in selected
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    selected = if (checked) selected - target.id else selected + target.id
+                                }
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FlopramAvatar(target.avatar, target.title, 36.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                target.title,
+                                color = FlopramPalette.textPrimary,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { on ->
+                                    selected = if (on) selected + target.id else selected - target.id
+                                },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = FlopramPalette.primary,
+                                    uncheckedColor = FlopramPalette.textSecondary
+                                )
+                            )
+                        }
+                    }
+                    if (allChats.none { it.id != chat.id }) {
+                        Text(
+                            "No other conversations yet.",
+                            color = FlopramPalette.textSecondary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = {
-                        confirmDeleteEveryone = null
-                        deleteMessage(message, forEveryone = true)
-                    }) { Text("Delete", color = FlopramPalette.danger) }
+                        if (!actionRunning) forwardMessage(message, selected.toList())
+                    }, enabled = selected.isNotEmpty() && !actionRunning) {
+                        Text(
+                            if (actionRunning) "Forwarding…" else "Forward" + if (selected.size > 1) " (${selected.size})" else "",
+                            color = if (selected.isEmpty()) FlopramPalette.textTertiary else FlopramPalette.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+        confirmDeleteEveryone?.let { message ->
+            FlopramDialog(
+                title = "Delete for everyone?",
+                message = "This removes the message for every member of this chat and cannot be undone.",
+                onDismissRequest = { confirmDeleteEveryone = null },
+                confirmLabel = "Delete",
+                onConfirm = {
+                    confirmDeleteEveryone = null
+                    deleteMessage(message, forEveryone = true)
                 },
-                dismissButton = {
-                    TextButton(onClick = { confirmDeleteEveryone = null }) { Text("Cancel") }
+                destructive = true
+            )
+        }
+        editorUri?.let { uri ->
+            ImageEditorDialog(
+                sourceUri = uri,
+                onCancel = { editorUri = null },
+                onDone = { edited ->
+                    editorUri = null
+                    onSendAttachment(edited)
                 }
             )
         }
+        videoEditorUri?.let { uri ->
+            VideoEditorDialog(
+                sourceUri = uri,
+                onCancel = { videoEditorUri = null },
+                onDone = { edited ->
+                    videoEditorUri = null
+                    onSendAttachment(edited)
+                }
+            )
+        }
+    }
     }
 }
 
@@ -893,9 +1565,9 @@ private fun HomeScreen(
     callHistory: List<NativeCallRecord>,
     onTab: (MainTab) -> Unit,
     onOpenUpdates: () -> Unit,
-    onViewStatus: (String) -> Unit,
     onOpenContext: (String) -> Unit,
-    onOpenChat: (NativeChat) -> Unit
+    onOpenChat: (NativeChat) -> Unit,
+    onOpenNewChat: () -> Unit
 ) {
     val totalUnread = chats.sumOf { it.unreadCount }
     val activeChats = chats.count { it.preview.isNotBlank() && it.preview != "No messages yet" }
@@ -967,7 +1639,7 @@ private fun HomeScreen(
                         }
                         Box(
                             Modifier.size(58.dp).clip(RoundedCornerShape(19.dp))
-                                .background(Color(0x1F1D63FF)),
+                                .background(FlopramPalette.primary.copy(alpha = 0.12f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = FlopramPalette.primary, modifier = Modifier.size(29.dp))
@@ -1024,7 +1696,7 @@ private fun HomeScreen(
                     otherStatuses.forEach { group ->
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.width(78.dp).clickable { onViewStatus(group.userId) }
+                            modifier = Modifier.width(78.dp).clickable(onClick = onOpenUpdates)
                         ) {
                             StatusAvatar(group.avatar, group.username, viewed = group.allViewed, size = 68)
                             Spacer(Modifier.height(6.dp))
@@ -1041,12 +1713,17 @@ private fun HomeScreen(
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                HomeAction("New chat", Icons.Filled.Add, Modifier.weight(1f)) { onTab(MainTab.CHATS) }
-                HomeAction("Assistant", Icons.Filled.AutoAwesome, Modifier.weight(1f)) { onOpenContext("assistant") }
-                HomeAction("Calls", Icons.Filled.Call, Modifier.weight(1f)) { onOpenContext("calls") }
-                HomeAction("Saved", Icons.Filled.BookmarkBorder, Modifier.weight(1f)) { onOpenContext("saved") }
-                HomeAction("Discover", Icons.Filled.Storefront, Modifier.weight(1f)) { onTab(MainTab.BUSINESSES) }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HomeAction("New chat", Icons.Filled.Add, Modifier.weight(1f)) { onOpenNewChat() }
+                    HomeAction("Assistant", Icons.Filled.AutoAwesome, Modifier.weight(1f)) { onOpenContext("assistant") }
+                    HomeAction("Calls", Icons.Filled.Call, Modifier.weight(1f)) { onOpenContext("calls") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HomeAction("Saved", Icons.Filled.BookmarkBorder, Modifier.weight(1f)) { onOpenContext("saved") }
+                    HomeAction("Channels", Icons.Filled.Campaign, Modifier.weight(1f)) { onTab(MainTab.CHANNELS) }
+                    HomeAction("Discover", Icons.Filled.Storefront, Modifier.weight(1f)) { onTab(MainTab.BUSINESSES) }
+                }
             }
         }
         if (continueChats.isNotEmpty()) {
@@ -1101,7 +1778,7 @@ private fun HomeAction(label: String, icon: androidx.compose.ui.graphics.vector.
             .clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(Color(0x1F1D63FF)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(FlopramPalette.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = FlopramPalette.primary, modifier = Modifier.size(23.dp))
         }
         Spacer(Modifier.height(8.dp))
@@ -1170,20 +1847,40 @@ private fun BusinessDiscoveryScreen(onSettingsAction: suspend (String, JSONObjec
     }
     selected?.let { business ->
         val name = business.optString("businessName").ifBlank { business.optString("username", "Business") }
-        AlertDialog(onDismissRequest = { selected = null }, title = { Text(name) },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(business.optString("category").ifBlank { "Business" }, color = FlopramPalette.accent)
-                Text(business.optString("description").ifBlank { "No business description provided." }, color = FlopramPalette.textSecondary)
-                Text(business.optString("location"), color = FlopramPalette.textSecondary, fontSize = 12.sp)
-            } },
-            confirmButton = { TextButton(onClick = {
-                val id = business.optString("userId")
-                val username = business.optString("username").ifBlank { name }
-                val avatar = business.optString("avatar").takeIf { it.isNotBlank() && it != "null" }
-                selected = null
-                onOpenChat(id, username, avatar)
-            }) { Text("Message business") } },
-            dismissButton = { TextButton(onClick = { selected = null }) { Text("Close") } })
+        val category = business.optString("category").ifBlank { "Business" }
+        FlopramSheet(
+            onDismissRequest = { selected = null },
+            title = name,
+            subtitle = category
+        ) {
+            Text(
+                business.optString("description").ifBlank { "No business description provided." },
+                color = FlopramPalette.textSecondary,
+                fontSize = 13.sp
+            )
+            val location = business.optString("location")
+            if (location.isNotBlank()) {
+                FlopramActionRow("Location", Icons.Filled.Place, {}, supporting = location, enabled = false)
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = {
+                        val id = business.optString("userId")
+                        val username = business.optString("username").ifBlank { name }
+                        val avatar = business.optString("avatar").takeIf { it.isNotBlank() && it != "null" }
+                        selected = null
+                        onOpenChat(id, username, avatar)
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = FlopramPillShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = FlopramPalette.primary, contentColor = Color.White)
+                ) {
+                    Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Message business", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
     }
 }
 @Composable
@@ -1196,20 +1893,60 @@ private fun ChatsScreen(
     chatError: String?,
     onRefresh: () -> Unit,
     onOpenChat: (NativeChat) -> Unit,
-    onSettingsAction: suspend (String, JSONObject) -> JSONObject
+    onSettingsAction: suspend (String, JSONObject) -> JSONObject,
+    onStartDirectChat: (String, String, String?) -> Unit,
+    onCreateGroupChat: (String, List<String>) -> Unit,
+    newChatRequest: Int = 0
 ) {
     val scope = rememberCoroutineScope()
     var actionChat by remember { mutableStateOf<NativeChat?>(null) }
     var confirmAction by remember { mutableStateOf<String?>(null) }
     var actionBusy by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf<String?>(null) }
+    var showNewChat by remember { mutableStateOf(false) }
+    var users by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var usersLoading by remember { mutableStateOf(false) }
+    var usersError by remember { mutableStateOf<String?>(null) }
+    var userQuery by remember { mutableStateOf("") }
+    var groupMode by remember { mutableStateOf(false) }
+    var groupName by remember { mutableStateOf("") }
+    var selectedUsers by remember { mutableStateOf(setOf<String>()) }
+    fun openNewChat() {
+        showNewChat = true
+        usersError = null
+        if (users.isEmpty() && !usersLoading) {
+            usersLoading = true
+            scope.launch {
+                try {
+                    val result = onSettingsAction("chat-users", JSONObject())
+                    val arr = result.optJSONArray("users") ?: JSONArray()
+                    users = List(arr.length()) { arr.optJSONObject(it) ?: JSONObject() }
+                        .filter { it.optString("id").isNotBlank() }
+                } catch (e: Exception) {
+                    usersError = e.message ?: "People could not be loaded."
+                } finally {
+                    usersLoading = false
+                }
+            }
+        }
+    }
     fun performAction(action: String, chat: NativeChat) {
         scope.launch {
             actionBusy = true
             actionError = null
             try {
-                val key = when (action) { "mute" -> "chat-mute"; "archive" -> "chat-archive"; "clear" -> "chat-clear"; else -> "chat-delete" }
-                onSettingsAction(key, JSONObject().put("chatId", chat.id).put("enabled", when (action) { "mute" -> !chat.isMuted; "archive" -> !chat.isArchived; else -> false }))
+                val key = when (action) {
+                    "mute" -> "chat-mute"
+                    "archive" -> "chat-archive"
+                    "clear" -> "chat-clear"
+                    "read" -> "chat-read"
+                    else -> "chat-delete"
+                }
+                onSettingsAction(key, JSONObject().put("chatId", chat.id).put("enabled", when (action) {
+                    "mute" -> !chat.isMuted
+                    "archive" -> !chat.isArchived
+                    else -> false
+                }))
                 actionChat = null
                 confirmAction = null
                 onRefresh()
@@ -1219,6 +1956,9 @@ private fun ChatsScreen(
         }
     }
     val filters = listOf("All", "Unread", "Groups", "Archived", "Contacts")
+    LaunchedEffect(newChatRequest) {
+        if (newChatRequest > 0) openNewChat()
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -1233,6 +1973,9 @@ private fun ChatsScreen(
                 )
             )
             IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh chats", tint = FlopramPalette.textSecondary) }
+            IconButton(onClick = { openNewChat() }, modifier = Modifier.size(42.dp).clip(CircleShape).background(FlopramPalette.primary)) {
+                Icon(Icons.Filled.Edit, contentDescription = "New chat", tint = Color.White, modifier = Modifier.size(19.dp))
+            }
         }
         val filterScroll = rememberScrollState()
         Box(Modifier.fillMaxWidth()) {
@@ -1265,107 +2008,382 @@ private fun ChatsScreen(
         chatError?.let {
             Text(it, color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
         }
-        Text("RECENT", color = FlopramPalette.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+        val activeChats = chats.filter { it.unreadCount > 0 && !it.isMuted }
+        val settledChats = chats.filterNot { it.unreadCount > 0 && !it.isMuted }
         if (chats.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.ChatBubbleOutline, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(42.dp))
                     Spacer(Modifier.height(12.dp))
                     Text("No conversations found", color = FlopramPalette.textPrimary, fontSize = 18.sp)
-                    Text("Your chats will appear here when available.", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                    Text(
+                        when (filter) {
+                            "Archived" -> "Archived conversations will appear here."
+                            "Unread" -> "You are all caught up."
+                            else -> "Start a chat to see it here."
+                        },
+                        color = FlopramPalette.textSecondary,
+                        fontSize = 13.sp
+                    )
                 }
             }
         } else {
             LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(chats, key = { it.id }) { chat ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                            .background(FlopramPalette.elevatedSurface)
-                            .border(1.dp, FlopramPalette.divider, RoundedCornerShape(20.dp))
-                            .combinedClickable(
-                                onClick = { onOpenChat(chat) },
-                                onLongClick = { actionChat = chat; actionError = null }
-                            ).padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(Modifier.size(48.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF1D63FF), Color(0xFF3B82F6)))), contentAlignment = Alignment.Center) {
-                            Text(chat.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                            if (!chat.avatar.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = absoluteMediaUrl(chat.avatar),
-                                    contentDescription = "\${chat.title} profile picture",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize().clip(CircleShape)
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(13.dp))
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(chat.title, color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                Text(
-                                    chatTimestamp(chat.updatedAt),
-                                    color = if (chat.unreadCount > 0) FlopramPalette.primary else FlopramPalette.textSecondary,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (chat.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal
-                                )
-                            }
-                            Spacer(Modifier.height(3.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    chat.preview.ifBlank { "No messages yet" },
-                                    color = if (chat.unreadCount > 0) FlopramPalette.textPrimary else FlopramPalette.textSecondary,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (chat.unreadCount > 0) {
-                                    Spacer(Modifier.width(8.dp))
-                                    Box(
-                                        Modifier.size(20.dp).clip(CircleShape).background(FlopramPalette.primary),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(if (chat.unreadCount > 9) "9+" else chat.unreadCount.toString(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
+                if (activeChats.isNotEmpty()) {
+                    item { FlopramSectionLabel("Active now", Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) }
+                    items(activeChats, key = { it.id }) { chat ->
+                        ChatListRow(chat, onClick = { onOpenChat(chat) }, onLongClick = { actionChat = chat; actionError = null })
+                    }
+                }
+                if (settledChats.isNotEmpty()) {
+                    item { FlopramSectionLabel(if (activeChats.isEmpty()) "Recent" else "Earlier", Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) }
+                    items(settledChats, key = { it.id }) { chat ->
+                        ChatListRow(chat, onClick = { onOpenChat(chat) }, onLongClick = { actionChat = chat; actionError = null })
                     }
                 }
             }
         }
     }
     actionChat?.let { target ->
-        AlertDialog(
-            onDismissRequest = { if (!actionBusy) actionChat = null },
-            title = { Text(target.title) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(if (target.isGroup) "Group conversation" else "Conversation actions", color = FlopramPalette.textSecondary, fontSize = 12.sp)
-                    TextButton(enabled = !actionBusy, onClick = { actionChat = null; onOpenChat(target) }) { Text("Open chat") }
-                    TextButton(enabled = !actionBusy, onClick = { performAction("mute", target) }) { Text(if (target.isMuted) "Unmute notifications" else "Mute notifications") }
-                    TextButton(enabled = !actionBusy, onClick = { performAction("archive", target) }) { Text(if (target.isArchived) "Unarchive chat" else "Archive chat") }
-                    TextButton(enabled = !actionBusy, onClick = { confirmAction = "clear" }) { Text("Clear chat history") }
-                    TextButton(enabled = !actionBusy, onClick = { confirmAction = "delete" }) { Text("Delete chat", color = FlopramPalette.danger) }
-                    actionError?.let { Text(it, color = FlopramPalette.danger, fontSize = 11.sp) }
-                    if (actionBusy) CircularProgressIndicator(Modifier.size(20.dp))
+        FlopramSheet(onDismissRequest = { if (!actionBusy) actionChat = null }) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)) {
+                FlopramAvatar(target.avatar, target.title, 44.dp)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(target.title, color = FlopramPalette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (target.isGroup) "Group conversation" else "Conversation", color = FlopramPalette.textSecondary, fontSize = 12.sp)
                 }
-            },
-            confirmButton = { TextButton(onClick = { actionChat = null }) { Text("Close") } }
-        )
-        confirmAction?.let { action ->
-            AlertDialog(
-                onDismissRequest = { if (!actionBusy) confirmAction = null },
-                title = { Text(if (action == "clear") "Clear chat history?" else "Delete chat?") },
-                text = { Text(if (action == "clear") "This removes the messages from this conversation." else "This removes this conversation from your chat list.") },
-                confirmButton = {
-                    TextButton(enabled = !actionBusy, onClick = { performAction(action, target) }) {
-                        Text(if (action == "clear") "Clear" else "Delete", color = FlopramPalette.danger)
-                    }
-                },
-                dismissButton = { TextButton(onClick = { confirmAction = null }) { Text("Cancel") } }
+            }
+            FlopramActionRow("Open chat", Icons.Filled.ChatBubbleOutline, enabled = !actionBusy, onClick = { actionChat = null; onOpenChat(target) })
+            if (target.unreadCount > 0) {
+                FlopramActionRow("Mark as read", Icons.Filled.DoneAll, enabled = !actionBusy, onClick = { performAction("read", target) })
+            }
+            FlopramActionRow(
+                if (target.isMuted) "Unmute notifications" else "Mute notifications",
+                if (target.isMuted) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsOff,
+                enabled = !actionBusy,
+                onClick = { performAction("mute", target) }
             )
+            FlopramActionRow(
+                if (target.isArchived) "Unarchive chat" else "Archive chat",
+                Icons.Filled.Archive,
+                enabled = !actionBusy,
+                onClick = { performAction("archive", target) }
+            )
+            FlopramActionRow("Clear chat history", Icons.Filled.CleaningServices, enabled = !actionBusy, onClick = { confirmAction = "clear" })
+            FlopramActionRow("Delete chat", Icons.Filled.Delete, destructive = true, enabled = !actionBusy, onClick = { confirmAction = "delete" })
+            actionError?.let { Text(it, color = FlopramPalette.danger, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp)) }
+            if (actionBusy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 4.dp), color = FlopramPalette.accent)
+        }
+        confirmAction?.let { action ->
+            FlopramDialog(
+                title = if (action == "clear") "Clear chat history?" else "Delete chat?",
+                message = if (action == "clear") "This removes the messages from this conversation for you." else "This removes this conversation from your chat list.",
+                onDismissRequest = { if (!actionBusy) confirmAction = null },
+                confirmLabel = if (actionBusy) "Working…" else if (action == "clear") "Clear" else "Delete",
+                onConfirm = { performAction(action, target) },
+                destructive = true,
+                confirmEnabled = !actionBusy
+            )
+        }
+    }
+    if (showNewChat) {
+        val normalized = userQuery.trim()
+        val visibleUsers = users.filter {
+            normalized.isBlank() || it.optString("username").contains(normalized, true)
+        }
+        FlopramSheet(onDismissRequest = {
+            if (!usersLoading) {
+                showNewChat = false
+                userQuery = ""
+                selectedUsers = emptySet()
+                groupMode = false
+                groupName = ""
+            }
+        }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (groupMode) "New group" else "New chat",
+                    color = FlopramPalette.textPrimary,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = {
+                    groupMode = !groupMode
+                    selectedUsers = emptySet()
+                    groupName = ""
+                }) {
+                    Text(if (groupMode) "Direct" else "Group", color = FlopramPalette.primary, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (groupMode) {
+                OutlinedTextField(
+                    value = groupName,
+                    onValueChange = { groupName = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Group name", color = FlopramPalette.textSecondary) },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = FlopramPalette.textPrimary,
+                        unfocusedTextColor = FlopramPalette.textPrimary,
+                        focusedBorderColor = FlopramPalette.primary,
+                        unfocusedBorderColor = FlopramPalette.divider
+                    )
+                )
+                Text(
+                    selectedUsers.size.toString() + " selected",
+                    color = FlopramPalette.textSecondary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                )
+            }
+            OutlinedTextField(
+                value = userQuery,
+                onValueChange = { userQuery = it },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) },
+                placeholder = { Text("Search people", color = FlopramPalette.textSecondary) },
+                shape = RoundedCornerShape(22.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = FlopramPalette.textPrimary,
+                    unfocusedTextColor = FlopramPalette.textPrimary,
+                    focusedBorderColor = FlopramPalette.primary,
+                    unfocusedBorderColor = FlopramPalette.divider
+                )
+            )
+            if (usersLoading) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp), color = FlopramPalette.accent)
+            }
+            usersError?.let {
+                Text(it, color = FlopramPalette.danger, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+                TextButton(onClick = { users = emptyList(); openNewChat() }) { Text("Try again") }
+            }
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                visibleUsers.forEach { user ->
+                    val id = user.optString("id")
+                    val username = user.optString("username").ifBlank { "Flopram user" }
+                    val avatar = user.optString("avatar").takeIf { it.isNotBlank() && it != "null" }
+                    val checked = id in selectedUsers
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                if (groupMode) {
+                                    selectedUsers = if (checked) selectedUsers - id else selectedUsers + id
+                                } else {
+                                    showNewChat = false
+                                    onStartDirectChat(id, username, avatar)
+                                }
+                            }
+                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FlopramAvatar(avatar, username, 38.dp, online = user.optBoolean("online", false))
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            username,
+                            color = FlopramPalette.textPrimary,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (groupMode) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { on ->
+                                    selectedUsers = if (on) selectedUsers + id else selectedUsers - id
+                                },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = FlopramPalette.primary,
+                                    uncheckedColor = FlopramPalette.textSecondary
+                                )
+                            )
+                        }
+                    }
+                }
+                if (!usersLoading && visibleUsers.isEmpty() && usersError == null) {
+                    Text(
+                        "No people found.",
+                        color = FlopramPalette.textSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+            if (groupMode) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Button(
+                        onClick = {
+                            showNewChat = false
+                            onCreateGroupChat(groupName.trim(), selectedUsers.toList())
+                            groupName = ""
+                            selectedUsers = emptySet()
+                            groupMode = false
+                        },
+                        enabled = groupName.trim().isNotBlank() && selectedUsers.isNotEmpty(),
+                        shape = FlopramPillShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = FlopramPalette.primary, contentColor = Color.White)
+                    ) {
+                        Text("Create group", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatListRow(chat: NativeChat, onClick: () -> Unit, onLongClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(FlopramPalette.elevatedSurface)
+            .border(1.dp, FlopramPalette.divider, RoundedCornerShape(20.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(contentAlignment = Alignment.BottomEnd) {
+            FlopramAvatar(chat.avatar, chat.title, 48.dp)
+            if (chat.isGroup) {
+                Box(
+                    Modifier.size(18.dp).clip(CircleShape).background(FlopramPalette.primary)
+                        .border(2.dp, FlopramPalette.elevatedSurface, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Groups, contentDescription = "Group", tint = Color.White, modifier = Modifier.size(10.dp))
+                }
+            }
+        }
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (chat.pinnedMessageId != null) {
+                    Icon(Icons.Filled.PushPin, contentDescription = "Pinned", tint = FlopramPalette.textSecondary, modifier = Modifier.size(12.dp))
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    chat.title,
+                    color = FlopramPalette.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    chatTimestamp(chat.updatedAt),
+                    color = if (chat.unreadCount > 0) FlopramPalette.primary else FlopramPalette.textSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = if (chat.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal
+                )
+            }
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (chat.isMuted) {
+                    Icon(Icons.Filled.NotificationsOff, contentDescription = "Muted", tint = FlopramPalette.textSecondary, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    chat.preview.ifBlank { "No messages yet" },
+                    color = if (chat.unreadCount > 0) FlopramPalette.textPrimary else FlopramPalette.textSecondary,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (chat.unreadCount > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier.size(20.dp).clip(CircleShape).background(FlopramPalette.primary),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (chat.unreadCount > 9) "9+" else chat.unreadCount.toString(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SavedMessagesScreen(
+    chats: List<NativeChat>,
+    onOpenChat: (NativeChat) -> Unit,
+    onAction: suspend (String, JSONObject) -> JSONObject
+) {
+    var items by remember { mutableStateOf<List<NativeMessage>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reloadToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reloadToken) {
+        loading = true
+        error = null
+        try {
+            val result = onAction("saved-messages", JSONObject())
+            items = parseMessages(result.optJSONArray("messages") ?: JSONArray())
+        } catch (e: Exception) {
+            error = e.message ?: "Starred messages could not be loaded."
+        } finally {
+            loading = false
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        Text("Saved messages", color = FlopramPalette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+        Text("Messages you starred, across every conversation.", color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
+        error?.let {
+            Text(it, color = FlopramPalette.danger, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+            TextButton(onClick = { reloadToken++ }) { Text("Try again", color = FlopramPalette.primary) }
+        }
+        if (!loading && error == null && items.isEmpty()) {
+            FlopramEmptyState(
+                icon = Icons.Filled.StarBorder,
+                title = "Nothing saved yet",
+                body = "Star any message from a conversation and it will appear here."
+            )
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(items, key = { it.id }) { message ->
+                val source = chats.firstOrNull { it.id == message.chatId }
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(FlopramPalette.elevatedSurface)
+                        .border(1.dp, FlopramPalette.divider, RoundedCornerShape(16.dp))
+                        .clickable(enabled = source != null) { source?.let(onOpenChat) }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FlopramAvatar(source?.avatar, message.sender, 38.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(message.sender, color = FlopramPalette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Text(message.time, color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                        }
+                        Text(
+                            when (message.type) {
+                                "image" -> "Photo" + if (message.text.isNotBlank() && message.text != "[Attachment]") " · ${message.text}" else ""
+                                "video" -> "Video" + if (message.text.isNotBlank() && message.text != "[Attachment]") " · ${message.text}" else ""
+                                "audio" -> "Voice note"
+                                "file" -> message.fileName ?: "Document"
+                                else -> message.text
+                            },
+                            color = FlopramPalette.textSecondary,
+                            fontSize = 12.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (source != null) {
+                            Text(source.title, color = FlopramPalette.accent, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFD166), modifier = Modifier.size(16.dp))
+                }
+            }
         }
     }
 }
@@ -1468,18 +2486,26 @@ private fun StatusAvatar(
 private fun UpdatesScreen(
     account: Account,
     groups: List<NativeStatusGroup>,
+    groupFeeds: List<NativeStatusGroup>,
     loading: Boolean,
+    groupLoading: Boolean,
     error: String?,
+    groupError: String?,
     onRefresh: () -> Unit,
+    onRefreshGroups: () -> Unit,
     onCreateStatus: (String, String, Uri?) -> Unit,
     onViewStatus: (String) -> Unit,
     onLikeStatus: (String) -> Unit,
-    onDeleteStatus: (String) -> Unit
+    onDeleteStatus: (String) -> Unit,
+    onDeleteGroupStatus: (String) -> Unit,
+    onReplyToStatus: (String, String, String) -> Unit
 ) {
     val mine = groups.firstOrNull { it.isMine }
     val others = groups.filterNot { it.isMine }
+    var section by remember { mutableStateOf("recent") }
     var showComposer by remember { mutableStateOf(false) }
     var viewerUserId by remember { mutableStateOf<String?>(null) }
+    var viewerGroupChatId by remember { mutableStateOf<String?>(null) }
     var viewerIndex by remember { mutableStateOf(0) }
 
     Column(Modifier.fillMaxSize()) {
@@ -1491,21 +2517,46 @@ private fun UpdatesScreen(
                 Text("Updates", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
                 Text("Status from your contacts, gone in 24 hours", color = FlopramPalette.textSecondary, fontSize = 13.sp)
             }
-            IconButton(onClick = onRefresh, enabled = !loading) {
+            IconButton(
+                onClick = { onRefresh(); onRefreshGroups() },
+                enabled = !loading && !groupLoading
+            ) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Refresh updates", tint = FlopramPalette.textPrimary)
             }
             IconButton(onClick = { showComposer = true }) {
                 Icon(Icons.Filled.Add, contentDescription = "Add status", tint = FlopramPalette.textPrimary)
             }
         }
-        if (loading) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("recent" to "Recent", "groups" to "Groups").forEach { (key, label) ->
+                val selected = section == key
+                Box(
+                    Modifier.clip(FlopramPillShape)
+                        .background(if (selected) FlopramPalette.textPrimary else FlopramPalette.surface)
+                        .clickable { section = key }
+                        .padding(horizontal = 15.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        label,
+                        color = if (selected) FlopramPalette.background else FlopramPalette.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+        if ((section == "recent" && loading) || (section == "groups" && groupLoading)) {
             LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 6.dp),
                 color = FlopramPalette.accent,
                 trackColor = FlopramPalette.surface
             )
         }
-        error?.let {
+        val activeError = if (section == "groups") groupError else error
+        activeError?.let {
             Text(
                 it,
                 color = FlopramPalette.textSecondary,
@@ -1518,6 +2569,7 @@ private fun UpdatesScreen(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (section == "recent") {
             item {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
@@ -1625,6 +2677,97 @@ private fun UpdatesScreen(
                     }
                 }
             }
+            } else {
+                if (groupFeeds.isEmpty() && !groupLoading) {
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().padding(vertical = 42.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                Icons.Filled.Groups,
+                                contentDescription = null,
+                                tint = FlopramPalette.textSecondary,
+                                modifier = Modifier.size(40.dp)
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text("No group updates", color = FlopramPalette.textPrimary, fontSize = 18.sp)
+                            Text(
+                                "Status posted inside your groups will appear here.",
+                                color = FlopramPalette.textSecondary,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                } else {
+                    item {
+                        Text(
+                            "GROUP UPDATES",
+                            color = FlopramPalette.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 2.sp,
+                            modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 2.dp)
+                        )
+                    }
+                    items(groupFeeds, key = { it.groupChatId ?: it.userId }) { feed ->
+                        val latest = feed.statuses.firstOrNull()
+                        val title = feed.title?.takeIf { it.isNotBlank() } ?: "Group"
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                                .background(FlopramPalette.surface)
+                                .clickable {
+                                    viewerUserId = null
+                                    viewerIndex = 0
+                                    viewerGroupChatId = feed.groupChatId
+                                }
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(58.dp).clip(RoundedCornerShape(18.dp))
+                                    .background(FlopramPalette.violet.copy(alpha = 0.2f))
+                                    .border(
+                                        1.dp,
+                                        FlopramPalette.violet.copy(alpha = 0.42f),
+                                        RoundedCornerShape(18.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    title.take(1).uppercase(),
+                                    color = FlopramPalette.violet,
+                                    fontSize = 23.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    title,
+                                    color = FlopramPalette.textPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    "${feed.statuses.size} update" + (if (feed.statuses.size == 1) "" else "s") +
+                                        " · " + (latest?.authorName?.takeIf { it.isNotBlank() } ?: "Group member") +
+                                        (latest?.let { " · " + statusAge(it.createdAt) } ?: ""),
+                                    color = FlopramPalette.textSecondary,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Box(Modifier.size(9.dp).clip(CircleShape).background(FlopramPalette.violet))
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FlopramPalette.textSecondary)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1638,18 +2781,33 @@ private fun UpdatesScreen(
         )
     }
 
-    val activeViewer = viewerUserId?.let { id -> groups.firstOrNull { it.userId == id } }
+    val activeViewer = viewerGroupChatId?.let { id ->
+        groupFeeds.firstOrNull { it.groupChatId == id }
+    } ?: viewerUserId?.let { id ->
+        groups.firstOrNull { it.userId == id }
+    }
     if (activeViewer != null) {
         StatusViewerDialog(
             group = activeViewer,
             startIndex = viewerIndex,
-            onClose = { viewerUserId = null },
+            currentUserId = account.id,
+            onClose = {
+                viewerUserId = null
+                viewerGroupChatId = null
+            },
             onViewStatus = onViewStatus,
             onLikeStatus = onLikeStatus,
             onDeleteStatus = { statusId ->
                 onDeleteStatus(statusId)
                 viewerUserId = null
-            }
+                viewerGroupChatId = null
+            },
+            onDeleteGroupStatus = { statusId ->
+                onDeleteGroupStatus(statusId)
+                viewerUserId = null
+                viewerGroupChatId = null
+            },
+            onReplyToStatus = onReplyToStatus
         )
     }
 }
@@ -1662,102 +2820,159 @@ private fun StatusComposerDialog(
     var text by remember { mutableStateOf("") }
     var background by remember { mutableStateOf(StatusColors.first()) }
     var media by remember { mutableStateOf<Uri?>(null) }
-    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { media = it }
+    var editingMedia by remember { mutableStateOf<Uri?>(null) }
+    var editingVideo by remember { mutableStateOf<Uri?>(null) }
+    val context = LocalContext.current
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { picked ->
+        if (picked != null) {
+            val mime = context.contentResolver.getType(picked)
+            when {
+                mime?.startsWith("image/") == true -> editingMedia = picked
+                mime?.startsWith("video/") == true -> editingVideo = picked
+                else -> media = picked
+            }
+        }
+    }
     val canShare = text.isNotBlank() || media != null
 
-    AlertDialog(
+    FlopramDialog(
+        title = "New status",
         onDismissRequest = onDismiss,
-        title = { Text("New status") },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+        confirmLabel = "Share",
+        onConfirm = { onCreate(text.trim(), background, media) },
+        confirmEnabled = canShare,
+        dismissLabel = "Cancel",
+        modifier = Modifier.fillMaxWidth(0.94f)
+    ) {
+        Column(
+            Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { if (it.length <= 700) text = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("What is on your mind?", color = FlopramPalette.textSecondary) },
+                minLines = 3,
+                maxLines = 6,
+                shape = RoundedCornerShape(16.dp)
+            )
+            Text("Background", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { if (it.length <= 700) text = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("What is on your mind?", color = FlopramPalette.textSecondary) },
-                    minLines = 3,
-                    maxLines = 6,
-                    shape = RoundedCornerShape(16.dp)
-                )
-                Text("Background", color = FlopramPalette.textSecondary, fontSize = 12.sp)
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    StatusColors.forEach { hex ->
-                        Box(
-                            Modifier.size(34.dp).clip(CircleShape)
-                                .background(statusBackgroundColor(hex))
-                                .border(
-                                    if (background == hex) 2.dp else 1.dp,
-                                    if (background == hex) Color.White else FlopramPalette.divider,
-                                    CircleShape
-                                )
-                                .clickable { background = hex }
-                        )
-                    }
+                StatusColors.forEach { hex ->
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape)
+                            .background(statusBackgroundColor(hex))
+                            .border(
+                                if (background == hex) 2.dp else 1.dp,
+                                if (background == hex) Color.White else FlopramPalette.divider,
+                                CircleShape
+                            )
+                            .clickable { background = hex }
+                    )
                 }
-                OutlinedButton(
-                    onClick = { mediaPicker.launch(arrayOf("image/*", "video/*")) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (media == null) "Add a photo or video" else "Media selected")
-                }
-                if (media != null) {
-                    TextButton(onClick = { media = null }) { Text("Remove attachment") }
-                }
-                Text(
-                    "Statuses are visible to people on Flopram and disappear after 24 hours.",
-                    color = FlopramPalette.textSecondary,
-                    fontSize = 11.sp
-                )
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onCreate(text.trim(), background, media) },
-                enabled = canShare
-            ) { Text("Share") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            OutlinedButton(
+                onClick = { mediaPicker.launch(arrayOf("image/*", "video/*")) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (media == null) "Add a photo or video" else "Media selected")
+            }
+            if (media != null) {
+                TextButton(onClick = { media = null }) { Text("Remove attachment") }
+            }
+            Text(
+                "Photos are edited before upload. Statuses are visible to people on Flopram and disappear after 24 hours.",
+                color = FlopramPalette.textSecondary,
+                fontSize = 11.sp
+            )
         }
-    )
+    }
+    editingMedia?.let { uri ->
+        ImageEditorDialog(
+            sourceUri = uri,
+            onCancel = { editingMedia = null },
+            onDone = { edited ->
+                editingMedia = null
+                media = edited
+            }
+        )
+    }
+    editingVideo?.let { uri ->
+        VideoEditorDialog(
+            sourceUri = uri,
+            onCancel = { editingVideo = null },
+            onDone = { edited ->
+                editingVideo = null
+                media = edited
+            }
+        )
+    }
 }
 
 @Composable
 private fun StatusViewerDialog(
     group: NativeStatusGroup,
     startIndex: Int,
+    currentUserId: String,
     onClose: () -> Unit,
     onViewStatus: (String) -> Unit,
     onLikeStatus: (String) -> Unit,
-    onDeleteStatus: (String) -> Unit
+    onDeleteStatus: (String) -> Unit,
+    onDeleteGroupStatus: (String) -> Unit,
+    onReplyToStatus: (String, String, String) -> Unit
 ) {
     if (group.statuses.isEmpty()) return
-    var index by remember(group.userId) {
+    val isGroupFeed = group.groupChatId != null
+    var index by remember(group.groupChatId, group.userId) {
         mutableStateOf(startIndex.coerceIn(0, group.statuses.lastIndex))
     }
     var confirmDelete by remember { mutableStateOf(false) }
+    var replyText by remember(group.groupChatId, group.userId) { mutableStateOf("") }
+    var showViewers by remember { mutableStateOf(false) }
+    var viewers by remember { mutableStateOf(listOf<NativeStatusViewer>()) }
+    var loadingViewers by remember { mutableStateOf(false) }
     val safeIndex = index.coerceIn(0, group.statuses.lastIndex)
     val status = group.statuses[safeIndex]
+    val authorId = status.authorId.takeIf { it.isNotBlank() } ?: group.userId
+    val authorName = status.authorName.takeIf { it.isNotBlank() } ?: group.username
+    val authorAvatar = if (isGroupFeed) status.authorAvatar else group.avatar
+    val isOwnStatus = (isGroupFeed && status.authorId.isNotBlank() && status.authorId == currentUserId) ||
+        (!isGroupFeed && group.isMine)
+    val paused = confirmDelete || showViewers || replyText.isNotBlank()
     val context = LocalContext.current
+    val sendReply: () -> Unit = {
+        val text = replyText.trim()
+        if (text.isNotEmpty()) {
+            onReplyToStatus(authorId, status.id, text)
+            replyText = ""
+            onClose()
+        }
+    }
 
-    LaunchedEffect(group.userId, safeIndex, confirmDelete) {
-        if (confirmDelete) return@LaunchedEffect
-        onViewStatus(status.id)
+    LaunchedEffect(group.groupChatId, group.userId, safeIndex, paused) {
+        if (paused) return@LaunchedEffect
+        // Personal statuses have a view endpoint; group statuses do not.
+        if (!isGroupFeed) onViewStatus(status.id)
         // Photo/text updates advance after a short reading window. Videos
         // remain visible until playback completes or the viewer taps forward.
         if (status.mediaType != "video") {
             delay(6000)
             if (safeIndex < group.statuses.lastIndex) index = safeIndex + 1 else onClose()
         }
+    }
+
+    LaunchedEffect(showViewers, status.id) {
+        if (!showViewers || !isOwnStatus || isGroupFeed) return@LaunchedEffect
+        loadingViewers = true
+        viewers = runCatching { StatusExtrasApi.viewers(context, status.id) }.getOrElse { emptyList() }
+        loadingViewers = false
     }
 
     Dialog(
@@ -1833,15 +3048,29 @@ private fun StatusViewerDialog(
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     StatusAvatar(
-                        avatar = group.avatar,
-                        name = group.username,
+                        avatar = authorAvatar,
+                        name = authorName,
                         viewed = true,
                         size = 40
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(group.username, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(statusAge(status.createdAt), color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                        Text(
+                            authorName,
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            statusAge(status.createdAt) +
+                                if (isGroupFeed) " · " + (group.title?.takeIf { it.isNotBlank() } ?: "Group") else "",
+                            color = Color.White.copy(alpha = 0.7f),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     IconButton(onClick = onClose) {
                         Icon(Icons.Filled.Close, contentDescription = "Close status", tint = Color.White)
@@ -1858,21 +3087,103 @@ private fun StatusViewerDialog(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (group.isMine) {
-                        Icon(Icons.Filled.Visibility, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(status.viewCount.toString(), color = Color.White, fontSize = 13.sp)
-                    } else {
-                        IconButton(onClick = { onLikeStatus(status.id) }) {
-                            Icon(
-                                if (status.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                contentDescription = if (status.liked) "Unlike status" else "Like status",
-                                tint = if (status.liked) FlopramPalette.danger else Color.White
+                if (showViewers && isOwnStatus) {
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .heightIn(max = 280.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color.Black.copy(alpha = 0.82f))
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Viewed by ${viewers.size}",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { showViewers = false }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "Close viewers",
+                                    tint = Color.White.copy(alpha = 0.7f)
+                                )
+                            }
                         }
-                        if (status.likeCount > 0) {
-                            Text(status.likeCount.toString(), color = Color.White, fontSize = 13.sp)
+                        when {
+                            loadingViewers -> LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = FlopramPalette.accent,
+                                trackColor = Color.White.copy(alpha = 0.08f)
+                            )
+                            viewers.isEmpty() -> Text(
+                                "No views yet",
+                                color = Color.White.copy(alpha = 0.5f),
+                                fontSize = 12.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(16.dp)
+                            )
+                            else -> LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                                items(viewers, key = { it.id }) { viewer ->
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        FlopramAvatar(viewer.avatar, viewer.username, size = 34.dp)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            viewer.username,
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            statusAge(viewer.createdAt),
+                                            color = Color.White.copy(alpha = 0.5f),
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isOwnStatus) {
+                        if (isGroupFeed) {
+                            Text(
+                                "Posted to " + (group.title?.takeIf { it.isNotBlank() } ?: "group"),
+                                color = Color.White.copy(alpha = 0.75f),
+                                fontSize = 12.sp
+                            )
+                        } else {
+                            Row(
+                                Modifier.clip(FlopramPillShape)
+                                    .background(Color.White.copy(alpha = 0.1f))
+                                    .clickable { showViewers = !showViewers }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Filled.Visibility,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "${status.viewCount} " + if (status.viewCount == 1) "view" else "views",
+                                    color = Color.White,
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.weight(1f))
@@ -1887,9 +3198,71 @@ private fun StatusViewerDialog(
                     }) {
                         Icon(Icons.Filled.Share, contentDescription = "Share update", tint = Color.White)
                     }
-                    if (group.isMine) {
+                    if (isOwnStatus) {
                         IconButton(onClick = { confirmDelete = true }) {
                             Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete status", tint = Color.White)
+                        }
+                    }
+                }
+                if (!isOwnStatus) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!isGroupFeed) {
+                            IconButton(
+                                onClick = { onLikeStatus(status.id) },
+                                modifier = Modifier.size(40.dp).clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.1f))
+                            ) {
+                                Icon(
+                                    if (status.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                    contentDescription = if (status.liked) "Unlike status" else "Like status",
+                                    tint = if (status.liked) FlopramPalette.danger else Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        BasicTextField(
+                            value = replyText,
+                            onValueChange = { if (it.length <= 500) replyText = it },
+                            textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                            cursorBrush = SolidColor(Color.White),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { sendReply() }),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { innerTextField ->
+                                Box(
+                                    Modifier.clip(FlopramPillShape)
+                                        .background(Color.White.copy(alpha = 0.12f))
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    if (replyText.isEmpty()) {
+                                        Text(
+                                            "Reply to $authorName…",
+                                            color = Color.White.copy(alpha = 0.45f),
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            }
+                        )
+                        if (replyText.isNotBlank()) {
+                            Spacer(Modifier.width(8.dp))
+                            IconButton(
+                                onClick = sendReply,
+                                modifier = Modifier.size(40.dp).clip(CircleShape).background(FlopramPalette.primary)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Send,
+                                    contentDescription = "Send reply",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -1898,19 +3271,20 @@ private fun StatusViewerDialog(
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete status?") },
-            text = { Text("This update will be removed for everyone.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    onDeleteStatus(status.id)
-                }) { Text("Delete", color = FlopramPalette.danger) }
+        FlopramDialog(
+            title = "Delete status?",
+            message = if (isGroupFeed) {
+                "This update will be removed for everyone in the group."
+            } else {
+                "This update will be removed for everyone."
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
-            }
+            onDismissRequest = { confirmDelete = false },
+            confirmLabel = "Delete",
+            onConfirm = {
+                confirmDelete = false
+                if (isGroupFeed) onDeleteGroupStatus(status.id) else onDeleteStatus(status.id)
+            },
+            destructive = true
         )
     }
 }
@@ -1949,10 +3323,12 @@ private fun ChannelsScreen(
     error: String?,
     onRefresh: () -> Unit,
     onOpenChannel: (NativeChannel) -> Unit,
-    onToggleFollow: (NativeChannel) -> Unit
+    onToggleFollow: (NativeChannel) -> Unit,
+    onSaveChannel: suspend (String?, String, String, Uri?) -> Unit
 ) {
     var selected by remember { mutableStateOf("Following") }
     var query by remember { mutableStateOf("") }
+    var showCreate by remember { mutableStateOf(false) }
     val source = if (selected == "Following") myChannels else discoverChannels
     val visible = remember(source, query) {
         val normalized = query.trim()
@@ -1974,6 +3350,12 @@ private fun ChannelsScreen(
             }
             IconButton(onClick = onRefresh, enabled = !loading) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Refresh channels", tint = FlopramPalette.textPrimary)
+            }
+            IconButton(
+                onClick = { showCreate = true },
+                modifier = Modifier.size(40.dp).clip(CircleShape).background(FlopramPalette.primary)
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = "Create channel", tint = Color.White)
             }
         }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
@@ -2055,6 +3437,18 @@ private fun ChannelsScreen(
             }
         }
     }
+
+    if (showCreate) {
+        ChannelEditorSheet(
+            existing = null,
+            onDismiss = { showCreate = false },
+            onSave = { name, description, avatar ->
+                onSaveChannel(null, name, description, avatar)
+                showCreate = false
+                onRefresh()
+            }
+        )
+    }
 }
 
 @Composable
@@ -2122,8 +3516,22 @@ private fun ChannelDetailScreen(
     error: String?,
     onDraft: (String) -> Unit,
     onSend: () -> Unit,
-    onToggleFollow: (NativeChannel) -> Unit
+    onToggleFollow: (NativeChannel) -> Unit,
+    onSaveChannel: suspend (String?, String, String, Uri?) -> Unit,
+    onDeleteChannel: suspend (String) -> Unit,
+    onAttach: (NativeChannel, Uri, String) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showOptions by remember { mutableStateOf(false) }
+    var showEditor by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var actionError by remember { mutableStateOf<String?>(null) }
+    var pendingMedia by remember { mutableStateOf<Uri?>(null) }
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { picked ->
+        if (picked != null) pendingMedia = picked
+    }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
@@ -2162,7 +3570,14 @@ private fun ChannelDetailScreen(
                         Text("Follow", fontSize = 11.sp)
                     }
                 }
+            } else {
+                IconButton(onClick = { showOptions = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Channel options", tint = FlopramPalette.textSecondary)
+                }
             }
+        }
+        actionError?.let {
+            Text(it, color = FlopramPalette.danger, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         }
         if (channel.description.isNotBlank()) {
             Text(
@@ -2234,6 +3649,14 @@ private fun ChannelDetailScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                IconButton(
+                    onClick = { mediaPicker.launch("image/*") },
+                    enabled = !loading,
+                    modifier = Modifier.size(44.dp).clip(CircleShape).background(FlopramPalette.surface)
+                ) {
+                    Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "Attach image to post", tint = FlopramPalette.textPrimary)
+                }
+                Spacer(Modifier.width(8.dp))
                 OutlinedTextField(
                     value = draft,
                     onValueChange = onDraft,
@@ -2264,6 +3687,197 @@ private fun ChannelDetailScreen(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
             )
         }
+    }
+
+    if (showOptions) {
+        FlopramSheet(
+            title = "Channel options",
+            subtitle = channel.name,
+            onDismissRequest = { showOptions = false }
+        ) {
+            FlopramActionRow(
+                label = "Edit channel",
+                icon = Icons.Filled.Edit,
+                supporting = "Name, description and photo",
+                onClick = {
+                    showOptions = false
+                    showEditor = true
+                }
+            )
+            FlopramActionRow(
+                label = "Delete channel",
+                icon = Icons.Filled.Delete,
+                supporting = "Remove it for every follower",
+                destructive = true,
+                onClick = {
+                    showOptions = false
+                    showDeleteConfirm = true
+                }
+            )
+        }
+    }
+
+    if (showEditor) {
+        ChannelEditorSheet(
+            existing = channel,
+            onDismiss = { showEditor = false },
+            onSave = { name, description, avatar ->
+                onSaveChannel(channel.id, name, description, avatar)
+                showEditor = false
+            }
+        )
+    }
+
+    if (showDeleteConfirm) {
+        FlopramDialog(
+            title = "Delete “${channel.name}”?",
+            message = "The channel and its posts are removed for every follower. This cannot be undone.",
+            onDismissRequest = { if (!deleting) showDeleteConfirm = false },
+            confirmLabel = if (deleting) "Deleting…" else "Delete channel",
+            onConfirm = {
+                if (deleting) return@FlopramDialog
+                scope.launch {
+                    deleting = true
+                    actionError = null
+                    try {
+                        onDeleteChannel(channel.id)
+                        showDeleteConfirm = false
+                    } catch (e: Exception) {
+                        actionError = e.message ?: "This channel could not be deleted."
+                        showDeleteConfirm = false
+                    } finally {
+                        deleting = false
+                    }
+                }
+            },
+            confirmEnabled = !deleting,
+            destructive = true
+        )
+    }
+
+    pendingMedia?.let { uri ->
+        ImageEditorDialog(
+            sourceUri = uri,
+            onCancel = { pendingMedia = null },
+            onDone = { edited ->
+                pendingMedia = null
+                onAttach(channel, edited, draft)
+                onDraft("")
+            }
+        )
+    }
+}
+
+@Composable
+private fun ChannelEditorSheet(
+    existing: NativeChannel?,
+    onDismiss: () -> Unit,
+    onSave: suspend (String, String, Uri?) -> Unit
+) {
+    var name by remember(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
+    var description by remember(existing?.id) { mutableStateOf(existing?.description.orEmpty()) }
+    var avatarUri by remember(existing?.id) { mutableStateOf<Uri?>(null) }
+    var editingAvatar by remember { mutableStateOf<Uri?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { picked ->
+        if (picked != null) editingAvatar = picked
+    }
+
+    FlopramSheet(
+        title = if (existing == null) "New channel" else "Edit channel",
+        subtitle = "Public updates your followers can read.",
+        onDismissRequest = { if (!saving) onDismiss() }
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(FlopramPalette.surface)
+                    .border(1.dp, FlopramPalette.divider, RoundedCornerShape(20.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                val preview: Any? = avatarUri ?: existing?.avatar?.takeIf { it.isNotBlank() }?.let { absoluteMediaUrl(it) }
+                if (preview != null) {
+                    AsyncImage(
+                        model = preview,
+                        contentDescription = "Channel photo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text(name.take(1).uppercase().ifBlank { "C" }, color = FlopramPalette.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            OutlinedButton(onClick = { picker.launch("image/*") }, shape = FlopramPillShape, enabled = !saving) {
+                Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (avatarUri == null && existing?.avatar.isNullOrBlank()) "Add photo" else "Change photo")
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = name,
+            onValueChange = { if (!saving) name = it.take(60) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Channel name") },
+            shape = RoundedCornerShape(14.dp)
+        )
+        OutlinedTextField(
+            value = description,
+            onValueChange = { if (!saving) description = it.take(240) },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 2,
+            maxLines = 4,
+            label = { Text("Description") },
+            shape = RoundedCornerShape(14.dp)
+        )
+        error?.let { Text(it, color = FlopramPalette.danger, fontSize = 12.sp) }
+        Row(Modifier.fillMaxWidth().imePadding(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
+                shape = FlopramPillShape,
+                enabled = !saving
+            ) { Text("Cancel") }
+            Button(
+                onClick = {
+                    if (saving || name.trim().isBlank()) return@Button
+                    saving = true
+                    error = null
+                    scope.launch {
+                        try {
+                            onSave(name.trim(), description.trim(), avatarUri)
+                            saving = false
+                        } catch (e: Exception) {
+                            error = e.message ?: "The channel could not be saved."
+                            saving = false
+                        }
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                shape = FlopramPillShape,
+                enabled = !saving && name.trim().isNotBlank()
+            ) {
+                if (saving) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                else Text(if (existing == null) "Create" else "Update")
+            }
+        }
+    }
+
+    editingAvatar?.let { uri ->
+        ImageEditorDialog(
+            sourceUri = uri,
+            onCancel = { editingAvatar = null },
+            onDone = { edited ->
+                editingAvatar = null
+                avatarUri = edited
+            }
+        )
     }
 }
 
@@ -2795,18 +4409,13 @@ private fun GhostModeScreen(
     }
 
     if (confirmReveal) {
-        AlertDialog(
+        FlopramDialog(
+            title = "Reveal all identities?",
+            message = "This permanently reveals the Flopram accounts behind participant aliases to everyone in this room. The action cannot be undone.",
             onDismissRequest = { confirmReveal = false },
-            title = { Text("Reveal all identities?") },
-            text = {
-                Text("This permanently reveals the Flopram accounts behind participant aliases to everyone in this room. The action cannot be undone.")
-            },
-            confirmButton = {
-                TextButton(onClick = { revealIdentities() }) { Text("Reveal identities") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmReveal = false }) { Text("Cancel") }
-            }
+            confirmLabel = "Reveal identities",
+            onConfirm = { revealIdentities() },
+            destructive = true
         )
     }
 }
@@ -3040,9 +4649,11 @@ private fun AiToolsScreen(
 
 @Composable
 private fun CommunitiesScreen(
+    accountId: String,
     chats: List<NativeChat>,
     onOpenChat: (NativeChat) -> Unit,
-    onAction: suspend (String, JSONObject) -> JSONObject
+    onAction: suspend (String, JSONObject) -> JSONObject,
+    onUpdateCommunity: suspend (String, String, String, Uri?) -> JSONObject
 ) {
     val scope = rememberCoroutineScope()
     var joined by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -3057,6 +4668,18 @@ private fun CommunitiesScreen(
     var createDescription by remember { mutableStateOf("") }
     var createBusy by remember { mutableStateOf(false) }
     var busyCommunityId by remember { mutableStateOf<String?>(null) }
+    var showEditCommunity by remember { mutableStateOf(false) }
+    var confirmDeleteCommunity by remember { mutableStateOf(false) }
+    var showLinkGroupSheet by remember { mutableStateOf(false) }
+    var unlinkGroupTarget by remember { mutableStateOf<JSONObject?>(null) }
+    var showAddMemberSheet by remember { mutableStateOf(false) }
+    var addableUsers by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var addUsersLoading by remember { mutableStateOf(false) }
+    var addUserQuery by remember { mutableStateOf("") }
+    var selectedNewMembers by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var moderatedMember by remember { mutableStateOf<JSONObject?>(null) }
+    var confirmRemoveMember by remember { mutableStateOf<JSONObject?>(null) }
+    var moderationBusy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
 
@@ -3255,12 +4878,21 @@ private fun CommunitiesScreen(
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val itemAvatar = item.optString("avatar").takeIf { it.isNotBlank() && it != "null" }
                             Box(
                                 Modifier.size(54.dp).clip(RoundedCornerShape(16.dp))
                                     .background(Brush.linearGradient(listOf(Color(0xFF2469E8), Color(0xFF24B8CB)))),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(item.optString("name").take(1).uppercase(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                if (itemAvatar != null) {
+                                    AsyncImage(
+                                        model = absoluteMediaUrl(itemAvatar),
+                                        contentDescription = item.optString("name", "Community"),
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))
+                                    )
+                                }
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -3303,11 +4935,22 @@ private fun CommunitiesScreen(
                 }
             } else if (detail != null) {
                 val data = detail!!
+                val communityId = data.optString("id")
                 val isMember = data.optBoolean("isMember", showJoined)
                 val isAdmin = data.optBoolean("isAdmin", false)
+                val isCreator = data.optString("creatorId") == accountId
                 val members = jsonArrayToList(data.optJSONArray("members"))
                 val groups = jsonArrayToList(data.optJSONArray("groups"))
                 val counts = data.optJSONObject("_count")
+                val announcementChat = data.optJSONObject("announcementChat")
+                val announcementChatId = announcementChat?.optString("id")?.takeIf { it.isNotBlank() && it != "null" }
+                val announcementAdmins = remember(data) {
+                    jsonArrayToList(announcementChat?.optJSONArray("members"))
+                        .filter { it.optString("role") == "admin" }
+                        .mapNotNull { it.optString("userId").takeIf(String::isNotBlank) }
+                        .toSet()
+                }
+                val communityAvatar = data.optString("avatar").takeIf { it.isNotBlank() && it != "null" }
                 LazyColumn(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(top = 12.dp, bottom = 18.dp),
@@ -3318,23 +4961,117 @@ private fun CommunitiesScreen(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
                                 .background(Brush.linearGradient(listOf(Color(0xFF1B3D6C), Color(0xFF102C3F))))
                                 .padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(data.optString("description").ifBlank { "A place to connect around shared interests." },
-                                color = FlopramPalette.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
-                            Text(
-                                (counts?.optInt("members", members.size) ?: members.size).toString() + " members · " +
-                                    (counts?.optInt("groups", groups.size) ?: groups.size).toString() + " groups",
-                                color = FlopramPalette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Box(
+                                    Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))
+                                        .background(Brush.linearGradient(listOf(Color(0xFF2469E8), Color(0xFF24B8CB)))),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(data.optString("name").take(1).uppercase().ifBlank { "C" }, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                    if (communityAvatar != null) {
+                                        AsyncImage(
+                                            model = absoluteMediaUrl(communityAvatar),
+                                            contentDescription = data.optString("name", "Community"),
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))
+                                        )
+                                    }
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(data.optString("description").ifBlank { "A place to connect around shared interests." },
+                                        color = FlopramPalette.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
+                                    Text(
+                                        (counts?.optInt("members", members.size) ?: members.size).toString() + " members · " +
+                                            (counts?.optInt("groups", groups.size) ?: groups.size).toString() + " groups",
+                                        color = FlopramPalette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
                             if (isMember) {
-                                Text(if (isAdmin) "You are a community admin" else "You are a member",
-                                    color = FlopramPalette.success, fontSize = 11.sp)
+                                Text(
+                                    when {
+                                        isCreator -> "You are the community owner"
+                                        isAdmin -> "You are a community admin"
+                                        else -> "You are a member"
+                                    },
+                                    color = FlopramPalette.success,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            if (isAdmin) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { showEditCommunity = true },
+                                        enabled = !moderationBusy,
+                                        shape = FlopramPillShape
+                                    ) {
+                                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Edit", fontSize = 12.sp)
+                                    }
+                                    if (isCreator) {
+                                        OutlinedButton(
+                                            onClick = { confirmDeleteCommunity = true },
+                                            enabled = !moderationBusy,
+                                            shape = FlopramPillShape
+                                        ) {
+                                            Icon(Icons.Filled.Delete, contentDescription = null, tint = FlopramPalette.danger, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Delete", color = FlopramPalette.danger, fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (announcementChatId != null) {
+                        val annNative = chats.firstOrNull { it.id == announcementChatId }
+                        item {
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                    .background(Color(0xFF17223B))
+                                    .border(1.dp, Color(0x33F59E0B), RoundedCornerShape(16.dp))
+                                    .then(if (annNative != null) Modifier.clickable { onOpenChat(annNative) } else Modifier)
+                                    .padding(13.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FlopramIconTile(Icons.Filled.Campaign, tint = FlopramPalette.warning, size = 38.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        announcementChat?.optString("name")?.ifBlank { "Announcements" } ?: "Announcements",
+                                        color = FlopramPalette.textPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    val latestAnn = announcementChat?.optJSONArray("messages")?.optJSONObject(0)
+                                    Text(
+                                        latestAnn?.optString("text")?.ifBlank { "Announcement channel" } ?: "Community announcements",
+                                        color = FlopramPalette.textSecondary,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (annNative != null) {
+                                    Icon(Icons.Filled.ChevronRight, contentDescription = "Open announcements", tint = FlopramPalette.textSecondary)
+                                }
                             }
                         }
                     }
                     item {
-                        Text("GROUPS", color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("GROUPS", color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp, modifier = Modifier.weight(1f))
+                            if (isAdmin) {
+                                TextButton(onClick = { showLinkGroupSheet = true }, enabled = !moderationBusy) {
+                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Link group", fontSize = 12.sp)
+                                }
+                            }
+                        }
                     }
                     if (groups.isEmpty()) {
                         item { Text("No groups have been linked to this community yet.", color = FlopramPalette.textSecondary, fontSize = 12.sp) }
@@ -3359,78 +5096,482 @@ private fun CommunitiesScreen(
                                         color = FlopramPalette.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                                if (isAdmin) {
+                                    IconButton(
+                                        onClick = { unlinkGroupTarget = group },
+                                        enabled = !moderationBusy,
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(Icons.Filled.Close, contentDescription = "Unlink group", tint = FlopramPalette.textSecondary, modifier = Modifier.size(16.dp))
+                                    }
+                                }
                                 if (nativeChat != null) Icon(Icons.Filled.ChevronRight, contentDescription = "Open group", tint = FlopramPalette.textSecondary)
                             }
                         }
                     }
-                    item { Text("MEMBERS", color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp) }
+                    item {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("MEMBERS", color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp, modifier = Modifier.weight(1f))
+                            if (isAdmin) {
+                                TextButton(
+                                    enabled = !moderationBusy,
+                                    onClick = {
+                                        showAddMemberSheet = true
+                                        selectedNewMembers = emptySet()
+                                        addUserQuery = ""
+                                        addUsersLoading = true
+                                        scope.launch {
+                                            try {
+                                                val res = onAction("chat-users", JSONObject())
+                                                addableUsers = jsonArrayToList(res.optJSONArray("users"))
+                                            } catch (e: Exception) {
+                                                error = e.message ?: "Could not load users."
+                                            } finally {
+                                                addUsersLoading = false
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Add", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
                     if (members.isEmpty()) {
                         item { Text("Member information is not available.", color = FlopramPalette.textSecondary, fontSize = 12.sp) }
                     } else {
-                        items(members.take(30), key = { it.optString("id") }) { member ->
+                        items(members.take(80), key = { it.optString("id") }) { member ->
                             val user = member.optJSONObject("user")
+                            val memberUserId = member.optString("userId").ifBlank { user?.optString("id").orEmpty() }
+                            val canAnnounce = memberUserId in announcementAdmins
+                            val canModerateThis = isAdmin && memberUserId.isNotBlank() && memberUserId != data.optString("creatorId") && memberUserId != accountId
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0xFF111827)).padding(horizontal = 13.dp, vertical = 10.dp),
+                                    .background(Color(0xFF111827))
+                                    .then(if (canModerateThis) Modifier.clickable { moderatedMember = member } else Modifier)
+                                    .padding(horizontal = 13.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 StatusAvatar(user?.optString("avatar"), user?.optString("username") ?: "U", viewed = true, size = 36)
                                 Spacer(Modifier.width(10.dp))
-                                Text(user?.optString("username") ?: "Flopram user", color = FlopramPalette.textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                Text(member.optString("role", "member"), color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        (user?.optString("username") ?: "Flopram user") + if (memberUserId == accountId) " (you)" else "",
+                                        color = FlopramPalette.textPrimary,
+                                        fontSize = 13.sp
+                                    )
+                                    if (canAnnounce && member.optString("role") != "admin") {
+                                        Text("Can post announcements", color = FlopramPalette.accent, fontSize = 10.sp)
+                                    }
+                                }
+                                Text(
+                                    if (memberUserId == data.optString("creatorId")) "owner" else member.optString("role", "member"),
+                                    color = FlopramPalette.textSecondary,
+                                    fontSize = 10.sp
+                                )
+                                if (canModerateThis) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "Moderate member", tint = FlopramPalette.textSecondary, modifier = Modifier.size(16.dp))
+                                }
                             }
                         }
                     }
                 }
-                if (isMember && !isAdmin) {
+                if (isMember && !isCreator) {
                     OutlinedButton(
-                        enabled = busyCommunityId != data.optString("id"),
+                        enabled = busyCommunityId != communityId,
                         onClick = { leaveCommunity(data) },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (busyCommunityId == data.optString("id")) "Leaving…" else "Leave community") }
+                    ) { Text(if (busyCommunityId == communityId) "Leaving…" else "Leave community") }
                 } else if (!isMember) {
                     Button(
-                        enabled = busyCommunityId != data.optString("id"),
+                        enabled = busyCommunityId != communityId,
                         onClick = { joinCommunity(data) },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (busyCommunityId == data.optString("id")) "Joining…" else "Join community") }
+                    ) { Text(if (busyCommunityId == communityId) "Joining…" else "Join community") }
                 }
             }
         }
     }
 
-    if (creating) {
-        AlertDialog(
-            onDismissRequest = { if (!createBusy) creating = false },
-            title = { Text("Create community") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    OutlinedTextField(
-                        value = createName,
-                        onValueChange = { createName = it.take(60) },
-                        label = { Text("Community name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = createDescription,
-                        onValueChange = { createDescription = it.take(240) },
-                        label = { Text("Description") },
-                        minLines = 2,
-                        maxLines = 4,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+    if (showEditCommunity && detail != null) {
+        val current = detail!!
+        val cid = current.optString("id")
+        var editName by remember(cid) { mutableStateOf(current.optString("name")) }
+        var editDescription by remember(cid) { mutableStateOf(current.optString("description")) }
+        var editAvatar by remember(cid) { mutableStateOf<Uri?>(null) }
+        var editingPhoto by remember { mutableStateOf<Uri?>(null) }
+        val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) editingPhoto = uri
+        }
+        FlopramSheet(
+            title = "Edit community",
+            subtitle = "Update the community name, description or photo.",
+            onDismissRequest = { if (!moderationBusy) showEditCommunity = false }
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(58.dp).clip(RoundedCornerShape(16.dp)).background(FlopramPalette.surface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val previewModel: Any? = editAvatar ?: current.optString("avatar").takeIf { it.isNotBlank() && it != "null" }?.let { absoluteMediaUrl(it) }
+                    if (previewModel != null) {
+                        AsyncImage(model = previewModel, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    } else {
+                        Text(editName.take(1).uppercase().ifBlank { "C" }, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
-            },
-            confirmButton = {
-                TextButton(enabled = !createBusy && createName.trim().isNotBlank(), onClick = { createCommunity() }) {
-                    Text(if (createBusy) "Creating…" else "Create")
+                Spacer(Modifier.width(12.dp))
+                OutlinedButton(onClick = { photoPicker.launch("image/*") }, enabled = !moderationBusy, shape = FlopramPillShape) {
+                    Text(if (editAvatar == null) "Change photo" else "Photo selected")
                 }
-            },
-            dismissButton = {
-                TextButton(enabled = !createBusy, onClick = { creating = false }) { Text("Cancel") }
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = editName,
+                onValueChange = { editName = it.take(60) },
+                label = { Text("Community name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = editDescription,
+                onValueChange = { editDescription = it.take(240) },
+                label = { Text("Description") },
+                minLines = 2,
+                maxLines = 4,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().imePadding(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = { showEditCommunity = false }, enabled = !moderationBusy, modifier = Modifier.weight(1f), shape = FlopramPillShape) {
+                    Text("Cancel")
+                }
+                Button(
+                    enabled = !moderationBusy && editName.trim().isNotBlank(),
+                    onClick = {
+                        scope.launch {
+                            moderationBusy = true
+                            error = null
+                            try {
+                                onUpdateCommunity(cid, editName.trim(), editDescription.trim(), editAvatar)
+                                showEditCommunity = false
+                                selected?.let { openCommunity(it) }
+                                loadCommunities()
+                                info = "Community updated."
+                            } catch (e: Exception) {
+                                error = e.message ?: "Community could not be updated."
+                            } finally {
+                                moderationBusy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = FlopramPillShape
+                ) { Text(if (moderationBusy) "Saving…" else "Save") }
+            }
+        }
+        editingPhoto?.let { uri ->
+            ImageEditorDialog(
+                sourceUri = uri,
+                onCancel = { editingPhoto = null },
+                onDone = { edited ->
+                    editingPhoto = null
+                    editAvatar = edited
+                }
+            )
+        }
+    }
+
+    if (confirmDeleteCommunity && detail != null) {
+        val current = detail!!
+        FlopramDialog(
+            title = "Delete “${current.optString("name", "community")}”?",
+            message = "This removes the community for everyone. Linked groups stay intact.",
+            onDismissRequest = { if (!moderationBusy) confirmDeleteCommunity = false },
+            confirmLabel = if (moderationBusy) "Deleting…" else "Delete",
+            destructive = true,
+            confirmEnabled = !moderationBusy,
+            onConfirm = {
+                scope.launch {
+                    moderationBusy = true
+                    error = null
+                    try {
+                        onAction("community-delete", JSONObject().put("id", current.optString("id")))
+                        confirmDeleteCommunity = false
+                        selected = null
+                        detail = null
+                        loadCommunities()
+                        info = "Community deleted."
+                    } catch (e: Exception) {
+                        error = e.message ?: "Community could not be deleted."
+                        confirmDeleteCommunity = false
+                    } finally {
+                        moderationBusy = false
+                    }
+                }
             }
         )
+    }
+
+    if (showLinkGroupSheet && detail != null) {
+        val current = detail!!
+        val cid = current.optString("id")
+        val linkedIds = jsonArrayToList(current.optJSONArray("groups"))
+            .mapNotNull { it.optString("chatId").takeIf(String::isNotBlank) }
+            .toSet()
+        val availableGroups = chats.filter { it.isGroup && it.id !in linkedIds }
+        FlopramSheet(
+            title = "Link a group",
+            subtitle = "Add one of your group conversations to ${current.optString("name")}.",
+            onDismissRequest = { if (!moderationBusy) showLinkGroupSheet = false }
+        ) {
+            if (availableGroups.isEmpty()) {
+                Text("All your groups are already linked, or you have no groups yet.", color = FlopramPalette.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
+            } else {
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    availableGroups.forEach { group ->
+                        FlopramActionRow(
+                            label = group.title,
+                            icon = Icons.Filled.Groups,
+                            enabled = !moderationBusy,
+                            onClick = {
+                                scope.launch {
+                                    moderationBusy = true
+                                    error = null
+                                    try {
+                                        onAction("community-group-add", JSONObject().put("id", cid).put("chatId", group.id))
+                                        showLinkGroupSheet = false
+                                        selected?.let { openCommunity(it) }
+                                        info = "${group.title} linked."
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Could not link group."
+                                    } finally {
+                                        moderationBusy = false
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    unlinkGroupTarget?.let { group ->
+        val current = detail
+        val chat = group.optJSONObject("chat")
+        val chatId = group.optString("chatId").ifBlank { chat?.optString("id").orEmpty() }
+        FlopramDialog(
+            title = "Unlink group?",
+            message = "Remove ${chat?.optString("name")?.ifBlank { "this group" } ?: "this group"} from the community? Messages in the group remain intact.",
+            onDismissRequest = { if (!moderationBusy) unlinkGroupTarget = null },
+            confirmLabel = if (moderationBusy) "Removing…" else "Unlink",
+            destructive = true,
+            confirmEnabled = !moderationBusy,
+            onConfirm = {
+                if (current == null || chatId.isBlank()) return@FlopramDialog
+                scope.launch {
+                    moderationBusy = true
+                    error = null
+                    try {
+                        onAction("community-group-remove", JSONObject().put("id", current.optString("id")).put("chatId", chatId))
+                        unlinkGroupTarget = null
+                        selected?.let { openCommunity(it) }
+                        info = "Group unlinked."
+                    } catch (e: Exception) {
+                        error = e.message ?: "Could not unlink group."
+                        unlinkGroupTarget = null
+                    } finally {
+                        moderationBusy = false
+                    }
+                }
+            }
+        )
+    }
+
+    if (showAddMemberSheet && detail != null) {
+        val current = detail!!
+        val cid = current.optString("id")
+        val existingIds = jsonArrayToList(current.optJSONArray("members"))
+            .mapNotNull { it.optString("userId").ifBlank { it.optJSONObject("user")?.optString("id").orEmpty() }.takeIf(String::isNotBlank) }
+            .toSet()
+        val q = addUserQuery.trim()
+        val candidateUsers = addableUsers.filter { user ->
+            val uid = user.optString("id")
+            uid.isNotBlank() && uid !in existingIds && (q.isBlank() || user.optString("username").contains(q, true))
+        }
+        FlopramSheet(
+            title = "Add members",
+            subtitle = "Select people to add to ${current.optString("name")}.",
+            onDismissRequest = { if (!moderationBusy) showAddMemberSheet = false }
+        ) {
+            OutlinedTextField(
+                value = addUserQuery,
+                onValueChange = { addUserQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("Search people…", color = FlopramPalette.textSecondary) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) },
+                shape = RoundedCornerShape(18.dp)
+            )
+            if (addUsersLoading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp), color = FlopramPalette.accent)
+            Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+                candidateUsers.forEach { user ->
+                    val uid = user.optString("id")
+                    val checked = uid in selectedNewMembers
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .clickable { selectedNewMembers = if (checked) selectedNewMembers - uid else selectedNewMembers + uid }
+                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FlopramAvatar(user.optString("avatar").takeIf { it.isNotBlank() && it != "null" }, user.optString("username", "User"), 36.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(user.optString("username", "Flopram user"), color = FlopramPalette.textPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Checkbox(checked = checked, onCheckedChange = { on -> selectedNewMembers = if (on) selectedNewMembers + uid else selectedNewMembers - uid })
+                    }
+                }
+                if (!addUsersLoading && candidateUsers.isEmpty()) {
+                    Text("No eligible users found.", color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Button(
+                    enabled = !moderationBusy && selectedNewMembers.isNotEmpty(),
+                    onClick = {
+                        scope.launch {
+                            moderationBusy = true
+                            error = null
+                            try {
+                                onAction("community-member-add", JSONObject().put("id", cid).put("userIds", JSONArray(selectedNewMembers.toList())))
+                                showAddMemberSheet = false
+                                selected?.let { openCommunity(it) }
+                                info = "Members added."
+                            } catch (e: Exception) {
+                                error = e.message ?: "Could not add members."
+                            } finally {
+                                moderationBusy = false
+                            }
+                        }
+                    },
+                    shape = FlopramPillShape
+                ) { Text(if (moderationBusy) "Adding…" else "Add (${selectedNewMembers.size})") }
+            }
+        }
+    }
+
+    moderatedMember?.let { member ->
+        val current = detail
+        val user = member.optJSONObject("user")
+        val memberUserId = member.optString("userId").ifBlank { user?.optString("id").orEmpty() }
+        val memberName = user?.optString("username")?.ifBlank { "Member" } ?: "Member"
+        val announcementMembers = jsonArrayToList(current?.optJSONObject("announcementChat")?.optJSONArray("members"))
+        val canAnnounce = announcementMembers.any { it.optString("userId") == memberUserId && it.optString("role") == "admin" }
+        FlopramSheet(
+            title = memberName,
+            subtitle = "Community moderation",
+            onDismissRequest = { if (!moderationBusy) moderatedMember = null }
+        ) {
+            FlopramActionRow(
+                label = if (canAnnounce) "Revoke announcement posting" else "Allow announcement posting",
+                icon = Icons.Filled.Campaign,
+                enabled = !moderationBusy,
+                onClick = {
+                    val cid = current?.optString("id").orEmpty()
+                    if (cid.isBlank() || memberUserId.isBlank()) return@FlopramActionRow
+                    scope.launch {
+                        moderationBusy = true
+                        error = null
+                        try {
+                            val actionName = if (canAnnounce) "community-announcement-revoke" else "community-announcement-grant"
+                            onAction(actionName, JSONObject().put("id", cid).put("userId", memberUserId))
+                            moderatedMember = null
+                            selected?.let { openCommunity(it) }
+                            info = if (canAnnounce) "Announcement posting revoked." else "Announcement posting granted."
+                        } catch (e: Exception) {
+                            error = e.message ?: "Could not update announcement rights."
+                        } finally {
+                            moderationBusy = false
+                        }
+                    }
+                }
+            )
+            FlopramActionRow(
+                label = "Remove from community",
+                icon = Icons.Filled.PersonRemove,
+                destructive = true,
+                enabled = !moderationBusy,
+                onClick = {
+                    moderatedMember = null
+                    confirmRemoveMember = member
+                }
+            )
+        }
+    }
+
+    confirmRemoveMember?.let { member ->
+        val current = detail
+        val user = member.optJSONObject("user")
+        val memberUserId = member.optString("userId").ifBlank { user?.optString("id").orEmpty() }
+        val memberName = user?.optString("username")?.ifBlank { "this member" } ?: "this member"
+        FlopramDialog(
+            title = "Remove $memberName?",
+            message = "They will be removed from the community.",
+            onDismissRequest = { if (!moderationBusy) confirmRemoveMember = null },
+            confirmLabel = if (moderationBusy) "Removing…" else "Remove",
+            destructive = true,
+            confirmEnabled = !moderationBusy,
+            onConfirm = {
+                val cid = current?.optString("id").orEmpty()
+                if (cid.isBlank() || memberUserId.isBlank()) return@FlopramDialog
+                scope.launch {
+                    moderationBusy = true
+                    error = null
+                    try {
+                        onAction("community-member-remove", JSONObject().put("id", cid).put("userId", memberUserId))
+                        confirmRemoveMember = null
+                        selected?.let { openCommunity(it) }
+                        loadCommunities()
+                        info = "$memberName removed."
+                    } catch (e: Exception) {
+                        error = e.message ?: "Could not remove member."
+                        confirmRemoveMember = null
+                    } finally {
+                        moderationBusy = false
+                    }
+                }
+            }
+        )
+    }
+
+    if (creating) {
+        FlopramDialog(
+            title = "Create community",
+            onDismissRequest = { if (!createBusy) creating = false },
+            confirmLabel = if (createBusy) "Creating…" else "Create",
+            onConfirm = { createCommunity() },
+            confirmEnabled = !createBusy && createName.trim().isNotBlank(),
+            dismissLabel = "Cancel"
+        ) {
+            OutlinedTextField(
+                value = createName,
+                onValueChange = { createName = it.take(60) },
+                label = { Text("Community name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = createDescription,
+                onValueChange = { createDescription = it.take(240) },
+                label = { Text("Description") },
+                minLines = 2,
+                maxLines = 4,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
@@ -3465,7 +5606,9 @@ private fun ProfileScreen(
     onSignOut: () -> Unit,
     onUpdatePrivacy: (JSONObject) -> Unit,
     onSettingsAction: suspend (String, JSONObject) -> JSONObject,
-    onOpenGhostMode: () -> Unit
+    onUploadAvatar: suspend (Uri) -> Unit,
+    onOpenGhostMode: () -> Unit,
+    onOpenTab: (MainTab) -> Unit
 ) {
     var search by remember { mutableStateOf("") }
     var activeSection by remember { mutableStateOf<String?>(null) }
@@ -3530,6 +5673,41 @@ private fun ProfileScreen(
                 contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
+                if (search.isBlank()) {
+                    item {
+                        FlopramSectionLabel(
+                            "Personal",
+                            Modifier.padding(start = 4.dp, top = 4.dp, bottom = 8.dp)
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            YouShortcutTile("Saved", Icons.Filled.Bookmark, Color(0xFFF59E0B)) {
+                                onOpenTab(MainTab.SAVED)
+                            }
+                            YouShortcutTile("Orders", Icons.Filled.ReceiptLong, Color(0xFF38BDF8)) {
+                                onOpenTab(MainTab.ORDERS)
+                            }
+                            YouShortcutTile("Folders", Icons.Filled.Folder, Color(0xFF8B5CF6)) {
+                                onOpenTab(MainTab.FOLDERS)
+                            }
+                            YouShortcutTile("Files", Icons.Filled.FolderOpen, Color(0xFF22D3EE)) {
+                                onOpenTab(MainTab.FILES)
+                            }
+                            YouShortcutTile("Payments", Icons.Filled.Wallet, Color(0xFF34D399)) {
+                                onOpenTab(MainTab.PAYMENTS)
+                            }
+                            YouShortcutTile("Ghost", Icons.Filled.VisibilityOff, Color(0xFF9CA3AF)) {
+                                onOpenGhostMode()
+                            }
+                        }
+                        FlopramSectionLabel(
+                            "Settings",
+                            Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp)
+                        )
+                    }
+                }
                 if (filtered.isNotEmpty()) {
                     item {
                         Column(
@@ -3539,7 +5717,10 @@ private fun ProfileScreen(
                                 .border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(18.dp))
                         ) {
                             filtered.forEachIndexed { index, item ->
-                                SettingsMenuRow(item) { activeSection = item.title }
+                                SettingsMenuRow(item) {
+                                    if (item.title == "Payments") onOpenTab(MainTab.PAYMENTS)
+                                    else activeSection = item.title
+                                }
                                 if (index != filtered.lastIndex) {
                                     HorizontalDivider(color = Color(0x1FFFFFFF), thickness = 1.dp)
                                 }
@@ -3590,12 +5771,43 @@ private fun ProfileScreen(
             cacheUsage = cacheUsage,
             onBack = { activeSection = null },
             onUpdatePrivacy = onUpdatePrivacy,
-            onSettingsAction = onSettingsAction
+            onSettingsAction = onSettingsAction,
+            onUploadAvatar = onUploadAvatar
         )
     }
 
     if (activeSection == "Notifications") {
         NotificationSettingsDialog(onDismiss = { activeSection = null })
+    }
+}
+
+@Composable
+private fun YouShortcutTile(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        Modifier
+            .width(82.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0x33101827))
+            .border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        FlopramIconTile(icon, tint = tint, size = 38.dp)
+        Text(
+            label,
+            color = FlopramPalette.textPrimary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -3703,7 +5915,8 @@ private fun SettingsDetailScreen(
     cacheUsage: String,
     onBack: () -> Unit,
     onUpdatePrivacy: (JSONObject) -> Unit,
-    onSettingsAction: suspend (String, JSONObject) -> JSONObject
+    onSettingsAction: suspend (String, JSONObject) -> JSONObject,
+    onUploadAvatar: suspend (Uri) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -3724,6 +5937,10 @@ private fun SettingsDetailScreen(
     var callRingtone by remember(context) { mutableStateOf(NotificationPreferences.ringtoneEnabled(context)) }
     var callVibration by remember(context) { mutableStateOf(NotificationPreferences.vibrationEnabled(context)) }
     var linkPreviewsDisabled by remember(account.id) { mutableStateOf(account.linkPreviewsDisabled) }
+    var avatarEditorUri by remember { mutableStateOf<Uri?>(null) }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { picked ->
+        if (picked != null) avatarEditorUri = picked
+    }
 
     LaunchedEffect(section, account.id) {
         if (section == "Data & Storage") {
@@ -3782,6 +5999,16 @@ private fun SettingsDetailScreen(
                             Text(account.username, color = FlopramPalette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                             Text(account.email, color = FlopramPalette.textSecondary, fontSize = 14.sp)
                             Text(account.phone ?: "No phone number added", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = { avatarPicker.launch("image/*") },
+                                enabled = !accountBusy,
+                                shape = FlopramPillShape
+                            ) {
+                                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(7.dp))
+                                Text(if (accountBusy) "Uploading…" else "Change profile photo")
+                            }
                         }
                     }
                     item {
@@ -4275,6 +6502,26 @@ private fun SettingsDetailScreen(
             }
         }
     }
+
+    avatarEditorUri?.let { uri ->
+        ImageEditorDialog(
+            sourceUri = uri,
+            onCancel = { avatarEditorUri = null },
+            onDone = { edited ->
+                avatarEditorUri = null
+                scope.launch {
+                    accountBusy = true
+                    accountMessage = null
+                    try {
+                        onUploadAvatar(edited)
+                        accountMessage = "Profile photo updated."
+                    } catch (e: Exception) {
+                        accountMessage = e.message ?: "Profile photo could not be updated."
+                    } finally { accountBusy = false }
+                }
+            }
+        )
+    }
 }
 
 
@@ -4567,95 +6814,97 @@ private fun PrivacySecuritySettingsContent(
     }
 
     if (showBlocked) {
-        AlertDialog(
+        FlopramDialog(
+            title = "Blocked contacts",
             onDismissRequest = { showBlocked = false },
-            title = { Text("Blocked contacts") },
-            text = {
-                Column(
-                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (users.isEmpty()) {
-                        Text(if (busy) "Loading contacts…" else "No contacts available.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
-                    } else {
-                        users.forEach { user ->
-                            val isBlocked = user.id in blockedIds
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(user.username, color = FlopramPalette.textPrimary, fontSize = 13.sp)
-                                    Text(if (isBlocked) "Blocked" else "Not blocked", color = FlopramPalette.textSecondary, fontSize = 10.sp)
-                                }
-                                TextButton(
-                                    enabled = !busy,
-                                    onClick = {
-                                        val next = if (isBlocked) blockedIds - user.id else blockedIds + user.id
-                                        scope.launch {
-                                            busy = true
-                                            try {
-                                                onSettingsAction(
-                                                    "blocked-users",
-                                                    JSONObject().put("blockedUsers", JSONArray(next))
-                                                )
-                                                blockedIds = next
-                                            } catch (e: Exception) {
-                                                error = e.message ?: "Block list could not be updated."
-                                            } finally { busy = false }
-                                        }
-                                    }
-                                ) { Text(if (isBlocked) "Unblock" else "Block") }
+            confirmLabel = "Done",
+            onConfirm = { showBlocked = false },
+            dismissLabel = null
+        ) {
+            Column(
+                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (users.isEmpty()) {
+                    Text(if (busy) "Loading contacts…" else "No contacts available.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                } else {
+                    users.forEach { user ->
+                        val isBlocked = user.id in blockedIds
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(user.username, color = FlopramPalette.textPrimary, fontSize = 13.sp)
+                                Text(if (isBlocked) "Blocked" else "Not blocked", color = FlopramPalette.textSecondary, fontSize = 10.sp)
                             }
-                            HorizontalDivider(color = FlopramPalette.divider)
+                            TextButton(
+                                enabled = !busy,
+                                onClick = {
+                                    val next = if (isBlocked) blockedIds - user.id else blockedIds + user.id
+                                    scope.launch {
+                                        busy = true
+                                        try {
+                                            onSettingsAction(
+                                                "blocked-users",
+                                                JSONObject().put("blockedUsers", JSONArray(next))
+                                            )
+                                            blockedIds = next
+                                        } catch (e: Exception) {
+                                            error = e.message ?: "Block list could not be updated."
+                                        } finally { busy = false }
+                                    }
+                                }
+                            ) { Text(if (isBlocked) "Unblock" else "Block") }
                         }
+                        HorizontalDivider(color = FlopramPalette.divider)
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { showBlocked = false }) { Text("Done") } }
-        )
+            }
+        }
     }
 
     if (showDevices) {
-        AlertDialog(
+        FlopramDialog(
+            title = "Linked devices",
             onDismissRequest = { showDevices = false },
-            title = { Text("Linked devices") },
-            text = {
-                Column(
-                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (devices.isEmpty()) {
-                        Text(if (busy) "Loading devices…" else "No linked devices.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
-                    } else {
-                        devices.forEach { device ->
-                            Column {
-                                Text(device.name, color = FlopramPalette.textPrimary, fontSize = 13.sp)
-                                Text(device.userAgent, color = FlopramPalette.textSecondary, fontSize = 10.sp)
-                                Text("Last active: ${device.lastSeenAt}", color = FlopramPalette.textSecondary, fontSize = 10.sp)
-                                if (device.isCurrent) {
-                                    Text("This device", color = FlopramPalette.success, fontSize = 11.sp)
-                                } else {
-                                    TextButton(
-                                        enabled = !busy,
-                                        onClick = {
-                                            scope.launch {
-                                                busy = true
-                                                try {
-                                                    onSettingsAction("revoke-device", JSONObject().put("id", device.id))
-                                                    devices = devices.filterNot { it.id == device.id }
-                                                } catch (e: Exception) {
-                                                    error = e.message ?: "Device could not be removed."
-                                                } finally { busy = false }
-                                            }
+            confirmLabel = "Done",
+            onConfirm = { showDevices = false },
+            dismissLabel = null
+        ) {
+            Column(
+                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (devices.isEmpty()) {
+                    Text(if (busy) "Loading devices…" else "No linked devices.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                } else {
+                    devices.forEach { device ->
+                        Column {
+                            Text(device.name, color = FlopramPalette.textPrimary, fontSize = 13.sp)
+                            Text(device.userAgent, color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                            Text("Last active: ${device.lastSeenAt}", color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                            if (device.isCurrent) {
+                                Text("This device", color = FlopramPalette.success, fontSize = 11.sp)
+                            } else {
+                                TextButton(
+                                    enabled = !busy,
+                                    onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            try {
+                                                onSettingsAction("revoke-device", JSONObject().put("id", device.id))
+                                                devices = devices.filterNot { it.id == device.id }
+                                            } catch (e: Exception) {
+                                                error = e.message ?: "Device could not be removed."
+                                            } finally { busy = false }
                                         }
-                                    ) { Text("Remove device", color = Color(0xFFFF9292)) }
-                                }
+                                    }
+                                ) { Text("Remove device", color = Color(0xFFFF9292)) }
                             }
-                            HorizontalDivider(color = FlopramPalette.divider)
                         }
+                        HorizontalDivider(color = FlopramPalette.divider)
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { showDevices = false }) { Text("Done") } }
-        )
+            }
+        }
     }
 }
 
@@ -4720,57 +6969,58 @@ private fun NativePrivacySettingsDialog(
     var disappearing by remember(account.id) { mutableStateOf(account.defaultDisappearingDuration) }
     val options = listOf("everyone", "contacts", "nobody")
     val labels = mapOf("everyone" to "Everyone", "contacts" to "Contacts", "nobody" to "Nobody")
-    AlertDialog(
+    FlopramDialog(
+        title = "Privacy and security",
         onDismissRequest = onDismiss,
-        title = { Text("Privacy and security") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Who can see your information", color = FlopramPalette.textSecondary, fontSize = 12.sp)
-                listOf(
-                    Triple("Last seen", lastSeen, { v: String -> lastSeen = v }),
-                    Triple("Profile photo", profilePhoto, { v: String -> profilePhoto = v }),
-                    Triple("About", about, { v: String -> about = v }),
-                    Triple("Status", status, { v: String -> status = v })
-                ).forEach { (label, value, change) ->
-                    Column {
-                        Text(label, color = FlopramPalette.textPrimary, fontSize = 13.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            options.forEach { option ->
-                                FilterChip(selected = value == option, onClick = { change(option) }, label = { Text(labels[option] ?: option, fontSize = 10.sp) })
-                            }
+        confirmLabel = "Save",
+        onConfirm = {
+            onSave(JSONObject().put("showReadReceipts", readReceipts).put("protectIpInCalls", protectIp)
+                .put("linkPreviewsDisabled", linkPreviewsDisabled).put("lastSeenVisibility", lastSeen)
+                .put("profilePicVisibility", profilePhoto).put("aboutVisibility", about).put("statusVisibility", status)
+                .put("groupsVisibility", groups).put("defaultDisappearingDuration", disappearing))
+            onDismiss()
+        },
+        dismissLabel = "Cancel"
+    ) {
+        Column(
+            Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Who can see your information", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+            listOf(
+                Triple("Last seen", lastSeen, { v: String -> lastSeen = v }),
+                Triple("Profile photo", profilePhoto, { v: String -> profilePhoto = v }),
+                Triple("About", about, { v: String -> about = v }),
+                Triple("Status", status, { v: String -> status = v })
+            ).forEach { (label, value, change) ->
+                Column {
+                    Text(label, color = FlopramPalette.textPrimary, fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        options.forEach { option ->
+                            FilterChip(selected = value == option, onClick = { change(option) }, label = { Text(labels[option] ?: option, fontSize = 10.sp) })
                         }
                     }
                 }
-                HorizontalDivider()
-                NotificationSwitch("Read receipts", "Control message read indicators", readReceipts) { readReceipts = it }
-                NotificationSwitch("Protect IP in calls", "Use the server call privacy preference", protectIp) { protectIp = it }
-                NotificationSwitch("Disable link previews", "Do not generate previews for shared links", linkPreviewsDisabled) { linkPreviewsDisabled = it }
-                Text("Who can add you to groups", color = FlopramPalette.textPrimary, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("everyone", "contacts", "contacts_except").forEach { option ->
-                        FilterChip(selected = groups == option, onClick = { groups = option }, label = { Text(if (option == "contacts_except") "Except" else labels[option] ?: option, fontSize = 10.sp) })
-                    }
-                }
-                Text("Default disappearing messages", color = FlopramPalette.textPrimary, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(0, 60, 300, 900, 3600, 86400).forEach { seconds ->
-                        FilterChip(selected = disappearing == seconds, onClick = { disappearing = seconds }, label = { Text(when (seconds) { 0 -> "Off"; 60 -> "1m"; 300 -> "5m"; 900 -> "15m"; 3600 -> "1h"; else -> "24h" }, fontSize = 10.sp) })
-                    }
-                }
-                Text("Ghost Mode is available under Advanced & Diagnostics → Labs, where its server-side behaviour and limits are explained.", color = FlopramPalette.textSecondary, fontSize = 11.sp)
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                onSave(JSONObject().put("showReadReceipts", readReceipts).put("protectIpInCalls", protectIp)
-                    .put("linkPreviewsDisabled", linkPreviewsDisabled).put("lastSeenVisibility", lastSeen)
-                    .put("profilePicVisibility", profilePhoto).put("aboutVisibility", about).put("statusVisibility", status)
-                    .put("groupsVisibility", groups).put("defaultDisappearingDuration", disappearing))
-                onDismiss()
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+            HorizontalDivider()
+            NotificationSwitch("Read receipts", "Control message read indicators", readReceipts) { readReceipts = it }
+            NotificationSwitch("Protect IP in calls", "Use the server call privacy preference", protectIp) { protectIp = it }
+            NotificationSwitch("Disable link previews", "Do not generate previews for shared links", linkPreviewsDisabled) { linkPreviewsDisabled = it }
+            Text("Who can add you to groups", color = FlopramPalette.textPrimary, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("everyone", "contacts", "contacts_except").forEach { option ->
+                    FilterChip(selected = groups == option, onClick = { groups = option }, label = { Text(if (option == "contacts_except") "Except" else labels[option] ?: option, fontSize = 10.sp) })
+                }
+            }
+            Text("Default disappearing messages", color = FlopramPalette.textPrimary, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(0, 60, 300, 900, 3600, 86400).forEach { seconds ->
+                    FilterChip(selected = disappearing == seconds, onClick = { disappearing = seconds }, label = { Text(when (seconds) { 0 -> "Off"; 60 -> "1m"; 300 -> "5m"; 900 -> "15m"; 3600 -> "1h"; else -> "24h" }, fontSize = 10.sp) })
+                }
+            }
+            Text("Ghost Mode is available under Advanced & Diagnostics → Labs, where its server-side behaviour and limits are explained.", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+        }
+    }
 }
 
 @Composable
@@ -4783,14 +7033,17 @@ private fun NotificationSettingsDialog(onDismiss: () -> Unit) {
     val running by NotificationServiceStatus.running.collectAsState()
     val allowed = FlopramNotifications.areNotificationsEnabled(context)
 
-    AlertDialog(
+    FlopramDialog(
+        title = "Notifications",
         onDismissRequest = onDismiss,
-        title = { Text("Notifications") },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+        confirmLabel = "Done",
+        onConfirm = onDismiss,
+        dismissLabel = null
+    ) {
+        Column(
+            Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
                 Text(
                     if (allowed) {
                         "Controls what this phone shows and how much of a message appears on the lock screen."
@@ -4867,12 +7120,8 @@ private fun NotificationSettingsDialog(onDismiss: () -> Unit) {
                         Text("System settings")
                     }
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
         }
-    )
+    }
 }
 
 @Composable
@@ -4936,7 +7185,7 @@ private fun BottomNavigationBar(tab: MainTab, onSelect: (MainTab) -> Unit) {
     val selectedTab = when (tab) {
         MainTab.UPDATES, MainTab.CHANNELS, MainTab.COMMUNITIES -> MainTab.SPACES
         MainTab.CALLS, MainTab.AI, MainTab.BUSINESSES -> MainTab.HOME
-        MainTab.GHOST -> MainTab.YOU
+        MainTab.GHOST, MainTab.FILES, MainTab.PAYMENTS, MainTab.ORDERS, MainTab.FOLDERS -> MainTab.YOU
         else -> tab
     }
     Row(
@@ -5002,7 +7251,7 @@ private fun FlopramTopBar(
     onOpenSettings: () -> Unit,
     onSelect: (MainTab) -> Unit
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
+    var showExplore by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 18.dp, top = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -5038,23 +7287,12 @@ private fun FlopramTopBar(
         Spacer(Modifier.width(4.dp))
         Box {
             IconButton(
-                onClick = { menuExpanded = true },
+                onClick = { showExplore = true },
                 modifier = Modifier.size(44.dp).clip(CircleShape)
                     .background(FlopramPalette.elevatedSurface)
                     .border(1.dp, FlopramPalette.divider, CircleShape)
             ) {
                 Icon(Icons.Filled.GridView, contentDescription = "Explore Flopram", tint = FlopramPalette.textPrimary, modifier = Modifier.size(23.dp))
-            }
-            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                DropdownMenuItem(text = { Text("Home") }, onClick = { menuExpanded = false; onSelect(MainTab.HOME) })
-                DropdownMenuItem(text = { Text("Chats") }, onClick = { menuExpanded = false; onSelect(MainTab.CHATS) })
-                DropdownMenuItem(text = { Text("Updates") }, onClick = { menuExpanded = false; onSelect(MainTab.UPDATES) })
-                DropdownMenuItem(text = { Text("Channels") }, onClick = { menuExpanded = false; onSelect(MainTab.CHANNELS) })
-                DropdownMenuItem(text = { Text("Calls") }, onClick = { menuExpanded = false; onSelect(MainTab.CALLS) })
-                DropdownMenuItem(text = { Text("Communities") }, onClick = { menuExpanded = false; onSelect(MainTab.COMMUNITIES) })
-                DropdownMenuItem(text = { Text("AI") }, onClick = { menuExpanded = false; onSelect(MainTab.AI) })
-                HorizontalDivider()
-                DropdownMenuItem(text = { Text("Settings") }, onClick = { menuExpanded = false; onOpenSettings() })
             }
         }
         Spacer(Modifier.width(8.dp))
@@ -5076,5 +7314,110 @@ private fun FlopramTopBar(
                 Text(account.username.take(1).uppercase(), color = FlopramPalette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
         }
+    }
+
+    if (showExplore) {
+        FlopramSheet(
+            title = "Explore",
+            subtitle = "Every Flopram destination, one tap away.",
+            onDismissRequest = { showExplore = false }
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ExploreSheetTile(Modifier.weight(1f), "Home", Icons.Filled.Home, FlopramPalette.primary) {
+                    showExplore = false; onSelect(MainTab.HOME)
+                }
+                ExploreSheetTile(Modifier.weight(1f), "Chats", Icons.Filled.ChatBubble, FlopramPalette.primary) {
+                    showExplore = false; onSelect(MainTab.CHATS)
+                }
+                ExploreSheetTile(Modifier.weight(1f), "Updates", Icons.Filled.Circle, FlopramPalette.cyan) {
+                    showExplore = false; onSelect(MainTab.UPDATES)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ExploreSheetTile(Modifier.weight(1f), "Channels", Icons.Filled.Campaign, FlopramPalette.violet) {
+                    showExplore = false; onSelect(MainTab.CHANNELS)
+                }
+                ExploreSheetTile(Modifier.weight(1f), "Calls", Icons.Filled.Call, FlopramPalette.success) {
+                    showExplore = false; onSelect(MainTab.CALLS)
+                }
+                ExploreSheetTile(Modifier.weight(1f), "Communities", Icons.Filled.Groups, FlopramPalette.cyan) {
+                    showExplore = false; onSelect(MainTab.COMMUNITIES)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ExploreSheetTile(Modifier.weight(1f), "AI", Icons.Filled.AutoAwesome, FlopramPalette.violet) {
+                    showExplore = false; onSelect(MainTab.AI)
+                }
+                ExploreSheetTile(Modifier.weight(1f), "Saved", Icons.Filled.Bookmark, FlopramPalette.warning) {
+                    showExplore = false; onSelect(MainTab.SAVED)
+                }
+                ExploreSheetTile(Modifier.weight(1f), "Files", Icons.Filled.FolderOpen, FlopramPalette.cyan) {
+                    showExplore = false; onSelect(MainTab.FILES)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ExploreSheetTile(Modifier.weight(1f), "Payments", Icons.Filled.Wallet, FlopramPalette.success) {
+                    showExplore = false; onSelect(MainTab.PAYMENTS)
+                }
+                ExploreSheetTile(Modifier.weight(1f), "Orders", Icons.Filled.ReceiptLong, FlopramPalette.primary) {
+                    showExplore = false; onSelect(MainTab.ORDERS)
+                }
+                ExploreSheetTile(Modifier.weight(1f), "Folders", Icons.Filled.Folder, FlopramPalette.warning) {
+                    showExplore = false; onSelect(MainTab.FOLDERS)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ExploreSheetTile(Modifier.weight(1f), "Ghost", Icons.Filled.VisibilityOff, FlopramPalette.textSecondary) {
+                    showExplore = false; onSelect(MainTab.GHOST)
+                }
+                ExploreSheetTile(Modifier.weight(1f), "Settings", Icons.Filled.Settings, FlopramPalette.textSecondary) {
+                    showExplore = false; onOpenSettings()
+                }
+                Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExploreSheetTile(
+    modifier: Modifier,
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.04f))
+            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Box(
+            Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(tint.copy(alpha = 0.24f), FlopramPalette.violet.copy(alpha = 0.16f))
+                    )
+                )
+                .border(1.dp, tint.copy(alpha = 0.22f), RoundedCornerShape(14.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+        Text(
+            label,
+            color = FlopramPalette.textPrimary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

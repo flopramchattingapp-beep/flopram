@@ -20,7 +20,12 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Forward
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Reply
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -56,123 +61,98 @@ private val reactionEmoji = listOf("👍", "❤️", "😂", "😮", "😢", "�
 internal fun MessageActionsDialog(
     message: NativeMessage,
     accountId: String,
+    isPinned: Boolean,
     onDismiss: () -> Unit,
     onReact: (String) -> Unit,
     onReply: () -> Unit,
+    onEdit: () -> Unit,
+    onForward: () -> Unit,
+    onStar: () -> Unit,
+    onPin: () -> Unit,
     onDeleteForMe: () -> Unit,
     onDeleteForEveryone: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Column {
-                Text("Message", color = FlopramPalette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Sent by ${message.sender}${if (message.edited) " · edited" else ""}",
-                    color = FlopramPalette.textSecondary,
-                    fontSize = 11.sp
-                )
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    reactionEmoji.forEach { emoji ->
-                        Box(
-                            Modifier.size(42.dp)
-                                .clip(CircleShape)
-                                .background(FlopramPalette.surface)
-                                .clickable { onReact(emoji) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(emoji, fontSize = 20.sp)
-                        }
-                    }
-                }
-                HorizontalDivider(color = FlopramPalette.divider)
-                MessageActionRow(Icons.Filled.Reply, "Reply") {
-                    onDismiss()
-                    onReply()
-                }
-                MessageActionRow(Icons.Filled.ContentCopy, "Copy text") {
-                    clipboard.setText(AnnotatedString(message.text))
-                    onDismiss()
-                }
-                MessageActionRow(Icons.Filled.DeleteOutline, "Delete for me") {
-                    onDismiss()
-                    onDeleteForMe()
-                }
-                if (message.senderId != null && message.senderId == accountId) {
-                    MessageActionRow(Icons.Filled.Delete, "Delete for everyone", destructive = true) {
-                        onDismiss()
-                        onDeleteForEveryone()
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        }
-    )
-}
-
-@Composable
-internal fun ChatOptionsDialog(
-    onSmartReplies: () -> Unit,
-    onWallpaper: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Conversation", color = FlopramPalette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                MessageActionRow(Icons.Filled.AutoAwesome, "Suggest smart replies") {
-                    onDismiss()
-                    onSmartReplies()
-                }
-                MessageActionRow(Icons.Filled.Wallpaper, "Chat wallpaper") {
-                    onDismiss()
-                    onWallpaper()
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        }
-    )
-}
-
-@Composable
-private fun MessageActionRow(
-    icon: ImageVector,
-    label: String,
-    destructive: Boolean = false,
-    onClick: () -> Unit
-) {
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = if (destructive) FlopramPalette.danger else FlopramPalette.textSecondary,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(Modifier.width(12.dp))
+    val mine = message.senderId != null && message.senderId == accountId
+    val canEdit = mine && message.type.equals("text", true) && message.text.isNotBlank()
+    FlopramSheet(onDismissRequest = onDismiss) {
         Text(
-            label,
-            color = if (destructive) FlopramPalette.danger else FlopramPalette.textPrimary,
-            fontSize = 14.sp
+            "Message",
+            color = FlopramPalette.textPrimary,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
         )
+        Text(
+            "Sent by ${message.sender}${if (message.edited) " · edited" else ""}",
+            color = FlopramPalette.textSecondary,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(start = 4.dp, bottom = 10.dp)
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            reactionEmoji.forEach { emoji ->
+                Box(
+                    Modifier.size(42.dp)
+                        .clip(CircleShape)
+                        .background(FlopramPalette.surface)
+                        .clickable { onReact(emoji) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(emoji, fontSize = 20.sp)
+                }
+            }
+        }
+        HorizontalDivider(color = FlopramPalette.divider, modifier = Modifier.padding(vertical = 6.dp))
+        if (message.text.isNotBlank() && !message.type.equals("audio", true)) {
+            FlopramActionRow("Copy text", Icons.Filled.ContentCopy, onClick = {
+                clipboard.setText(AnnotatedString(message.text))
+                onDismiss()
+            })
+        }
+        FlopramActionRow("Reply", Icons.Filled.Reply, onClick = {
+            onDismiss()
+            onReply()
+        })
+        FlopramActionRow("Forward", Icons.Filled.Forward, onClick = {
+            onDismiss()
+            onForward()
+        })
+        FlopramActionRow(
+            label = if (message.isStarred) "Remove from starred" else "Star message",
+            icon = if (message.isStarred) Icons.Filled.Star else Icons.Filled.StarBorder,
+            onClick = {
+                onDismiss()
+                onStar()
+            }
+        )
+        FlopramActionRow(
+            label = if (isPinned) "Unpin message" else "Pin message",
+            icon = Icons.Filled.PushPin,
+            onClick = {
+                onDismiss()
+                onPin()
+            }
+        )
+        if (canEdit) {
+            FlopramActionRow("Edit message", Icons.Filled.Edit, onClick = {
+                onDismiss()
+                onEdit()
+            })
+        }
+        FlopramActionRow("Delete for me", Icons.Filled.DeleteOutline, onClick = {
+            onDismiss()
+            onDeleteForMe()
+        })
+        if (mine) {
+            FlopramActionRow("Delete for everyone", Icons.Filled.Delete, destructive = true, onClick = {
+                onDismiss()
+                onDeleteForEveryone()
+            })
+        }
+        Spacer(Modifier.size(8.dp))
     }
 }
 
@@ -236,6 +216,52 @@ internal object MessageActionsApi {
                 .header("Authorization", "Bearer ${token(context)}")
                 .header("X-Device-Type", "mobile")
                 .delete()
+                .build()
+            execute(request)
+        }
+
+    suspend fun edit(context: Context, messageId: String, text: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url(BuildConfig.API_BASE_URL + "messages/$messageId/edit")
+                .header("Authorization", "Bearer ${token(context)}")
+                .header("X-Device-Type", "mobile")
+                .put(JSONObject().put("text", text).toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            execute(request)
+        }
+
+    suspend fun forward(context: Context, messageId: String, chatIds: List<String>): JSONObject =
+        withContext(Dispatchers.IO) {
+            val payload = JSONObject().put("targetChatIds", org.json.JSONArray(chatIds))
+            val request = Request.Builder()
+                .url(BuildConfig.API_BASE_URL + "messages/forward/$messageId")
+                .header("Authorization", "Bearer ${token(context)}")
+                .header("X-Device-Type", "mobile")
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            execute(request)
+        }
+
+    suspend fun star(context: Context, messageId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url(BuildConfig.API_BASE_URL + "messages/$messageId/star")
+                .header("Authorization", "Bearer ${token(context)}")
+                .header("X-Device-Type", "mobile")
+                .put(JSONObject().toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            execute(request).optBoolean("starred", false)
+        }
+
+    suspend fun pin(context: Context, chatId: String, messageId: String?): JSONObject =
+        withContext(Dispatchers.IO) {
+            val target = messageId ?: "null"
+            val request = Request.Builder()
+                .url(BuildConfig.API_BASE_URL + "messages/pin/$chatId/$target")
+                .header("Authorization", "Bearer ${token(context)}")
+                .header("X-Device-Type", "mobile")
+                .put(JSONObject().toString().toRequestBody("application/json".toMediaType()))
                 .build()
             execute(request)
         }

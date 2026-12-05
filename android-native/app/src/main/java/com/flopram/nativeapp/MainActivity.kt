@@ -41,6 +41,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -54,11 +57,11 @@ import org.json.JSONArray
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-private val Navy = Color(0xFF080D1A)
-private val Panel = Color(0xFF111B2D)
-private val Blue = Color(0xFF3985FF)
-private val Cyan = Color(0xFF25C7D9)
-private val Muted = Color(0xFF9AAAC2)
+private val Navy = Color(0xFF04060D)
+private val Panel = Color(0xFF0B1120)
+private val Blue = Color(0xFF2F7BFF)
+private val Cyan = Color(0xFF22D3EE)
+private val Muted = Color(0x9EF4F6FB)
 
 class MainActivity : ComponentActivity() {
     var isResumedForAppLock by mutableStateOf(false)
@@ -149,7 +152,12 @@ internal data class NativeChat(
     val avatar: String? = null,
     val peerId: String? = null,
     val isMuted: Boolean = false,
-    val memberIds: List<String> = emptyList()
+    val memberIds: List<String> = emptyList(),
+    val pinnedMessageId: String? = null,
+    val pinnedText: String? = null,
+    val wallpaper: String? = null,
+    val disappearingDuration: Int = 0,
+    val previewSenderId: String? = null
 )
 internal data class NativeMessage(
     val id: String,
@@ -166,7 +174,23 @@ internal data class NativeMessage(
     val replyToId: String? = null,
     val replyToText: String? = null,
     val replyToSender: String? = null,
-    val edited: Boolean = false
+    val edited: Boolean = false,
+    val voiceDuration: Int? = null,
+    val voiceWaveform: String? = null,
+    val forwardedFrom: String? = null,
+    val readBy: List<String> = emptyList(),
+    val isStarred: Boolean = false,
+    val chatId: String? = null,
+    val viewOnce: Boolean = false,
+    val viewedAt: String? = null,
+    val locationLat: Double? = null,
+    val locationLng: Double? = null,
+    val locationLabel: String? = null,
+    val contactName: String? = null,
+    val contactPhone: String? = null,
+    val paymentAmount: Double? = null,
+    val paymentNote: String? = null,
+    val paymentCurrency: String? = null
 )
 
 internal fun secureSessionPreferences(context: Context) =
@@ -288,6 +312,7 @@ private class FlopramApi {
             "archive" -> { path = "chats/${Uri.encode(chatId)}/archive"; method = "PUT"; payload = JSONObject().put("archived", enabled) }
             "clear" -> { path = "messages/clear/${Uri.encode(chatId)}"; method = "DELETE"; payload = null }
             "delete" -> { path = "chats/${Uri.encode(chatId)}"; method = "DELETE"; payload = null }
+            "read" -> { path = "messages/read/${Uri.encode(chatId)}"; method = "PUT"; payload = JSONObject() }
             else -> throw IllegalArgumentException("Unknown chat action.")
         }
         val body = payload?.toString()?.toRequestBody("application/json".toMediaType())
@@ -318,11 +343,38 @@ private class FlopramApi {
         }
     }
     suspend fun createDirectChat(token: String, peerId: String): String =
-        postJson(token, "chats", JSONObject().put("participantId", peerId).put("isGroup", false), "Could not start a chat with this business.")
+        postJson(token, "chats", JSONObject().put("participantId", peerId).put("isGroup", false), "Could not start this chat.")
             .optString("id").takeIf { it.isNotBlank() } ?: throw IllegalStateException("The server did not return a conversation id.")
 
     suspend fun getChats(token: String): JSONArray = getArray(token, "chats/")
     suspend fun getMessages(token: String, chatId: String): JSONArray = getArray(token, "messages/$chatId")
+    suspend fun getStarredMessages(token: String, userId: String): JSONArray = getArray(token, "messages/starred/" + Uri.encode(userId))
+    suspend fun getChatMedia(token: String, chatId: String): JSONArray =
+        getArray(token, "messages/media/" + Uri.encode(chatId), "Shared media could not be loaded.")
+    suspend fun getPayments(token: String): JSONArray = getArray(token, "payments", "Payments could not be loaded.")
+    suspend fun getPaymentBalance(token: String): JSONObject = getJson(token, "payments/balance", "Balance could not be loaded.")
+    suspend fun getOrders(token: String): JSONArray = getArray(token, "orders", "Orders could not be loaded.")
+    suspend fun getOrder(token: String, id: String): JSONObject =
+        getJson(token, "orders/" + Uri.encode(id), "This order could not be loaded.")
+    suspend fun cancelOrder(token: String, id: String): JSONObject =
+        postJson(token, "orders/" + Uri.encode(id) + "/cancel", JSONObject(), "This order could not be cancelled.")
+    suspend fun getFolders(token: String): JSONArray = getArray(token, "launch/folders", "Chat folders could not be loaded.")
+    suspend fun createFolder(token: String, name: String, emoji: String, chatIds: List<String>): JSONObject =
+        postJson(
+            token,
+            "launch/folders",
+            JSONObject().put("name", name).put("emoji", emoji).put("chatIds", JSONArray(chatIds)),
+            "This folder could not be created."
+        )
+    suspend fun updateFolder(token: String, id: String, name: String, emoji: String, chatIds: List<String>): JSONObject =
+        putJson(
+            token,
+            "launch/folders/" + Uri.encode(id),
+            JSONObject().put("name", name).put("emoji", emoji).put("chatIds", JSONArray(chatIds)),
+            "This folder could not be updated."
+        )
+    suspend fun deleteFolder(token: String, id: String): JSONObject =
+        deleteJson(token, "launch/folders/" + Uri.encode(id), "This folder could not be deleted.")
     suspend fun getCallHistory(token: String): JSONArray = getArray(token, "calls")
     suspend fun getUsers(token: String): JSONArray = getArray(token, "chats/users")
 
@@ -390,6 +442,10 @@ private class FlopramApi {
         }
     }
     suspend fun getStatuses(token: String): JSONArray = getArray(token, "statuses", "Could not load updates.")
+    suspend fun getStatusViews(token: String, statusId: String): JSONArray =
+        getArray(token, "statuses/" + Uri.encode(statusId) + "/views", "Views could not be loaded.")
+    suspend fun getGroupStatuses(token: String, chatId: String): JSONArray =
+        getArray(token, "group-statuses/chat/" + Uri.encode(chatId), "Group updates could not be loaded.")
     suspend fun analyzeAi(token: String, message: String, context: String): JSONObject =
         postJson(
             token,
@@ -427,25 +483,115 @@ private class FlopramApi {
         postJson(token, "communities/${Uri.encode(id)}/leave", JSONObject(), "Could not leave this community.")
 
     suspend fun createCommunity(token: String, name: String, description: String): JSONObject =
-        withContext(Dispatchers.IO) {
-            val form = MultipartBody.Builder().setType(MultipartBody.FORM)
-                .addFormDataPart("name", name.trim())
-                .addFormDataPart("description", description.trim())
-                .build()
-            val request = Request.Builder()
-                .url(BuildConfig.API_BASE_URL + "communities")
-                .header("Authorization", "Bearer $token")
-                .header("X-Device-Type", "mobile")
-                .post(form)
-                .build()
-            client.newCall(request).execute().use { response ->
-                val json = JSONObject(response.body?.string().orEmpty().ifBlank { "{}" })
-                if (!response.isSuccessful) {
-                    throw IllegalStateException(json.optString("error", "Community could not be created."))
-                }
-                json
-            }
+        saveCommunityMultipart(token, null, name, description, null)
+
+    suspend fun updateCommunity(
+        token: String,
+        context: Context,
+        id: String,
+        name: String,
+        description: String,
+        avatarUri: Uri?
+    ): JSONObject = saveCommunityMultipart(token, id, name, description, avatarUri, context)
+
+    private suspend fun saveCommunityMultipart(
+        token: String,
+        id: String?,
+        name: String,
+        description: String,
+        avatarUri: Uri?,
+        context: Context? = null
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val avatarBytes = avatarUri?.let { uri ->
+            context?.contentResolver?.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw IllegalStateException("Could not read the selected community photo.")
         }
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("name", name.trim())
+            .addFormDataPart("description", description.trim())
+        if (avatarBytes != null) {
+            val mime = (context?.contentResolver?.getType(avatarUri) ?: "image/jpeg").toMediaType()
+            form.addFormDataPart("avatar", "community-photo", avatarBytes.toRequestBody(mime))
+        }
+        val base = if ((avatarBytes?.size ?: 0) <= maxVercelUploadBytes) {
+            BuildConfig.API_BASE_URL
+        } else {
+            BuildConfig.UPLOAD_API_BASE_URL
+        }
+        val url = if (id == null) base + "communities" else base + "communities/" + Uri.encode(id)
+        val builder = Request.Builder().url(url)
+            .header("Authorization", "Bearer $token")
+            .header("X-Device-Type", "mobile")
+        val request = if (id == null) {
+            builder.post(form.build()).build()
+        } else {
+            builder.put(form.build()).build()
+        }
+        client.newCall(request).execute().use { response ->
+            val json = JSONObject(response.body?.string().orEmpty().ifBlank { "{}" })
+            if (!response.isSuccessful) {
+                throw IllegalStateException(
+                    json.optString(
+                        "error",
+                        if (id == null) "Community could not be created." else "Community could not be updated."
+                    )
+                )
+            }
+            json
+        }
+    }
+
+    suspend fun deleteCommunity(token: String, id: String) {
+        deleteJson(token, "communities/${Uri.encode(id)}", "Community could not be deleted.")
+    }
+
+    suspend fun addCommunityMembers(token: String, id: String, userIds: List<String>): JSONObject =
+        postJson(
+            token,
+            "communities/${Uri.encode(id)}/members",
+            JSONObject().put("userIds", JSONArray(userIds)),
+            "Could not add community members."
+        )
+
+    suspend fun removeCommunityMember(token: String, id: String, userId: String) {
+        deleteJson(
+            token,
+            "communities/${Uri.encode(id)}/members/${Uri.encode(userId)}",
+            "Could not remove this member."
+        )
+    }
+
+    suspend fun addCommunityGroup(token: String, id: String, chatId: String): JSONObject =
+        postJson(
+            token,
+            "communities/${Uri.encode(id)}/groups",
+            JSONObject().put("chatId", chatId),
+            "Could not link this group."
+        )
+
+    suspend fun removeCommunityGroup(token: String, id: String, chatId: String) {
+        deleteJson(
+            token,
+            "communities/${Uri.encode(id)}/groups/${Uri.encode(chatId)}",
+            "Could not unlink this group."
+        )
+    }
+
+    suspend fun grantAnnouncementRights(token: String, id: String, memberId: String): JSONObject =
+        postJson(
+            token,
+            "communities/${Uri.encode(id)}/announcement/${Uri.encode(memberId)}/grant",
+            JSONObject(),
+            "Could not grant announcement posting."
+        )
+
+    suspend fun revokeAnnouncementRights(token: String, id: String, memberId: String): JSONObject =
+        postJson(
+            token,
+            "communities/${Uri.encode(id)}/announcement/${Uri.encode(memberId)}/revoke",
+            JSONObject(),
+            "Could not revoke announcement posting."
+        )
 
     suspend fun getUserPersonalChannel(token: String, userId: String): JSONObject =
         getJson(token, "channels/user/${Uri.encode(userId)}/personal", "Could not load this user's channel.")
@@ -482,6 +628,89 @@ private class FlopramApi {
             JSONObject().put("text", text).put("type", "text"),
             "Post could not be sent."
         )
+
+    suspend fun saveChannel(
+        token: String,
+        context: Context,
+        channelId: String?,
+        name: String,
+        description: String,
+        avatarUri: Uri?
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val avatarBytes = avatarUri?.let { uri ->
+            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw IllegalStateException("Could not read the selected channel photo.")
+        }
+        val builder = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("name", name)
+            .addFormDataPart("description", description)
+        if (avatarBytes != null) {
+            val mime = (context.contentResolver.getType(avatarUri) ?: "image/jpeg").toMediaType()
+            builder.addFormDataPart(
+                "avatar",
+                "channel-photo",
+                avatarBytes.toRequestBody(mime)
+            )
+        }
+        val uploadBase = if ((avatarBytes?.size ?: 0) <= maxVercelUploadBytes) {
+            BuildConfig.API_BASE_URL
+        } else {
+            BuildConfig.UPLOAD_API_BASE_URL
+        }
+        val url = if (channelId == null) uploadBase + "channels" else uploadBase + "channels/" + Uri.encode(channelId)
+        val requestBuilder = Request.Builder().url(url)
+            .header("Authorization", "Bearer $token")
+            .header("X-Device-Type", "mobile")
+        val request = if (channelId == null) {
+            requestBuilder.post(builder.build()).build()
+        } else {
+            requestBuilder.put(builder.build()).build()
+        }
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = JSONObject(raw.ifBlank { "{}" })
+            if (!response.isSuccessful) {
+                throw IllegalStateException(json.optString("error", "The channel could not be saved."))
+            }
+            json
+        }
+    }
+
+    suspend fun deleteChannel(token: String, channelId: String) {
+        deleteJson(token, "channels/" + Uri.encode(channelId), "This channel could not be deleted.")
+    }
+
+    suspend fun sendChannelAttachment(
+        token: String,
+        channelId: String,
+        context: Context,
+        uri: Uri,
+        text: String
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw IllegalStateException("Could not read the selected attachment.")
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", "channel-attachment", bytes.toRequestBody(mime.toMediaType()))
+        if (text.isNotBlank()) form.addFormDataPart("text", text)
+        val uploadBase = if (bytes.size.toLong() <= maxVercelUploadBytes) {
+            BuildConfig.API_BASE_URL
+        } else {
+            BuildConfig.UPLOAD_API_BASE_URL
+        }
+        val request = Request.Builder().url(uploadBase + "channels/" + Uri.encode(channelId) + "/messages")
+            .header("Authorization", "Bearer $token")
+            .header("X-Device-Type", "mobile")
+            .post(form.build()).build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = JSONObject(raw.ifBlank { "{}" })
+            if (!response.isSuccessful) {
+                throw IllegalStateException(json.optString("error", "The attachment could not be posted."))
+            }
+            json
+        }
+    }
 
     private suspend fun getArray(
         token: String,
@@ -581,6 +810,44 @@ private class FlopramApi {
         }
     }
 
+    private suspend fun putJson(
+        token: String,
+        path: String,
+        payload: JSONObject,
+        errorMessage: String
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val body = payload.toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + path)
+            .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
+            .put(body).build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = JSONObject(raw.ifBlank { "{}" })
+            if (!response.isSuccessful) {
+                throw IllegalStateException(json.optString("error", errorMessage))
+            }
+            json
+        }
+    }
+
+    private suspend fun deleteJson(
+        token: String,
+        path: String,
+        errorMessage: String
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + path)
+            .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
+            .delete().build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = JSONObject(raw.ifBlank { "{}" })
+            if (!response.isSuccessful) {
+                throw IllegalStateException(json.optString("error", errorMessage))
+            }
+            json
+        }
+    }
+
     suspend fun sendAttachmentFile(token: String, chatId: String, file: File, mimeType: String, voiceDuration: Int? = null): JSONObject = withContext(Dispatchers.IO) {
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", file.name, file.asRequestBody(mimeType.toMediaType()))
@@ -611,9 +878,16 @@ private class FlopramApi {
             sendAttachmentFile(token, chatId, temp, mime)
         } finally { temp.delete() }
     }
-    suspend fun sendMessage(token: String, chatId: String, text: String, replyToId: String? = null): JSONObject = withContext(Dispatchers.IO) {
+    suspend fun sendMessage(
+        token: String,
+        chatId: String,
+        text: String,
+        replyToId: String? = null,
+        quotedStatusId: String? = null
+    ): JSONObject = withContext(Dispatchers.IO) {
         val payload = JSONObject().put("text", text).put("type", "text")
         if (replyToId != null) payload.put("replyToId", replyToId)
+        if (quotedStatusId != null) payload.put("quotedStatusId", quotedStatusId)
         val body = payload.toString().toRequestBody("application/json".toMediaType())
         val request = Request.Builder().url(BuildConfig.API_BASE_URL + "messages/$chatId")
             .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
@@ -624,6 +898,84 @@ private class FlopramApi {
             if (!response.isSuccessful) throw IllegalStateException(json.optString("error", "Message could not be sent."))
             json
         }
+    }
+
+    suspend fun editMessage(token: String, messageId: String, text: String): JSONObject = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("text", text).toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + "messages/" + Uri.encode(messageId) + "/edit")
+            .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
+            .put(body).build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = JSONObject(raw.ifBlank { "{}" })
+            if (!response.isSuccessful) throw IllegalStateException(json.optString("error", "The message could not be edited."))
+            json
+        }
+    }
+
+    suspend fun forwardMessage(token: String, messageId: String, targetChatIds: List<String>): JSONArray = withContext(Dispatchers.IO) {
+        val payload = JSONObject().put("targetChatIds", JSONArray(targetChatIds))
+        val body = payload.toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + "messages/forward/" + Uri.encode(messageId))
+            .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
+            .post(body).build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val json = runCatching { JSONObject(raw) }.getOrNull()
+                throw IllegalStateException(json?.optString("error") ?: "The message could not be forwarded.")
+            }
+            runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
+        }
+    }
+
+    suspend fun starMessage(token: String, messageId: String): Boolean = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + "messages/" + Uri.encode(messageId) + "/star")
+            .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
+            .put(JSONObject().toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = JSONObject(raw.ifBlank { "{}" })
+            if (!response.isSuccessful) throw IllegalStateException(json.optString("error", "The message could not be starred."))
+            json.optBoolean("starred", false)
+        }
+    }
+
+    suspend fun pinMessage(token: String, chatId: String, messageId: String?): JSONObject = withContext(Dispatchers.IO) {
+        val target = messageId ?: "null"
+        val request = Request.Builder()
+            .url(BuildConfig.API_BASE_URL + "messages/pin/" + Uri.encode(chatId) + "/" + Uri.encode(target))
+            .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
+            .put(JSONObject().toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = JSONObject(raw.ifBlank { "{}" })
+            if (!response.isSuccessful) throw IllegalStateException(json.optString("error", "The message could not be pinned."))
+            json
+        }
+    }
+
+    suspend fun markChatRead(token: String, chatId: String) = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL + "messages/read/" + Uri.encode(chatId))
+            .header("Authorization", "Bearer $token").header("X-Device-Type", "mobile")
+            .put(JSONObject().toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                val json = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrNull()
+                throw IllegalStateException(json?.optString("error") ?: "Could not mark the chat as read.")
+            }
+        }
+    }
+
+    suspend fun createGroupChat(token: String, name: String, userIds: List<String>): String = withContext(Dispatchers.IO) {
+        val payload = JSONObject()
+            .put("participantIds", JSONArray(userIds))
+            .put("isGroup", true)
+            .put("name", name)
+        postJson(token, "chats", payload, "The group could not be created.")
+            .optString("id")
+            .takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("The server did not return a conversation id.")
     }
 
     suspend fun updatePrivacy(token: String, payload: JSONObject): Account = withContext(Dispatchers.IO) {
@@ -744,12 +1096,15 @@ private fun FlopramNativeApp() {
     var country by remember { mutableStateOf("") }
     var birthday by remember { mutableStateOf("") }
     var selectedAvatar by remember { mutableStateOf<Uri?>(null) }
+    var editingAvatar by remember { mutableStateOf<Uri?>(null) }
     var businessName by remember { mutableStateOf("") }
     var businessCategory by remember { mutableStateOf("") }
     var businessDescription by remember { mutableStateOf("") }
     var businessAddress by remember { mutableStateOf("") }
     var businessWebsite by remember { mutableStateOf("") }
-    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { selectedAvatar = it }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { picked ->
+        if (picked != null) editingAvatar = picked
+    }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var password by remember { mutableStateOf("") }
     var twoFactorPin by remember { mutableStateOf("") }
@@ -801,6 +1156,10 @@ private fun FlopramNativeApp() {
     var statusGroups by remember { mutableStateOf(listOf<NativeStatusGroup>()) }
     var statusesLoading by remember { mutableStateOf(false) }
     var statusesError by remember { mutableStateOf<String?>(null) }
+    var groupStatusGroups by remember { mutableStateOf(listOf<NativeStatusGroup>()) }
+    var groupStatusesLoading by remember { mutableStateOf(false) }
+    var groupStatusesError by remember { mutableStateOf<String?>(null) }
+    var groupStatusRefresh by remember { mutableIntStateOf(0) }
     var myChannels by remember { mutableStateOf(listOf<NativeChannel>()) }
     var discoverChannels by remember { mutableStateOf(listOf<NativeChannel>()) }
     var channelsLoading by remember { mutableStateOf(false) }
@@ -877,6 +1236,32 @@ private fun FlopramNativeApp() {
             statusesError = e.message ?: "Could not load updates."
         } finally {
             statusesLoading = false
+        }
+    }
+
+    LaunchedEffect(account?.id, chats.filter { it.isGroup }.joinToString { it.id }, groupStatusRefresh) {
+        val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
+        val groups = chats.filter { it.isGroup }
+        if (groups.isEmpty()) {
+            groupStatusGroups = emptyList()
+            groupStatusesLoading = false
+            return@LaunchedEffect
+        }
+        groupStatusesLoading = true
+        try {
+            val feeds = coroutineScope {
+                groups.map { chat ->
+                    async {
+                        chat to runCatching { api.getGroupStatuses(token, chat.id) }.getOrElse { JSONArray() }
+                    }
+                }.awaitAll()
+            }
+            groupStatusGroups = parseGroupStatusFeeds(feeds, account?.id.orEmpty())
+            groupStatusesError = null
+        } catch (e: Exception) {
+            groupStatusesError = e.message ?: "Group updates could not be loaded."
+        } finally {
+            groupStatusesLoading = false
         }
     }
 
@@ -1010,10 +1395,13 @@ private fun FlopramNativeApp() {
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Blue, secondary = Cyan, background = Navy, surface = Panel,
-        onBackground = Color.White, onSurface = Color.White
-    )) {
+        surfaceVariant = Color(0xFF0A0F1C),
+        onPrimary = Color.White, onSecondary = Color(0xFF031018),
+        onBackground = FlopramPalette.textPrimary, onSurface = FlopramPalette.textPrimary,
+        outline = Color(0x14FFFFFF)
+    ), typography = FlopramTypography) {
         Box(
-            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101D37), Navy, Color(0xFF070A12))))
+            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF081020), Navy, Color(0xFF02050B))))
         ) {
             if (account != null && account!!.appLockEnabled && !appLockUnlocked) {
                 Column(
@@ -1292,6 +1680,55 @@ private fun FlopramNativeApp() {
                             }
                         }
                     },
+                    groupStatusGroups = groupStatusGroups,
+                    groupStatusesLoading = groupStatusesLoading,
+                    groupStatusesError = groupStatusesError,
+                    onRefreshGroupStatuses = { groupStatusRefresh += 1 },
+                    onDeleteGroupStatus = { statusId ->
+                        scope.launch {
+                            try {
+                                StatusExtrasApi.deleteGroupStatus(context, statusId)
+                                groupStatusGroups = groupStatusGroups.mapNotNull { group ->
+                                    val remaining = group.statuses.filterNot { it.id == statusId }
+                                    val latest = remaining.firstOrNull()
+                                    if (latest == null) {
+                                        null
+                                    } else {
+                                        group.copy(
+                                            statuses = remaining,
+                                            userId = latest.authorId,
+                                            username = latest.authorName,
+                                            avatar = latest.authorAvatar
+                                        )
+                                    }
+                                }
+                                groupStatusesError = null
+                            } catch (e: Exception) {
+                                groupStatusesError = e.message ?: "Group status could not be deleted."
+                            }
+                        }
+                    },
+                    onReplyToStatus = { userId, statusId, text ->
+                        scope.launch {
+                            val token = sessionPrefs.getString("access_token", null) ?: return@launch
+                            try {
+                                val chatId = api.createDirectChat(token, userId)
+                                api.sendMessage(token, chatId, text, quotedStatusId = statusId)
+                                val freshChats = api.getChats(token)
+                                offlineStore.cacheChats(freshChats)
+                                chats = parseChats(freshChats, account?.id.orEmpty())
+                                val chat = chats.firstOrNull { it.id == chatId }
+                                if (chat != null) {
+                                    selectedChat = chat
+                                    chatError = null
+                                } else {
+                                    chatError = "Your reply was sent, but the conversation could not be opened."
+                                }
+                            } catch (e: Exception) {
+                                chatError = e.message ?: "Your reply could not be sent."
+                            }
+                        }
+                    },
                     onOpenChannel = { channel ->
                         selectedChannel = channel
                         channelMessages = emptyList()
@@ -1397,6 +1834,54 @@ private fun FlopramNativeApp() {
                             "chat-archive" -> api.performChatListAction(token, payload.optString("chatId"), "archive", payload.optBoolean("enabled"))
                             "chat-clear" -> api.performChatListAction(token, payload.optString("chatId"), "clear")
                             "chat-delete" -> api.performChatListAction(token, payload.optString("chatId"), "delete")
+                            "chat-read" -> api.performChatListAction(token, payload.optString("chatId"), "read")
+                            "chat-users" -> JSONObject().put("users", api.getUsers(token))
+                            "saved-messages" -> JSONObject().put(
+                                "messages",
+                                api.getStarredMessages(token, account?.id.orEmpty())
+                            )
+                            "chat-media" -> JSONObject().put(
+                                "media",
+                                api.getChatMedia(token, payload.optString("chatId"))
+                            )
+                            "orders" -> JSONObject().put("orders", api.getOrders(token))
+                            "payments" -> JSONObject().put(
+                                "balance",
+                                api.getPaymentBalance(token)
+                            ).put("items", api.getPayments(token))
+                            "order-detail" -> JSONObject().put(
+                                "order",
+                                api.getOrder(token, payload.optString("id"))
+                            )
+                            "order-cancel" -> JSONObject().put(
+                                "order",
+                                api.cancelOrder(token, payload.optString("id"))
+                            )
+                            "folders" -> JSONObject().put("folders", api.getFolders(token))
+                            "folder-create" -> JSONObject().put(
+                                "folder",
+                                api.createFolder(
+                                    token,
+                                    payload.optString("name"),
+                                    payload.optString("emoji"),
+                                    payload.optJSONArray("chatIds")?.let { array ->
+                                        buildList { for (i in 0 until array.length()) add(array.optString(i)) }
+                                    }.orEmpty()
+                                )
+                            )
+                            "folder-update" -> JSONObject().put(
+                                "folder",
+                                api.updateFolder(
+                                    token,
+                                    payload.optString("id"),
+                                    payload.optString("name"),
+                                    payload.optString("emoji"),
+                                    payload.optJSONArray("chatIds")?.let { array ->
+                                        buildList { for (i in 0 until array.length()) add(array.optString(i)) }
+                                    }.orEmpty()
+                                )
+                            )
+                            "folder-delete" -> api.deleteFolder(token, payload.optString("id"))
                             "business-search" -> JSONObject().put("businesses", api.searchBusinesses(token, payload.optString("query"), payload.optString("category")))
                             "business-categories" -> JSONObject().put("categories", api.getBusinessCategories(token))
                             "user-personal-channel" -> JSONObject().put("channel", api.getUserPersonalChannel(token, payload.optString("userId")))
@@ -1450,6 +1935,47 @@ private fun FlopramNativeApp() {
                             )
                             "community-join" -> api.joinCommunity(token, payload.optString("id"))
                             "community-leave" -> api.leaveCommunity(token, payload.optString("id"))
+                            "community-delete" -> api.deleteCommunity(
+                                token,
+                                payload.optString("id")
+                            ).let { JSONObject().put("ok", true) }
+                            "community-member-add" -> api.addCommunityMembers(
+                                token,
+                                payload.optString("id"),
+                                payload.optJSONArray("userIds")?.let { array ->
+                                    buildList {
+                                        for (i in 0 until array.length()) {
+                                            val value = array.optString(i)
+                                            if (value.isNotBlank()) add(value)
+                                        }
+                                    }
+                                }.orEmpty()
+                            )
+                            "community-group-add" -> api.addCommunityGroup(
+                                token,
+                                payload.optString("id"),
+                                payload.optString("chatId")
+                            )
+                            "community-group-remove" -> api.removeCommunityGroup(
+                                token,
+                                payload.optString("id"),
+                                payload.optString("chatId")
+                            ).let { JSONObject().put("ok", true) }
+                            "community-member-remove" -> api.removeCommunityMember(
+                                token,
+                                payload.optString("id"),
+                                payload.optString("userId")
+                            ).let { JSONObject().put("ok", true) }
+                            "community-announcement-grant" -> api.grantAnnouncementRights(
+                                token,
+                                payload.optString("id"),
+                                payload.optString("userId")
+                            )
+                            "community-announcement-revoke" -> api.revokeAnnouncementRights(
+                                token,
+                                payload.optString("id"),
+                                payload.optString("userId")
+                            )
                             "ai-analyze" -> api.analyzeAi(
                                 token,
                                 payload.optString("message"),
@@ -1494,6 +2020,103 @@ private fun FlopramNativeApp() {
                                 )
                                 chatError = null
                             } catch (e: Exception) { chatError = e.message ?: "Could not open a business conversation." }
+                        }
+                    },
+                    onUploadAvatar = { uri ->
+                        val token = sessionPrefs.getString("access_token", null)
+                            ?: throw IllegalStateException("Your Flopram session has expired. Sign in again.")
+                        api.uploadAvatar(token, context, uri)
+                        val refreshed = api.profile(token)
+                        account = refreshed
+                        saveCachedAccount(sessionPrefs, refreshed)
+                    },
+                    onSaveChannel = { channelId, name, description, avatar ->
+                        val token = sessionPrefs.getString("access_token", null)
+                            ?: throw IllegalStateException("Your Flopram session has expired. Sign in again.")
+                        val saved = api.saveChannel(token, context, channelId, name, description, avatar)
+                        myChannels = parseChannels(api.getMyChannels(token), account?.id.orEmpty())
+                        discoverChannels = parseChannels(api.discoverChannels(token, ""), account?.id.orEmpty())
+                        if (channelId != null) {
+                            selectedChannel = selectedChannel?.let { current ->
+                                if (current.id == channelId) {
+                                    current.copy(
+                                        name = saved.optString("name", current.name),
+                                        description = saved.optString("description")
+                                            .takeIf { it.isNotBlank() && it != "null" }.orEmpty(),
+                                        avatar = saved.optString("avatar")
+                                            .takeIf { it.isNotBlank() && it != "null" }
+                                    )
+                                } else {
+                                    current
+                                }
+                            }
+                        }
+                        channelsError = null
+                    },
+                    onDeleteChannel = { channelId ->
+                        val token = sessionPrefs.getString("access_token", null)
+                            ?: throw IllegalStateException("Your Flopram session has expired. Sign in again.")
+                        api.deleteChannel(token, channelId)
+                        myChannels = parseChannels(api.getMyChannels(token), account?.id.orEmpty())
+                        discoverChannels = parseChannels(api.discoverChannels(token, ""), account?.id.orEmpty())
+                        if (selectedChannel?.id == channelId) {
+                            selectedChannel = null
+                            channelMessages = emptyList()
+                        }
+                        channelsError = null
+                    },
+                    onSendChannelAttachment = { channel, uri, text ->
+                        scope.launch {
+                            val token = sessionPrefs.getString("access_token", null) ?: return@launch
+                            channelMessagesLoading = true
+                            try {
+                                api.sendChannelAttachment(token, channel.id, context, uri, text)
+                                channelMessages = parseChannelMessages(api.getChannelMessages(token, channel.id))
+                                channelError = null
+                            } catch (e: Exception) {
+                                channelError = e.message ?: "The attachment could not be posted."
+                            } finally {
+                                channelMessagesLoading = false
+                            }
+                        }
+                    },
+                    onUpdateCommunity = { communityId, name, description, avatar ->
+                        val token = sessionPrefs.getString("access_token", null)
+                            ?: throw IllegalStateException("Your Flopram session has expired. Sign in again.")
+                        api.updateCommunity(token, context, communityId, name, description, avatar)
+                    },
+                    onStartDirectChat = { userId, username, avatar ->
+                        scope.launch {
+                            val token = sessionPrefs.getString("access_token", null) ?: return@launch
+                            try {
+                                val chatId = api.createDirectChat(token, userId)
+                                val fresh = api.getChats(token)
+                                offlineStore.cacheChats(fresh)
+                                chats = parseChats(fresh, account?.id.orEmpty())
+                                selectedChat = chats.firstOrNull { it.id == chatId } ?: NativeChat(
+                                    id = chatId, title = username, preview = "", avatar = avatar, peerId = userId
+                                )
+                                chatError = null
+                            } catch (e: Exception) {
+                                chatError = e.message ?: "Could not start this conversation."
+                            }
+                        }
+                    },
+                    onCreateGroupChat = { name, userIds ->
+                        scope.launch {
+                            val token = sessionPrefs.getString("access_token", null) ?: return@launch
+                            try {
+                                val chatId = api.createGroupChat(token, name, userIds)
+                                val fresh = api.getChats(token)
+                                offlineStore.cacheChats(fresh)
+                                chats = parseChats(fresh, account?.id.orEmpty())
+                                selectedChat = chats.firstOrNull { it.id == chatId } ?: NativeChat(
+                                    id = chatId, title = name, preview = "", isGroup = true
+                                )
+                                chatError = null
+                            } catch (e: Exception) {
+                                chatError = e.message ?: "Could not create this group."
+                            }
                         }
                     },
                     onSignOut = {
@@ -1752,6 +2375,16 @@ private fun FlopramNativeApp() {
                     Text("By continuing, you agree to use Flopram responsibly.", color = Muted, fontSize = 11.sp)
                 }
             }
+            editingAvatar?.let { uri ->
+                ImageEditorDialog(
+                    sourceUri = uri,
+                    onCancel = { editingAvatar = null },
+                    onDone = { edited ->
+                        editingAvatar = null
+                        selectedAvatar = edited
+                    }
+                )
+            }
             // The call overlay sits above every authenticated and signed-out
             // screen so a notification answer can render immediately, even
             // before the session/profile request finishes.
@@ -1869,12 +2502,32 @@ private fun parseChats(array: JSONArray, currentUserId: String = ""): List<Nativ
         val title = item.optString("name").takeIf { it.isNotBlank() && it != "null" }
             ?: otherName.takeIf { it.isNotBlank() } ?: "Conversation"
         val last = item.optJSONObject("lastMessage")
-        val preview = last?.optString("text").orEmpty().ifBlank { "No messages yet" }
-        val unread = item.optInt("unreadCount", item.optInt("unread", 0)).coerceAtLeast(0)
-        val isArchived = item.optBoolean("isArchived", item.optBoolean("archived", false))
+        val lastReadBy = parseNativeStringList(last?.opt("readBy"))
+        val serverUnread = item.optInt("unreadCount", item.optInt("unread", 0)).coerceAtLeast(0)
+        val lastSenderId = last?.optString("senderId")
+        val inferredUnread = if (
+            last != null &&
+            currentUserId.isNotBlank() &&
+            lastSenderId != null &&
+            lastSenderId != currentUserId &&
+            currentUserId !in lastReadBy
+        ) 1 else 0
+        val unread = maxOf(serverUnread, inferredUnread)
+        val previewText = last?.optString("text").orEmpty()
+        val preview = previewText.ifBlank {
+            when (last?.optString("type")) {
+                "image" -> "Photo"
+                "video" -> "Video"
+                "audio" -> "Voice note"
+                "file" -> last.optString("fileName").ifBlank { "Document" }
+                else -> "No messages yet"
+            }
+        }
+        val isArchived = item.optBoolean("myArchived", item.optBoolean("isArchived", item.optBoolean("archived", false)))
         val updatedAt = item.optString("updatedAt", last?.optString("createdAt").orEmpty())
         val avatar = other?.optString("avatar")?.takeIf { it.isNotBlank() && it != "null" }
             ?: item.optString("avatar").takeIf { it.isNotBlank() && it != "null" }
+        val pinned = item.optJSONObject("pinnedMessage")
         add(
             NativeChat(
                 id = id,
@@ -1887,7 +2540,12 @@ private fun parseChats(array: JSONArray, currentUserId: String = ""): List<Nativ
                 avatar = avatar,
                 peerId = other?.optString("id")?.takeIf { it.isNotBlank() && it != currentUserId },
                 isMuted = isMuted,
-                memberIds = memberObjects.mapNotNull { it.optString("id").takeIf(String::isNotBlank) }
+                memberIds = memberObjects.mapNotNull { it.optString("id").takeIf(String::isNotBlank) },
+                pinnedMessageId = item.optString("pinnedMessageId").takeIf { it.isNotBlank() && it != "null" },
+                pinnedText = pinned?.optString("text")?.takeIf { it.isNotBlank() && it != "null" },
+                wallpaper = item.optString("wallpaper").takeIf { it.isNotBlank() && it != "null" },
+                disappearingDuration = item.optInt("disappearingMessagesDuration", 0),
+                previewSenderId = lastSenderId
             )
         )
     }
@@ -1975,6 +2633,54 @@ private fun parseStatusGroups(array: JSONArray, currentUserId: String): List<Nat
     }
 }
 
+private fun parseGroupStatusFeeds(
+    feeds: List<Pair<NativeChat, JSONArray>>,
+    currentUserId: String
+): List<NativeStatusGroup> = buildList {
+    feeds.forEach { (chat, array) ->
+        val items = buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val id = item.optString("id")
+                if (id.isBlank()) continue
+                val author = item.optJSONObject("user") ?: JSONObject()
+                val authorId = item.optString("userId").ifBlank { author.optString("id") }
+                add(
+                    NativeStatusItem(
+                        id = id,
+                        text = item.optString("text").takeIf { it.isNotBlank() && it != "null" }.orEmpty(),
+                        mediaUrl = item.optString("mediaUrl").takeIf { it.isNotBlank() && it != "null" },
+                        mediaType = item.optString("mediaType").takeIf { it.isNotBlank() && it != "null" },
+                        backgroundColor = item.optString("backgroundColor", "#16A34A"),
+                        createdAt = item.optString("createdAt"),
+                        viewed = false,
+                        liked = false,
+                        likeCount = 0,
+                        viewCount = 0,
+                        authorId = authorId,
+                        authorName = author.optString("username").ifBlank { "Flopram user" },
+                        authorAvatar = author.optString("avatar").takeIf { it.isNotBlank() && it != "null" }
+                    )
+                )
+            }
+        }
+        if (items.isEmpty()) return@forEach
+        val latest = items.first()
+        add(
+            NativeStatusGroup(
+                userId = latest.authorId,
+                username = latest.authorName,
+                avatar = latest.authorAvatar,
+                statuses = items,
+                allViewed = false,
+                isMine = latest.authorId == currentUserId,
+                groupChatId = chat.id,
+                title = chat.title
+            )
+        )
+    }
+}
+
 private fun parseChannels(array: JSONArray, currentUserId: String): List<NativeChannel> = buildList {
     for (i in 0 until array.length()) {
         val item = array.optJSONObject(i) ?: continue
@@ -2014,11 +2720,25 @@ private fun parseChannelMessages(array: JSONArray): List<NativeChannelMessage> =
     }
 }.reversed()
 
-private fun parseMessages(array: JSONArray): List<NativeMessage> = buildList {
+internal fun parseMessages(array: JSONArray): List<NativeMessage> = buildList {
     for (i in 0 until array.length()) {
         val item = array.optJSONObject(i) ?: continue
         val sender = item.optJSONObject("sender")
-        val text = item.optString("text").ifBlank { "[Attachment]" }
+        val rawText = item.optString("text")
+        val paymentPayload = if (rawText.trimStart().startsWith("{")) {
+            runCatching { JSONObject(rawText) }
+                .getOrNull()
+                ?.takeIf { it.optString("type") == "payment" }
+        } else null
+        val text = when {
+            paymentPayload != null -> ""
+            item.optString("type") == "location" -> item.optString("locationData")
+            item.optString("type") == "contact" -> item.optString("contactData")
+            rawText.isNotBlank() -> rawText
+            else -> "[Attachment]"
+        }
+        val location = runCatching { JSONObject(item.optString("locationData")) }.getOrNull()
+        val contact = runCatching { JSONObject(item.optString("contactData")) }.getOrNull()
         val replyTo = item.optJSONObject("replyTo")
         val reactions = buildMap {
             val raw = item.opt("reactions")
@@ -2036,8 +2756,13 @@ private fun parseMessages(array: JSONArray): List<NativeMessage> = buildList {
             id = item.optString("id", "cached-$i"),
             text = text,
             sender = sender?.optString("username").orEmpty().ifBlank { "Flopram user" },
-            time = item.optString("createdAt").take(16).replace("T", " "),
-            type = item.optString("type", "text").ifBlank { "text" },
+            time = nativeClockTime(item.optString("createdAt")),
+            type = when {
+                paymentPayload != null -> "payment"
+                location != null -> "location"
+                contact != null -> "contact"
+                else -> item.optString("type", "text").ifBlank { "text" }
+            },
             fileUrl = item.optString("fileUrl").takeIf { it.isNotBlank() && it != "null" },
             fileName = item.optString("fileName").takeIf { it.isNotBlank() && it != "null" },
             fileSize = if (item.isNull("fileSize")) null else item.optLong("fileSize"),
@@ -2047,7 +2772,26 @@ private fun parseMessages(array: JSONArray): List<NativeMessage> = buildList {
             replyToId = replyTo?.optString("id")?.takeIf { it.isNotBlank() },
             replyToText = replyTo?.optString("text")?.takeIf { it.isNotBlank() && it != "null" },
             replyToSender = replyTo?.optJSONObject("sender")?.optString("username")?.takeIf { it.isNotBlank() },
-            edited = item.optBoolean("edited", false) || item.optInt("editCount", 0) > 0
+            edited = item.optBoolean("edited", false) || item.optInt("editCount", 0) > 0,
+            voiceDuration = item.optInt("voiceDuration", 0).takeIf { it > 0 }
+                ?: item.optInt("duration", 0).takeIf { it > 0 },
+            voiceWaveform = item.optString("voiceWaveform").takeIf { it.isNotBlank() && it != "null" },
+            forwardedFrom = item.optJSONObject("forwardedFrom")
+                ?.optString("username")
+                ?.takeIf { it.isNotBlank() && it != "null" },
+            readBy = parseNativeStringList(item.opt("readBy")),
+            isStarred = item.optJSONObject("_count")?.optInt("starredBy", 0)?.let { it > 0 } ?: false,
+            chatId = item.optString("chatId").takeIf { it.isNotBlank() && it != "null" },
+            viewOnce = item.optBoolean("viewOnce", false),
+            viewedAt = item.optString("viewedAt").takeIf { it.isNotBlank() && it != "null" },
+            locationLat = location?.optDouble("lat")?.takeIf { !it.isNaN() },
+            locationLng = location?.optDouble("lng")?.takeIf { !it.isNaN() },
+            locationLabel = location?.optString("label")?.takeIf { it.isNotBlank() && it != "null" },
+            contactName = contact?.optString("name")?.takeIf { it.isNotBlank() && it != "null" },
+            contactPhone = contact?.optString("phone")?.takeIf { it.isNotBlank() && it != "null" },
+            paymentAmount = paymentPayload?.optDouble("amount")?.takeIf { !it.isNaN() },
+            paymentNote = paymentPayload?.optString("note")?.takeIf { it.isNotBlank() && it != "null" },
+            paymentCurrency = paymentPayload?.optString("currency")?.takeIf { it.isNotBlank() && it != "null" }
         ))
     }
 }

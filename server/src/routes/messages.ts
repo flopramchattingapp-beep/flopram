@@ -541,6 +541,8 @@ router.post("/forward/:id", authenticate, async (req: AuthRequest, res: Response
           senderId: req.userId!,
           chatId,
           forwardedFromId: original.senderId,
+          voiceDuration: original.voiceDuration,
+          voiceWaveform: original.voiceWaveform,
         },
         include: {
           sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
