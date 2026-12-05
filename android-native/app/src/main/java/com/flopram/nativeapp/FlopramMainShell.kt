@@ -3035,7 +3035,8 @@ private fun StatusViewerDialog(
                 )
             }
             Column(
-                Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)
+                Modifier.fillMaxSize().systemBarsPadding().imePadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     group.statuses.forEachIndexed { segment, _ ->
