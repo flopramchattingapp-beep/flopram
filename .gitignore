@@ -26,3 +26,12 @@ client/ios/
 # Raw marketing screenshots (may contain account data); only the cropped,
 # optimised derivatives in client/public/landing are committed.
 client/landing-source/
+
+# Native Android build outputs, local SDK paths and release scratch folders.
+# Never commit an APK/AAB, keystore, signing password or machine-local path.
+android-native/.gradle/
+android-native/build/
+android-native/app/build/
+android-native/local.properties
+release-output*/
+

@@ -1,8 +1,18 @@
-name: Native Android Preview
+name: Native Android Preview (debug CI only)
 
 on:
   push:
-    branches: [ "feat/native-android-rebuild-20261120" ]
+    branches:
+      - "feat/native-android-rebuild-20261120"
+      - "feat/native-flopram-experience-20261122"
+      - "fix/native-stability-and-signing-20261125"
+      - "fix/native-ui-media-status-settings-20261126"
+    paths:
+      - "android-native/**"
+      - ".github/workflows/native-android-preview.yml"
+  pull_request:
+    branches:
+      - "feat/native-flopram-experience-20261122"
     paths:
       - "android-native/**"
       - ".github/workflows/native-android-preview.yml"
@@ -28,10 +38,10 @@ jobs:
           gradle-version: "8.9"
       - name: Install Android SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - name: Build native Flopram debug APK
+      - name: Build native Flopram debug APK for CI validation only
         working-directory: android-native
         run: gradle --no-daemon assembleDebug
-      - name: Verify native package identity and capture build metadata
+      - name: Verify native package identity and capture CI metadata
         shell: bash
         run: |
           set -euo pipefail
@@ -41,16 +51,15 @@ jobs:
           test -x "$AAPT"
           BADGING="$("$AAPT" dump badging "$APK")"
           echo "$BADGING" | grep -q "package: name='com.flopram.app'"
-          mkdir -p release-output
-          cp "$APK" release-output/Flopram-native-Android-preview.apk
-          SHA256="$(sha256sum release-output/Flopram-native-Android-preview.apk | awk '{print $1}')"
+          mkdir -p ci-output
+          cp "$APK" ci-output/Flopram-native-Android-debug-CI-only.apk
+          SHA256="$(sha256sum ci-output/Flopram-native-Android-debug-CI-only.apk | awk '{print $1}')"
           VERSION="$(echo "$BADGING" | sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" | head -n1)"
           VERSION_CODE="$(echo "$BADGING" | sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n1)"
-          printf 'package=com.flopram.app\\nversion=%s\\nversionCode=%s\\nsha256=%s\\n' "$VERSION" "$VERSION_CODE" "$SHA256" > release-output/build-info.txt
-          echo "Native Android package identity verified."
-          cat release-output/build-info.txt
+          printf '%s\\n' "package=com.flopram.app" "version=$VERSION" "versionCode=$VERSION_CODE" "buildType=debug-CI-only-not-for-installation-over-stable" "sha256=$SHA256" "commit=$GITHUB_SHA" "builtAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)" > ci-output/build-info.txt
+          cat ci-output/build-info.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: flopram-native-android-preview
-          path: release-output/
-          retention-days: 14
+          name: flopram-native-android-debug-ci-only
+          path: ci-output/
+          retention-days: 7

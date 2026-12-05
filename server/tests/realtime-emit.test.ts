@@ -14,7 +14,7 @@ jest.mock("@prisma/client", () => {
     chatMember: { findFirst: jest.fn(), findMany: jest.fn() },
     user: { findUnique: jest.fn() },
     message: { create: jest.fn() },
-    chat: { update: jest.fn() },
+    chat: { update: jest.fn(), findUnique: jest.fn() },
   };
   return { PrismaClient: jest.fn(() => client) };
 });
@@ -23,6 +23,7 @@ jest.mock("../src/sockets", () => ({
   emitToUser: jest.fn(),
   getIO: jest.fn(() => null),
   isBlockedBetween: jest.fn(async () => false),
+  deliverMessageNotification: jest.fn(async () => undefined),
 }));
 
 jest.mock("../src/middleware/auth", () => ({
@@ -73,6 +74,7 @@ beforeEach(() => {
   ]);
   prismaMock.user.findUnique.mockResolvedValue({ blockedUsers: null });
   prismaMock.chat.update.mockResolvedValue({});
+  prismaMock.chat.findUnique.mockResolvedValue({ name: "Chat", isGroup: false });
   prismaMock.message.create.mockImplementation(async ({ data }: any) => ({
     id: "message-1",
     createdAt: new Date("2026-01-01T00:00:00.000Z"),

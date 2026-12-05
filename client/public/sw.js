@@ -83,16 +83,21 @@ function getChatUrl(chatId) {
 
 function showNotification(data) {
   const chatId = data.chatId ? String(data.chatId) : null;
+  const callId = data.callId ? String(data.callId) : null;
   const options = {
     body: typeof data.body === "string" ? data.body : "",
     icon: typeof data.icon === "string" ? data.icon : "/logo.png",
     badge: "/logo.png",
     data: {
       chatId,
+      callId,
+      type: data.type || "message",
       url: getChatUrl(chatId),
     },
-    tag: chatId || "flopram-notification",
-    renotify: Boolean(chatId),
+    // A call alert must not replace a message alert for the same chat (and
+    // vice versa), so tag calls by call id and messages by conversation.
+    tag: callId || chatId || "flopram-notification",
+    renotify: Boolean(chatId || callId),
     requireInteraction: data.priority === "high",
   };
 
