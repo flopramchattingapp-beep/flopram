@@ -1,0 +1,65 @@
+name: Native Android Preview (debug CI only)
+
+on:
+  push:
+    branches:
+      - "feat/native-android-rebuild-20261120"
+      - "feat/native-flopram-experience-20261122"
+      - "fix/native-stability-and-signing-20261125"
+      - "fix/native-ui-media-status-settings-20261126"
+    paths:
+      - "android-native/**"
+      - ".github/workflows/native-android-preview.yml"
+  pull_request:
+    branches:
+      - "feat/native-flopram-experience-20261122"
+    paths:
+      - "android-native/**"
+      - ".github/workflows/native-android-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-native-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build native Flopram debug APK for CI validation only
+        working-directory: android-native
+        run: gradle --no-daemon assembleDebug
+      - name: Verify native package identity and capture CI metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android-native/app/build/outputs/apk/debug/app-debug.apk"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          test -s "$APK"
+          test -x "$AAPT"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          echo "$BADGING" | grep -q "package: name='com.flopram.app'"
+          mkdir -p ci-output
+          cp "$APK" ci-output/Flopram-native-Android-debug-CI-only.apk
+          SHA256="$(sha256sum ci-output/Flopram-native-Android-debug-CI-only.apk | awk '{print $1}')"
+          VERSION="$(echo "$BADGING" | sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          VERSION_CODE="$(echo "$BADGING" | sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          printf '%s\\n' "package=com.flopram.app" "version=$VERSION" "versionCode=$VERSION_CODE" "buildType=debug-CI-only-not-for-installation-over-stable" "sha256=$SHA256" "commit=$GITHUB_SHA" "builtAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)" > ci-output/build-info.txt
+          cat ci-output/build-info.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flopram-native-android-debug-ci-only
+          path: ci-output/
+          retention-days: 7

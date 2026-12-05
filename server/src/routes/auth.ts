@@ -47,6 +47,8 @@ const registerSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
   phone: z.string().optional(),
+  country: z.string().max(80).optional(),
+  dateOfBirth: z.string().datetime().optional(),
 });
 
 const inviteCreateSchema = z.object({
@@ -61,7 +63,7 @@ const loginSchema = z.object({
 
 router.post("/register", authLimiter, async (req: AuthRequest, res: Response) => {
   try {
-    const { username, email, password, phone } = registerSchema.parse(req.body);
+    const { username, email, password, phone, country, dateOfBirth } = registerSchema.parse(req.body);
 
     const existing = await prisma.user.findFirst({
       where: { OR: [{ email }, { username }] },
@@ -75,8 +77,8 @@ router.post("/register", authLimiter, async (req: AuthRequest, res: Response) =>
     const hashedPassword = await bcrypt.hash(password, 12);
     const referralCode = Math.random().toString(36).substring(2, 10).toUpperCase();
     const user = await prisma.user.create({
-      data: { username, email, password: hashedPassword, referralCode, phone: phone || null },
-      select: { id: true, username: true, email: true, avatar: true, referralCode: true },
+      data: { username, email, password: hashedPassword, referralCode, phone: phone || null, localeCountry: country || null, dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : null },
+      select: { id: true, username: true, email: true, avatar: true, referralCode: true, localeCountry: true, dateOfBirth: true },
     });
 
     // Auto-create personal channel
@@ -164,6 +166,7 @@ router.get("/me", authenticate, async (req: AuthRequest, res: Response) => {
       where: { id: req.userId },
       select: {
         id: true, username: true, email: true, avatar: true, phone: true,
+        localeCountry: true, dateOfBirth: true,
         online: true, lastSeen: true, twoFactorEnabled: true, recoveryEmail: true,
         showReadReceipts: true, theme: true, securityNotifications: true,
         lastSeenVisibility: true, profilePicVisibility: true, aboutVisibility: true,
@@ -448,6 +451,8 @@ router.get("/devices", authenticate, async (req: AuthRequest, res: Response) => 
       },
     });
 
+    const requestedDevice = req.headers["x-device-type"] === "mobile" ? "mobile" : "web";
+    const currentDeviceSessionId = req.deviceId || `${req.userId}:${requestedDevice}`;
     const payload = sessions.map((session) => ({
       id: session.id,
       name: session.device === "mobile" ? "Mobile device" : session.browser ? `${session.browser}` : "Web device",
@@ -455,21 +460,19 @@ router.get("/devices", authenticate, async (req: AuthRequest, res: Response) => 
       userAgent: session.browser || "Flopram Web",
       lastSeenAt: session.lastActive,
       createdAt: session.createdAt,
-      isCurrent: false,
+      isCurrent: session.id === currentDeviceSessionId,
     }));
 
     if (payload.length === 0) {
       payload.push({
-        id: `${req.userId}-current`,
-        name: "Current Device",
-        type: "web",
-        userAgent: "Flopram Web",
+        id: currentDeviceSessionId,
+        name: requestedDevice === "mobile" ? "This mobile device" : "This web browser",
+        type: requestedDevice,
+        userAgent: (req.headers["user-agent"] || (requestedDevice === "mobile" ? "Flopram Android" : "Flopram Web")).toString(),
         lastSeenAt: new Date(),
         createdAt: new Date(),
         isCurrent: true,
       });
-    } else {
-      payload[0].isCurrent = true;
     }
 
     return res.json(payload);
@@ -481,6 +484,10 @@ router.get("/devices", authenticate, async (req: AuthRequest, res: Response) => 
 router.delete("/devices/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const deviceId = req.params.id as string;
+    const currentDevice = req.deviceId || `${req.userId}:${req.headers["x-device-type"] === "mobile" ? "mobile" : "web"}`;
+    if (deviceId === currentDevice) {
+      return res.status(400).json({ error: "You cannot revoke the device session currently in use. Sign out on that device instead." });
+    }
     const session = await prisma.deviceSession.findFirst({
       where: { id: deviceId, userId: req.userId! },
     });
@@ -698,6 +705,124 @@ router.get("/oauth/:provider/callback", async (req: Request, res: Response) => {
   } catch (err: any) {
     console.error("OAuth callback error:", err.message);
     return res.status(500).send("OAuth failed");
+  }
+});
+
+
+const passwordResetRequestSchema = z.object({ email: z.string().email() });
+const passwordResetCompleteSchema = z.object({
+  email: z.string().email(),
+  token: z.string().min(32).max(128),
+  password: z.string().min(8).max(128),
+});
+
+// Always returns the same public response for known and unknown addresses.
+// Configure RESEND_API_KEY and PASSWORD_RESET_FROM on the API deployment.
+router.post("/password-reset/request", authLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    const { email } = passwordResetRequestSchema.parse(req.body);
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) return res.json({ message: "If that address belongs to a Flopram account, reset instructions will be sent." });
+
+    const apiKey = process.env.RESEND_API_KEY;
+    const from = process.env.PASSWORD_RESET_FROM;
+    if (!apiKey || !from) {
+      console.error("[auth] Password reset email is not configured (RESEND_API_KEY/PASSWORD_RESET_FROM).");
+      return res.status(503).json({ error: "Password reset email is temporarily unavailable. Please contact Flopram support." });
+    }
+
+    const token = crypto.randomBytes(32).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordResetTokenHash: tokenHash, passwordResetExpiresAt: expiresAt },
+    });
+
+    const emailResponse = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from,
+        to: [user.email],
+        subject: "Reset your Flopram password",
+        text: `A password reset was requested for your Flopram account. Enter this one-time code in the Flopram app: ${token}\n\nIt expires in 30 minutes. If you did not request this, ignore this email.`,
+      }),
+    });
+    if (!emailResponse.ok) {
+      await prisma.user.update({ where: { id: user.id }, data: { passwordResetTokenHash: null, passwordResetExpiresAt: null } });
+      console.error("[auth] Password reset email provider rejected request:", await emailResponse.text());
+      return res.status(502).json({ error: "Could not send the reset email. Please try again later." });
+    }
+    return res.json({ message: "If that address belongs to a Flopram account, reset instructions will be sent." });
+  } catch (err: any) {
+    if (err instanceof z.ZodError) return res.status(400).json({ error: err.errors[0].message });
+    console.error("[auth] Password reset request failed:", err?.message || err);
+    return res.status(500).json({ error: "Could not process password reset." });
+  }
+});
+
+router.post("/password-reset/confirm", authLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    const { email, token, password } = passwordResetCompleteSchema.parse(req.body);
+    const user = await prisma.user.findUnique({ where: { email } });
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    if (!user?.passwordResetTokenHash || !user.passwordResetExpiresAt ||
+        user.passwordResetExpiresAt.getTime() <= Date.now() ||
+        user.passwordResetTokenHash.length !== tokenHash.length ||
+        !crypto.timingSafeEqual(Buffer.from(user.passwordResetTokenHash), Buffer.from(tokenHash))) {
+      return res.status(400).json({ error: "The reset code is invalid or expired. Request a new one." });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 12);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { password: hashedPassword, passwordResetTokenHash: null, passwordResetExpiresAt: null },
+    });
+    return res.json({ message: "Password updated. You can now log in." });
+  } catch (err: any) {
+    if (err instanceof z.ZodError) return res.status(400).json({ error: err.errors[0].message });
+    console.error("[auth] Password reset confirmation failed:", err?.message || err);
+    return res.status(500).json({ error: "Could not reset password." });
+  }
+});
+
+
+const nativeBusinessProfileSchema = z.object({
+  businessName: z.string().min(2).max(120),
+  category: z.string().max(80).optional(),
+  description: z.string().max(500).optional(),
+  address: z.string().max(240).optional(),
+  website: z.string().url().max(240).optional().or(z.literal("")),
+});
+
+router.put("/business-profile", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const input = nativeBusinessProfileSchema.parse(req.body);
+    const profile = await prisma.businessProfile.upsert({
+      where: { userId: req.userId! },
+      create: {
+        userId: req.userId!,
+        businessName: input.businessName,
+        category: input.category || null,
+        description: input.description || null,
+        address: input.address || null,
+        website: input.website || null,
+      },
+      update: {
+        businessName: input.businessName,
+        category: input.category || null,
+        description: input.description || null,
+        address: input.address || null,
+        website: input.website || null,
+      },
+      select: { id: true, businessName: true, category: true, description: true, address: true, website: true, verified: true },
+    });
+    return res.json(profile);
+  } catch (err: any) {
+    if (err instanceof z.ZodError) return res.status(400).json({ error: err.errors[0].message });
+    console.error("[auth] Native business profile save failed:", err?.message || err);
+    return res.status(500).json({ error: "Could not save business profile." });
   }
 });
 

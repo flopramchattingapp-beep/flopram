@@ -27,32 +27,63 @@ export function useNotifications(userId?: string) {
     } as Record<string, string>;
   }, []);
 
+  const registerSubscription = useCallback(async (sub: PushSubscription) => {
+    // The server stores base64url strings. The old implementation posted
+    // numeric byte arrays, which Prisma rejected and web-push could not sign
+    // with. Always re-register an existing subscription too: a browser can
+    // hold one while the server row has been cleaned up (for example after an
+    // expired endpoint was pruned).
+    const p256dh = sub.getKey("p256dh");
+    const auth = sub.getKey("auth");
+    if (!p256dh || !auth) throw new Error("Push subscription is missing encryption keys");
+    const response = await fetch("/api/push/subscribe", {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        endpoint: sub.endpoint,
+        p256dh: bufferToBase64Url(p256dh),
+        auth: bufferToBase64Url(auth),
+      }),
+    });
+    if (!response.ok) {
+      const detail = await response.json().catch(() => ({}));
+      throw new Error(detail?.error || `Push registration failed (${response.status})`);
+    }
+  }, [getAuthHeaders]);
+
   const subscribeToPush = useCallback(async () => {
     if (!swRef.current || permission !== "granted") return null;
     try {
-      const existing = await swRef.current.pushManager.getSubscription();
-      if (existing) return existing;
       const vapidRes = await fetch("/api/push/vapid-public-key", { headers: getAuthHeaders() }).then((r) => r.json());
-      if (!vapidRes.publicKey) return null;
+      if (!vapidRes.publicKey) {
+        console.warn("Push is not configured on the server.");
+        return null;
+      }
+
+      const applicationServerKey = urlBase64ToUint8Array(vapidRes.publicKey);
+      const existing = await swRef.current.pushManager.getSubscription();
+      if (existing) {
+        // A subscription created under a previous VAPID key can never be
+        // signed by the current server key. Recreate it instead of silently
+        // looping forever with a dead endpoint.
+        if (hasMatchingApplicationServerKey(existing, applicationServerKey)) {
+          await registerSubscription(existing);
+          return existing;
+        }
+        await existing.unsubscribe().catch(() => {});
+      }
+
       const newSub = await swRef.current.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidRes.publicKey) as BufferSource,
+        applicationServerKey: applicationServerKey as BufferSource,
       });
-      await fetch("/api/push/subscribe", {
-        method: "POST",
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          endpoint: newSub.endpoint,
-          p256dh: Array.from(new Uint8Array(newSub.getKey("p256dh")!)),
-          auth: Array.from(new Uint8Array(newSub.getKey("auth")!)),
-        }),
-      });
+      await registerSubscription(newSub);
       return newSub;
     } catch (err) {
       console.error("Push subscribe failed:", err);
       return null;
     }
-  }, [permission, getAuthHeaders]);
+  }, [permission, getAuthHeaders, registerSubscription]);
 
   const unsubscribeFromPush = useCallback(async () => {
     if (!swRef.current) return;
@@ -97,4 +128,19 @@ function urlBase64ToUint8Array(base64: string): Uint8Array {
   const base64Clean = (base64 + padding).replace(/-/g, "+").replace(/_/g, "/");
   const rawData = window.atob(base64Clean);
   return new Uint8Array([...rawData].map((c) => c.charCodeAt(0)));
+}
+
+function bufferToBase64Url(buffer: ArrayBuffer): string {
+  let binary = "";
+  for (const byte of new Uint8Array(buffer)) binary += String.fromCharCode(byte);
+  return window.btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function hasMatchingApplicationServerKey(subscription: PushSubscription, expected: Uint8Array): boolean {
+  const current = subscription.options?.applicationServerKey;
+  // Not every browser exposes the key. If it is unavailable, registering the
+  // subscription is still safe and the server will prune it if it is dead.
+  if (!current) return true;
+  const bytes = new Uint8Array(current);
+  return bytes.length === expected.length && bytes.every((value, index) => value === expected[index]);
 }
