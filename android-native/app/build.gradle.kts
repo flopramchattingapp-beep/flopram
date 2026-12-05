@@ -12,9 +12,14 @@ android {
         applicationId = "com.flopram.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 40200
-        versionName = "4.2.0"
-        buildConfigField("String", "API_BASE_URL", "\"https://flopram.onrender.com/api/\"")
+        versionCode = (project.findProperty("nativeVersionCode") as String?)?.toInt() ?: 40200
+        versionName = project.findProperty("nativeVersionName") as String? ?: "4.2.0"
+        // Match the existing Capacitor client's API route: phones use Vercel's
+        // same-origin API rewrite to avoid device-side Render DNS failures.
+        buildConfigField("String", "API_BASE_URL", "\"https://flopram.vercel.app/api/\"")
+        // Multipart uploads above 4 MiB bypass Vercel's proxy body limit.
+        buildConfigField("String", "UPLOAD_API_BASE_URL", "\"https://flopram.onrender.com/api/\"")
+        // Socket.IO stays direct: the Vercel socket rewrite has a known 308 upgrade issue.
         buildConfigField("String", "SOCKET_BASE_URL", "\"https://flopram.onrender.com\"")
     }
 
@@ -55,6 +60,13 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("androidx.media3:media3-transformer:1.5.1")
+    // WebRTC is bundled with a prebuilt libjingle so calls do not depend on a
+    // system WebView or an external calling provider.
+    implementation("io.getstream:stream-webrtc-android:1.3.8")
     implementation("io.socket:socket.io-client:2.1.1") {
         // Android supplies org.json; bundling the desktop artifact causes
         // duplicate-class warnings and inconsistent behaviour on device.

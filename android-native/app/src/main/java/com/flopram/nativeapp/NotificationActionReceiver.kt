@@ -24,7 +24,14 @@ class NotificationActionReceiver : BroadcastReceiver() {
             FlopramNotifications.ACTION_REPLY -> handleReply(context, intent)
             FlopramNotifications.ACTION_MARK_READ -> handleMarkRead(context, intent)
             FlopramNotifications.ACTION_DECLINE_CALL -> handleDeclineCall(context, intent)
+            FlopramNotifications.ACTION_END_CALL -> handleEndCall(context)
         }
+    }
+
+    private fun handleEndCall(context: Context) {
+        FlopramCallManager.endFromNotification(context)
+        FlopramNotifications.cancelActiveCall(context)
+        FlopramCallService.stop(context)
     }
 
     private fun handleReply(context: Context, intent: Intent) {

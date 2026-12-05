@@ -1,5 +1,10 @@
 package com.flopram.nativeapp
 
+import android.content.Context
+import android.graphics.Color as AndroidColor
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -9,16 +14,95 @@ import androidx.compose.ui.graphics.Color
  * A screen must not claim an action succeeded until its repository reports success.
  */
 internal object FlopramPalette {
-    val background = Color(0xFF070B14)
-    val surface = Color(0xFF101827)
-    val elevatedSurface = Color(0xFF172338)
-    val primary = Color(0xFF3985FF)
-    val accent = Color(0xFF25C7D9)
-    val textPrimary = Color(0xFFF5F7FC)
-    val textSecondary = Color(0xFF9AAAC2)
-    val divider = Color(0x263A5273)
-    val danger = Color(0xFFFF4965)
-    val success = Color(0xFF28C994)
+    // Canonical values from client/tailwind.config.ts + client/app/globals.css.
+    val background = Color(0xFF04060D)
+    val surface = Color(0xFF0A0F1C)
+    val elevatedSurface = Color(0xFF0B1120)
+    val surfaceElevated get() = elevatedSurface
+    val card = Color(0xFF101A30)
+    val brandDeep = Color(0xFF1F63E0)
+    val brandHighlight = Color(0xFF5B93FF)
+    val cyan = Color(0xFF22D3EE)
+    val violet = Color(0xFF8B5CF6)
+    var primary by mutableStateOf(Color(0xFF2F7BFF))
+    var accent by mutableStateOf(Color(0xFF2F7BFF))
+    val textPrimary = Color(0xFFF4F6FB)
+    val textSecondary = Color(0x9EF4F6FB)
+    val textTertiary = Color(0x61F4F6FB)
+    val divider = Color(0x14FFFFFF)
+    val danger = Color(0xFFEF4444)
+    val success = Color(0xFF34D399)
+    val warning = Color(0xFFF59E0B)
+}
+
+internal object NativeLauncherIconPreferences {
+    data class Choice(val id: String, val label: String, val component: String, val description: String)
+    val choices = listOf(
+        Choice("classic", "Flopram", "com.flopram.nativeapp.LauncherFlopram", "Original Flopram logo"),
+        Choice("minimal", "Flopram Minimal", "com.flopram.nativeapp.LauncherFlopramMinimal", "Minimal Flopram monogram"),
+        Choice("night", "Flopram Night", "com.flopram.nativeapp.LauncherFlopramNight", "Dark Flopram monogram"),
+        Choice("calculator", "Calculator", "com.flopram.nativeapp.LauncherCalculator", "Discreet calculator-style launcher"),
+        Choice("weather", "Weather", "com.flopram.nativeapp.LauncherWeather", "Discreet weather-style launcher"),
+        Choice("notes", "Notes", "com.flopram.nativeapp.LauncherNotes", "Discreet notes-style launcher")
+    )
+    private const val PREFS = "flopram_appearance"
+    private const val KEY_ICON = "launcher_icon"
+    fun selected(context: Context): String = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ICON, "classic") ?: "classic"
+    fun select(context: Context, id: String) {
+        val choice = choices.firstOrNull { it.id == id } ?: return
+        val pm = context.packageManager
+        choices.forEach { item ->
+            pm.setComponentEnabledSetting(android.content.ComponentName(context, item.component),
+                if (item.id == choice.id) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP)
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_ICON, id).apply()
+    }
+}
+
+/** Accent selection is local to this device, matching the original web client's local theme preference. */
+internal object NativeAppearancePreferences {
+    private const val PREFS = "flopram_appearance"
+    private const val KEY_ACCENT = "accent_color"
+    const val DEFAULT_ACCENT = "#2F7BFF"
+    val accents = listOf(
+        "Green" to "#059669",
+        "Blue" to "#2F7BFF",
+        "Purple" to "#9333EA",
+        "Red" to "#DC2626",
+        "Orange" to "#EA580C",
+        "Pink" to "#DB2777",
+        "Teal" to "#0D9488",
+        "Indigo" to "#4F46E5",
+        "Yellow" to "#CA8A04",
+        "Gray" to "#6B7280"
+    )
+
+    fun selectedAccent(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_ACCENT, DEFAULT_ACCENT) ?: DEFAULT_ACCENT
+
+    fun load(context: Context) {
+        val stored = selectedAccent(context)
+        val legacyDefault = stored.equals("#3985FF", ignoreCase = true) ||
+            stored.equals("#1D63FF", ignoreCase = true) ||
+            stored.equals("#2F7BFF", ignoreCase = true)
+        apply(if (legacyDefault) DEFAULT_ACCENT else stored)
+    }
+
+    fun setAccent(context: Context, hex: String) {
+        val valid = accents.any { it.second.equals(hex, ignoreCase = true) }
+        if (!valid) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_ACCENT, hex.uppercase()).apply()
+        apply(hex)
+    }
+
+    private fun apply(hex: String) {
+        val parsed = runCatching { Color(AndroidColor.parseColor(hex)) }.getOrDefault(Color(0xFF2F7BFF))
+        FlopramPalette.primary = parsed
+        FlopramPalette.accent = parsed
+    }
 }
 
 internal enum class FlopramDestination(val label: String) {
@@ -131,7 +215,10 @@ internal data class NativeStatusItem(
     val viewed: Boolean,
     val liked: Boolean,
     val likeCount: Int,
-    val viewCount: Int
+    val viewCount: Int,
+    val authorId: String = "",
+    val authorName: String = "",
+    val authorAvatar: String? = null
 )
 
 internal data class NativeStatusGroup(
@@ -140,7 +227,28 @@ internal data class NativeStatusGroup(
     val avatar: String?,
     val statuses: List<NativeStatusItem>,
     val allViewed: Boolean,
-    val isMine: Boolean
+    val isMine: Boolean,
+    val groupChatId: String? = null,
+    val title: String? = null
+)
+
+internal data class NativeChannel(
+    val id: String,
+    val name: String,
+    val description: String,
+    val avatar: String?,
+    val creatorName: String,
+    val followerCount: Int,
+    val messageCount: Int,
+    val isFollowing: Boolean,
+    val isOwner: Boolean
+)
+
+internal data class NativeChannelMessage(
+    val id: String,
+    val text: String,
+    val mediaUrl: String?,
+    val createdAt: String
 )
 
 /**
@@ -148,6 +256,31 @@ internal data class NativeStatusGroup(
  * to the API origin. Coil needs an absolute URL for both cases.
  */
 internal fun absoluteMediaUrl(value: String): String {
-    if (value.startsWith("http://") || value.startsWith("https://")) return value
+    if (value.startsWith("http://") || value.startsWith("https://") || value.startsWith("data:")) return value
     return BuildConfig.SOCKET_BASE_URL.trimEnd('/') + "/" + value.trimStart('/')
+}
+
+/** Local wall-clock label for a server ISO timestamp. */
+internal fun nativeClockTime(value: String): String {
+    if (value.isBlank()) return ""
+    return runCatching {
+        java.time.Instant.parse(value)
+            .atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+    }.getOrElse { value.take(16).replace("T", " ") }
+}
+
+/** The server stores several list fields as JSON strings inside JSON. */
+internal fun parseNativeStringList(value: Any?): List<String> {
+    val array = when (value) {
+        is org.json.JSONArray -> value
+        is String -> runCatching { org.json.JSONArray(value) }.getOrNull()
+        else -> null
+    } ?: return emptyList()
+    return buildList {
+        for (index in 0 until array.length()) {
+            val item = array.optString(index)
+            if (item.isNotBlank() && item != "null") add(item)
+        }
+    }
 }
