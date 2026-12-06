@@ -387,11 +387,12 @@ export const setupSocket = (httpServer: HttpServer) => {
 
     const typingTimers = new Map<string, NodeJS.Timeout>();
 
-    socket.on("typing:start", (data: { chatId: string; username?: string }) => {
+    socket.on("typing:start", (data: { chatId: string; username?: string; isRecording?: boolean }) => {
       socket.to(data.chatId).emit("typing:start", {
         userId,
         username: data.username || "",
         chatId: data.chatId,
+        isRecording: Boolean(data.isRecording),
       });
 
       const timerKey = data.chatId;
