@@ -82,7 +82,11 @@ private suspend fun fetchNativeUpdate(): NativeUpdate? = withContext(Dispatchers
     }
 }
 
-private suspend fun downloadNativeUpdate(update: NativeUpdate, destination: File): File = withContext(Dispatchers.IO) {
+private suspend fun downloadNativeUpdate(
+    update: NativeUpdate,
+    destination: File,
+    onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
+): File = withContext(Dispatchers.IO) {
     val request = Request.Builder().url(update.apkUrl).get().build()
     updateHttp.newCall(request).execute().use { response ->
         if (!response.isSuccessful) error("APK download failed (HTTP ${response.code}).")
@@ -113,6 +117,7 @@ private suspend fun downloadNativeUpdate(update: NativeUpdate, destination: File
                     require(total <= MAX_APK_BYTES) { "The update package is too large." }
                     digest.update(buffer, 0, count)
                     output.write(buffer, 0, count)
+                    withContext(Dispatchers.Main) { onProgress(total, expectedLength) }
                 }
                 output.fd.sync()
             }
@@ -120,6 +125,7 @@ private suspend fun downloadNativeUpdate(update: NativeUpdate, destination: File
         val actual = digest.digest().joinToString("") { "%02x".format(it) }
         require(actual == update.sha256) { "The downloaded APK failed its SHA-256 check. It was not opened." }
         require(total > 0L) { "The downloaded APK is empty." }
+        withContext(Dispatchers.Main) { onProgress(total, total) }
         destination
     }
 }
@@ -191,6 +197,9 @@ internal fun NativeUpdateCard() {
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
     var installing by remember { mutableStateOf(false) }
+    var downloadBytes by remember { mutableLongStateOf(0L) }
+    var downloadTotal by remember { mutableLongStateOf(-1L) }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
     var update by remember { mutableStateOf<NativeUpdate?>(null) }
     var message by remember { mutableStateOf("Installed version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}).") }
     var error by remember { mutableStateOf(false) }
@@ -223,6 +232,23 @@ internal fun NativeUpdateCard() {
                 Text(available.notes, color = FlopramPalette.textSecondary, fontSize = 12.sp)
             }
         }
+        if (installing) {
+            LinearProgressIndicator(
+                progress = downloadProgress,
+                modifier = Modifier.fillMaxWidth(),
+                color = FlopramPalette.accent,
+                trackColor = FlopramPalette.surface
+            )
+            Text(
+                if (downloadTotal > 0L) {
+                    "Downloaded ${downloadBytes / 1024} KB of ${downloadTotal / 1024} KB"
+                } else {
+                    "Downloaded ${downloadBytes / 1024} KB"
+                },
+                color = FlopramPalette.textSecondary,
+                fontSize = 11.sp
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { check() }, enabled = !checking && !installing) {
                 if (checking) CircularProgressIndicator()
@@ -235,8 +261,17 @@ internal fun NativeUpdateCard() {
                         installing = true
                         error = false
                         try {
+                            downloadBytes = 0L
+                            downloadTotal = -1L
+                            downloadProgress = 0f
+                            message = "Downloading Flopram ${available.version}…"
                             val file = File(context.cacheDir, "updates/Flopram-${available.version}.apk")
-                            downloadNativeUpdate(available, file)
+                            downloadNativeUpdate(available, file) { downloaded, total ->
+                                downloadBytes = downloaded
+                                downloadTotal = total
+                                if (total > 0L) downloadProgress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                            }
+                            message = "Download complete. Verifying the update…"
                             verifyDownloadedUpdate(context, available, file)
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                                 !context.packageManager.canRequestPackageInstalls()
