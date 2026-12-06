@@ -1246,6 +1246,25 @@ private fun FlopramNativeApp() {
         }
     }
 
+    // Socket events provide instant updates. This low-frequency fallback only
+    // reconciles missed chat/status changes after background or poor-network gaps.
+    LaunchedEffect(account?.id) {
+        val userId = account?.id ?: return@LaunchedEffect
+        val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
+        while (true) {
+            delay(60_000)
+            if (!isDeviceOnline(context)) continue
+            runCatching { api.getChats(token) }.onSuccess { fresh ->
+                offlineStore.cacheChats(fresh)
+                chats = parseChats(fresh, userId)
+            }
+            runCatching { api.getStatuses(token) }.onSuccess { fresh ->
+                statusGroups = parseStatusGroups(fresh, userId)
+                statusesError = null
+            }
+        }
+    }
+
     LaunchedEffect(account?.id, chats.filter { it.isGroup }.joinToString { it.id }, groupStatusRefresh) {
         val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
         val groups = chats.filter { it.isGroup }
@@ -1415,14 +1434,20 @@ private fun FlopramNativeApp() {
             val isActive = selectedChat?.id == chatId
 
             if (isActive) {
-                val messageId = message.optString("id")
-                if (messageId.isNotBlank() && messages.none { it.id == messageId }) {
-                    messages = messages + NativeMessage(
-                        messageId,
-                        text,
-                        senderName,
-                        createdAt.take(16).replace("T", " ")
-                    )
+                // Revalidate from the API after the socket event so the full
+                // message model (receipts, media, replies and reactions) arrives
+                // without a manual refresh. The cached list stays visible meanwhile.
+                val token = sessionPrefs.getString("access_token", null)
+                if (token != null) {
+                    scope.launch {
+                        runCatching { api.getMessages(token, chatId) }.onSuccess { fresh ->
+                            if (selectedChat?.id == chatId) {
+                                offlineStore.cacheMessages(chatId, fresh)
+                                messages = parseMessages(fresh)
+                                chatError = null
+                            }
+                        }
+                    }
                 }
             }
 
