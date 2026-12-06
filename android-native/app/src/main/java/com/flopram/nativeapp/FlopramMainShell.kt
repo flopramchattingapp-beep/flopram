@@ -420,6 +420,7 @@ private fun ConversationScreen(
 ) {
     val context = LocalContext.current
     var showAttachmentOptions by remember { mutableStateOf(false) }
+    var showEmojiPicker by remember { mutableStateOf(false) }
     var showScheduleSheet by remember(chat.id) { mutableStateOf(false) }
     var showPaymentSheet by remember(chat.id) { mutableStateOf(false) }
     var showContactSheet by remember(chat.id) { mutableStateOf(false) }
@@ -1222,6 +1223,13 @@ private fun ConversationScreen(
             listOf("😀", "😂", "🥰", "😍", "😊", "😭", "👍", "❤️", "🔥", "🎉", "🙏", "👏").forEach { emoji ->
                 Text(emoji, fontSize = 23.sp, modifier = Modifier.clickable { onDraft(draft + emoji) })
             }
+            Text(
+                "More",
+                color = FlopramPalette.accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { showEmojiPicker = true }.padding(horizontal = 6.dp, vertical = 6.dp)
+            )
         }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1582,6 +1590,51 @@ private fun ConversationScreen(
         }
     }
     }
+    if (showEmojiPicker) {
+        val emojiChoices = listOf(
+            "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣",
+            "😊", "😇", "🙂", "🙃", "😉", "😍", "🥰", "😘",
+            "😗", "😙", "😚", "🤗", "🤩", "🤔", "🫡", "😎",
+            "🥳", "😭", "🥹", "😢", "😡", "🤯", "😴", "🤒",
+            "👍", "👎", "👏", "🙌", "🙏", "🤝", "💪", "👋",
+            "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍",
+            "💔", "💕", "💞", "💯", "🔥", "✨", "🎉", "🎊",
+            "🌹", "🌸", "🌈", "⭐", "☀️", "🌙", "⚡", "☕",
+            "🍕", "🍔", "🍟", "🍰", "🍓", "🍉", "🥑", "🍫",
+            "⚽", "🏀", "🎮", "🎵", "🚀", "✈️", "🚗", "🏆"
+        )
+        Dialog(onDismissRequest = { showEmojiPicker = false }) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                    .background(FlopramPalette.elevatedSurface).padding(16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Choose an emoji", color = FlopramPalette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { showEmojiPicker = false }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close emoji picker", tint = FlopramPalette.textSecondary)
+                    }
+                }
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    items(emojiChoices.chunked(8)) { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+                            row.forEach { emoji ->
+                                Text(
+                                    emoji,
+                                    fontSize = 25.sp,
+                                    modifier = Modifier.clickable {
+                                        onDraft(draft + emoji)
+                                        showEmojiPicker = false
+                                    }.padding(vertical = 9.dp, horizontal = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
 }
 
 private fun startNativeAttachmentDownload(context: Context, url: String, fileName: String) {
@@ -4409,9 +4462,6 @@ private fun GhostModeScreen(
                             Text(roomTitle.ifBlank { "Ghost room" }, color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             Text("You appear as " + myAlias, color = FlopramPalette.textSecondary, fontSize = 12.sp)
                         }
-                        IconButton(onClick = { refreshRoom() }, enabled = !loading) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh room", tint = FlopramPalette.textPrimary)
-                        }
                     }
                     Text("Room ID: " + roomId, color = FlopramPalette.textSecondary, fontSize = 10.sp)
                     Text("Room code: " + ghostCode, color = FlopramPalette.textSecondary, fontSize = 10.sp)
@@ -4920,9 +4970,6 @@ private fun CommunitiesScreen(
                     Text("Communities", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     Text("Find people and groups around shared interests.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
                 }
-                IconButton(onClick = { loadCommunities() }, enabled = !loading) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh communities", tint = FlopramPalette.textSecondary)
-                }
             }
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
@@ -5032,9 +5079,6 @@ private fun CommunitiesScreen(
                     Text(detail?.optString("name")?.ifBlank { selected?.optString("name").orEmpty() } ?: selected?.optString("name").orEmpty(),
                         color = FlopramPalette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text("Community details", color = FlopramPalette.textSecondary, fontSize = 11.sp)
-                }
-                IconButton(onClick = { selected?.let { openCommunity(it) } }, enabled = !loading) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh community", tint = FlopramPalette.textSecondary)
                 }
             }
             error?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp) }
@@ -5757,6 +5801,23 @@ private fun ProfileScreen(
 
     if (activeSection == null) {
         Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xFF111827))
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FlopramAvatar(account.avatar, account.username, size = 58.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(account.username.ifBlank { "Your profile" }, color = FlopramPalette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(account.customStatus?.takeIf { it.isNotBlank() } ?: account.email, color = FlopramPalette.textSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                TextButton(onClick = { activeSection = "Account" }) {
+                    Text("Edit", color = FlopramPalette.accent)
+                }
+            }
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
