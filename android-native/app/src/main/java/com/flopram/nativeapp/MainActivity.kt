@@ -1215,7 +1215,6 @@ private fun FlopramNativeApp() {
                             val linkedAccount = runCatching { api.profile(linkedToken) }
                                 .getOrElse { accountFromJson(status.optJSONObject("user") ?: JSONObject()) }
                             account = linkedAccount
-                            appLockUnlocked = !linkedAccount.appLockEnabled
                             saveCachedAccount(sessionPrefs, linkedAccount)
                             page = "home"
                             return@LaunchedEffect
