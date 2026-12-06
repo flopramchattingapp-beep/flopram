@@ -2712,9 +2712,6 @@ private fun parseContacts(array: JSONArray, currentUserId: String): List<NativeC
             avatar = item.optString("avatar").takeIf { it.isNotBlank() && it != "null" },
             online = item.optBoolean("online", false),
             lastSeen = item.optString("lastSeen").takeIf { it.isNotBlank() && it != "null" },
-            phone = item.optString("phone").takeIf { it.isNotBlank() && it != "null" },
-            birthday = item.optString("dateOfBirth").takeIf { it.isNotBlank() && it != "null" },
-            country = item.optString("localeCountry").takeIf { it.isNotBlank() && it != "null" },
             customStatus = item.optString("customStatus").takeIf { it.isNotBlank() && it != "null" }
         ))
     }
