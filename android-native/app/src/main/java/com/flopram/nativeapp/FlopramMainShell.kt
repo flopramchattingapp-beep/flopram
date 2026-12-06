@@ -6677,6 +6677,7 @@ private fun PrivacySecuritySettingsContent(
     var devices by remember { mutableStateOf<List<SettingsDevice>>(emptyList()) }
     var showBlocked by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
+    var linkDeviceCode by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var appLockEnabled by remember(account.id) { mutableStateOf(account.appLockEnabled) }
     var appLockPin by remember { mutableStateOf("") }
@@ -6978,6 +6979,55 @@ private fun PrivacySecuritySettingsContent(
                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                Text("Approve a companion device", color = FlopramPalette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Enter the 8-character code shown on the device you want to link.", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                OutlinedTextField(
+                    value = linkDeviceCode,
+                    onValueChange = { linkDeviceCode = it.uppercase().filter { ch -> ch.isLetterOrDigit() || ch == '-' }.take(9) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Pairing code") },
+                    placeholder = { Text("ABCD-EFGH") }
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        enabled = !busy && linkDeviceCode.replace("-", "").length == 8,
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                error = null
+                                try {
+                                    onSettingsAction("link-device-deny", JSONObject().put("code", linkDeviceCode))
+                                    linkDeviceCode = ""
+                                    error = "Device request denied."
+                                } catch (e: Exception) {
+                                    error = e.message ?: "Device request could not be denied."
+                                } finally { busy = false }
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Deny") }
+                    Button(
+                        enabled = !busy && linkDeviceCode.replace("-", "").length == 8,
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                error = null
+                                try {
+                                    onSettingsAction("link-device-approve", JSONObject().put("code", linkDeviceCode))
+                                    linkDeviceCode = ""
+                                    showDevices = false
+                                    error = "Device linked successfully."
+                                } catch (e: Exception) {
+                                    error = e.message ?: "Device could not be linked."
+                                } finally { busy = false }
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(if (busy) "Working…" else "Approve device") }
+                }
+                HorizontalDivider(color = FlopramPalette.divider)
+                Text("Linked devices", color = FlopramPalette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 if (devices.isEmpty()) {
                     Text(if (busy) "Loading devices…" else "No linked devices.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
                 } else {
