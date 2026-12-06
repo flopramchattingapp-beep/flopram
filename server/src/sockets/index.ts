@@ -48,6 +48,9 @@ export const emitToUser = (userId: string, event: string, payload: any) => {
   if (sids) sids.forEach((sid) => ioInstance?.to(sid).emit(event, payload));
 };
 
+export const isUserOnline = (userId: string): boolean =>
+  Boolean(onlineUsers.get(userId)?.size);
+
 const addOnlineUser = (userId: string, socketId: string) => {
   if (!onlineUsers.has(userId)) onlineUsers.set(userId, new Set());
   onlineUsers.get(userId)!.add(socketId);
