@@ -1176,6 +1176,15 @@ private fun ConversationScreen(
         }
         recordError?.let { Text(it, color = FlopramPalette.danger, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
         Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            listOf("😀", "😂", "🥰", "😍", "😊", "😭", "👍", "❤️", "🔥", "🎉", "🙏", "👏").forEach { emoji ->
+                Text(emoji, fontSize = 23.sp, modifier = Modifier.clickable { onDraft(draft + emoji) })
+            }
+        }
+        Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1972,7 +1981,6 @@ private fun ChatsScreen(
                     cursorColor = FlopramPalette.accent
                 )
             )
-            IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh chats", tint = FlopramPalette.textSecondary) }
             IconButton(onClick = { openNewChat() }, modifier = Modifier.size(42.dp).clip(CircleShape).background(FlopramPalette.primary)) {
                 Icon(Icons.Filled.Edit, contentDescription = "New chat", tint = Color.White, modifier = Modifier.size(19.dp))
             }
@@ -2516,12 +2524,6 @@ private fun UpdatesScreen(
             Column(Modifier.weight(1f)) {
                 Text("Updates", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
                 Text("Status from your contacts, gone in 24 hours", color = FlopramPalette.textSecondary, fontSize = 13.sp)
-            }
-            IconButton(
-                onClick = { onRefresh(); onRefreshGroups() },
-                enabled = !loading && !groupLoading
-            ) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Refresh updates", tint = FlopramPalette.textPrimary)
             }
             IconButton(onClick = { showComposer = true }) {
                 Icon(Icons.Filled.Add, contentDescription = "Add status", tint = FlopramPalette.textPrimary)
@@ -7257,29 +7259,17 @@ private fun FlopramTopBar(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 18.dp, top = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (tab == MainTab.HOME) {
-            AsyncImage(
-                model = R.drawable.flopram_logo,
-                contentDescription = "Flopram logo",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("F L O P R A M", color = FlopramPalette.textSecondary, fontSize = 9.sp, letterSpacing = 2.2.sp)
-                Text("Home", color = FlopramPalette.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
-            }
-        } else {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.size(44.dp).clip(CircleShape)
-                    .background(FlopramPalette.elevatedSurface)
-                    .border(1.dp, FlopramPalette.divider, CircleShape)
-            ) {
-                Icon(Icons.Filled.ChevronLeft, contentDescription = "Back", tint = FlopramPalette.textPrimary, modifier = Modifier.size(26.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(tab.title, color = FlopramPalette.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        AsyncImage(
+            model = R.drawable.flopram_logo,
+            contentDescription = "Return to Flopram home",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                .clickable { onSelect(MainTab.HOME) }
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.clickable { onSelect(MainTab.HOME) }) {
+            Text("F L O P R A M", color = FlopramPalette.textSecondary, fontSize = 9.sp, letterSpacing = 2.2.sp)
+            Text(tab.title, color = FlopramPalette.textPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.weight(1f))
         IconButton(onClick = { onSelect(MainTab.CHATS) }, modifier = Modifier.size(44.dp)) {
