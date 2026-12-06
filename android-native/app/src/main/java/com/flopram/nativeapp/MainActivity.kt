@@ -18,6 +18,8 @@ import androidx.security.crypto.MasterKey
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -2357,7 +2359,16 @@ private fun FlopramNativeApp() {
                         "login", "register" -> {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { page = "welcome"; error = null }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White) }
-                                Text(if (page == "login") "Welcome back" else "Create your account", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                Image(
+                                    painter = painterResource(R.drawable.flopram_logo),
+                                    contentDescription = "Flopram logo",
+                                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text("F L O P R A M", color = Cyan, fontSize = 9.sp, letterSpacing = 1.8.sp)
+                                    Text(if (page == "login") "Welcome back" else "Create your account", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                             Spacer(Modifier.height(16.dp))
                             Card(colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = .94f)), shape = RoundedCornerShape(26.dp), modifier = Modifier.fillMaxWidth()) {
