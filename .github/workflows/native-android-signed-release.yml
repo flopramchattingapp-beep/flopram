@@ -55,7 +55,7 @@ jobs:
           curl -fL --retry 3 "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk" -o "$STABLE"
           test -s "$STABLE"
           STABLE_BADGING="$("$AAPT" dump badging "$STABLE")"
-          STABLE_CODE=$(echo "$STABLE_BADGING" | sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n1)
+          STABLE_CODE=$(printf '%s\n' "$STABLE_BADGING" | grep -o "versionCode='[0-9]*'" | head -n1 | cut -d"'" -f2)
           test -n "$STABLE_CODE"
           if [ "$CANDIDATE_CODE" -le "$STABLE_CODE" ]; then
             echo "::error::Refusing to build: candidate versionCode ($CANDIDATE_CODE) must be greater than published stable ($STABLE_CODE). Increase the workflow input first."
