@@ -19,6 +19,9 @@ import org.json.JSONObject
 internal object AppEvents {
     val messages = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
     val calls = MutableSharedFlow<JSONObject>(extraBufferCapacity = 32)
+    val typing = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
+    val presence = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
+    val messageReads = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
 }
 
 internal object AppVisibility {
