@@ -4,13 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       versionName:
-        description: "Public version name, for example 4.4.0"
+        description: "Public version name for this native Android preview"
         required: true
-        default: "4.4.0"
+        default: "4.4.2"
       versionCode:
-        description: "Monotonic version code greater than the published build"
+        description: "Monotonic version code greater than the published stable build (50104)"
         required: true
-        default: "50102"
+        default: "50105"
 
 permissions:
   contents: write
