@@ -125,6 +125,7 @@ internal object FlopramCallManager {
     private var remoteRenderer: SurfaceViewRenderer? = null
 
     private var pendingOffer: SessionDescription? = null
+    private var pendingAnswer: SessionDescription? = null
     private var remoteDescriptionSet = false
     // ICE can arrive before the matching incoming-call event or before the peer connection exists.
     // Keep the sender with each candidate so early traffic from another peer cannot leak into this call.
@@ -193,6 +194,7 @@ internal object FlopramCallManager {
         muted = false
         videoEnabled = media == CallMediaType.VIDEO
         pendingOffer = null
+        pendingAnswer = null
         remoteDescriptionSet = false
         pendingCandidates.clear()
 
@@ -695,16 +697,35 @@ internal object FlopramCallManager {
     private fun handleCallAccepted(payload: JSONObject) {
         val current = _state.value ?: return
         if (current.incoming || !active) return
-        val pc = peerConnection ?: return
         val answer = parseSignal(payload.optJSONObject("signalData")) ?: run {
             fail("The call answer was invalid.")
             return
         }
+        val pc = peerConnection
+        // The callee can answer before createOffer/setLocalDescription finishes.
+        // Queue the one-shot answer instead of silently dropping it.
+        if (pc == null || pc.signalingState() != PeerConnection.SignalingState.HAVE_LOCAL_OFFER) {
+            pendingAnswer = answer
+            return
+        }
+        applyRemoteAnswer(pc, answer)
+    }
+
+    private fun applyPendingAnswer() {
+        val answer = pendingAnswer ?: return
+        val pc = peerConnection ?: return
+        if (pc.signalingState() != PeerConnection.SignalingState.HAVE_LOCAL_OFFER) return
+        pendingAnswer = null
+        applyRemoteAnswer(pc, answer)
+    }
+
+    private fun applyRemoteAnswer(pc: PeerConnection, answer: SessionDescription) {
         pc.setRemoteDescription(observerFor(
             onSet = {
                 remoteDescriptionSet = true
                 flushCandidates()
-            }
+            },
+            onError = { error -> if (active) fail("The call answer could not be applied: $error") }
         ), answer)
     }
 
@@ -786,6 +807,7 @@ internal object FlopramCallManager {
                     pc.setLocalDescription(observerFor(
                         onSet = {
                             if (generation == callGeneration && active) {
+                                applyPendingAnswer()
                                 val signal = JSONObject()
                                     .put("type", "offer")
                                     .put("sdp", offer.description)
