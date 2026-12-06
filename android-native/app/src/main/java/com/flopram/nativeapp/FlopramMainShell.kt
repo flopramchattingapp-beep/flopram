@@ -51,6 +51,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import android.Manifest
 import android.content.Context
+import android.app.DownloadManager
+import android.os.Environment
+import android.widget.Toast
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
@@ -1050,7 +1053,20 @@ private fun ConversationScreen(
                                         Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33101827))
                                             .clickable {
                                                 runCatching {
-                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(absoluteMediaUrl(message.fileUrl))))
+                                                    val downloadUrl = absoluteMediaUrl(message.fileUrl!!)
+                                                    val safeName = (message.fileName ?: "flopram-file")
+                                                        .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                                        .take(120)
+                                                    val request = DownloadManager.Request(Uri.parse(downloadUrl))
+                                                        .setTitle(message.fileName ?: "Flopram download")
+                                                        .setDescription("Saving to your Downloads folder")
+                                                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
+                                                    val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                                                    manager.enqueue(request)
+                                                    Toast.makeText(context, "Download started · Find it in Downloads", Toast.LENGTH_LONG).show()
+                                                }.onFailure {
+                                                    Toast.makeText(context, "Could not start this download: ${it.message}", Toast.LENGTH_LONG).show()
                                                 }
                                             }.padding(12.dp),
                                         verticalAlignment = Alignment.CenterVertically
