@@ -125,6 +125,7 @@ internal object FlopramCallManager {
     private var remoteRenderer: SurfaceViewRenderer? = null
 
     private var pendingOffer: SessionDescription? = null
+    private var pendingAnswer: SessionDescription? = null
     private var remoteDescriptionSet = false
     // ICE can arrive before the matching incoming-call event or before the peer connection exists.
     // Keep the sender with each candidate so early traffic from another peer cannot leak into this call.
@@ -193,6 +194,7 @@ internal object FlopramCallManager {
         muted = false
         videoEnabled = media == CallMediaType.VIDEO
         pendingOffer = null
+        pendingAnswer = null
         remoteDescriptionSet = false
         pendingCandidates.clear()
 
@@ -695,11 +697,35 @@ internal object FlopramCallManager {
     private fun handleCallAccepted(payload: JSONObject) {
         val current = _state.value ?: return
         if (current.incoming || !active) return
-        val pc = peerConnection ?: return
         val answer = parseSignal(payload.optJSONObject("signalData")) ?: run {
             fail("The call answer was invalid.")
             return
         }
+        val pc = peerConnection
+        // The callee can answer before createOffer/setLocalDescription finishes.
+        // Queue the one-shot answer instead of silently dropping it.
+        if (pc == null || pc.signalingState() != PeerConnection.SignalingState.HAVE_LOCAL_OFFER) {
+            pendingAnswer = answer
+            return
+        }
+        callTimeoutJob?.cancel()
+        startTimeout(45_000L) {
+            if (active && _state.value?.phase != NativeCallPhase.CONNECTED) {
+                finishLocally("Could not connect", emitEnd = true)
+            }
+        }
+        applyRemoteAnswer(pc, answer)
+    }
+
+    private fun applyPendingAnswer() {
+        val answer = pendingAnswer ?: return
+        val pc = peerConnection ?: return
+        if (pc.signalingState() != PeerConnection.SignalingState.HAVE_LOCAL_OFFER) return
+        pendingAnswer = null
+        applyRemoteAnswer(pc, answer)
+    }
+
+    private fun applyRemoteAnswer(pc: PeerConnection, answer: SessionDescription) {
         pc.setRemoteDescription(observerFor(
             onSet = {
                 remoteDescriptionSet = true
@@ -786,6 +812,7 @@ internal object FlopramCallManager {
                     pc.setLocalDescription(observerFor(
                         onSet = {
                             if (generation == callGeneration && active) {
+                                applyPendingAnswer()
                                 val signal = JSONObject()
                                     .put("type", "offer")
                                     .put("sdp", offer.description)
@@ -959,7 +986,18 @@ internal object FlopramCallManager {
 
     private val peerConnectionObserver = object : PeerConnection.Observer {
         override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
-        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {}
+        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
+            mainHandler.post {
+                when (state) {
+                    PeerConnection.IceConnectionState.CONNECTED,
+                    PeerConnection.IceConnectionState.COMPLETED -> markConnected()
+                    PeerConnection.IceConnectionState.FAILED -> {
+                        if (active) finishLocally("Connection lost", emitEnd = true)
+                    }
+                    else -> {}
+                }
+            }
+        }
         override fun onIceConnectionReceivingChange(receiving: Boolean) {}
         override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
         override fun onIceCandidatesRemoved(candidates: Array<IceCandidate>?) {}

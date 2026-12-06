@@ -152,6 +152,23 @@ router.get("/:id/views", authenticate, async (req: AuthRequest, res: Response) =
   }
 });
 
+router.get("/:id/likes", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const status = await prisma.status.findUnique({ where: { id: req.params.id } });
+    if (!status) return res.status(404).json({ error: "Status not found" });
+    if (status.userId !== req.userId) return res.status(403).json({ error: "Forbidden" });
+
+    const likes = await prisma.statusLike.findMany({
+      where: { statusId: req.params.id },
+      include: { user: { select: { id: true, username: true, avatar: true } } },
+      orderBy: { createdAt: "asc" },
+    });
+    return res.json(likes);
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
 router.post("/:id/like", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const status = await prisma.status.findUnique({ where: { id: req.params.id } });

@@ -18,6 +18,9 @@ import androidx.security.crypto.MasterKey
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -180,6 +183,7 @@ internal data class NativeMessage(
     val voiceWaveform: String? = null,
     val forwardedFrom: String? = null,
     val readBy: List<String> = emptyList(),
+    val delivered: Boolean = false,
     val isStarred: Boolean = false,
     val chatId: String? = null,
     val viewOnce: Boolean = false,
@@ -1081,6 +1085,12 @@ private class FlopramApi {
     suspend fun revokeLinkedDevice(token: String, deviceId: String) =
         authJson(token, "devices/" + Uri.encode(deviceId), "DELETE", fallback = "Linked device could not be removed.")
 
+    suspend fun approveDeviceLink(token: String, code: String): JSONObject =
+        postJson(token, "devices/pair/approve", JSONObject().put("code", code), "This device could not be linked.")
+
+    suspend fun denyDeviceLink(token: String, code: String): JSONObject =
+        postJson(token, "devices/pair/deny", JSONObject().put("code", code), "This device request could not be denied.")
+
 }
 
 @Composable
@@ -1153,6 +1163,8 @@ private fun FlopramNativeApp() {
     var messages by remember { mutableStateOf(listOf<NativeMessage>()) }
     var pendingMessages by remember { mutableStateOf(listOf<JSONObject>()) }
     var messageDraft by remember { mutableStateOf("") }
+    var typingByChat by remember { mutableStateOf(mapOf<String, Pair<String, Boolean>>()) }
+    var typingRevision by remember { mutableIntStateOf(0) }
     var chatError by remember { mutableStateOf<String?>(null) }
     var statusGroups by remember { mutableStateOf(listOf<NativeStatusGroup>()) }
     var statusesLoading by remember { mutableStateOf(false) }
@@ -1237,6 +1249,25 @@ private fun FlopramNativeApp() {
             statusesError = e.message ?: "Could not load updates."
         } finally {
             statusesLoading = false
+        }
+    }
+
+    // Socket events provide instant updates. This low-frequency fallback only
+    // reconciles missed chat/status changes after background or poor-network gaps.
+    LaunchedEffect(account?.id) {
+        val userId = account?.id ?: return@LaunchedEffect
+        val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
+        while (true) {
+            delay(60_000)
+            if (!isDeviceOnline(context)) continue
+            runCatching { api.getChats(token) }.onSuccess { fresh ->
+                offlineStore.cacheChats(fresh)
+                chats = parseChats(fresh, userId)
+            }
+            runCatching { api.getStatuses(token) }.onSuccess { fresh ->
+                statusGroups = parseStatusGroups(fresh, userId)
+                statusesError = null
+            }
         }
     }
 
@@ -1366,6 +1397,56 @@ private fun FlopramNativeApp() {
     }
 
     LaunchedEffect(Unit) {
+        AppEvents.typing.collect { payload ->
+            val chatId = payload.optString("chatId")
+            if (chatId.isBlank()) return@collect
+            if (payload.optString("event") == "stop") {
+                typingByChat = typingByChat - chatId
+            } else {
+                val username = payload.optString("username").ifBlank { "Someone" }
+                typingByChat = typingByChat + (chatId to (username to payload.optBoolean("isRecording")))
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        AppEvents.presence.collect { payload ->
+            val userId = payload.optString("userId")
+            if (userId.isBlank()) return@collect
+            val online = payload.optBoolean("online")
+            val lastSeen = if (online) null else java.time.Instant.now().toString()
+            contacts = contacts.map { contact ->
+                if (contact.id == userId) contact.copy(online = online, lastSeen = lastSeen ?: contact.lastSeen) else contact
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        AppEvents.delivered.collect { payload ->
+            val messageId = payload.optString("messageId")
+            if (messageId.isNotBlank()) {
+                messages = messages.map { message ->
+                    if (message.id == messageId) message.copy(delivered = true) else message
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        AppEvents.messageReads.collect { payload ->
+            val userId = payload.optString("userId")
+            val ids = payload.optJSONArray("messageIds") ?: JSONArray()
+            val readIds = buildSet { for (index in 0 until ids.length()) add(ids.optString(index)) }
+            if (userId.isNotBlank() && readIds.isNotEmpty()) {
+                messages = messages.map { message ->
+                    if (message.id in readIds) message.copy(readBy = (message.readBy + userId).distinct()) else message
+                }
+
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
         AppEvents.messages.collect { payload ->
             val chatId = payload.optString("chatId")
             if (chatId.isBlank()) return@collect
@@ -1379,14 +1460,20 @@ private fun FlopramNativeApp() {
             val isActive = selectedChat?.id == chatId
 
             if (isActive) {
-                val messageId = message.optString("id")
-                if (messageId.isNotBlank() && messages.none { it.id == messageId }) {
-                    messages = messages + NativeMessage(
-                        messageId,
-                        text,
-                        senderName,
-                        createdAt.take(16).replace("T", " ")
-                    )
+                // Revalidate from the API after the socket event so the full
+                // message model (receipts, media, replies and reactions) arrives
+                // without a manual refresh. The cached list stays visible meanwhile.
+                val token = sessionPrefs.getString("access_token", null)
+                if (token != null) {
+                    scope.launch {
+                        runCatching { api.getMessages(token, chatId) }.onSuccess { fresh ->
+                            if (selectedChat?.id == chatId) {
+                                offlineStore.cacheMessages(chatId, fresh)
+                                messages = parseMessages(fresh)
+                                chatError = null
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1507,13 +1594,39 @@ private fun FlopramNativeApp() {
                     channelMessagesLoading = channelMessagesLoading,
                     channelDraft = channelDraft,
                     channelError = channelError,
-                    onMessageDraft = { messageDraft = it },
+                    typingLabel = typingByChat[selectedChat?.id]?.let { (username, recording) ->
+                        if (recording) "$username is recording a voice note…" else "$username is typing…"
+                    },
+                    onRecordingState = { recording ->
+                        selectedChat?.let { chat ->
+                            FlopramNotificationService.updateTyping(chat.id, account?.username.orEmpty(), recording, recording)
+                        }
+                    },
+                    onMessageDraft = { value ->
+                        messageDraft = value
+                        selectedChat?.let { chat ->
+                            if (value.isBlank()) {
+                                FlopramNotificationService.updateTyping(chat.id, account?.username.orEmpty(), false)
+                            } else {
+                                FlopramNotificationService.updateTyping(chat.id, account?.username.orEmpty(), true)
+                                typingRevision += 1
+                                val currentRevision = typingRevision
+                                scope.launch {
+                                    delay(1800)
+                                    if (typingRevision == currentRevision && selectedChat?.id == chat.id && messageDraft.isNotBlank()) {
+                                        FlopramNotificationService.updateTyping(chat.id, account?.username.orEmpty(), false)
+                                    }
+                                }
+                            }
+                        }
+                    },
                     onBackFromChat = { selectedChat = null; chatError = null },
                     onSendMessage = { replyToId ->
                         val currentChat = selectedChat
                         val textToSend = messageDraft.trim()
                         val token = sessionPrefs.getString("access_token", null)
                         if (currentChat != null && textToSend.isNotBlank()) {
+                            FlopramNotificationService.updateTyping(currentChat.id, account?.username.orEmpty(), false)
                             if (!isDeviceOnline(context)) {
                                 offlineStore.queueMessage(currentChat.id, textToSend)
                                 pendingMessages = offlineStore.pendingForChat(currentChat.id)
@@ -1928,6 +2041,8 @@ private fun FlopramNativeApp() {
                             "request-info" -> api.requestAccountInfo(token)
                             "linked-devices" -> JSONObject().put("devices", api.getLinkedDevices(token))
                             "revoke-device" -> api.revokeLinkedDevice(token, payload.optString("id"))
+                            "link-device-approve" -> api.approveDeviceLink(token, payload.optString("code"))
+                            "link-device-deny" -> api.denyDeviceLink(token, payload.optString("code"))
                             "users" -> JSONObject().put("users", api.getUsers(token))
                             "storage" -> api.getStorage(token)
                             "ghost-create" -> api.createGhostRoom(
@@ -2298,7 +2413,16 @@ private fun FlopramNativeApp() {
                         "login", "register" -> {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { page = "welcome"; error = null }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White) }
-                                Text(if (page == "login") "Welcome back" else "Create your account", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                Image(
+                                    painter = painterResource(R.drawable.flopram_logo),
+                                    contentDescription = "Flopram logo",
+                                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text("F L O P R A M", color = Cyan, fontSize = 9.sp, letterSpacing = 1.8.sp)
+                                    Text(if (page == "login") "Welcome back" else "Create your account", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                             Spacer(Modifier.height(16.dp))
                             Card(colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = .94f)), shape = RoundedCornerShape(26.dp), modifier = Modifier.fillMaxWidth()) {
@@ -2606,7 +2730,9 @@ private fun parseContacts(array: JSONArray, currentUserId: String): List<NativeC
             id = id,
             username = username,
             avatar = item.optString("avatar").takeIf { it.isNotBlank() && it != "null" },
-            online = item.optBoolean("online", false)
+            online = item.optBoolean("online", false),
+            lastSeen = item.optString("lastSeen").takeIf { it.isNotBlank() && it != "null" },
+            customStatus = item.optString("customStatus").takeIf { it.isNotBlank() && it != "null" }
         ))
     }
 }
@@ -2801,6 +2927,7 @@ internal fun parseMessages(array: JSONArray): List<NativeMessage> = buildList {
                 ?.optString("username")
                 ?.takeIf { it.isNotBlank() && it != "null" },
             readBy = parseNativeStringList(item.opt("readBy")),
+            delivered = parseNativeStringList(item.opt("deliveredTo")).isNotEmpty(),
             isStarred = item.optJSONObject("_count")?.optInt("starredBy", 0)?.let { it > 0 } ?: false,
             chatId = item.optString("chatId").takeIf { it.isNotBlank() && it != "null" },
             viewOnce = item.optBoolean("viewOnce", false),

@@ -208,6 +208,7 @@ model Message {
   pinnedInChat Chat? @relation("PinnedMessage")
 
   readBy String @default("[]")
+  deliveredTo String @default("[]")
   mentions String?
 
   anchorLat   Float?

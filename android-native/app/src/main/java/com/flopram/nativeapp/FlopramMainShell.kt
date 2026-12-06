@@ -51,6 +51,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import android.Manifest
 import android.content.Context
+import android.app.DownloadManager
+import android.os.Environment
+import android.widget.Toast
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
@@ -108,6 +111,8 @@ internal fun FlopramMainShell(
     channelMessagesLoading: Boolean,
     channelDraft: String,
     channelError: String?,
+    typingLabel: String? = null,
+    onRecordingState: (Boolean) -> Unit = {},
     onMessageDraft: (String) -> Unit,
     onBackFromChat: () -> Unit,
     onSendMessage: (String?) -> Unit,
@@ -367,6 +372,8 @@ internal fun FlopramMainShell(
                 draft = messageDraft,
                 busy = busy,
                 error = chatError,
+                typingLabel = typingLabel,
+                onRecordingState = onRecordingState,
                 onDraft = onMessageDraft,
                 onBack = onBackFromChat,
                 onSend = onSendMessage,
@@ -399,6 +406,8 @@ private fun ConversationScreen(
     draft: String,
     busy: Boolean,
     error: String?,
+    typingLabel: String?,
+    onRecordingState: (Boolean) -> Unit,
     onDraft: (String) -> Unit,
     onBack: () -> Unit,
     onSend: (String?) -> Unit,
@@ -426,6 +435,7 @@ private fun ConversationScreen(
     var sendViewOnce by remember(chat.id) { mutableStateOf(false) }
     var viewOnceBusy by remember(chat.id) { mutableStateOf(false) }
     var isRecording by remember { mutableStateOf(false) }
+    var pendingDownload by remember { mutableStateOf<Pair<String, String>?>(null) }
     var recordStartedAt by remember { mutableLongStateOf(0L) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordFile by remember { mutableStateOf<java.io.File?>(null) }
@@ -447,6 +457,7 @@ private fun ConversationScreen(
             recordStartedAt = System.currentTimeMillis()
             recordError = null
             isRecording = true
+            onRecordingState(true)
         } catch (e: Exception) { runCatching { activeRecorder.release() }; file.delete(); recordError = e.message ?: "Voice recording could not start." }
     }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -459,6 +470,12 @@ private fun ConversationScreen(
             }
         }
     }
+    val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val pending = pendingDownload
+        pendingDownload = null
+        if (granted && pending != null) startNativeAttachmentDownload(context, pending.first, pending.second)
+        else if (!granted) Toast.makeText(context, "Storage permission is needed to save this file.", Toast.LENGTH_LONG).show()
+    }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) beginVoiceRecording() else recordError = "Microphone permission is needed to record a voice note."
     }
@@ -468,6 +485,7 @@ private fun ConversationScreen(
         val stopped = runCatching { recorder?.stop() }.isSuccess
         runCatching { recorder?.release() }
         recorder = null; recordFile = null; isRecording = false
+        onRecordingState(false)
         if (stopped && file != null && file.exists() && file.length() > 0L) onSendVoiceNote(file, duration)
         else { file?.delete(); recordError = "The voice note was too short. Record it again." }
     }
@@ -478,6 +496,7 @@ private fun ConversationScreen(
         recorder = null
         recordFile = null
         isRecording = false
+        onRecordingState(false)
         file?.delete()
         recordError = null
     }
@@ -488,11 +507,18 @@ private fun ConversationScreen(
             delay(500)
         }
     }
+
+    LaunchedEffect(isRecording, chat.id) {
+        while (isRecording) {
+            onRecordingState(true)
+            delay(2_000)
+        }
+    }
     val peer = contacts.firstOrNull { it.id == chat.peerId }
     val peerAvatar: String? = chat.avatar?.takeIf { it.isNotBlank() } ?: peer?.avatar?.takeIf { it.isNotBlank() }
     val profileScope = rememberCoroutineScope()
     var profileActionError by remember(chat.id) { mutableStateOf<String?>(null) }
-    DisposableEffect(Unit) { onDispose { runCatching { recorder?.stop() }; runCatching { recorder?.release() }; recordFile?.delete() } }
+    DisposableEffect(Unit) { onDispose { onRecordingState(false); runCatching { recorder?.stop() }; runCatching { recorder?.release() }; recordFile?.delete() } }
     var showProfilePreview by remember(chat.id) { mutableStateOf(false) }
     var showGroupInfo by remember(chat.id) { mutableStateOf(false) }
     var showConversationOptions by remember(chat.id) { mutableStateOf(false) }
@@ -697,10 +723,11 @@ private fun ConversationScreen(
             Column(Modifier.weight(1f)) {
                 Text(chat.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { if (chat.isGroup) showGroupInfo = true else showProfilePreview = true })
                 Text(
-                    when {
+                    typingLabel ?: when {
                         chat.isGroup -> "Group conversation"
                         peer?.online == true -> "Online"
-                        chat.peerId != null -> "Tap to call"
+                        peer?.lastSeen != null -> "Last seen ${nativeClockTime(peer.lastSeen)}"
+                        chat.peerId != null -> "Offline · Tap to call"
                         else -> "Conversation"
                     },
                     color = if (peer?.online == true) FlopramPalette.success else FlopramPalette.textSecondary,
@@ -829,6 +856,10 @@ private fun ConversationScreen(
                 }
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!chat.isGroup) {
+                        peer?.customStatus?.takeIf { it.isNotBlank() }?.let {
+                            Text(it, color = FlopramPalette.textPrimary, fontSize = 14.sp, lineHeight = 19.sp)
+                        }
+                        peer?.lastSeen?.let { SettingsValueRow("Last seen", nativeClockTime(it)) }
                         Text("Common groups", color = FlopramPalette.textPrimary, fontWeight = FontWeight.SemiBold)
                         if (commonGroups.isEmpty()) Text("No common groups found.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
                         else commonGroups.forEach { group ->
@@ -1039,8 +1070,15 @@ private fun ConversationScreen(
                                     Row(
                                         Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33101827))
                                             .clickable {
-                                                runCatching {
-                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(absoluteMediaUrl(message.fileUrl))))
+                                                val downloadUrl = absoluteMediaUrl(message.fileUrl!!)
+                                                val fileName = message.fileName ?: "flopram-file"
+                                                if (Build.VERSION.SDK_INT <= 28 &&
+                                                    ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                                                ) {
+                                                    pendingDownload = downloadUrl to fileName
+                                                    storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                                } else {
+                                                    startNativeAttachmentDownload(context, downloadUrl, fileName)
                                                 }
                                             }.padding(12.dp),
                                         verticalAlignment = Alignment.CenterVertically
@@ -1073,10 +1111,11 @@ private fun ConversationScreen(
                             }
                             if (mine) {
                                 val read = message.readBy.isNotEmpty()
+                                val delivered = message.delivered
                                 Icon(
-                                    if (read) Icons.Filled.DoneAll else Icons.Filled.Done,
-                                    contentDescription = if (read) "Read" else "Sent",
-                                    tint = if (read) FlopramPalette.accent else Color.White.copy(alpha = 0.6f),
+                                    if (read || delivered) Icons.Filled.DoneAll else Icons.Filled.Done,
+                                    contentDescription = when { read -> "Read"; delivered -> "Delivered"; else -> "Sent" },
+                                    tint = when { read -> FlopramPalette.accent; delivered -> Color.White.copy(alpha = 0.85f); else -> Color.White.copy(alpha = 0.6f) },
                                     modifier = Modifier.size(13.dp)
                                 )
                             }
@@ -1175,6 +1214,15 @@ private fun ConversationScreen(
             }
         }
         recordError?.let { Text(it, color = FlopramPalette.danger, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            listOf("😀", "😂", "🥰", "😍", "😊", "😭", "👍", "❤️", "🔥", "🎉", "🙏", "👏").forEach { emoji ->
+                Text(emoji, fontSize = 23.sp, modifier = Modifier.clickable { onDraft(draft + emoji) })
+            }
+        }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1533,6 +1581,22 @@ private fun ConversationScreen(
             )
         }
     }
+    }
+}
+
+private fun startNativeAttachmentDownload(context: Context, url: String, fileName: String) {
+    runCatching {
+        val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120).ifBlank { "flopram-file" }
+        val request = DownloadManager.Request(Uri.parse(url))
+            .setTitle(fileName)
+            .setDescription("Saving to your Downloads folder")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        manager.enqueue(request)
+        Toast.makeText(context, "Download started · Find it in Downloads", Toast.LENGTH_LONG).show()
+    }.onFailure {
+        Toast.makeText(context, "Could not start this download: ${it.message}", Toast.LENGTH_LONG).show()
     }
 }
 
@@ -1972,7 +2036,6 @@ private fun ChatsScreen(
                     cursorColor = FlopramPalette.accent
                 )
             )
-            IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh chats", tint = FlopramPalette.textSecondary) }
             IconButton(onClick = { openNewChat() }, modifier = Modifier.size(42.dp).clip(CircleShape).background(FlopramPalette.primary)) {
                 Icon(Icons.Filled.Edit, contentDescription = "New chat", tint = Color.White, modifier = Modifier.size(19.dp))
             }
@@ -2517,12 +2580,6 @@ private fun UpdatesScreen(
                 Text("Updates", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
                 Text("Status from your contacts, gone in 24 hours", color = FlopramPalette.textSecondary, fontSize = 13.sp)
             }
-            IconButton(
-                onClick = { onRefresh(); onRefreshGroups() },
-                enabled = !loading && !groupLoading
-            ) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Refresh updates", tint = FlopramPalette.textPrimary)
-            }
             IconButton(onClick = { showComposer = true }) {
                 Icon(Icons.Filled.Add, contentDescription = "Add status", tint = FlopramPalette.textPrimary)
             }
@@ -2938,6 +2995,9 @@ private fun StatusViewerDialog(
     var showViewers by remember { mutableStateOf(false) }
     var viewers by remember { mutableStateOf(listOf<NativeStatusViewer>()) }
     var loadingViewers by remember { mutableStateOf(false) }
+    var showLikers by remember { mutableStateOf(false) }
+    var likers by remember { mutableStateOf(listOf<NativeStatusLiker>()) }
+    var loadingLikers by remember { mutableStateOf(false) }
     val safeIndex = index.coerceIn(0, group.statuses.lastIndex)
     val status = group.statuses[safeIndex]
     val authorId = status.authorId.takeIf { it.isNotBlank() } ?: group.userId
@@ -2945,7 +3005,7 @@ private fun StatusViewerDialog(
     val authorAvatar = if (isGroupFeed) status.authorAvatar else group.avatar
     val isOwnStatus = (isGroupFeed && status.authorId.isNotBlank() && status.authorId == currentUserId) ||
         (!isGroupFeed && group.isMine)
-    val paused = confirmDelete || showViewers || replyText.isNotBlank()
+    val paused = confirmDelete || showViewers || showLikers || replyText.isNotBlank()
     val context = LocalContext.current
     val sendReply: () -> Unit = {
         val text = replyText.trim()
@@ -2973,6 +3033,13 @@ private fun StatusViewerDialog(
         loadingViewers = true
         viewers = runCatching { StatusExtrasApi.viewers(context, status.id) }.getOrElse { emptyList() }
         loadingViewers = false
+    }
+
+    LaunchedEffect(showLikers, status.id) {
+        if (!showLikers || !isOwnStatus || isGroupFeed) return@LaunchedEffect
+        loadingLikers = true
+        likers = runCatching { StatusExtrasApi.likers(context, status.id) }.getOrElse { emptyList() }
+        loadingLikers = false
     }
 
     Dialog(
@@ -3088,7 +3155,7 @@ private fun StatusViewerDialog(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                if (showViewers && isOwnStatus) {
+                if ((showViewers || showLikers) && isOwnStatus) {
                     Column(
                         Modifier.fillMaxWidth()
                             .heightIn(max = 280.dp)
@@ -3101,13 +3168,13 @@ private fun StatusViewerDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "Viewed by ${viewers.size}",
+                                if (showLikers) "Liked by ${likers.size}" else "Viewed by ${viewers.size}",
                                 color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Spacer(Modifier.weight(1f))
-                            IconButton(onClick = { showViewers = false }) {
+                            IconButton(onClick = { showViewers = false; showLikers = false }) {
                                 Icon(
                                     Icons.Filled.Close,
                                     contentDescription = "Close viewers",
@@ -3116,6 +3183,38 @@ private fun StatusViewerDialog(
                             }
                         }
                         when {
+                            showLikers && loadingLikers -> LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = FlopramPalette.accent,
+                                trackColor = Color.White.copy(alpha = 0.08f)
+                            )
+                            showLikers && likers.isEmpty() -> Text(
+                                "No likes yet",
+                                color = Color.White.copy(alpha = 0.5f),
+                                fontSize = 12.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(16.dp)
+                            )
+                            showLikers -> LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                                items(likers, key = { it.id }) { liker ->
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        FlopramAvatar(liker.avatar, liker.username, size = 34.dp)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            liker.username,
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(statusAge(liker.createdAt), color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp)
+                                    }
+                                }
+                            }
                             loadingViewers -> LinearProgressIndicator(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = FlopramPalette.accent,
@@ -3168,7 +3267,7 @@ private fun StatusViewerDialog(
                             Row(
                                 Modifier.clip(FlopramPillShape)
                                     .background(Color.White.copy(alpha = 0.1f))
-                                    .clickable { showViewers = !showViewers }
+                                    .clickable { showLikers = false; showViewers = !showViewers }
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -3184,6 +3283,18 @@ private fun StatusViewerDialog(
                                     color = Color.White,
                                     fontSize = 12.sp
                                 )
+                            }
+                            Spacer(Modifier.width(7.dp))
+                            Row(
+                                Modifier.clip(FlopramPillShape)
+                                    .background(Color.White.copy(alpha = 0.1f))
+                                    .clickable { showViewers = false; showLikers = true }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.Favorite, contentDescription = null, tint = Color(0xFFFF6B88), modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("${status.likeCount} likes", color = Color.White, fontSize = 12.sp)
                             }
                         }
                     }
@@ -3348,9 +3459,6 @@ private fun ChannelsScreen(
             Column(Modifier.weight(1f)) {
                 Text("Channels", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
                 Text("Follow creators and public updates", color = FlopramPalette.textSecondary, fontSize = 13.sp)
-            }
-            IconButton(onClick = onRefresh, enabled = !loading) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Refresh channels", tint = FlopramPalette.textPrimary)
             }
             IconButton(
                 onClick = { showCreate = true },
@@ -4301,9 +4409,6 @@ private fun GhostModeScreen(
                             Text(roomTitle.ifBlank { "Ghost room" }, color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             Text("You appear as " + myAlias, color = FlopramPalette.textSecondary, fontSize = 12.sp)
                         }
-                        IconButton(onClick = { refreshRoom() }, enabled = !loading) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh room", tint = FlopramPalette.textPrimary)
-                        }
                     }
                     Text("Room ID: " + roomId, color = FlopramPalette.textSecondary, fontSize = 10.sp)
                     Text("Room code: " + ghostCode, color = FlopramPalette.textSecondary, fontSize = 10.sp)
@@ -4812,9 +4917,6 @@ private fun CommunitiesScreen(
                     Text("Communities", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     Text("Find people and groups around shared interests.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
                 }
-                IconButton(onClick = { loadCommunities() }, enabled = !loading) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh communities", tint = FlopramPalette.textSecondary)
-                }
             }
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
@@ -4924,9 +5026,6 @@ private fun CommunitiesScreen(
                     Text(detail?.optString("name")?.ifBlank { selected?.optString("name").orEmpty() } ?: selected?.optString("name").orEmpty(),
                         color = FlopramPalette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text("Community details", color = FlopramPalette.textSecondary, fontSize = 11.sp)
-                }
-                IconButton(onClick = { selected?.let { openCommunity(it) } }, enabled = !loading) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh community", tint = FlopramPalette.textSecondary)
                 }
             }
             error?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp) }
@@ -6573,6 +6672,7 @@ private fun PrivacySecuritySettingsContent(
     var devices by remember { mutableStateOf<List<SettingsDevice>>(emptyList()) }
     var showBlocked by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
+    var linkDeviceCode by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var appLockEnabled by remember(account.id) { mutableStateOf(account.appLockEnabled) }
     var appLockPin by remember { mutableStateOf("") }
@@ -6874,6 +6974,55 @@ private fun PrivacySecuritySettingsContent(
                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                Text("Approve a companion device", color = FlopramPalette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Enter the 8-character code shown on the device you want to link.", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                OutlinedTextField(
+                    value = linkDeviceCode,
+                    onValueChange = { linkDeviceCode = it.uppercase().filter { ch -> ch.isLetterOrDigit() || ch == '-' }.take(9) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Pairing code") },
+                    placeholder = { Text("ABCD-EFGH") }
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        enabled = !busy && linkDeviceCode.replace("-", "").length == 8,
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                error = null
+                                try {
+                                    onSettingsAction("link-device-deny", JSONObject().put("code", linkDeviceCode))
+                                    linkDeviceCode = ""
+                                    error = "Device request denied."
+                                } catch (e: Exception) {
+                                    error = e.message ?: "Device request could not be denied."
+                                } finally { busy = false }
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Deny") }
+                    Button(
+                        enabled = !busy && linkDeviceCode.replace("-", "").length == 8,
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                error = null
+                                try {
+                                    onSettingsAction("link-device-approve", JSONObject().put("code", linkDeviceCode))
+                                    linkDeviceCode = ""
+                                    showDevices = false
+                                    error = "Device linked successfully."
+                                } catch (e: Exception) {
+                                    error = e.message ?: "Device could not be linked."
+                                } finally { busy = false }
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(if (busy) "Working…" else "Approve device") }
+                }
+                HorizontalDivider(color = FlopramPalette.divider)
+                Text("Linked devices", color = FlopramPalette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 if (devices.isEmpty()) {
                     Text(if (busy) "Loading devices…" else "No linked devices.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
                 } else {
@@ -7257,29 +7406,17 @@ private fun FlopramTopBar(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 18.dp, top = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (tab == MainTab.HOME) {
-            AsyncImage(
-                model = R.drawable.flopram_logo,
-                contentDescription = "Flopram logo",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("F L O P R A M", color = FlopramPalette.textSecondary, fontSize = 9.sp, letterSpacing = 2.2.sp)
-                Text("Home", color = FlopramPalette.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
-            }
-        } else {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.size(44.dp).clip(CircleShape)
-                    .background(FlopramPalette.elevatedSurface)
-                    .border(1.dp, FlopramPalette.divider, CircleShape)
-            ) {
-                Icon(Icons.Filled.ChevronLeft, contentDescription = "Back", tint = FlopramPalette.textPrimary, modifier = Modifier.size(26.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(tab.title, color = FlopramPalette.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        AsyncImage(
+            model = R.drawable.flopram_logo,
+            contentDescription = "Return to Flopram home",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                .clickable { onSelect(MainTab.HOME) }
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.clickable { onSelect(MainTab.HOME) }) {
+            Text("F L O P R A M", color = FlopramPalette.textSecondary, fontSize = 9.sp, letterSpacing = 2.2.sp)
+            Text(tab.title, color = FlopramPalette.textPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.weight(1f))
         IconButton(onClick = { onSelect(MainTab.CHATS) }, modifier = Modifier.size(44.dp)) {

@@ -20,6 +20,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -147,6 +148,7 @@ class FlopramNotificationService : Service() {
             reconnectAttempt = 0
             NotificationServiceStatus.connected.value = true
             updateServiceNotification(connected = true)
+            syncMissedNotifications()
         })
         newSocket.on(Socket.EVENT_DISCONNECT, Emitter.Listener {
             NotificationServiceStatus.connected.value = false
@@ -171,6 +173,36 @@ class FlopramNotificationService : Service() {
             val payload = args.firstOrNull() as? JSONObject ?: return@Listener
             handleMessageNotification(payload)
         })
+        newSocket.on("typing:start", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            payload.put("event", "start")
+            AppEvents.typing.tryEmit(payload)
+        })
+        newSocket.on("typing:stop", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            payload.put("event", "stop")
+            AppEvents.typing.tryEmit(payload)
+        })
+        newSocket.on("user-online", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            payload.put("online", true)
+            AppEvents.presence.tryEmit(payload)
+        })
+        newSocket.on("user-offline", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            payload.put("online", false)
+            AppEvents.presence.tryEmit(payload)
+        })
+        newSocket.on("messages-read", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            AppEvents.messageReads.tryEmit(payload)
+        })
+
+        newSocket.on("message-delivered", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            AppEvents.delivered.tryEmit(payload)
+        })
+
         newSocket.on("incoming-call", Emitter.Listener { args ->
             val payload = args.firstOrNull() as? JSONObject ?: return@Listener
             if (FlopramCallManager.declineIncomingIfDisabled(this, payload)) {
@@ -217,6 +249,75 @@ class FlopramNotificationService : Service() {
         val delay = minOf(30_000L, 2_000L * (1L shl exponent))
         reconnectAttempt += 1
         handler.postDelayed(reconnectRunnable, delay)
+    }
+
+    private fun syncMissedNotifications() {
+        replyExecutor.execute {
+            val token = readToken() ?: return@execute
+            runCatching {
+                val profileRequest = Request.Builder()
+                    .url(BuildConfig.API_BASE_URL + "auth/me")
+                    .header("Authorization", "Bearer $token")
+                    .header("X-Device-Type", "mobile")
+                    .get().build()
+                val userId = httpClient.newCall(profileRequest).execute().use { response ->
+                    if (!response.isSuccessful) return@execute
+                    JSONObject(response.body?.string().orEmpty()).optString("id")
+                }
+                if (userId.isBlank()) return@execute
+
+                val chatsRequest = Request.Builder()
+                    .url(BuildConfig.API_BASE_URL + "chats/")
+                    .header("Authorization", "Bearer $token")
+                    .header("X-Device-Type", "mobile")
+                    .get().build()
+                httpClient.newCall(chatsRequest).execute().use { response ->
+                    if (!response.isSuccessful) return@execute
+                    val chats = JSONArray(response.body?.string().orEmpty())
+                    for (index in 0 until chats.length()) {
+                        val chat = chats.optJSONObject(index) ?: continue
+                        val lastMessage = chat.optJSONObject("lastMessage") ?: continue
+                        val senderId = lastMessage.optString("senderId")
+                        if (senderId.isBlank() || senderId == userId) continue
+
+                        val readBy = lastMessage.opt("readBy")
+                        val readers = when (readBy) {
+                            is JSONArray -> readBy
+                            is String -> runCatching { JSONArray(readBy) }.getOrElse { JSONArray() }
+                            else -> JSONArray()
+                        }
+                        if ((0 until readers.length()).any { readers.optString(it) == userId }) continue
+
+                        val members = chat.optJSONArray("members") ?: JSONArray()
+                        var senderName = "Someone"
+                        var senderAvatar: String? = null
+                        for (memberIndex in 0 until members.length()) {
+                            val member = members.optJSONObject(memberIndex) ?: continue
+                            if (member.optString("id") == senderId) {
+                                senderName = member.optString("username").ifBlank { senderName }
+                                senderAvatar = member.optString("avatar").takeIf { it.isNotBlank() && it != "null" }
+                                break
+                            }
+                        }
+                        val sender = JSONObject()
+                            .put("id", senderId)
+                            .put("username", senderName)
+                            .put("avatar", senderAvatar ?: JSONObject.NULL)
+                        val message = JSONObject(lastMessage.toString()).put("sender", sender)
+                        FlopramNotifications.showMessage(
+                            this,
+                            JSONObject()
+                                .put("chatId", chat.optString("id"))
+                                .put("chatName", chat.optString("name").ifBlank { senderName })
+                                .put("isGroup", chat.optBoolean("isGroup"))
+                                .put("message", message)
+                        )
+                    }
+                }
+            }.onFailure { error ->
+                Log.w(TAG, "Could not sync unread messages after reconnect", error)
+            }
+        }
     }
 
     private fun handleMessageNotification(payload: JSONObject) {
@@ -365,6 +466,18 @@ class FlopramNotificationService : Service() {
             val service = instance ?: return false
             service.deliverReply(chatId, text, chatTitle)
             return true
+        }
+
+        fun updateTyping(chatId: String, username: String, active: Boolean, recording: Boolean = false) {
+            val current = instance?.socket ?: return
+            if (!current.connected()) return
+            val payload = JSONObject().put("chatId", chatId)
+            if (active) {
+                payload.put("username", username).put("isRecording", recording)
+                current.emit("typing:start", payload)
+            } else {
+                current.emit("typing:stop", payload)
+            }
         }
 
         fun markRead(chatId: String) {

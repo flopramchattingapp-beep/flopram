@@ -48,6 +48,9 @@ export const emitToUser = (userId: string, event: string, payload: any) => {
   if (sids) sids.forEach((sid) => ioInstance?.to(sid).emit(event, payload));
 };
 
+export const isUserOnline = (userId: string): boolean =>
+  Boolean(onlineUsers.get(userId)?.size);
+
 const addOnlineUser = (userId: string, socketId: string) => {
   if (!onlineUsers.has(userId)) onlineUsers.set(userId, new Set());
   onlineUsers.get(userId)!.add(socketId);
@@ -338,6 +341,26 @@ export const setupSocket = (httpServer: HttpServer) => {
           where: { chatId: data.chatId, userId: { not: userId } },
           select: { userId: true, isMuted: true },
         });
+        const deliveredTo = members.filter((recipient) => onlineUsers.get(recipient.userId)?.size)
+          .map((recipient) => recipient.userId);
+        if (deliveredTo.length > 0) {
+          const deliveredMessage = await prisma.message.update({
+            where: { id: message.id },
+            data: { deliveredTo: JSON.stringify(deliveredTo) },
+          });
+          Object.assign(message, deliveredMessage);
+        }
+        // A connected recipient socket is the native/web delivery acknowledgement.
+        // Read receipts remain a separate, explicit messages-read event.
+        for (const recipient of members) {
+          if (onlineUsers.get(recipient.userId)?.size) {
+            emitToUser(userId, "message-delivered", {
+              chatId: data.chatId,
+              messageId: message.id,
+              recipientId: recipient.userId,
+            });
+          }
+        }
          const isUrgent = /\b(urgent|emergency|asap|sos)\b/i.test(message.text || "");
          for (const m of members) {
            await deliverMessageNotification({
@@ -387,11 +410,12 @@ export const setupSocket = (httpServer: HttpServer) => {
 
     const typingTimers = new Map<string, NodeJS.Timeout>();
 
-    socket.on("typing:start", (data: { chatId: string; username?: string }) => {
+    socket.on("typing:start", (data: { chatId: string; username?: string; isRecording?: boolean }) => {
       socket.to(data.chatId).emit("typing:start", {
         userId,
         username: data.username || "",
         chatId: data.chatId,
+        isRecording: Boolean(data.isRecording),
       });
 
       const timerKey = data.chatId;
