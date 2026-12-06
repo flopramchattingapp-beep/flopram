@@ -2906,6 +2906,7 @@ internal fun parseMessages(array: JSONArray): List<NativeMessage> = buildList {
                 ?.optString("username")
                 ?.takeIf { it.isNotBlank() && it != "null" },
             readBy = parseNativeStringList(item.opt("readBy")),
+            delivered = parseNativeStringList(item.opt("deliveredTo")).isNotEmpty(),
             isStarred = item.optJSONObject("_count")?.optInt("starredBy", 0)?.let { it > 0 } ?: false,
             chatId = item.optString("chatId").takeIf { it.isNotBlank() && it != "null" },
             viewOnce = item.optBoolean("viewOnce", false),
