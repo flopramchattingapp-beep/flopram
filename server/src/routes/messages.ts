@@ -321,6 +321,17 @@ router.post(
 
       await prisma.chat.update({ where: { id: chatId }, data: { updatedAt: new Date() } });
 
+      const onlineRecipientIds = otherMembers
+        .filter((recipient) => isUserOnline(recipient.userId))
+        .map((recipient) => recipient.userId);
+      if (onlineRecipientIds.length > 0) {
+        const deliveredMessage = await prisma.message.update({
+          where: { id: message.id },
+          data: { deliveredTo: JSON.stringify(onlineRecipientIds) },
+        });
+        Object.assign(message, deliveredMessage);
+      }
+
       // Realtime fan-out for REST sends. Attachments, voice notes, view-once
       // media and socket-failure fallbacks all travel this route, so without
       // this the recipient only saw them after a reload. Membership was
