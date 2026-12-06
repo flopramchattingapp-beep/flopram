@@ -6,7 +6,7 @@ import { AuthRequest } from "../types/express";
 import { getUploadedFileUrl, upload } from "../middleware/upload";
 import { assertStorageQuota, getEffectiveTier, tierAtLeast } from "../middleware/subscription";
 import { messageLimiter } from "../middleware/rateLimit";
-import { deliverMessageNotification, emitToUser, getIO } from "../sockets";
+import { deliverMessageNotification, emitToUser, getIO, isUserOnline } from "../sockets";
 import { buildQuotedStatusSnapshot } from "../lib/quotedStatus";
 import { z } from "zod";
 
@@ -334,6 +334,13 @@ router.post(
       emitToUser(req.userId!, "receive-message", message);
       for (const recipient of otherMembers) {
         emitToUser(recipient.userId, "receive-message", message);
+        if (isUserOnline(recipient.userId)) {
+          emitToUser(req.userId!, "message-delivered", {
+            chatId,
+            messageId: message.id,
+            recipientId: recipient.userId,
+          });
+        }
       }
 
       // Notifications are not a client-only concern. Without this, an
