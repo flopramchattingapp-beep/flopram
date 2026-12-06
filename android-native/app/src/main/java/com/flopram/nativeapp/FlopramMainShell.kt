@@ -473,6 +473,7 @@ private fun ConversationScreen(
             }
         }
     }
+    var actionStatus by remember(chat.id) { mutableStateOf<String?>(null) }
     val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val pending = pendingDownload
         pendingDownload = null
@@ -533,7 +534,6 @@ private fun ConversationScreen(
     var actionMessage by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
     var replyTo by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
     var confirmDeleteEveryone by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
-    var actionStatus by remember(chat.id) { mutableStateOf<String?>(null) }
     var editingMessage by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
     var editDraft by remember(chat.id) { mutableStateOf("") }
     var forwardingMessage by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
