@@ -435,6 +435,7 @@ private fun ConversationScreen(
     var sendViewOnce by remember(chat.id) { mutableStateOf(false) }
     var viewOnceBusy by remember(chat.id) { mutableStateOf(false) }
     var isRecording by remember { mutableStateOf(false) }
+    var pendingDownload by remember { mutableStateOf<Pair<String, String>?>(null) }
     var recordStartedAt by remember { mutableLongStateOf(0L) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordFile by remember { mutableStateOf<java.io.File?>(null) }
@@ -468,6 +469,12 @@ private fun ConversationScreen(
                 else -> onSendAttachment(uri)
             }
         }
+    }
+    val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val pending = pendingDownload
+        pendingDownload = null
+        if (granted && pending != null) startNativeAttachmentDownload(context, pending.first, pending.second)
+        else if (!granted) Toast.makeText(context, "Storage permission is needed to save this file.", Toast.LENGTH_LONG).show()
     }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) beginVoiceRecording() else recordError = "Microphone permission is needed to record a voice note."
@@ -1052,21 +1059,15 @@ private fun ConversationScreen(
                                     Row(
                                         Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33101827))
                                             .clickable {
-                                                runCatching {
-                                                    val downloadUrl = absoluteMediaUrl(message.fileUrl!!)
-                                                    val safeName = (message.fileName ?: "flopram-file")
-                                                        .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                                                        .take(120)
-                                                    val request = DownloadManager.Request(Uri.parse(downloadUrl))
-                                                        .setTitle(message.fileName ?: "Flopram download")
-                                                        .setDescription("Saving to your Downloads folder")
-                                                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                                                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
-                                                    val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                                                    manager.enqueue(request)
-                                                    Toast.makeText(context, "Download started · Find it in Downloads", Toast.LENGTH_LONG).show()
-                                                }.onFailure {
-                                                    Toast.makeText(context, "Could not start this download: ${it.message}", Toast.LENGTH_LONG).show()
+                                                val downloadUrl = absoluteMediaUrl(message.fileUrl!!)
+                                                val fileName = message.fileName ?: "flopram-file"
+                                                if (Build.VERSION.SDK_INT <= 28 &&
+                                                    ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                                                ) {
+                                                    pendingDownload = downloadUrl to fileName
+                                                    storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                                } else {
+                                                    startNativeAttachmentDownload(context, downloadUrl, fileName)
                                                 }
                                             }.padding(12.dp),
                                         verticalAlignment = Alignment.CenterVertically
@@ -1569,6 +1570,22 @@ private fun ConversationScreen(
             )
         }
     }
+    }
+}
+
+private fun startNativeAttachmentDownload(context: Context, url: String, fileName: String) {
+    runCatching {
+        val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120).ifBlank { "flopram-file" }
+        val request = DownloadManager.Request(Uri.parse(url))
+            .setTitle(fileName)
+            .setDescription("Saving to your Downloads folder")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        manager.enqueue(request)
+        Toast.makeText(context, "Download started · Find it in Downloads", Toast.LENGTH_LONG).show()
+    }.onFailure {
+        Toast.makeText(context, "Could not start this download: ${it.message}", Toast.LENGTH_LONG).show()
     }
 }
 
