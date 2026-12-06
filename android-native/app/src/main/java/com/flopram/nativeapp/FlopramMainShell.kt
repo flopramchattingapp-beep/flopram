@@ -474,8 +474,13 @@ private fun ConversationScreen(
     val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val pending = pendingDownload
         pendingDownload = null
-        if (granted && pending != null) startNativeAttachmentDownload(context, pending.first, pending.second)
-        else if (!granted) Toast.makeText(context, "Storage permission is needed to save this file.", Toast.LENGTH_LONG).show()
+        if (granted && pending != null) {
+            startNativeAttachmentDownload(context, pending.first, pending.second)
+            actionStatus = "Download started. Find the file in Downloads or in your notification shade."
+        } else if (!granted) {
+            actionStatus = "Storage permission is needed to save this file."
+            Toast.makeText(context, "Storage permission is needed to save this file.", Toast.LENGTH_LONG).show()
+        }
     }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) beginVoiceRecording() else recordError = "Microphone permission is needed to record a voice note."
@@ -1080,6 +1085,7 @@ private fun ConversationScreen(
                                                     storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                                                 } else {
                                                     startNativeAttachmentDownload(context, downloadUrl, fileName)
+                                                    actionStatus = "Download started. Find the file in Downloads or in your notification shade."
                                                 }
                                             }.padding(12.dp),
                                         verticalAlignment = Alignment.CenterVertically
