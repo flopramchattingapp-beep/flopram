@@ -22,6 +22,7 @@ internal object AppEvents {
     val typing = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
     val presence = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
     val messageReads = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
+    val delivered = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
 }
 
 internal object AppVisibility {
