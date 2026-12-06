@@ -160,10 +160,11 @@ private fun ActiveCallScreen(call: NativeCallUiState) {
                 Text(call.peerName, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    when (call.phase) {
-                        NativeCallPhase.OUTGOING -> "Ringing…"
-                        NativeCallPhase.CONNECTING -> "Connecting…"
-                        NativeCallPhase.CONNECTED -> formatCallDuration(connectedSeconds)
+                    when {
+                        call.phase == NativeCallPhase.CONNECTED -> formatCallDuration(connectedSeconds)
+                        call.answered -> "Answered · connecting audio…"
+                        call.phase == NativeCallPhase.OUTGOING -> "Ringing…"
+                        call.phase == NativeCallPhase.CONNECTING -> "Connecting…"
                         else -> ""
                     },
                     color = FlopramPalette.textSecondary,
