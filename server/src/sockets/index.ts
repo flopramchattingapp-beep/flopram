@@ -341,6 +341,15 @@ export const setupSocket = (httpServer: HttpServer) => {
           where: { chatId: data.chatId, userId: { not: userId } },
           select: { userId: true, isMuted: true },
         });
+        const deliveredTo = members.filter((recipient) => onlineUsers.get(recipient.userId)?.size)
+          .map((recipient) => recipient.userId);
+        if (deliveredTo.length > 0) {
+          const deliveredMessage = await prisma.message.update({
+            where: { id: message.id },
+            data: { deliveredTo: JSON.stringify(deliveredTo) },
+          });
+          Object.assign(message, deliveredMessage);
+        }
         // A connected recipient socket is the native/web delivery acknowledgement.
         // Read receipts remain a separate, explicit messages-read event.
         for (const recipient of members) {
