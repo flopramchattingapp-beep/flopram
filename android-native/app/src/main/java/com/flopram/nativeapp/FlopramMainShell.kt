@@ -108,6 +108,8 @@ internal fun FlopramMainShell(
     channelMessagesLoading: Boolean,
     channelDraft: String,
     channelError: String?,
+    typingLabel: String? = null,
+    onRecordingState: (Boolean) -> Unit = {},
     onMessageDraft: (String) -> Unit,
     onBackFromChat: () -> Unit,
     onSendMessage: (String?) -> Unit,
@@ -367,6 +369,8 @@ internal fun FlopramMainShell(
                 draft = messageDraft,
                 busy = busy,
                 error = chatError,
+                typingLabel = typingLabel,
+                onRecordingState = onRecordingState,
                 onDraft = onMessageDraft,
                 onBack = onBackFromChat,
                 onSend = onSendMessage,
@@ -399,6 +403,8 @@ private fun ConversationScreen(
     draft: String,
     busy: Boolean,
     error: String?,
+    typingLabel: String?,
+    onRecordingState: (Boolean) -> Unit,
     onDraft: (String) -> Unit,
     onBack: () -> Unit,
     onSend: (String?) -> Unit,
@@ -447,6 +453,7 @@ private fun ConversationScreen(
             recordStartedAt = System.currentTimeMillis()
             recordError = null
             isRecording = true
+            onRecordingState(true)
         } catch (e: Exception) { runCatching { activeRecorder.release() }; file.delete(); recordError = e.message ?: "Voice recording could not start." }
     }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -468,6 +475,7 @@ private fun ConversationScreen(
         val stopped = runCatching { recorder?.stop() }.isSuccess
         runCatching { recorder?.release() }
         recorder = null; recordFile = null; isRecording = false
+        onRecordingState(false)
         if (stopped && file != null && file.exists() && file.length() > 0L) onSendVoiceNote(file, duration)
         else { file?.delete(); recordError = "The voice note was too short. Record it again." }
     }
@@ -478,6 +486,7 @@ private fun ConversationScreen(
         recorder = null
         recordFile = null
         isRecording = false
+        onRecordingState(false)
         file?.delete()
         recordError = null
     }
@@ -492,7 +501,7 @@ private fun ConversationScreen(
     val peerAvatar: String? = chat.avatar?.takeIf { it.isNotBlank() } ?: peer?.avatar?.takeIf { it.isNotBlank() }
     val profileScope = rememberCoroutineScope()
     var profileActionError by remember(chat.id) { mutableStateOf<String?>(null) }
-    DisposableEffect(Unit) { onDispose { runCatching { recorder?.stop() }; runCatching { recorder?.release() }; recordFile?.delete() } }
+    DisposableEffect(Unit) { onDispose { onRecordingState(false); runCatching { recorder?.stop() }; runCatching { recorder?.release() }; recordFile?.delete() } }
     var showProfilePreview by remember(chat.id) { mutableStateOf(false) }
     var showGroupInfo by remember(chat.id) { mutableStateOf(false) }
     var showConversationOptions by remember(chat.id) { mutableStateOf(false) }
@@ -697,10 +706,11 @@ private fun ConversationScreen(
             Column(Modifier.weight(1f)) {
                 Text(chat.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { if (chat.isGroup) showGroupInfo = true else showProfilePreview = true })
                 Text(
-                    when {
+                    typingLabel ?: when {
                         chat.isGroup -> "Group conversation"
                         peer?.online == true -> "Online"
-                        chat.peerId != null -> "Tap to call"
+                        peer?.lastSeen != null -> "Last seen ${nativeClockTime(peer.lastSeen)}"
+                        chat.peerId != null -> "Offline · Tap to call"
                         else -> "Conversation"
                     },
                     color = if (peer?.online == true) FlopramPalette.success else FlopramPalette.textSecondary,
