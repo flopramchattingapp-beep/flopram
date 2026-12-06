@@ -45,6 +45,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -1152,6 +1153,7 @@ private fun FlopramNativeApp() {
     var messages by remember { mutableStateOf(listOf<NativeMessage>()) }
     var pendingMessages by remember { mutableStateOf(listOf<JSONObject>()) }
     var messageDraft by remember { mutableStateOf("") }
+    var typingByChat by remember { mutableStateOf(mapOf<String, Pair<String, Boolean>>()) }
     var chatError by remember { mutableStateOf<String?>(null) }
     var statusGroups by remember { mutableStateOf(listOf<NativeStatusGroup>()) }
     var statusesLoading by remember { mutableStateOf(false) }
@@ -1345,6 +1347,47 @@ private fun FlopramNativeApp() {
     }
 
     LaunchedEffect(Unit) {
+        AppEvents.typing.collect { payload ->
+            val chatId = payload.optString("chatId")
+            if (chatId.isBlank()) return@collect
+            if (payload.optString("event") == "stop") {
+                typingByChat = typingByChat - chatId
+            } else {
+                val username = payload.optString("username").ifBlank { "Someone" }
+                typingByChat = typingByChat + (chatId to (username to payload.optBoolean("isRecording")))
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        AppEvents.presence.collect { payload ->
+            val userId = payload.optString("userId")
+            if (userId.isBlank()) return@collect
+            val online = payload.optBoolean("online")
+            val lastSeen = if (online) null else java.time.Instant.now().toString()
+            contacts = contacts.map { contact ->
+                if (contact.id == userId) contact.copy(online = online, lastSeen = lastSeen ?: contact.lastSeen) else contact
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        AppEvents.messageReads.collect { payload ->
+            val userId = payload.optString("userId")
+            val ids = payload.optJSONArray("messageIds") ?: JSONArray()
+            val readIds = buildSet { for (index in 0 until ids.length()) add(ids.optString(index)) }
+            if (userId.isNotBlank() && readIds.isNotEmpty()) {
+                messages = messages.map { message ->
+                    if (message.id in readIds) message.copy(readBy = (message.readBy + userId).distinct()) else message
+                }
+                selectedChat?.let { chat -> offlineStore.cacheMessages(chat.id, JSONArray().apply {
+                    messages.forEach { message -> put(JSONObject().put("id", message.id).put("text", message.text).put("readBy", JSONArray(message.readBy))) }
+                }) }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
         AppEvents.messages.collect { payload ->
             val chatId = payload.optString("chatId")
             if (chatId.isBlank()) return@collect
@@ -1486,7 +1529,30 @@ private fun FlopramNativeApp() {
                     channelMessagesLoading = channelMessagesLoading,
                     channelDraft = channelDraft,
                     channelError = channelError,
-                    onMessageDraft = { messageDraft = it },
+                    typingLabel = typingByChat[selectedChat?.id]?.let { (username, recording) ->
+                        if (recording) "$username is recording a voice note…" else "$username is typing…"
+                    },
+                    onRecordingState = { recording ->
+                        selectedChat?.let { chat ->
+                            FlopramNotificationService.updateTyping(chat.id, account?.username.orEmpty(), recording, recording)
+                        }
+                    },
+                    onMessageDraft = { value ->
+                        messageDraft = value
+                        selectedChat?.let { chat ->
+                            if (value.isBlank()) {
+                                FlopramNotificationService.updateTyping(chat.id, account?.username.orEmpty(), false)
+                            } else {
+                                FlopramNotificationService.updateTyping(chat.id, account?.username.orEmpty(), true)
+                                scope.launch {
+                                    delay(1800)
+                                    if (selectedChat?.id == chat.id && messageDraft.isNotBlank()) {
+                                        FlopramNotificationService.updateTyping(chat.id, account?.username.orEmpty(), false)
+                                    }
+                                }
+                            }
+                        }
+                    },
                     onBackFromChat = { selectedChat = null; chatError = null },
                     onSendMessage = { replyToId ->
                         val currentChat = selectedChat
@@ -2585,7 +2651,8 @@ private fun parseContacts(array: JSONArray, currentUserId: String): List<NativeC
             id = id,
             username = username,
             avatar = item.optString("avatar").takeIf { it.isNotBlank() && it != "null" },
-            online = item.optBoolean("online", false)
+            online = item.optBoolean("online", false),
+            lastSeen = item.optString("lastSeen").takeIf { it.isNotBlank() && it != "null" }
         ))
     }
 }
