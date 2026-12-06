@@ -507,6 +507,13 @@ private fun ConversationScreen(
             delay(500)
         }
     }
+
+    LaunchedEffect(isRecording, chat.id) {
+        while (isRecording) {
+            onRecordingState(true)
+            delay(2_000)
+        }
+    }
     val peer = contacts.firstOrNull { it.id == chat.peerId }
     val peerAvatar: String? = chat.avatar?.takeIf { it.isNotBlank() } ?: peer?.avatar?.takeIf { it.isNotBlank() }
     val profileScope = rememberCoroutineScope()
@@ -3448,9 +3455,6 @@ private fun ChannelsScreen(
             Column(Modifier.weight(1f)) {
                 Text("Channels", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
                 Text("Follow creators and public updates", color = FlopramPalette.textSecondary, fontSize = 13.sp)
-            }
-            IconButton(onClick = onRefresh, enabled = !loading) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Refresh channels", tint = FlopramPalette.textPrimary)
             }
             IconButton(
                 onClick = { showCreate = true },
