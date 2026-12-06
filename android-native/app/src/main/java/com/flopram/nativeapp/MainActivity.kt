@@ -1155,6 +1155,7 @@ private fun FlopramNativeApp() {
     var pendingMessages by remember { mutableStateOf(listOf<JSONObject>()) }
     var messageDraft by remember { mutableStateOf("") }
     var typingByChat by remember { mutableStateOf(mapOf<String, Pair<String, Boolean>>()) }
+    var typingRevision by remember { mutableIntStateOf(0) }
     var chatError by remember { mutableStateOf<String?>(null) }
     var statusGroups by remember { mutableStateOf(listOf<NativeStatusGroup>()) }
     var statusesLoading by remember { mutableStateOf(false) }
@@ -1554,9 +1555,11 @@ private fun FlopramNativeApp() {
                                 FlopramNotificationService.updateTyping(chat.id, account?.username.orEmpty(), false)
                             } else {
                                 FlopramNotificationService.updateTyping(chat.id, account?.username.orEmpty(), true)
+                                typingRevision += 1
+                                val currentRevision = typingRevision
                                 scope.launch {
                                     delay(1800)
-                                    if (selectedChat?.id == chat.id && messageDraft.isNotBlank()) {
+                                    if (typingRevision == currentRevision && selectedChat?.id == chat.id && messageDraft.isNotBlank()) {
                                         FlopramNotificationService.updateTyping(chat.id, account?.username.orEmpty(), false)
                                     }
                                 }
@@ -1569,6 +1572,7 @@ private fun FlopramNativeApp() {
                         val textToSend = messageDraft.trim()
                         val token = sessionPrefs.getString("access_token", null)
                         if (currentChat != null && textToSend.isNotBlank()) {
+                            FlopramNotificationService.updateTyping(currentChat.id, account?.username.orEmpty(), false)
                             if (!isDeviceOnline(context)) {
                                 offlineStore.queueMessage(currentChat.id, textToSend)
                                 pendingMessages = offlineStore.pendingForChat(currentChat.id)
