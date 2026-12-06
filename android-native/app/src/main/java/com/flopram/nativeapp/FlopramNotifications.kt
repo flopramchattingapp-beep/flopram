@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
@@ -14,6 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URL
 
 /**
  * Native notification rendering and bookkeeping.
@@ -186,7 +188,7 @@ internal object FlopramNotifications {
         }
 
         val notificationId = chatNotificationId(chatId)
-        val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+        val notificationBuilder = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
             .setSmallIcon(R.drawable.ic_flopram_notification)
             .setContentTitle(title)
             .setContentText(mentionPrefix + body)
@@ -207,7 +209,7 @@ internal object FlopramNotifications {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .addAction(replyAction(context, chatId, chatName, notificationId))
             .addAction(markReadAction(context, chatId, notificationId))
-            .build()
+        val notification = notificationBuilder.build()
 
         messageSnapshots[chatId] = MessageSnapshot(
             chatName = when (mode) {
@@ -222,7 +224,29 @@ internal object FlopramNotifications {
             NotificationManagerCompat.from(context).notify(notificationId, notification)
             true
         }.getOrDefault(false)
-        if (posted) refreshSummary(context)
+        if (posted) {
+            refreshSummary(context)
+            val avatarUrl = message.optJSONObject("sender")
+                ?.optString("avatar")
+                ?.takeIf { it.isNotBlank() && it != "null" }
+            if (avatarUrl != null) {
+                // Load the sender photo off the socket thread, then update the
+                // same notification so slow image fetches never delay delivery.
+                Thread {
+                    runCatching {
+                        val connection = URL(absoluteMediaUrl(avatarUrl)).openConnection().apply {
+                            connectTimeout = 4_000
+                            readTimeout = 4_000
+                        }
+                        val bitmap = connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+                        if (bitmap != null) {
+                            notificationBuilder.setLargeIcon(bitmap)
+                            NotificationManagerCompat.from(context).notify(notificationId, notificationBuilder.build())
+                        }
+                    }
+                }.start()
+            }
+        }
         return posted
     }
 
