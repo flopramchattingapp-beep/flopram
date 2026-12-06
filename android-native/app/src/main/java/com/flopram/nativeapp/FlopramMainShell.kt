@@ -1083,10 +1083,11 @@ private fun ConversationScreen(
                             }
                             if (mine) {
                                 val read = message.readBy.isNotEmpty()
+                                val delivered = message.delivered
                                 Icon(
-                                    if (read) Icons.Filled.DoneAll else Icons.Filled.Done,
-                                    contentDescription = if (read) "Read" else "Sent",
-                                    tint = if (read) FlopramPalette.accent else Color.White.copy(alpha = 0.6f),
+                                    if (read || delivered) Icons.Filled.DoneAll else Icons.Filled.Done,
+                                    contentDescription = when { read -> "Read"; delivered -> "Delivered"; else -> "Sent" },
+                                    tint = when { read -> FlopramPalette.accent; delivered -> Color.White.copy(alpha = 0.85f); else -> Color.White.copy(alpha = 0.6f) },
                                     modifier = Modifier.size(13.dp)
                                 )
                             }
