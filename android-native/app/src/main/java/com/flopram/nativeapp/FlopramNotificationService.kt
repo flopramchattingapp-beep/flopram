@@ -171,6 +171,31 @@ class FlopramNotificationService : Service() {
             val payload = args.firstOrNull() as? JSONObject ?: return@Listener
             handleMessageNotification(payload)
         })
+        newSocket.on("typing:start", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            payload.put("event", "start")
+            AppEvents.typing.tryEmit(payload)
+        })
+        newSocket.on("typing:stop", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            payload.put("event", "stop")
+            AppEvents.typing.tryEmit(payload)
+        })
+        newSocket.on("user-online", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            payload.put("online", true)
+            AppEvents.presence.tryEmit(payload)
+        })
+        newSocket.on("user-offline", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            payload.put("online", false)
+            AppEvents.presence.tryEmit(payload)
+        })
+        newSocket.on("messages-read", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            AppEvents.messageReads.tryEmit(payload)
+        })
+
         newSocket.on("incoming-call", Emitter.Listener { args ->
             val payload = args.firstOrNull() as? JSONObject ?: return@Listener
             if (FlopramCallManager.declineIncomingIfDisabled(this, payload)) {
@@ -365,6 +390,18 @@ class FlopramNotificationService : Service() {
             val service = instance ?: return false
             service.deliverReply(chatId, text, chatTitle)
             return true
+        }
+
+        fun updateTyping(chatId: String, username: String, active: Boolean, recording: Boolean = false) {
+            val current = instance?.socket ?: return
+            if (!current.connected()) return
+            val payload = JSONObject().put("chatId", chatId)
+            if (active) {
+                payload.put("username", username).put("isRecording", recording)
+                current.emit("typing:start", payload)
+            } else {
+                current.emit("typing:stop", payload)
+            }
         }
 
         fun markRead(chatId: String) {
