@@ -1,9 +1,9 @@
 package=com.flopram.app
-version=4.4.1
-versionCode=50104
+version=4.4.2
+versionCode=50105
 buildType=release-signed
-sourceBranch=codex/flopram-checklist-implementation
-sourceCommit=da986c6c8b3acb2edb363e27629b4bdab8e69529
-sha256=7f769b9e014f90e9dd5d9e8f9791c20b7adcf824ea9a85e2a018723d2792bb1f
-builtAt=2026-12-06T10:48:45Z
+sourceBranch=work/native-android-checklist-20261206
+sourceCommit=6c2966e86f150909806f6e88dbc2434e80165a76
+sha256=43c755eaada576b458d995f1f3a7f47da9ba95a030e89e2a8e184071aadb45f5
+builtAt=2026-12-06T16:24:26Z
 signer=verified-against-current-published-native
