@@ -6,11 +6,11 @@ on:
       versionName:
         description: "Public version name, for example 4.4.0"
         required: true
-        default: "4.4.0"
+        default: "4.4.1"
       versionCode:
         description: "Monotonic version code greater than the published build"
         required: true
-        default: "50102"
+        default: "50104"
 
 permissions:
   contents: write
@@ -70,16 +70,16 @@ jobs:
           test -n "$NATIVE_VERSION"
           gradle :app:assembleRelease --no-daemon -PnativeVersionCode="$NATIVE_CODE" -PnativeVersionName="$NATIVE_VERSION"
 
-      - name: Verify signer, package identity, and upgrade version against stable 3.8.2
+      - name: Verify signer, package identity, and upgrade version against the currently published native APK
         shell: bash
         run: |
           set -euo pipefail
           APK="android-native/app/build/outputs/apk/release/app-release.apk"
-          STABLE="$RUNNER_TEMP/flopram-3.8.2-stable.apk"
+          STABLE="$RUNNER_TEMP/flopram-current-published.apk"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           test -s "$APK"
-          curl -fL --retry 3 "https://flopram.vercel.app/downloads/Flopram-3.8.2-android.apk" -o "$STABLE"
+          curl -fL --retry 3 "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk" -o "$STABLE"
           test -s "$STABLE"
           "$APKSIGNER" verify --print-certs "$STABLE" > "$RUNNER_TEMP/stable-cert.txt"
           "$APKSIGNER" verify --print-certs "$APK" > "$RUNNER_TEMP/candidate-cert.txt"
@@ -122,7 +122,7 @@ jobs:
           sourceCommit=$GITHUB_SHA
           sha256=$SHA
           builtAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          signer=verified-against-Flopram-3.8.2
+          signer=verified-against-current-published-native
           EOF
           cp release-output/Flopram-native-Android.apk release-output/Flopram-native-Android-${candidate_version}.apk
           (cd release-output && zip -q Flopram-native-Android-${candidate_version}.zip Flopram-native-Android.apk build-info.txt)
