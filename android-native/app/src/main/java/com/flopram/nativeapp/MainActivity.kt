@@ -1564,6 +1564,20 @@ private fun FlopramNativeApp() {
     }
 
     LaunchedEffect(Unit) {
+        AppEvents.chatChanges.collect { payload ->
+            val chatId = payload.optString("chatId")
+            if (chatId.isBlank() || selectedChat?.id != chatId) return@collect
+            val token = sessionPrefs.getString("access_token", null) ?: return@collect
+            runCatching { api.getMessages(token, chatId) }.onSuccess { fresh ->
+                if (selectedChat?.id == chatId) {
+                    offlineStore.cacheMessages(chatId, fresh)
+                    messages = parseMessages(fresh)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
         AppEvents.messages.collect { payload ->
             val chatId = payload.optString("chatId")
             if (chatId.isBlank()) return@collect
@@ -1577,6 +1591,9 @@ private fun FlopramNativeApp() {
             val isActive = selectedChat?.id == chatId
 
             if (isActive) {
+                // The conversation is on screen, so this is the read moment.
+                // The socket receipt updates the sender's ticks immediately.
+                FlopramNotificationService.markRead(chatId)
                 // Revalidate from the API after the socket event so the full
                 // message model (receipts, media, replies and reactions) arrives
                 // without a manual refresh. The cached list stays visible meanwhile.
@@ -3137,12 +3154,12 @@ private fun isDeviceOnline(context: Context): Boolean {
 
 @Composable
 private fun BrandMark() {
-    Box(
-        Modifier.size(72.dp).background(Brush.linearGradient(listOf(Blue, Cyan)), RoundedCornerShape(24.dp)),
-        contentAlignment = Alignment.Center
-    ) {
-        Text("F", fontSize = 42.sp, fontWeight = FontWeight.Black, color = Color.White)
-    }
+    Image(
+        painter = painterResource(R.drawable.flopram_logo),
+        contentDescription = "Flopram logo",
+        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+        modifier = Modifier.size(84.dp).clip(RoundedCornerShape(24.dp))
+    )
 }
 
 @Composable

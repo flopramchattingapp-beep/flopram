@@ -23,6 +23,8 @@ internal object AppEvents {
     val presence = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
     val messageReads = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
     val delivered = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
+    /** Message edits, deletes and pins that should refresh the open chat. */
+    val chatChanges = MutableSharedFlow<JSONObject>(extraBufferCapacity = 32)
 }
 
 internal object AppVisibility {

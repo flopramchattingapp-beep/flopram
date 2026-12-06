@@ -197,6 +197,22 @@ class FlopramNotificationService : Service() {
             val payload = args.firstOrNull() as? JSONObject ?: return@Listener
             AppEvents.messageReads.tryEmit(payload)
         })
+        newSocket.on("messages:read:ack", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            AppEvents.messageReads.tryEmit(payload)
+        })
+        newSocket.on("message:edited", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            AppEvents.chatChanges.tryEmit(payload.put("change", "edited"))
+        })
+        newSocket.on("message-deleted", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            AppEvents.chatChanges.tryEmit(payload.put("change", "deleted"))
+        })
+        newSocket.on("message-pinned", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            AppEvents.chatChanges.tryEmit(payload.put("change", "pinned"))
+        })
 
         newSocket.on("message-delivered", Emitter.Listener { args ->
             val payload = args.firstOrNull() as? JSONObject ?: return@Listener

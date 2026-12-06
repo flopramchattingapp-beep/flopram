@@ -272,6 +272,22 @@ internal fun nativeClockTime(value: String): String {
     }.getOrElse { value.take(16).replace("T", " ") }
 }
 
+/** WhatsApp-style relative label for a contact's last online timestamp. */
+internal fun nativeLastSeenLabel(value: String?): String? {
+    if (value.isNullOrBlank() || value == "null") return null
+    return runCatching {
+        val zone = java.time.ZoneId.systemDefault()
+        val seen = java.time.Instant.parse(value).atZone(zone)
+        val now = java.time.ZonedDateTime.now(zone)
+        val time = seen.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+        when {
+            seen.toLocalDate() == now.toLocalDate() -> "last seen today at $time"
+            seen.toLocalDate() == now.toLocalDate().minusDays(1) -> "last seen yesterday at $time"
+            else -> "last seen " + seen.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
+        }
+    }.getOrNull()
+}
+
 /** The server stores several list fields as JSON strings inside JSON. */
 internal fun parseNativeStringList(value: Any?): List<String> {
     val array = when (value) {

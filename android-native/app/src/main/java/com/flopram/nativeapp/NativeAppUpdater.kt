@@ -204,6 +204,43 @@ internal fun NativeUpdateCard() {
     var update by remember { mutableStateOf<NativeUpdate?>(null) }
     var message by remember { mutableStateOf("Installed version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}).") }
     var error by remember { mutableStateOf(false) }
+    // Holds a downloaded, verified APK while Android's "install unknown apps"
+    // screen is open. When the user returns we open the installer immediately
+    // instead of asking them to tap Update a second time.
+    var pendingInstall by remember { mutableStateOf<File?>(null) }
+
+    fun openInstaller(file: File) {
+        val contentUri = FileProvider.getUriForFile(
+            context, "${context.packageName}.fileprovider", file
+        )
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(contentUri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(installIntent)
+        message = "Download complete. Android's installer is open — confirm to finish the update."
+        pendingInstall = null
+    }
+
+    DisposableEffect(context) {
+        val lifecycleOwner = context as? androidx.lifecycle.LifecycleOwner
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                val file = pendingInstall
+                val canInstall = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                    context.packageManager.canRequestPackageInstalls()
+                if (file != null && canInstall) {
+                    runCatching { openInstaller(file) }.onFailure { failure ->
+                        pendingInstall = null
+                        error = true
+                        message = failure.message ?: "The update is downloaded but the installer could not open."
+                    }
+                }
+            }
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
+    }
 
     fun check() {
         scope.launch {
@@ -277,22 +314,17 @@ internal fun NativeUpdateCard() {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                                 !context.packageManager.canRequestPackageInstalls()
                             ) {
-                                message = "Allow Flopram to install updates, then tap Update again."
+                                // Resume the install automatically as soon as
+                                // the user returns from the permission screen.
+                                pendingInstall = file
+                                message = "Download complete. Allow Flopram to install updates; the installer opens automatically when you return."
                                 context.startActivity(
                                     Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
                                         .setData(Uri.parse("package:${context.packageName}"))
                                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 )
                             } else {
-                                val contentUri = FileProvider.getUriForFile(
-                                    context, "${context.packageName}.fileprovider", file
-                                )
-                                val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(contentUri, "application/vnd.android.package-archive")
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                context.startActivity(installIntent)
-                                message = "Verified update downloaded. Android will ask you to confirm installation."
+                                openInstaller(file)
                             }
                         } catch (e: Exception) {
                             error = true

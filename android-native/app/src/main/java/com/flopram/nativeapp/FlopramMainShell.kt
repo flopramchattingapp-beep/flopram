@@ -350,9 +350,15 @@ internal fun FlopramMainShell(
                     )
                 }
             }
-            BottomNavigationBar(tab = tab, onSelect = { destination ->
-                if (destination == MainTab.YOU) openSettings() else tab = destination
-            })
+            BottomNavigationBar(
+                tab = tab,
+                unreadMessages = chats.sumOf { it.unreadCount },
+                hasUnviewedStatus = statusGroups.any { !it.isMine && !it.allViewed },
+                missedCalls = callHistory.count { !it.outgoing && it.status.equals("missed", true) },
+                onSelect = { destination ->
+                    if (destination == MainTab.YOU) openSettings() else tab = destination
+                }
+            )
         } else {
             ConversationScreen(
                 account = account,
@@ -734,7 +740,7 @@ private fun ConversationScreen(
                     typingLabel ?: when {
                         chat.isGroup -> "Group conversation"
                         peer?.online == true -> "Online"
-                        peer?.lastSeen != null -> "Last seen ${nativeClockTime(peer.lastSeen)}"
+                        nativeLastSeenLabel(peer?.lastSeen) != null -> nativeLastSeenLabel(peer?.lastSeen)!!.replaceFirstChar { it.uppercase() }
                         chat.peerId != null -> "Offline · Tap to call"
                         else -> "Conversation"
                     },
@@ -6504,20 +6510,9 @@ private fun SettingsDetailScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Media storage", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                TextButton(
-                                    enabled = !storageBusy,
-                                    onClick = {
-                                        scope.launch {
-                                            storageBusy = true
-                                            storageError = null
-                                            try {
-                                                storageInfo = onSettingsAction("storage", JSONObject())
-                                            } catch (e: Exception) {
-                                                storageError = e.message ?: "Storage usage could not be refreshed."
-                                            } finally { storageBusy = false }
-                                        }
-                                    }
-                                ) { Text(if (storageBusy) "Loading…" else "Refresh") }
+                                if (storageBusy) {
+                                    CircularProgressIndicator(Modifier.size(16.dp), color = FlopramPalette.accent, strokeWidth = 2.dp)
+                                }
                             }
                             val usedBytes = storageInfo?.optLong("used", 0L)?.coerceAtLeast(0L) ?: 0L
                             val limitValue = storageInfo?.opt("limit")
@@ -7429,60 +7424,92 @@ private fun chatTimestamp(value: String): String {
 }
 
 @Composable
-private fun BottomNavigationBar(tab: MainTab, onSelect: (MainTab) -> Unit) {
+private fun BottomNavigationBar(
+    tab: MainTab,
+    unreadMessages: Int,
+    hasUnviewedStatus: Boolean,
+    missedCalls: Int,
+    onSelect: (MainTab) -> Unit
+) {
+    // Mirrors the web Flopram FloatingDock exactly: Chats, Updates, Channels,
+    // Calls, Communities, AI and You. Home is reached from the brand logo in
+    // the header, just like the web shell.
     val selectedTab = when (tab) {
-        MainTab.UPDATES, MainTab.CHANNELS, MainTab.COMMUNITIES -> MainTab.SPACES
-        MainTab.CALLS, MainTab.AI, MainTab.BUSINESSES -> MainTab.HOME
-        MainTab.GHOST, MainTab.FILES, MainTab.PAYMENTS, MainTab.ORDERS, MainTab.FOLDERS -> MainTab.YOU
+        MainTab.SPACES -> MainTab.COMMUNITIES
+        MainTab.FILES, MainTab.PAYMENTS, MainTab.ORDERS, MainTab.FOLDERS, MainTab.GHOST -> MainTab.YOU
         else -> tab
     }
+    val destinations = listOf(
+        Triple(MainTab.CHATS, "Chats", Icons.Filled.ChatBubble),
+        Triple(MainTab.UPDATES, "Updates", Icons.Filled.Circle),
+        Triple(MainTab.CHANNELS, "Channels", Icons.Filled.Campaign),
+        Triple(MainTab.CALLS, "Calls", Icons.Filled.Call),
+        Triple(MainTab.COMMUNITIES, "Communities", Icons.Filled.Groups),
+        Triple(MainTab.AI, "AI", Icons.Filled.AutoAwesome),
+        Triple(MainTab.YOU, "You", Icons.Filled.Person)
+    )
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(26.dp))
             .background(Color(0xF20A0A0C))
             .border(1.dp, FlopramPalette.divider, RoundedCornerShape(26.dp))
-            .padding(horizontal = 6.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        listOf(MainTab.HOME, MainTab.CHATS, MainTab.SPACES, MainTab.YOU).forEach { destination ->
+        destinations.forEach { (destination, label, icon) ->
             val selected = selectedTab == destination
-            val label = when (destination) {
-                MainTab.HOME -> "Home"
-                MainTab.CHATS -> "Chats"
-                MainTab.SPACES -> "Spaces"
-                else -> "You"
+            val badge = when (destination) {
+                MainTab.CHATS -> unreadMessages.takeIf { it > 0 }?.let { if (it > 99) "99+" else it.toString() }
+                MainTab.CALLS -> missedCalls.takeIf { it > 0 }?.let { if (it > 9) "9+" else it.toString() }
+                else -> null
             }
-            val icon = when (destination) {
-                MainTab.HOME -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
-                MainTab.CHATS -> if (selected) Icons.Filled.ChatBubble else Icons.Outlined.ChatBubbleOutline
-                MainTab.SPACES -> Icons.Filled.GridView
-                else -> if (selected) Icons.Filled.Person else Icons.Outlined.PersonOutline
-            }
+            val dot = destination == MainTab.UPDATES && hasUnviewedStatus
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                Modifier.width(50.dp).clip(RoundedCornerShape(16.dp))
                     .clickable { onSelect(destination) }
                     .padding(vertical = 4.dp, horizontal = 1.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(
-                    icon,
-                    contentDescription = label,
-                    tint = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(Modifier.height(4.dp))
+                Box(contentAlignment = Alignment.TopEnd) {
+                    Icon(
+                        icon,
+                        contentDescription = label,
+                        tint = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
+                        modifier = Modifier.size(23.dp)
+                    )
+                    if (badge != null) {
+                        Text(
+                            badge,
+                            color = Color(0xFF020409),
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.offset(x = 9.dp, y = (-6).dp)
+                                .clip(CircleShape)
+                                .background(FlopramPalette.primary)
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        )
+                    } else if (dot) {
+                        Box(
+                            Modifier.offset(x = 3.dp, y = (-2).dp).size(8.dp).clip(CircleShape)
+                                .background(FlopramPalette.success)
+                                .border(1.5.dp, Color(0xF20A0A0C), CircleShape)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
                 Text(
                     label,
                     color = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
-                    fontSize = 10.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    fontSize = 9.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
                     softWrap = false
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 Box(
-                    Modifier.width(if (selected) 18.dp else 4.dp)
+                    Modifier.width(if (selected) 12.dp else 0.dp)
                         .height(3.dp).clip(CircleShape)
                         .background(if (selected) FlopramPalette.primary else Color.Transparent)
                 )

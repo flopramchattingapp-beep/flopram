@@ -422,9 +422,7 @@ internal fun PaymentsHubScreen(
                 FlopramEmptyState(
                     icon = Icons.Filled.Wallet,
                     title = "No payments yet",
-                    body = "Tips you send and receive appear here.",
-                    actionLabel = "Refresh",
-                    onAction = { refreshKey++ }
+                    body = "Tips you send and receive appear here."
                 )
             }
         } else {
@@ -588,9 +586,7 @@ internal fun OrdersHubScreen(
             FlopramEmptyState(
                 icon = Icons.Filled.ReceiptLong,
                 title = if (error == null) "No orders yet" else "Orders could not be loaded",
-                body = error ?: "Orders you place with businesses will appear here.",
-                actionLabel = "Refresh",
-                onAction = { refreshKey++ }
+                body = error ?: "Orders you place with businesses will appear here."
             )
         }
         else -> LazyColumn(
