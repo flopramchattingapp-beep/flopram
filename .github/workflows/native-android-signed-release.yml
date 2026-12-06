@@ -4,13 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       versionName:
-        description: "Public version name, for example 4.4.0"
+        description: "Public version name, for example 4.4.2"
         required: true
-        default: "4.4.1"
+        default: "4.4.2"
       versionCode:
         description: "Monotonic version code greater than the published build"
         required: true
-        default: "50104"
+        default: "50105"
 
 permissions:
   contents: write
@@ -39,6 +39,29 @@ jobs:
 
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Preflight version code before the expensive APK build
+        shell: bash
+        env:
+          CANDIDATE_CODE: ${{ inputs.versionCode }}
+        run: |
+          set -euo pipefail
+          STABLE="$RUNNER_TEMP/flopram-current-published.apk"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          if ! [[ "$CANDIDATE_CODE" =~ ^[0-9]+$ ]]; then
+            echo "::error::versionCode must contain digits only."
+            exit 1
+          fi
+          curl -fL --retry 3 "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk" -o "$STABLE"
+          test -s "$STABLE"
+          STABLE_BADGING="$("$AAPT" dump badging "$STABLE")"
+          STABLE_CODE=$(echo "$STABLE_BADGING" | sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n1)
+          test -n "$STABLE_CODE"
+          if [ "$CANDIDATE_CODE" -le "$STABLE_CODE" ]; then
+            echo "::error::Refusing to build: candidate versionCode ($CANDIDATE_CODE) must be greater than published stable ($STABLE_CODE). Increase the workflow input first."
+            exit 1
+          fi
+          echo "Version preflight passed: candidate $CANDIDATE_CODE > published stable $STABLE_CODE."
 
       - name: Validate signing secrets and decode keystore
         env:
@@ -79,7 +102,6 @@ jobs:
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           test -s "$APK"
-          curl -fL --retry 3 "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk" -o "$STABLE"
           test -s "$STABLE"
           "$APKSIGNER" verify --print-certs "$STABLE" > "$RUNNER_TEMP/stable-cert.txt"
           "$APKSIGNER" verify --print-certs "$APK" > "$RUNNER_TEMP/candidate-cert.txt"
