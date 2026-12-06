@@ -338,6 +338,17 @@ export const setupSocket = (httpServer: HttpServer) => {
           where: { chatId: data.chatId, userId: { not: userId } },
           select: { userId: true, isMuted: true },
         });
+        // A connected recipient socket is the native/web delivery acknowledgement.
+        // Read receipts remain a separate, explicit messages-read event.
+        for (const recipient of members) {
+          if (onlineUsers.get(recipient.userId)?.size) {
+            emitToUser(userId, "message-delivered", {
+              chatId: data.chatId,
+              messageId: message.id,
+              recipientId: recipient.userId,
+            });
+          }
+        }
          const isUrgent = /\b(urgent|emergency|asap|sos)\b/i.test(message.text || "");
          for (const m of members) {
            await deliverMessageNotification({
