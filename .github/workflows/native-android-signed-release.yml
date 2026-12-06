@@ -1,6 +1,9 @@
 name: Native Android signed compatibility build
 
 on:
+  push:
+    branches:
+      - codex/flopram-checklist-implementation
   workflow_dispatch:
     inputs:
       versionName:
@@ -87,8 +90,8 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          NATIVE_CODE="${{ inputs.versionCode }}"
-          NATIVE_VERSION="${{ inputs.versionName }}"
+          NATIVE_CODE="${{ inputs.versionCode || '50105' }}"
+          NATIVE_VERSION="${{ inputs.versionName || '4.4.2' }}"
           test -n "$NATIVE_CODE"
           test -n "$NATIVE_VERSION"
           gradle :app:assembleRelease --no-daemon -PnativeVersionCode="$NATIVE_CODE" -PnativeVersionName="$NATIVE_VERSION"
