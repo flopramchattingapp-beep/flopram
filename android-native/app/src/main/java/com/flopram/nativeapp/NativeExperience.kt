@@ -203,7 +203,11 @@ internal data class NativeContact(
     val username: String,
     val avatar: String?,
     val online: Boolean,
-    val lastSeen: String? = null
+    val lastSeen: String? = null,
+    val phone: String? = null,
+    val birthday: String? = null,
+    val country: String? = null,
+    val customStatus: String? = null
 )
 
 internal data class NativeStatusItem(
