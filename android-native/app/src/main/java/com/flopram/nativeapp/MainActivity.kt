@@ -997,6 +997,42 @@ private class FlopramApi {
         }
     }
 
+    suspend fun requestDevicePairing(): JSONObject = withContext(Dispatchers.IO) {
+        val payload = JSONObject()
+            .put("deviceName", "Android companion · " + Build.MODEL.take(40))
+            .put("platform", "android")
+        val request = Request.Builder()
+            .url(BuildConfig.API_BASE_URL + "devices/pair/request")
+            .header("Content-Type", "application/json")
+            .header("X-Device-Type", "mobile")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val json = JSONObject(response.body?.string().orEmpty().ifBlank { "{}" })
+            if (!response.isSuccessful) {
+                throw IllegalStateException(json.optString("error", "Could not create a device-link code."))
+            }
+            json
+        }
+    }
+
+    suspend fun devicePairingStatus(ticketId: String, code: String): JSONObject = withContext(Dispatchers.IO) {
+        val url = BuildConfig.API_BASE_URL + "devices/pair/status?ticket=" +
+            Uri.encode(ticketId) + "&code=" + Uri.encode(code)
+        val request = Request.Builder()
+            .url(url)
+            .header("X-Device-Type", "mobile")
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            val json = JSONObject(response.body?.string().orEmpty().ifBlank { "{}" })
+            if (!response.isSuccessful && response.code != 410) {
+                throw IllegalStateException(json.optString("error", "Could not check device-link approval."))
+            }
+            json
+        }
+    }
+
     suspend fun profile(token: String): Account = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(BuildConfig.API_BASE_URL + "auth/me")
@@ -1125,6 +1161,12 @@ private fun FlopramNativeApp() {
     var visiblePassword by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var pairTicketId by remember { mutableStateOf("") }
+    var pairCode by remember { mutableStateOf("") }
+    var pairExpiresAt by remember { mutableStateOf("") }
+    var pairError by remember { mutableStateOf<String?>(null) }
+    var pairBusy by remember { mutableStateOf(false) }
+    var pairGeneration by remember { mutableIntStateOf(0) }
     // Hydrate the last known account immediately when a token is present so
     // a slow or temporarily unreachable profile endpoint cannot send users
     // back to the welcome/login screen on every app launch.
@@ -1138,6 +1180,68 @@ private fun FlopramNativeApp() {
         )
     }
     var sessionRestoreComplete by remember { mutableStateOf(false) }
+    LaunchedEffect(page, pairGeneration) {
+        if (page != "link") return@LaunchedEffect
+        pairBusy = true
+        pairError = null
+        pairTicketId = ""
+        pairCode = ""
+        pairExpiresAt = ""
+        try {
+            val ticket = api.requestDevicePairing()
+            val ticketId = ticket.optString("ticketId")
+            val code = ticket.optString("code")
+            if (ticketId.isBlank() || code.isBlank()) {
+                throw IllegalStateException("The server did not return a valid device-link code.")
+            }
+            pairTicketId = ticketId
+            pairCode = code
+            pairExpiresAt = ticket.optString("expiresAt")
+            pairBusy = false
+            val expiryMillis = runCatching {
+                java.time.Instant.parse(pairExpiresAt).toEpochMilli()
+            }.getOrDefault(System.currentTimeMillis() + 5 * 60 * 1000L)
+            while (page == "link" && System.currentTimeMillis() < expiryMillis) {
+                delay(2_000)
+                try {
+                    val status = api.devicePairingStatus(ticketId, code)
+                    when (status.optString("status")) {
+                        "approved" -> {
+                            val linkedToken = status.optString("token")
+                            if (linkedToken.isBlank()) {
+                                throw IllegalStateException("The primary device approved the link but no session was returned.")
+                            }
+                            sessionPrefs.edit().putString("access_token", linkedToken).apply()
+                            val linkedAccount = runCatching { api.profile(linkedToken) }
+                                .getOrElse { accountFromJson(status.optJSONObject("user") ?: JSONObject()) }
+                            account = linkedAccount
+                            appLockUnlocked = !linkedAccount.appLockEnabled
+                            saveCachedAccount(sessionPrefs, linkedAccount)
+                            page = "home"
+                            return@LaunchedEffect
+                        }
+                        "denied" -> {
+                            pairError = "The request was declined on your primary device. Get a new code to try again."
+                            return@LaunchedEffect
+                        }
+                        "expired", "consumed" -> {
+                            pairError = "This code has expired or has already been used. Get a new code."
+                            return@LaunchedEffect
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Keep the ticket alive through short network interruptions.
+                }
+            }
+            if (page == "link" && pairError == null) {
+                pairError = "This code has expired. Get a new one to continue."
+            }
+        } catch (e: Exception) {
+            pairError = e.message ?: "Could not create a device-link code."
+        } finally {
+            pairBusy = false
+        }
+    }
     val lockActivity = context as? MainActivity
     val lockActivityResumed by remember(lockActivity) {
         derivedStateOf { lockActivity?.isResumedForAppLock ?: true }
@@ -2309,6 +2413,67 @@ private fun FlopramNativeApp() {
                             Button(onClick = { page = "login"; error = null }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(18.dp)) { Text("Log in", fontWeight = FontWeight.Bold) }
                             Spacer(Modifier.height(12.dp))
                             OutlinedButton(onClick = { page = "register"; error = null }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(18.dp)) { Text("Create an account") }
+                            Spacer(Modifier.height(10.dp))
+                            TextButton(onClick = { page = "link"; pairGeneration += 1; pairError = null }) {
+                                Text("Link an existing device", color = Cyan)
+                            }
+                        }
+                        "link" -> {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { page = "welcome"; pairError = null }) {
+                                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+                                }
+                                Image(
+                                    painter = painterResource(R.drawable.flopram_logo),
+                                    contentDescription = "Flopram logo",
+                                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text("F L O P R A M", color = Cyan, fontSize = 9.sp, letterSpacing = 1.8.sp)
+                                    Text("Link a companion device", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Spacer(Modifier.height(16.dp))
+                            Card(colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = .94f)), shape = RoundedCornerShape(26.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("Use your primary Flopram device to approve this phone.", color = Muted, fontSize = 13.sp)
+                                    Spacer(Modifier.height(18.dp))
+                                    if (pairBusy && pairCode.isBlank()) {
+                                        CircularProgressIndicator(color = Cyan)
+                                        Spacer(Modifier.height(10.dp))
+                                        Text("Generating a secure link code…", color = Muted, fontSize = 12.sp)
+                                    }
+                                    if (pairCode.isNotBlank()) {
+                                        Text("ENTER THIS CODE ON YOUR PRIMARY DEVICE", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                        Spacer(Modifier.height(12.dp))
+                                        Text(pairCode, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
+                                        Spacer(Modifier.height(8.dp))
+                                        Text("On your main Flopram device, open You → Privacy & Security → Linked devices and approve this code.", color = Muted, fontSize = 12.sp)
+                                        Spacer(Modifier.height(8.dp))
+                                        Text("This code expires after five minutes. Keep this screen open while it waits for approval.", color = Muted, fontSize = 11.sp)
+                                        Spacer(Modifier.height(12.dp))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Cyan)
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("Waiting for approval…", color = Cyan, fontSize = 12.sp)
+                                        }
+                                    }
+                                    pairError?.let {
+                                        Spacer(Modifier.height(12.dp))
+                                        Text(it, color = Color(0xFFFF8B9B), fontSize = 12.sp)
+                                    }
+                                    Spacer(Modifier.height(18.dp))
+                                    OutlinedButton(
+                                        enabled = !pairBusy,
+                                        onClick = { pairGeneration += 1; pairError = null },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text(if (pairCode.isBlank()) "Try again" else "Get a new code") }
+                                    TextButton(onClick = { page = "welcome"; pairError = null }) {
+                                        Text("Back to welcome", color = Muted)
+                                    }
+                                }
+                            }
                         }
                         "twofactor" -> {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2511,6 +2676,11 @@ private fun FlopramNativeApp() {
                                     Spacer(Modifier.height(10.dp))
                                     TextButton(onClick = { page = if (page == "login") "register" else "login"; error = null }) {
                                         Text(if (page == "login") "New to Flopram? Create an account" else "Already have an account? Log in")
+                                    }
+                                    if (page == "login") {
+                                        TextButton(onClick = { page = "link"; pairGeneration += 1; pairError = null }) {
+                                            Text("Link an existing device", color = Cyan)
+                                        }
                                     }
                                 }
                             }
