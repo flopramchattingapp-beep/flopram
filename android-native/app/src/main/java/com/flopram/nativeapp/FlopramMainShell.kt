@@ -4409,9 +4409,6 @@ private fun GhostModeScreen(
                             Text(roomTitle.ifBlank { "Ghost room" }, color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             Text("You appear as " + myAlias, color = FlopramPalette.textSecondary, fontSize = 12.sp)
                         }
-                        IconButton(onClick = { refreshRoom() }, enabled = !loading) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh room", tint = FlopramPalette.textPrimary)
-                        }
                     }
                     Text("Room ID: " + roomId, color = FlopramPalette.textSecondary, fontSize = 10.sp)
                     Text("Room code: " + ghostCode, color = FlopramPalette.textSecondary, fontSize = 10.sp)
@@ -4920,9 +4917,6 @@ private fun CommunitiesScreen(
                     Text("Communities", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     Text("Find people and groups around shared interests.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
                 }
-                IconButton(onClick = { loadCommunities() }, enabled = !loading) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh communities", tint = FlopramPalette.textSecondary)
-                }
             }
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
@@ -5032,9 +5026,6 @@ private fun CommunitiesScreen(
                     Text(detail?.optString("name")?.ifBlank { selected?.optString("name").orEmpty() } ?: selected?.optString("name").orEmpty(),
                         color = FlopramPalette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text("Community details", color = FlopramPalette.textSecondary, fontSize = 11.sp)
-                }
-                IconButton(onClick = { selected?.let { openCommunity(it) } }, enabled = !loading) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh community", tint = FlopramPalette.textSecondary)
                 }
             }
             error?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp) }
