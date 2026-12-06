@@ -12,6 +12,13 @@ internal data class NativeStatusViewer(
     val createdAt: String
 )
 
+internal data class NativeStatusLiker(
+    val id: String,
+    val username: String,
+    val avatar: String?,
+    val createdAt: String
+)
+
 /**
  * Status routes that are not part of the main [FlopramApi] surface. They use
  * the same authenticated client as chat extras so token and device headers
@@ -24,6 +31,29 @@ internal object StatusExtrasApi {
             "statuses/" + Uri.encode(statusId) + "/views"
         )
         return parseViewers(array)
+    }
+
+    suspend fun likers(context: Context, statusId: String): List<NativeStatusLiker> {
+        val array = ChatExtrasApi.getArrayJson(
+            context,
+            "statuses/" + Uri.encode(statusId) + "/likes"
+        )
+        return buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val user = item.optJSONObject("user") ?: JSONObject()
+                val id = user.optString("id")
+                if (id.isBlank()) continue
+                add(
+                    NativeStatusLiker(
+                        id = id,
+                        username = user.optString("username").ifBlank { "Flopram user" },
+                        avatar = user.optString("avatar").takeIf { it.isNotBlank() && it != "null" },
+                        createdAt = item.optString("createdAt")
+                    )
+                )
+            }
+        }
     }
 
     suspend fun groupStatuses(context: Context, chatId: String): JSONArray =
