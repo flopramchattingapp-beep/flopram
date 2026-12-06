@@ -180,6 +180,7 @@ internal data class NativeMessage(
     val voiceWaveform: String? = null,
     val forwardedFrom: String? = null,
     val readBy: List<String> = emptyList(),
+    val delivered: Boolean = false,
     val isStarred: Boolean = false,
     val chatId: String? = null,
     val viewOnce: Boolean = false,
@@ -1367,6 +1368,17 @@ private fun FlopramNativeApp() {
             val lastSeen = if (online) null else java.time.Instant.now().toString()
             contacts = contacts.map { contact ->
                 if (contact.id == userId) contact.copy(online = online, lastSeen = lastSeen ?: contact.lastSeen) else contact
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        AppEvents.delivered.collect { payload ->
+            val messageId = payload.optString("messageId")
+            if (messageId.isNotBlank()) {
+                messages = messages.map { message ->
+                    if (message.id == messageId) message.copy(delivered = true) else message
+                }
             }
         }
     }
