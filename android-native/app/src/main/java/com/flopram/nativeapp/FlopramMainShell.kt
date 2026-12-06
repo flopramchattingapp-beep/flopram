@@ -339,6 +339,8 @@ internal fun FlopramMainShell(
                     )
                     MainTab.YOU -> ProfileScreen(
                         account = account,
+                        statusGroups = statusGroups,
+                        myChannels = myChannels,
                         onSignOut = onSignOut,
                         onUpdatePrivacy = onUpdatePrivacy,
                         onSettingsAction = onSettingsAction,
@@ -5762,6 +5764,8 @@ private fun SettingsMenuRow(item: SettingsSectionItem, onClick: () -> Unit) {
 @Composable
 private fun ProfileScreen(
     account: Account,
+    statusGroups: List<NativeStatusGroup>,
+    myChannels: List<NativeChannel>,
     onSignOut: () -> Unit,
     onUpdatePrivacy: (JSONObject) -> Unit,
     onSettingsAction: suspend (String, JSONObject) -> JSONObject,
@@ -5772,6 +5776,9 @@ private fun ProfileScreen(
     var search by remember { mutableStateOf("") }
     var activeSection by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val profilePosts = statusGroups.firstOrNull { it.isMine }?.statuses?.size ?: 0
+    val profileFollowers = myChannels.filter { it.isOwner }.sumOf { it.followerCount }
+    val profileFollowing = myChannels.count { it.isFollowing && !it.isOwner }
     val sections = remember {
         listOf(
             SettingsSectionItem("Account", "Profile, name, phone", Icons.Filled.Person, Color(0xFF75D3FF)),
@@ -5822,6 +5829,21 @@ private fun ProfileScreen(
                 }
                 TextButton(onClick = { activeSection = "Account" }) {
                     Text("Edit", color = FlopramPalette.accent)
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("Posts" to profilePosts, "Followers" to profileFollowers, "Following" to profileFollowing).forEach { (label, count) ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF111827)).padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(count.toString(), color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text(label, color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                    }
                 }
             }
             OutlinedTextField(
