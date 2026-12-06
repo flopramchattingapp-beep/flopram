@@ -196,6 +196,11 @@ class FlopramNotificationService : Service() {
             AppEvents.messageReads.tryEmit(payload)
         })
 
+        newSocket.on("message-delivered", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            AppEvents.delivered.tryEmit(payload)
+        })
+
         newSocket.on("incoming-call", Emitter.Listener { args ->
             val payload = args.firstOrNull() as? JSONObject ?: return@Listener
             if (FlopramCallManager.declineIncomingIfDisabled(this, payload)) {
