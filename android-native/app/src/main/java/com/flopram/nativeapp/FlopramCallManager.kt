@@ -708,6 +708,12 @@ internal object FlopramCallManager {
             pendingAnswer = answer
             return
         }
+        callTimeoutJob?.cancel()
+        startTimeout(45_000L) {
+            if (active && _state.value?.phase != NativeCallPhase.CONNECTED) {
+                finishLocally("Could not connect", emitEnd = true)
+            }
+        }
         applyRemoteAnswer(pc, answer)
     }
 
@@ -980,7 +986,18 @@ internal object FlopramCallManager {
 
     private val peerConnectionObserver = object : PeerConnection.Observer {
         override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
-        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {}
+        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
+            mainHandler.post {
+                when (state) {
+                    PeerConnection.IceConnectionState.CONNECTED,
+                    PeerConnection.IceConnectionState.COMPLETED -> markConnected()
+                    PeerConnection.IceConnectionState.FAILED -> {
+                        if (active) finishLocally("Connection lost", emitEnd = true)
+                    }
+                    else -> {}
+                }
+            }
+        }
         override fun onIceConnectionReceivingChange(receiving: Boolean) {}
         override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
         override fun onIceCandidatesRemoved(candidates: Array<IceCandidate>?) {}
