@@ -1267,6 +1267,7 @@ private fun FlopramNativeApp() {
     var pendingMessages by remember { mutableStateOf(listOf<JSONObject>()) }
     var messageDraft by remember { mutableStateOf("") }
     var typingByChat by remember { mutableStateOf(mapOf<String, Pair<String, Boolean>>()) }
+    var typingEpochByChat by remember { mutableStateOf(mapOf<String, Int>()) }
     var typingRevision by remember { mutableIntStateOf(0) }
     var chatError by remember { mutableStateOf<String?>(null) }
     var statusGroups by remember { mutableStateOf(listOf<NativeStatusGroup>()) }
@@ -1505,9 +1506,22 @@ private fun FlopramNativeApp() {
             if (chatId.isBlank()) return@collect
             if (payload.optString("event") == "stop") {
                 typingByChat = typingByChat - chatId
+                typingEpochByChat = typingEpochByChat - chatId
             } else {
                 val username = payload.optString("username").ifBlank { "Someone" }
-                typingByChat = typingByChat + (chatId to (username to payload.optBoolean("isRecording")))
+                val recording = payload.optBoolean("isRecording")
+                val epoch = (typingEpochByChat[chatId] ?: 0) + 1
+                typingEpochByChat = typingEpochByChat + (chatId to epoch)
+                typingByChat = typingByChat + (chatId to (username to recording))
+                // A lost socket "stop" event must not leave a stale typing label.
+                // Recording heartbeats get a longer grace period than keystrokes.
+                scope.launch {
+                    delay(if (recording) 15_000L else 8_000L)
+                    if (typingEpochByChat[chatId] == epoch) {
+                        typingByChat = typingByChat - chatId
+                        typingEpochByChat = typingEpochByChat - chatId
+                    }
+                }
             }
         }
     }
