@@ -72,6 +72,7 @@ internal data class NativeCallUiState(
     val media: CallMediaType,
     val incoming: Boolean,
     val phase: NativeCallPhase,
+    val answered: Boolean = false,
     val connectedAtMillis: Long? = null,
     val muted: Boolean = false,
     val videoEnabled: Boolean = true,
@@ -229,6 +230,7 @@ internal object FlopramCallManager {
 
         _state.value = current.copy(
             phase = NativeCallPhase.CONNECTING,
+            answered = true,
             needsAudioPermission = false,
             needsCameraPermission = false,
             message = null
@@ -701,6 +703,7 @@ internal object FlopramCallManager {
             fail("The call answer was invalid.")
             return
         }
+        _state.value = current.copy(phase = NativeCallPhase.CONNECTING, answered = true, message = null)
         val pc = peerConnection
         // The callee can answer before createOffer/setLocalDescription finishes.
         // Queue the one-shot answer instead of silently dropping it.
@@ -1063,6 +1066,7 @@ internal object FlopramCallManager {
         stopRinging()
         _state.value = current.copy(
             phase = NativeCallPhase.CONNECTED,
+            answered = true,
             connectedAtMillis = System.currentTimeMillis(),
             message = null
         )
