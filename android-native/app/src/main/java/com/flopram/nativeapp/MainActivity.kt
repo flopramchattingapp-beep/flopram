@@ -1085,6 +1085,12 @@ private class FlopramApi {
     suspend fun revokeLinkedDevice(token: String, deviceId: String) =
         authJson(token, "devices/" + Uri.encode(deviceId), "DELETE", fallback = "Linked device could not be removed.")
 
+    suspend fun approveDeviceLink(token: String, code: String): JSONObject =
+        postJson(token, "devices/pair/approve", JSONObject().put("code", code), "This device could not be linked.")
+
+    suspend fun denyDeviceLink(token: String, code: String): JSONObject =
+        postJson(token, "devices/pair/deny", JSONObject().put("code", code), "This device request could not be denied.")
+
 }
 
 @Composable
@@ -2015,6 +2021,8 @@ private fun FlopramNativeApp() {
                             "request-info" -> api.requestAccountInfo(token)
                             "linked-devices" -> JSONObject().put("devices", api.getLinkedDevices(token))
                             "revoke-device" -> api.revokeLinkedDevice(token, payload.optString("id"))
+                            "link-device-approve" -> api.approveDeviceLink(token, payload.optString("code"))
+                            "link-device-deny" -> api.denyDeviceLink(token, payload.optString("code"))
                             "users" -> JSONObject().put("users", api.getUsers(token))
                             "storage" -> api.getStorage(token)
                             "ghost-create" -> api.createGhostRoom(
