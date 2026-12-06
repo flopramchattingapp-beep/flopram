@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       versionName:
-        description: "Public version name for this native Android preview"
+        description: "Public version name, for example 4.4.2"
         required: true
         default: "4.4.2"
       versionCode:
-        description: "Monotonic version code greater than the published stable build (50104)"
+        description: "Monotonic version code greater than the published build"
         required: true
         default: "50105"
 
@@ -40,6 +40,29 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Preflight version code before the expensive APK build
+        shell: bash
+        env:
+          CANDIDATE_CODE: ${{ inputs.versionCode }}
+        run: |
+          set -euo pipefail
+          STABLE="$RUNNER_TEMP/flopram-current-published.apk"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          if ! [[ "$CANDIDATE_CODE" =~ ^[0-9]+$ ]]; then
+            echo "::error::versionCode must contain digits only."
+            exit 1
+          fi
+          curl -fL --retry 3 "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk" -o "$STABLE"
+          test -s "$STABLE"
+          STABLE_BADGING="$("$AAPT" dump badging "$STABLE")"
+          STABLE_CODE=$(printf '%s\n' "$STABLE_BADGING" | grep -o "versionCode='[0-9]*'" | head -n1 | cut -d"'" -f2)
+          test -n "$STABLE_CODE"
+          if [ "$CANDIDATE_CODE" -le "$STABLE_CODE" ]; then
+            echo "::error::Refusing to build: candidate versionCode ($CANDIDATE_CODE) must be greater than published stable ($STABLE_CODE). Increase the workflow input first."
+            exit 1
+          fi
+          echo "Version preflight passed: candidate $CANDIDATE_CODE > published stable $STABLE_CODE."
+
       - name: Validate signing secrets and decode keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -70,16 +93,15 @@ jobs:
           test -n "$NATIVE_VERSION"
           gradle :app:assembleRelease --no-daemon -PnativeVersionCode="$NATIVE_CODE" -PnativeVersionName="$NATIVE_VERSION"
 
-      - name: Verify signer, package identity, and upgrade version against stable 3.8.2
+      - name: Verify signer, package identity, and upgrade version against the currently published native APK
         shell: bash
         run: |
           set -euo pipefail
           APK="android-native/app/build/outputs/apk/release/app-release.apk"
-          STABLE="$RUNNER_TEMP/flopram-3.8.2-stable.apk"
+          STABLE="$RUNNER_TEMP/flopram-current-published.apk"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           test -s "$APK"
-          curl -fL --retry 3 "https://flopram.vercel.app/downloads/Flopram-3.8.2-android.apk" -o "$STABLE"
           test -s "$STABLE"
           "$APKSIGNER" verify --print-certs "$STABLE" > "$RUNNER_TEMP/stable-cert.txt"
           "$APKSIGNER" verify --print-certs "$APK" > "$RUNNER_TEMP/candidate-cert.txt"
@@ -122,7 +144,7 @@ jobs:
           sourceCommit=$GITHUB_SHA
           sha256=$SHA
           builtAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          signer=verified-against-Flopram-3.8.2
+          signer=verified-against-current-published-native
           EOF
           cp release-output/Flopram-native-Android.apk release-output/Flopram-native-Android-${candidate_version}.apk
           (cd release-output && zip -q Flopram-native-Android-${candidate_version}.zip Flopram-native-Android.apk build-info.txt)
