@@ -859,9 +859,6 @@ private fun ConversationScreen(
                         peer?.customStatus?.takeIf { it.isNotBlank() }?.let {
                             Text(it, color = FlopramPalette.textPrimary, fontSize = 14.sp, lineHeight = 19.sp)
                         }
-                        peer?.phone?.let { SettingsValueRow("Phone", it) }
-                        peer?.country?.let { SettingsValueRow("Country", it) }
-                        peer?.birthday?.let { SettingsValueRow("Birthday", it.substringBefore("T")) }
                         peer?.lastSeen?.let { SettingsValueRow("Last seen", nativeClockTime(it)) }
                         Text("Common groups", color = FlopramPalette.textPrimary, fontWeight = FontWeight.SemiBold)
                         if (commonGroups.isEmpty()) Text("No common groups found.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
