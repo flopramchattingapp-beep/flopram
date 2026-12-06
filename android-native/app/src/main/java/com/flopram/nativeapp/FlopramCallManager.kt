@@ -998,21 +998,6 @@ internal object FlopramCallManager {
                 }
             }
         }
-        override fun onConnectionChange(state: PeerConnection.PeerConnectionState?) {
-            // Some Android WebRTC builds report the peer-connection state
-            // transition more reliably than the legacy ICE callback. Keep both
-            // observers so an answered call leaves "Connecting" as soon as the
-            // media transport is actually established.
-            mainHandler.post {
-                when (state) {
-                    PeerConnection.PeerConnectionState.CONNECTED -> markConnected()
-                    PeerConnection.PeerConnectionState.FAILED -> {
-                        if (active) finishLocally("Connection failed", emitEnd = true)
-                    }
-                    else -> {}
-                }
-            }
-        }
         override fun onIceConnectionReceivingChange(receiving: Boolean) {}
         override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
         override fun onIceCandidatesRemoved(candidates: Array<IceCandidate>?) {}
