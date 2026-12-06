@@ -1271,6 +1271,26 @@ private fun FlopramNativeApp() {
         }
     }
 
+    // Keep the currently open conversation reconciled if a socket event was
+    // missed during a temporary disconnect. Run only while online and only for
+    // the active chat to avoid frequent background network traffic.
+    LaunchedEffect(selectedChat?.id, account?.id) {
+        val chatId = selectedChat?.id ?: return@LaunchedEffect
+        val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
+        while (true) {
+            delay(60_000)
+            if (!isDeviceOnline(context)) continue
+            runCatching { api.getMessages(token, chatId) }.onSuccess { fresh ->
+                if (selectedChat?.id == chatId) {
+                    offlineStore.cacheMessages(chatId, fresh)
+                    messages = parseMessages(fresh)
+                    chatError = null
+                    FlopramNotificationService.markRead(chatId)
+                }
+            }
+        }
+    }
+
     LaunchedEffect(account?.id, chats.filter { it.isGroup }.joinToString { it.id }, groupStatusRefresh) {
         val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
         val groups = chats.filter { it.isGroup }
