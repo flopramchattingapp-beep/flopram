@@ -1380,9 +1380,7 @@ private fun FlopramNativeApp() {
                 messages = messages.map { message ->
                     if (message.id in readIds) message.copy(readBy = (message.readBy + userId).distinct()) else message
                 }
-                selectedChat?.let { chat -> offlineStore.cacheMessages(chat.id, JSONArray().apply {
-                    messages.forEach { message -> put(JSONObject().put("id", message.id).put("text", message.text).put("readBy", JSONArray(message.readBy))) }
-                }) }
+
             }
         }
     }
