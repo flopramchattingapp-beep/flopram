@@ -724,8 +724,7 @@ internal object FlopramCallManager {
             onSet = {
                 remoteDescriptionSet = true
                 flushCandidates()
-            },
-            onError = { error -> if (active) fail("The call answer could not be applied: $error") }
+            }
         ), answer)
     }
 
