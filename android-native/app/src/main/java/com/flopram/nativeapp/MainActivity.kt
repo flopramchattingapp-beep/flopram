@@ -45,6 +45,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -1341,6 +1342,26 @@ private fun FlopramNativeApp() {
         }
         onDispose {
             if (AppVisibility.activeChatId == chatId) AppVisibility.activeChatId = null
+        }
+    }
+
+    // Socket.IO provides instant updates; this lightweight fallback refresh
+    // keeps the open conversation in sync after reconnects or transient socket
+    // loss without requiring the user to pull-to-refresh.
+    LaunchedEffect(selectedChat?.id, account?.id) {
+        val chatId = selectedChat?.id ?: return@LaunchedEffect
+        val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
+        while (true) {
+            delay(8_000)
+            if (!isDeviceOnline(context)) continue
+            runCatching { api.getMessages(token, chatId) }.onSuccess { fresh ->
+                if (selectedChat?.id == chatId) {
+                    offlineStore.cacheMessages(chatId, fresh)
+                    messages = parseMessages(fresh)
+                    chatError = null
+                    FlopramNotificationService.markRead(chatId)
+                }
+            }
         }
     }
 
