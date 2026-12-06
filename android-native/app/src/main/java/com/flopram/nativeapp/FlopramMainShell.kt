@@ -2967,6 +2967,9 @@ private fun StatusViewerDialog(
     var showViewers by remember { mutableStateOf(false) }
     var viewers by remember { mutableStateOf(listOf<NativeStatusViewer>()) }
     var loadingViewers by remember { mutableStateOf(false) }
+    var showLikers by remember { mutableStateOf(false) }
+    var likers by remember { mutableStateOf(listOf<NativeStatusLiker>()) }
+    var loadingLikers by remember { mutableStateOf(false) }
     val safeIndex = index.coerceIn(0, group.statuses.lastIndex)
     val status = group.statuses[safeIndex]
     val authorId = status.authorId.takeIf { it.isNotBlank() } ?: group.userId
@@ -2974,7 +2977,7 @@ private fun StatusViewerDialog(
     val authorAvatar = if (isGroupFeed) status.authorAvatar else group.avatar
     val isOwnStatus = (isGroupFeed && status.authorId.isNotBlank() && status.authorId == currentUserId) ||
         (!isGroupFeed && group.isMine)
-    val paused = confirmDelete || showViewers || replyText.isNotBlank()
+    val paused = confirmDelete || showViewers || showLikers || replyText.isNotBlank()
     val context = LocalContext.current
     val sendReply: () -> Unit = {
         val text = replyText.trim()
@@ -3002,6 +3005,13 @@ private fun StatusViewerDialog(
         loadingViewers = true
         viewers = runCatching { StatusExtrasApi.viewers(context, status.id) }.getOrElse { emptyList() }
         loadingViewers = false
+    }
+
+    LaunchedEffect(showLikers, status.id) {
+        if (!showLikers || !isOwnStatus || isGroupFeed) return@LaunchedEffect
+        loadingLikers = true
+        likers = runCatching { StatusExtrasApi.likers(context, status.id) }.getOrElse { emptyList() }
+        loadingLikers = false
     }
 
     Dialog(
@@ -3117,7 +3127,7 @@ private fun StatusViewerDialog(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                if (showViewers && isOwnStatus) {
+                if ((showViewers || showLikers) && isOwnStatus) {
                     Column(
                         Modifier.fillMaxWidth()
                             .heightIn(max = 280.dp)
@@ -3130,13 +3140,13 @@ private fun StatusViewerDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "Viewed by ${viewers.size}",
+                                if (showLikers) "Liked by ${likers.size}" else "Viewed by ${viewers.size}",
                                 color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Spacer(Modifier.weight(1f))
-                            IconButton(onClick = { showViewers = false }) {
+                            IconButton(onClick = { showViewers = false; showLikers = false }) {
                                 Icon(
                                     Icons.Filled.Close,
                                     contentDescription = "Close viewers",
@@ -3145,6 +3155,38 @@ private fun StatusViewerDialog(
                             }
                         }
                         when {
+                            showLikers && loadingLikers -> LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = FlopramPalette.accent,
+                                trackColor = Color.White.copy(alpha = 0.08f)
+                            )
+                            showLikers && likers.isEmpty() -> Text(
+                                "No likes yet",
+                                color = Color.White.copy(alpha = 0.5f),
+                                fontSize = 12.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(16.dp)
+                            )
+                            showLikers -> LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                                items(likers, key = { it.id }) { liker ->
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        FlopramAvatar(liker.avatar, liker.username, size = 34.dp)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            liker.username,
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(statusAge(liker.createdAt), color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp)
+                                    }
+                                }
+                            }
                             loadingViewers -> LinearProgressIndicator(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = FlopramPalette.accent,
@@ -3197,7 +3239,7 @@ private fun StatusViewerDialog(
                             Row(
                                 Modifier.clip(FlopramPillShape)
                                     .background(Color.White.copy(alpha = 0.1f))
-                                    .clickable { showViewers = !showViewers }
+                                    .clickable { showLikers = false; showViewers = !showViewers }
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -3213,6 +3255,18 @@ private fun StatusViewerDialog(
                                     color = Color.White,
                                     fontSize = 12.sp
                                 )
+                            }
+                            Spacer(Modifier.width(7.dp))
+                            Row(
+                                Modifier.clip(FlopramPillShape)
+                                    .background(Color.White.copy(alpha = 0.1f))
+                                    .clickable { showViewers = false; showLikers = true }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.Favorite, contentDescription = null, tint = Color(0xFFFF6B88), modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("${status.likeCount} likes", color = Color.White, fontSize = 12.sp)
                             }
                         }
                     }
