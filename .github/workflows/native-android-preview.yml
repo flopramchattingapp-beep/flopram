@@ -7,12 +7,14 @@ on:
       - "feat/native-flopram-experience-20261122"
       - "fix/native-stability-and-signing-20261125"
       - "fix/native-ui-media-status-settings-20261126"
+      - "work/native-android-checklist-20261206"
     paths:
       - "android-native/**"
       - ".github/workflows/native-android-preview.yml"
   pull_request:
     branches:
       - "feat/native-flopram-experience-20261122"
+      - "flopram-android-complete"
     paths:
       - "android-native/**"
       - ".github/workflows/native-android-preview.yml"
