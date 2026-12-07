@@ -243,6 +243,7 @@ internal fun FlopramMainShell(
                     MainTab.BUSINESSES -> BusinessDiscoveryScreen(onSettingsAction = onSettingsAction, onOpenChat = onOpenBusinessChat)
                     MainTab.CHATS -> ChatsScreen(
                         chats = visibleChats,
+                        statusGroups = statusGroups,
                         query = query,
                         onQuery = { query = it },
                         filter = chatFilter,
@@ -2085,6 +2086,7 @@ private fun BusinessDiscoveryScreen(onSettingsAction: suspend (String, JSONObjec
 @Composable
 private fun ChatsScreen(
     chats: List<NativeChat>,
+    statusGroups: List<NativeStatusGroup>,
     query: String,
     onQuery: (String) -> Unit,
     filter: String,
@@ -2230,7 +2232,12 @@ private fun ChatsScreen(
                 if (activeChats.isNotEmpty()) {
                     item { FlopramSectionLabel("Active now", Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) }
                     items(activeChats, key = { it.id }) { chat ->
-                        ChatListRow(chat, onClick = { onOpenChat(chat) }, onLongClick = { actionChat = chat; actionError = null })
+                        ChatListRow(
+                            chat,
+                            hasStatus = statusGroups.any { !it.isMine && it.userId == chat.peerId && it.statuses.isNotEmpty() },
+                            onClick = { onOpenChat(chat) },
+                            onLongClick = { actionChat = chat; actionError = null }
+                        )
                     }
                 }
                 if (settledChats.isNotEmpty()) {
@@ -2435,7 +2442,12 @@ private fun ChatsScreen(
 }
 
 @Composable
-private fun ChatListRow(chat: NativeChat, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun ChatListRow(
+    chat: NativeChat,
+    hasStatus: Boolean = false,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
             .background(FlopramPalette.elevatedSurface)
@@ -2445,7 +2457,16 @@ private fun ChatListRow(chat: NativeChat, onClick: () -> Unit, onLongClick: () -
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(contentAlignment = Alignment.BottomEnd) {
-            FlopramAvatar(chat.avatar, chat.title, 48.dp)
+            if (hasStatus) {
+                Box(
+                    Modifier.size(54.dp).clip(CircleShape)
+                        .border(2.dp, FlopramPalette.accent, CircleShape).padding(3.dp)
+                ) {
+                    FlopramAvatar(chat.avatar, chat.title, 48.dp)
+                }
+            } else {
+                FlopramAvatar(chat.avatar, chat.title, 48.dp)
+            }
             if (chat.isGroup) {
                 Box(
                     Modifier.size(18.dp).clip(CircleShape).background(FlopramPalette.primary)
