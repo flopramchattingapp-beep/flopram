@@ -786,12 +786,21 @@ export const setupSocket = (httpServer: HttpServer) => {
         if (existingCall && existingCall.calleeId === userId) {
           await prisma.call.update({ where: { id: existingCall.id }, data: { status: "declined" } });
         }
+        const endedCallId = existingCall?.id || data.callId || "";
 
         const callerSids = onlineUsers.get(data.callerId);
         if (callerSids) {
-          callerSids.forEach((sid) => io.to(sid).emit("call-ended", { userId, declined: true }));
+          callerSids.forEach((sid) => io.to(sid).emit("call-ended", {
+            callId: endedCallId,
+            userId,
+            declined: true,
+          }));
         }
-        socket.to(data.chatId).emit("call-ended", { userId, declined: true });
+        socket.to(data.chatId).emit("call-ended", {
+          callId: endedCallId,
+          userId,
+          declined: true,
+        });
       } catch (err) {
         console.error("Failed to decline call:", err);
       }
@@ -812,10 +821,14 @@ export const setupSocket = (httpServer: HttpServer) => {
       }
     });
 
-    socket.on("end-call", async (data: { chatId: string; calleeId?: string; duration?: number }) => {
+    socket.on("end-call", async (data: { chatId: string; calleeId?: string; callId?: string; duration?: number }) => {
       let missedCall: any = null;
+      let endedCallId = "";
       try {
-        const callId = (socket as any).activeCallId;
+        const activeCallId = (socket as any).activeCallId as string | undefined;
+        if (data.callId && activeCallId && data.callId !== activeCallId) return;
+        const callId = data.callId || activeCallId;
+        endedCallId = callId || "";
         if (callId) {
           const existingCall = await prisma.call.findUnique({ where: { id: callId } });
           if (existingCall && existingCall.status === "missed") {
@@ -837,9 +850,17 @@ export const setupSocket = (httpServer: HttpServer) => {
 
       if (data.calleeId) {
         const calleeSids = onlineUsers.get(data.calleeId);
-        if (calleeSids) calleeSids.forEach((sid) => io.to(sid).emit("call-ended", { userId }));
+        if (calleeSids) {
+          calleeSids.forEach((sid) => io.to(sid).emit("call-ended", {
+            callId: endedCallId,
+            userId,
+          }));
+        }
       }
-      socket.to(data.chatId).emit("call-ended", { userId });
+      socket.to(data.chatId).emit("call-ended", {
+        callId: endedCallId,
+        userId,
+      });
 
       if (missedCall) {
         try {
