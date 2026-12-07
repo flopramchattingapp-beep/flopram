@@ -28,11 +28,15 @@ class FlopramFirebaseMessagingService : FirebaseMessagingService() {
         val data = message.data
         val type = data["type"].orEmpty()
         if (type == "call") {
-            // Wake the authenticated realtime listener so it can fetch the
-            // complete incoming-call offer and show the native call UI.
-            runCatching {
-                FlopramNotificationService.start(this, forceReconnect = true)
-            }.onFailure { Log.w(TAG, "Could not wake call listener", it) }
+            val title = data["title"].orEmpty()
+            val callerName = title.removePrefix("Missed call from ").ifBlank { "Someone" }
+            val payload = JSONObject()
+                .put("callId", data["callId"].orEmpty())
+                .put("chatId", data["chatId"].orEmpty())
+                .put("callerName", callerName)
+                .put("callerAvatar", data["senderAvatar"] ?: data["icon"] ?: "")
+                .put("type", data["callType"] ?: "voice")
+            FlopramNotifications.showMissedCall(this, payload)
             return
         }
 
