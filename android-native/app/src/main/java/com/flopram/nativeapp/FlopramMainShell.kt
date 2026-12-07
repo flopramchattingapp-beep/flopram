@@ -472,13 +472,22 @@ private fun ConversationScreen(
             onRecordingState(true)
         } catch (e: Exception) { runCatching { activeRecorder.release() }; file.delete(); recordError = e.message ?: "Voice recording could not start." }
     }
-    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            val mime = context.contentResolver.getType(uri)
-            when {
-                mime?.startsWith("image/") == true -> editorUri = uri
-                mime?.startsWith("video/") == true -> videoEditorUri = uri
-                else -> onSendAttachment(uri)
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        when {
+            uris.isEmpty() -> Unit
+            uris.size == 1 -> {
+                val uri = uris.first()
+                val mime = context.contentResolver.getType(uri)
+                when {
+                    mime?.startsWith("image/") == true -> editorUri = uri
+                    mime?.startsWith("video/") == true -> videoEditorUri = uri
+                    else -> onSendAttachment(uri)
+                }
+            }
+            else -> {
+                // Preserve the single-item editor flow; multi-select sends each
+                // chosen asset in order so users can share albums in one action.
+                uris.forEach(onSendAttachment)
             }
         }
     }
@@ -3067,8 +3076,9 @@ private fun StatusViewerDialog(
         val text = replyText.trim()
         if (text.isNotEmpty()) {
             onReplyToStatus(authorId, status.id, text)
+            // Keep the viewer open so the user can continue through the remaining
+            // updates without reopening the status sequence.
             replyText = ""
-            onClose()
         }
     }
 
