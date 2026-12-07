@@ -27,6 +27,25 @@ class FlopramFirebaseMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(message)
         val data = message.data
         val type = data["type"].orEmpty()
+        if (type == "incoming_call") {
+            val callerName = data["callerName"] ?: data["senderName"] ?: "Someone"
+            val payload = JSONObject()
+                .put("callId", data["callId"].orEmpty())
+                .put("chatId", data["chatId"].orEmpty())
+                .put("callerId", data["callerId"].orEmpty())
+                .put("callerName", callerName)
+                .put("callerAvatar", data["senderAvatar"] ?: data["icon"] ?: "")
+                .put("type", data["callType"] ?: "voice")
+            data["signalData"]?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { payload.put("signalData", JSONObject(raw)) }
+            }
+            if (payload.optString("callerId").isNotBlank() && payload.optJSONObject("signalData") != null) {
+                FlopramNotifications.showIncomingCall(this, payload)
+            } else {
+                Log.w("FlopramFCM", "Incoming call push lacked caller identity or WebRTC offer")
+            }
+            return
+        }
         if (type == "call") {
             val title = data["title"].orEmpty()
             val callerName = title.removePrefix("Missed call from ").ifBlank { "Someone" }
