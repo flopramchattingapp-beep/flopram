@@ -186,7 +186,7 @@ internal fun MessageReactionsRow(
 }
 
 internal object MessageActionsApi {
-    private val client = OkHttpClient.Builder()
+    private val client = NativeNetwork.clientBuilder()
         .connectTimeout(25, TimeUnit.SECONDS)
         .writeTimeout(90, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
