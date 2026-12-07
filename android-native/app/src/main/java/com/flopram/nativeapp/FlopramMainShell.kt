@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import coil.compose.AsyncImage
@@ -178,11 +179,13 @@ internal fun FlopramMainShell(
     }
 
     val openSettings = {
+        if (selectedChannel != null) onCloseChannel()
         if (tab != MainTab.YOU) {
             previousTab = if (tab == MainTab.GHOST) MainTab.HOME else tab
         }
         tab = MainTab.YOU
     }
+    BackHandler(enabled = selectedChannel != null) { onCloseChannel() }
     Column(
         Modifier.fillMaxSize().background(FlopramPalette.background)
     ) {
@@ -2710,7 +2713,6 @@ private fun UpdatesScreen(
         }
         val activeError = when (section) {
             "groups" -> groupError
-            "channels" -> channelsError
             else -> error
         }
         activeError?.let {
