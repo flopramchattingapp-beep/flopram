@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -67,6 +68,7 @@ import android.widget.MediaController
 import android.widget.VideoView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -2157,24 +2159,37 @@ private fun ChatsScreen(
         }
     }
     val filters = listOf("All", "Unread", "Groups", "Archived", "Contacts")
+    val chatListState = rememberLazyListState()
+    var showSearchControls by remember { mutableStateOf(true) }
+    LaunchedEffect(chatListState) {
+        var previousPosition = 0
+        snapshotFlow { chatListState.firstVisibleItemIndex * 10000 + chatListState.firstVisibleItemScrollOffset }
+            .collect { position ->
+                if (position > previousPosition + 2) showSearchControls = false
+                else if (position < previousPosition - 2) showSearchControls = true
+                previousPosition = position
+            }
+    }
     LaunchedEffect(newChatRequest) {
         if (newChatRequest > 0) openNewChat()
     }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = query, onValueChange = onQuery, modifier = Modifier.weight(1f),
-                placeholder = { Text("Search anything…", color = FlopramPalette.textSecondary) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) },
-                singleLine = true, shape = RoundedCornerShape(22.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                    focusedBorderColor = FlopramPalette.primary, unfocusedBorderColor = FlopramPalette.divider,
-                    cursorColor = FlopramPalette.accent
+        if (showSearchControls) {
+            Row(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = query, onValueChange = onQuery, modifier = Modifier.weight(1f),
+                    placeholder = { Text("Search anything…", color = FlopramPalette.textSecondary) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) },
+                    singleLine = true, shape = RoundedCornerShape(22.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = FlopramPalette.primary, unfocusedBorderColor = FlopramPalette.divider,
+                        cursorColor = FlopramPalette.accent
+                    )
                 )
-            )
-            IconButton(onClick = { openNewChat() }, modifier = Modifier.size(42.dp).clip(CircleShape).background(FlopramPalette.primary)) {
-                Icon(Icons.Filled.Edit, contentDescription = "New chat", tint = Color.White, modifier = Modifier.size(19.dp))
+                IconButton(onClick = { openNewChat() }, modifier = Modifier.size(42.dp).clip(CircleShape).background(FlopramPalette.primary)) {
+                    Icon(Icons.Filled.Edit, contentDescription = "New chat", tint = Color.White, modifier = Modifier.size(19.dp))
+                }
             }
         }
         val filterScroll = rememberScrollState()
@@ -2228,7 +2243,7 @@ private fun ChatsScreen(
                 }
             }
         } else {
-            LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(state = chatListState, contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (activeChats.isNotEmpty()) {
                     item { FlopramSectionLabel("Active now", Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) }
                     items(activeChats, key = { it.id }) { chat ->
