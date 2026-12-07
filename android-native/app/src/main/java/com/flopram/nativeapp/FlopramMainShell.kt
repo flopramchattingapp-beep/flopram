@@ -712,12 +712,12 @@ private fun ConversationScreen(
         WallpaperBackdrop(wallpaper)
         Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
+            IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
             Box {
-                Box(Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))).clickable { if (chat.isGroup) showGroupInfo = true else showProfilePreview = true }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(36.dp).clip(CircleShape).background(Brush.linearGradient(listOf(FlopramPalette.primary, FlopramPalette.accent))).clickable { if (chat.isGroup) showGroupInfo = true else showProfilePreview = true }, contentAlignment = Alignment.Center) {
                     Text(chat.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
                     if (!peerAvatar.isNullOrBlank()) {
                         AsyncImage(
@@ -738,7 +738,7 @@ private fun ConversationScreen(
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(chat.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { if (chat.isGroup) showGroupInfo = true else showProfilePreview = true })
+                Text(chat.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { if (chat.isGroup) showGroupInfo = true else showProfilePreview = true })
                 Text(
                     typingLabel ?: when {
                         chat.isGroup -> "Group conversation"
@@ -807,22 +807,6 @@ private fun ConversationScreen(
             }
         }
         if (!showSearch) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(FlopramPalette.elevatedSurface)
-                .border(1.dp, FlopramPalette.divider, RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Outlined.LockOpen, contentDescription = null, tint = FlopramPalette.warning, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Not end-to-end encrypted. Messages are protected in transit only.",
-                color = FlopramPalette.textSecondary,
-                fontSize = 11.sp
-            )
-        }
         if (pinnedMessageId != null || !pinnedText.isNullOrBlank()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
