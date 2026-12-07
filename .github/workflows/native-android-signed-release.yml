@@ -6,11 +6,11 @@ on:
       versionName:
         description: "Public version name, for example 4.4.2"
         required: true
-        default: "4.4.2"
+        default: "4.4.3"
       versionCode:
         description: "Monotonic version code greater than the published build"
         required: true
-        default: "50105"
+        default: "50106"
 
 permissions:
   contents: write
