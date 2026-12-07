@@ -714,32 +714,42 @@ export const setupSocket = (httpServer: HttpServer) => {
     socket.on("accept-call", async (data: {
       chatId: string;
       callerId: string;
+      callId?: string;
       signalData: any;
     }) => {
       try {
-        if ((socket as any).activeCallId) {
-          await prisma.call.update({
-            where: { id: (socket as any).activeCallId },
-            data: { status: "answered" },
-          });
-        } else {
-          const existingCall = await prisma.call.findFirst({
-            where: { callerId: data.callerId, calleeId: userId, status: "missed" },
-            orderBy: { createdAt: "desc" },
-          });
-          if (existingCall) {
-            await prisma.call.update({
-              where: { id: existingCall.id },
-              data: { status: "answered" },
+        // Prefer the explicit call ID from the incoming invite. This prevents
+        // a delayed answer from accidentally accepting a newer missed call
+        // between the same two users.
+        const existingCall = data.callId
+          ? await prisma.call.findFirst({
+              where: {
+                id: data.callId,
+                callerId: data.callerId,
+                calleeId: userId,
+                chatId: data.chatId,
+              },
+            })
+          : await prisma.call.findFirst({
+              where: { callerId: data.callerId, calleeId: userId, chatId: data.chatId, status: "missed" },
+              orderBy: { createdAt: "desc" },
             });
-            (socket as any).activeCallId = existingCall.id;
-          }
+
+        if (!existingCall) {
+          socket.emit("call-error", { error: "This call is no longer available." });
+          return;
         }
+        await prisma.call.update({
+          where: { id: existingCall.id },
+          data: { status: "answered" },
+        });
+        (socket as any).activeCallId = existingCall.id;
 
         const callerSids = onlineUsers.get(data.callerId);
         if (callerSids) {
           callerSids.forEach((sid) =>
             io.to(sid).emit("call-accepted", {
+              callId: existingCall.id,
               calleeId: userId,
               signalData: data.signalData,
             })
