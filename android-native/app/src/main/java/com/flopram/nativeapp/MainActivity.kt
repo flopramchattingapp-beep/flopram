@@ -214,7 +214,7 @@ private class FlopramApi {
     // Keep margin for multipart boundaries and form fields.
     private val maxVercelUploadBytes = 4L * 1024L * 1024L
 
-    private val client = OkHttpClient.Builder()
+    private val client = NativeNetwork.clientBuilder()
         .connectTimeout(25, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .build()
