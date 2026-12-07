@@ -79,6 +79,7 @@ model User {
   receivedPayments      Payment[]         @relation("PaymentReceiver")
   activityLogs          ActivityLog[]
   pushSubscriptions     PushSubscription[]
+  pushDevices           PushDevice[]
   reminders             Reminder[]
   eyeballs              EyeballBookmark[]
   branches              Branch[]
@@ -547,6 +548,19 @@ model PushSubscription {
 /// VAPID key material used when the deployment has not supplied
 /// VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY. A single row (id = "default") is
 /// generated on first use so browser push cannot silently disappear again.
+model PushDevice {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  platform  String   @default("android")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
 model PushConfig {
   id         String   @id @default("default")
   publicKey  String
