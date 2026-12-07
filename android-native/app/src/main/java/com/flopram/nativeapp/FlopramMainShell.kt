@@ -3157,6 +3157,13 @@ private fun StatusViewerDialog(
     var showLikers by remember { mutableStateOf(false) }
     var likers by remember { mutableStateOf(listOf<NativeStatusLiker>()) }
     var loadingLikers by remember { mutableStateOf(false) }
+    var showLikeBurst by remember { mutableStateOf(false) }
+    LaunchedEffect(showLikeBurst) {
+        if (showLikeBurst) {
+            delay(850)
+            showLikeBurst = false
+        }
+    }
     val safeIndex = index.coerceIn(0, group.statuses.lastIndex)
     val status = group.statuses[safeIndex]
     val authorId = status.authorId.takeIf { it.isNotBlank() } ?: group.userId
@@ -3253,6 +3260,15 @@ private fun StatusViewerDialog(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+            }
+            if (showLikeBurst) {
+                Text(
+                    "♥",
+                    color = Color(0xFFFF4F78),
+                    fontSize = 82.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.align(Alignment.Center)
+                )
             }
             Box(
                 Modifier.fillMaxSize().background(
@@ -3512,7 +3528,10 @@ private fun StatusViewerDialog(
                     ) {
                         if (!isGroupFeed) {
                             IconButton(
-                                onClick = { onLikeStatus(status.id) },
+                                onClick = {
+                                    if (!status.liked) showLikeBurst = true
+                                    onLikeStatus(status.id)
+                                },
                                 modifier = Modifier.size(40.dp).clip(CircleShape)
                                     .background(Color.White.copy(alpha = 0.1f))
                             ) {
