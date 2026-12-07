@@ -306,6 +306,7 @@ async function sendFirebaseNotification(
     chatName: title,
     chatId: chatId || "",
     callId: options.callId || "",
+    callType: body.toLowerCase().includes("video") ? "video" : "voice",
     priority: options.priority === "high" ? "high" : "normal",
   };
   const ttl = options.ttlSeconds ?? (options.priority === "high" ? 60 : 3600);
@@ -364,7 +365,13 @@ export async function sendPushNotification(
 ) {
   try {
     // Native Android delivery is independent of browser VAPID configuration.
-    await sendFirebaseNotification(userId, title, body, chatId, icon, options);
+    try {
+      await sendFirebaseNotification(userId, title, body, chatId, icon, options);
+    } catch (error) {
+      // A missing or misconfigured Firebase service account must not break
+      // the existing browser Web Push delivery path.
+      console.error("[push] Native FCM unavailable:", error);
+    }
     const keys = await resolveVapid();
     if (!keys) {
       console.warn("[push] Browser notification skipped: no VAPID keys available.");
