@@ -4,6 +4,6 @@
   "versionCode": 50106,
   "apkUrl": "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk",
   "sha256": "98a3f12fd9940c81c571451ee59f17008ee201b267a873419f07f4a86c4c486a",
-  "notes": "Verified native Android test build. Install over an existing Flopram app only when Android confirms the production signing certificate.",
+  "notes": "Flopram 4.4.3: Updates now combines Recent, Groups and Channels, Explore moved into the bottom dock, and realtime typing, presence, read/delivered ticks, runtime permissions and automatic update installs are included.",
   "publishedAt": "2026-12-07T03:48:35Z"
 }

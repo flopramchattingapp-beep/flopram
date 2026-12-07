@@ -1,7 +1,7 @@
-Flopram 4.3.2 native parity preview. Test build only, not a production release.
-New: real voice-note bubbles, complete message actions, forwarded/starred/pinned/read indicators, in-chat search, wallpaper picker and pinch-zoom image viewer.
-New: payment cards, shared location, contact cards, polls with live votes, view-once text and scheduled messages.
-New: Files, Payments, Orders, Saved messages, chat folders, channel create/edit/delete with attachments, and community member/group moderation.
-New: crop/rotate/flip image editing and video trim before upload, canonical Flopram palette and Plus Jakarta Sans.
-Calling remains native WebRTC with a foreground service and incoming-call notifications, but this build was not re-tested on physical devices.
+Flopram 4.4.3 native preview. Test build only, not a production release.
+Updates now combines Recent, Groups and Channels; Explore moved into the bottom dock.
+Realtime typing, recording, last seen, delivered/read ticks and instant message/status updates.
+Runtime permissions, visible update download progress and automatic installer hand-off.
+Emoji picker, sender avatars in notifications, complete profile cards and device linking.
+Calls leave Connecting as soon as the other side answers; status playback hides headers and shows viewers, likes and replies.
 Unverified: runtime UI, keyboard/layout, media playback, notifications and two-device calls. Signed with the Flopram production certificate.
