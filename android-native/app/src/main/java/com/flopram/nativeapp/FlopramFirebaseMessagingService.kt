@@ -63,7 +63,7 @@ class FlopramFirebaseMessagingService : FirebaseMessagingService() {
 
 /** Fetches and registers the current FCM token whenever a signed-in session exists. */
 internal object NativeFcmRegistration {
-    private val client = OkHttpClient.Builder()
+    private val client = NativeNetwork.clientBuilder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
         .build()
