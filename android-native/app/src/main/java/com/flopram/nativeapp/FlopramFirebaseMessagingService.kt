@@ -31,7 +31,7 @@ class FlopramFirebaseMessagingService : FirebaseMessagingService() {
             // Wake the authenticated realtime listener so it can fetch the
             // complete incoming-call offer and show the native call UI.
             runCatching {
-                FlopramNotificationService.start(this, FlopramNotificationService.ACTION_REFRESH)
+                FlopramNotificationService.start(this, forceReconnect = true)
             }.onFailure { Log.w(TAG, "Could not wake call listener", it) }
             return
         }
