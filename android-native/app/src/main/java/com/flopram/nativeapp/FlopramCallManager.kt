@@ -548,6 +548,10 @@ internal object FlopramCallManager {
             if (!AppVisibility.foreground) return@Listener
             mainHandler.post { handleIncoming(payload, autoAnswer = false) }
         })
+        newSocket.on("call-ringing", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            mainHandler.post { handleCallRinging(payload) }
+        })
         newSocket.on("call-accepted", Emitter.Listener { args ->
             val payload = args.firstOrNull() as? JSONObject ?: return@Listener
             mainHandler.post { handleCallAccepted(payload) }
@@ -698,6 +702,18 @@ internal object FlopramCallManager {
         val callId = payload.optString("callId")
         if (callId.isNotBlank()) decline.put("callId", callId)
         emit("decline-call", decline)
+    }
+
+    private fun handleCallRinging(payload: JSONObject) {
+        val current = _state.value ?: return
+        if (current.incoming || !active) return
+        val calleeId = payload.optString("calleeId")
+        val chatId = payload.optString("chatId")
+        if (calleeId.isNotBlank() && calleeId != current.peerId) return
+        if (chatId.isNotBlank() && current.chatId.isNotBlank() && chatId != current.chatId) return
+        val callId = payload.optString("callId")
+        if (callId.isBlank()) return
+        _state.value = current.copy(callId = callId)
     }
 
     private fun handleCallAccepted(payload: JSONObject) {
@@ -1092,6 +1108,7 @@ internal object FlopramCallManager {
                 JSONObject()
                     .put("chatId", current.chatId)
                     .put("calleeId", current.peerId)
+                    .put("callId", current.callId)
                     .put("duration", duration)
             )
         }
