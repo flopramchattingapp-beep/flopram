@@ -232,7 +232,7 @@ export default router;
 export interface PushNotificationOptions {
   icon?: string;
   priority?: "normal" | "high";
-  type?: "message" | "call" | "transaction";
+  type?: "message" | "call" | "incoming_call" | "transaction";
   /** Web Push TTL. Call notifications should expire quickly. */
   ttlSeconds?: number;
   /** Lets a tapped call/missed-call notification open the right call. */
@@ -241,6 +241,9 @@ export interface PushNotificationOptions {
   messageId?: string;
   chatName?: string;
   isGroup?: boolean;
+  callerId?: string;
+  callerName?: string;
+  signalData?: unknown;
 }
 
 let fcmAccessToken: { value: string; expiresAt: number } | null = null;
@@ -310,6 +313,9 @@ async function sendFirebaseNotification(
     chatId: chatId || "",
     callId: options.callId || "",
     callType: body.toLowerCase().includes("video") ? "video" : "voice",
+    callerId: options.callerId || "",
+    callerName: options.callerName || options.senderName || title,
+    signalData: options.signalData ? JSON.stringify(options.signalData) : "",
     senderName: options.senderName || title,
     messageId: options.messageId || "",
     chatName: options.chatName || title,
