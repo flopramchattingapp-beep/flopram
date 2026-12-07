@@ -237,6 +237,10 @@ export interface PushNotificationOptions {
   ttlSeconds?: number;
   /** Lets a tapped call/missed-call notification open the right call. */
   callId?: string;
+  senderName?: string;
+  messageId?: string;
+  chatName?: string;
+  isGroup?: boolean;
 }
 
 let fcmAccessToken: { value: string; expiresAt: number } | null = null;
@@ -307,6 +311,10 @@ async function sendFirebaseNotification(
     chatId: chatId || "",
     callId: options.callId || "",
     callType: body.toLowerCase().includes("video") ? "video" : "voice",
+    senderName: options.senderName || title,
+    messageId: options.messageId || "",
+    chatName: options.chatName || title,
+    isGroup: options.isGroup ? "true" : "false",
     priority: options.priority === "high" ? "high" : "normal",
   };
   const ttl = options.ttlSeconds ?? (options.priority === "high" ? 60 : 3600);
