@@ -1183,6 +1183,9 @@ private fun FlopramNativeApp() {
         )
     }
     var sessionRestoreComplete by remember { mutableStateOf(false) }
+    LaunchedEffect(account?.id) {
+        if (account != null) NativeFcmRegistration.sync(context)
+    }
     LaunchedEffect(page, pairGeneration) {
         if (page != "link") return@LaunchedEffect
         pairBusy = true
