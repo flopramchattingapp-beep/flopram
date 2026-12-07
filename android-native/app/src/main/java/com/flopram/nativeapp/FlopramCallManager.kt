@@ -452,8 +452,12 @@ internal object FlopramCallManager {
             val current = _state.value ?: return@post
             val remoteUserId = payload.optString("userId")
                 .takeIf { it.isNotBlank() && it != "null" }
-            // The socket is account-wide. Ignore end events for another peer's call.
+            // The socket is account-wide. Ignore end events for another peer or
+            // an older call with the same peer.
             if (remoteUserId != null && remoteUserId != current.peerId) return@post
+            val eventCallId = payload.optString("callId")
+                .takeIf { it.isNotBlank() && it != "null" }
+            if (eventCallId != null && current.callId.isNotBlank() && eventCallId != current.callId) return@post
             val declined = payload.optBoolean("declined", false)
             val reason = when {
                 declined -> "Call declined"
