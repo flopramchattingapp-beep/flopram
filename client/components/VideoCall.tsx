@@ -318,9 +318,12 @@ export default function VideoCall({
   }, [type, calleeId, chatId, callUser, createPeerConnection, addToast]);
 
   const handleRemoteAnswer = useCallback(async (answer: RTCSessionDescriptionInit) => {
+    // A signalling answer only confirms that SDP negotiation was accepted.
+    // It does not mean ICE has selected a working network path or that audio
+    // is flowing. The peer-connection state handler is the single authority
+    // that moves the UI to "connected".
     if (peerConnection.current) {
       await peerConnection.current.setRemoteDescription(new RTCSessionDescription(answer));
-      setCallStatus("connected");
     }
   }, []);
 
