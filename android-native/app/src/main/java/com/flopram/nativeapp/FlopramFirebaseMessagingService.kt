@@ -45,11 +45,12 @@ class FlopramFirebaseMessagingService : FirebaseMessagingService() {
         val title = data["title"].orEmpty().ifBlank { "Flopram" }
         val body = data["body"].orEmpty().ifBlank { "You have a new message" }
         val sender = JSONObject()
-            .put("username", title)
+            .put("username", data["senderName"] ?: title)
             .put("avatar", data["senderAvatar"] ?: data["icon"] ?: "")
         val payload = JSONObject()
             .put("chatId", chatId)
             .put("chatName", data["chatName"] ?: title)
+            .put("isGroup", data["isGroup"] == "true")
             .put("message", JSONObject().put("id", data["messageId"] ?: "").put("text", body).put("sender", sender))
             .put("priority", data["priority"] ?: "normal")
         FlopramNotifications.showMessage(this, payload)
