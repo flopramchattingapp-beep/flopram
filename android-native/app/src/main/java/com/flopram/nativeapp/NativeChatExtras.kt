@@ -92,7 +92,7 @@ internal data class NativePoll(
 )
 
 internal object ChatExtrasApi {
-    private val client = OkHttpClient.Builder()
+    private val client = NativeNetwork.clientBuilder()
         .connectTimeout(25, TimeUnit.SECONDS)
         .writeTimeout(40, TimeUnit.SECONDS)
         .readTimeout(40, TimeUnit.SECONDS)
