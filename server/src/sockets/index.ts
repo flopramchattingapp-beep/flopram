@@ -122,11 +122,22 @@ export async function deliverMessageNotification(input: MessageNotificationInput
 
   const title = notificationTitle(input);
   const body = input.message?.text || mediaLabel(input.message);
-  void sendPushNotification(input.recipientId, title, body, input.chatId, undefined, {
-    priority: input.isUrgent ? "high" : "normal",
-    type: "message",
-    ttlSeconds: input.isUrgent ? 60 : 60 * 60,
-  });
+  void sendPushNotification(
+    input.recipientId,
+    title,
+    input.isGroup ? `${input.message?.sender?.username || "Someone"}: ${body}` : body,
+    input.chatId,
+    input.message?.sender?.avatar || undefined,
+    {
+      priority: input.isUrgent ? "high" : "normal",
+      type: "message",
+      ttlSeconds: input.isUrgent ? 60 : 60 * 60,
+      senderName: input.message?.sender?.username || "Someone",
+      messageId: input.message?.id || "",
+      chatName: input.chatName || title,
+      isGroup: !!input.isGroup,
+    }
+  );
 }
 const removeOnlineUser = (userId: string, socketId: string) => {
   const s = onlineUsers.get(userId);
