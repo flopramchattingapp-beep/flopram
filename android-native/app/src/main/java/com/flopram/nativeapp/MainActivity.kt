@@ -347,6 +347,9 @@ private class FlopramApi {
             JSONArray(raw.ifBlank { "[]" })
         }
     }
+    suspend fun getPublicCatalog(token: String, userId: String): JSONObject =
+        getJson(token, "catalog/" + Uri.encode(userId), "This business catalogue could not be loaded.")
+
     suspend fun createDirectChat(token: String, peerId: String): String =
         postJson(token, "chats", JSONObject().put("participantId", peerId).put("isGroup", false), "Could not start this chat.")
             .optString("id").takeIf { it.isNotBlank() } ?: throw IllegalStateException("The server did not return a conversation id.")
@@ -2135,6 +2138,7 @@ private fun FlopramNativeApp() {
                             "folder-delete" -> api.deleteFolder(token, payload.optString("id"))
                             "business-search" -> JSONObject().put("businesses", api.searchBusinesses(token, payload.optString("query"), payload.optString("category")))
                             "business-categories" -> JSONObject().put("categories", api.getBusinessCategories(token))
+                            "catalog-public" -> api.getPublicCatalog(token, payload.optString("userId"))
                             "user-personal-channel" -> JSONObject().put("channel", api.getUserPersonalChannel(token, payload.optString("userId")))
                             "security-notifications" -> api.setSecurityNotifications(
                                 token,
