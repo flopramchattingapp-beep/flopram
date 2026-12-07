@@ -780,13 +780,24 @@ export const setupSocket = (httpServer: HttpServer) => {
         const existingCall = data.callId
           ? await prisma.call.findUnique({ where: { id: data.callId } })
           : await prisma.call.findFirst({
-              where: { callerId: data.callerId, calleeId: userId, status: "missed" },
+              where: {
+                callerId: data.callerId,
+                calleeId: userId,
+                chatId: data.chatId,
+                status: "missed",
+              },
               orderBy: { createdAt: "desc" },
             });
-        if (existingCall && existingCall.calleeId === userId) {
-          await prisma.call.update({ where: { id: existingCall.id }, data: { status: "declined" } });
+        if (
+          !existingCall ||
+          existingCall.calleeId !== userId ||
+          existingCall.callerId !== data.callerId ||
+          existingCall.chatId !== data.chatId
+        ) {
+          return;
         }
-        const endedCallId = existingCall?.id || data.callId || "";
+        await prisma.call.update({ where: { id: existingCall.id }, data: { status: "declined" } });
+        const endedCallId = existingCall.id;
 
         const callerSids = onlineUsers.get(data.callerId);
         if (callerSids) {
@@ -831,7 +842,14 @@ export const setupSocket = (httpServer: HttpServer) => {
         endedCallId = callId || "";
         if (callId) {
           const existingCall = await prisma.call.findUnique({ where: { id: callId } });
-          if (existingCall && existingCall.status === "missed") {
+          if (
+            !existingCall ||
+            (existingCall.callerId !== userId && existingCall.calleeId !== userId) ||
+            existingCall.chatId !== data.chatId
+          ) {
+            return;
+          }
+          if (existingCall.status === "missed") {
             // The caller hung up before the callee answered. Keep the record
             // missed, but tell the callee — otherwise a ringing phone simply
             // goes silent with no trace of the call.
