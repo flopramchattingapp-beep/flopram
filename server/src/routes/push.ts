@@ -336,7 +336,8 @@ async function sendFirebaseNotification(
               // Android displaying an uncustomized system notification.
               data,
               android: {
-                priority: options.priority === "high" ? "HIGH" : "NORMAL",
+                // User-visible chat/call alerts should wake Doze-mode devices.
+                priority: options.priority === "high" || options.type === "message" || options.type === "call" ? "HIGH" : "NORMAL",
                 ttl: `${ttl}s`,
                 notification: { channel_id: options.type === "call" ? "flopram_calls" : "flopram_messages" },
               },
