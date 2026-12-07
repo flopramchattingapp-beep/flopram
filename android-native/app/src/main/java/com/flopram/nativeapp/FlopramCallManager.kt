@@ -262,6 +262,7 @@ internal object FlopramCallManager {
                                             JSONObject()
                                                 .put("chatId", current.chatId)
                                                 .put("callerId", current.peerId)
+                                                .put("callId", current.callId)
                                                 .put("signalData", signal)
                                         )
                                     }
@@ -702,6 +703,8 @@ internal object FlopramCallManager {
     private fun handleCallAccepted(payload: JSONObject) {
         val current = _state.value ?: return
         if (current.incoming || !active) return
+        val acceptedCallId = payload.optString("callId")
+        if (acceptedCallId.isNotBlank() && current.callId.isNotBlank() && acceptedCallId != current.callId) return
         val answer = parseSignal(payload.optJSONObject("signalData")) ?: run {
             fail("The call answer was invalid.")
             return
