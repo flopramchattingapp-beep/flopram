@@ -75,6 +75,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <service
+            android:name=".FlopramFirebaseMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <!-- Keeps the messaging socket alive outside the UI and posts native
              notifications. remoteMessaging is the Android 14+ foreground
              service type intended for this; it is also allowed to restart
