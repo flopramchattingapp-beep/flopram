@@ -676,6 +676,11 @@ export const setupSocket = (httpServer: HttpServer) => {
           },
         });
         (socket as any).activeCallId = call.id;
+        socket.emit("call-ringing", {
+          callId: call.id,
+          calleeId: data.calleeId,
+          chatId: data.chatId,
+        });
 
         const calleeSids = onlineUsers.get(data.calleeId);
         if (calleeSids) {
