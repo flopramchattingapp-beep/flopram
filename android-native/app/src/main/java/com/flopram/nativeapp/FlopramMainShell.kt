@@ -156,6 +156,7 @@ internal fun FlopramMainShell(
     LaunchedEffect(Unit) { NativeAppearancePreferences.load(appearanceContext) }
     var tab by remember { mutableStateOf(MainTab.HOME) }
     var previousTab by remember { mutableStateOf(MainTab.HOME) }
+    var showExplore by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var chatFilter by remember { mutableStateOf("All") }
     var newChatRequest by remember { mutableIntStateOf(0) }
@@ -182,15 +183,6 @@ internal fun FlopramMainShell(
         }
         tab = MainTab.YOU
     }
-    val returnHome = {
-        tab = when (tab) {
-            MainTab.YOU -> if (previousTab != MainTab.YOU) previousTab else MainTab.HOME
-            MainTab.FILES, MainTab.PAYMENTS, MainTab.ORDERS, MainTab.FOLDERS -> MainTab.YOU
-            MainTab.UPDATES, MainTab.CHANNELS, MainTab.COMMUNITIES -> MainTab.SPACES
-            else -> MainTab.HOME
-        }
-    }
-
     Column(
         Modifier.fillMaxSize().background(FlopramPalette.background)
     ) {
@@ -198,12 +190,40 @@ internal fun FlopramMainShell(
             FlopramTopBar(
                 account = account,
                 tab = tab,
-                onBack = returnHome,
+                showExplore = showExplore,
+                onExploreChange = { showExplore = it },
                 onOpenSettings = openSettings,
-                onSelect = { destination -> tab = destination }
+                onSelect = { destination ->
+                    if (selectedChannel != null) onCloseChannel()
+                    tab = destination
+                }
             )
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (tab) {
+                if (selectedChannel != null) {
+                    Column(Modifier.fillMaxSize()) {
+                        TextButton(
+                            onClick = onCloseChannel,
+                            modifier = Modifier.padding(start = 14.dp, top = 2.dp)
+                        ) {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Updates · Channels")
+                        }
+                        ChannelDetailScreen(
+                            channel = selectedChannel,
+                            messages = channelMessages,
+                            loading = channelMessagesLoading,
+                            draft = channelDraft,
+                            error = channelError,
+                            onDraft = onChannelDraft,
+                            onSend = onSendChannelMessage,
+                            onToggleFollow = onToggleChannelFollow,
+                            onSaveChannel = onSaveChannel,
+                            onDeleteChannel = onDeleteChannel,
+                            onAttach = onSendChannelAttachment
+                        )
+                    }
+                } else when (tab) {
                     MainTab.HOME -> HomeScreen(
                         account = account,
                         chats = chats,
@@ -248,7 +268,7 @@ internal fun FlopramMainShell(
                         onCreateGroupChat = onCreateGroupChat,
                         newChatRequest = newChatRequest
                     )
-                    MainTab.UPDATES -> UpdatesScreen(
+                    MainTab.UPDATES, MainTab.CHANNELS -> UpdatesScreen(
                         account = account,
                         groups = statusGroups,
                         groupFeeds = groupStatusGroups,
@@ -263,44 +283,20 @@ internal fun FlopramMainShell(
                         onLikeStatus = onLikeStatus,
                         onDeleteStatus = onDeleteStatus,
                         onDeleteGroupStatus = onDeleteGroupStatus,
-                        onReplyToStatus = onReplyToStatus
+                        onReplyToStatus = onReplyToStatus,
+                        initialSection = if (tab == MainTab.CHANNELS) "channels" else "recent",
+                        myChannels = myChannels,
+                        discoverChannels = discoverChannels,
+                        channelsLoading = channelsLoading,
+                        channelsError = channelsError,
+                        onRefreshChannels = onRefreshChannels,
+                        onOpenChannel = { channel ->
+                            tab = MainTab.CHANNELS
+                            onOpenChannel(channel)
+                        },
+                        onToggleChannelFollow = onToggleChannelFollow,
+                        onSaveChannel = onSaveChannel
                     )
-                    MainTab.CHANNELS -> if (selectedChannel != null) {
-                        Column(Modifier.fillMaxSize()) {
-                            TextButton(
-                                onClick = onCloseChannel,
-                                modifier = Modifier.padding(start = 14.dp, top = 2.dp)
-                            ) {
-                                Icon(Icons.Filled.ArrowBack, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("Channels")
-                            }
-                            ChannelDetailScreen(
-                                channel = selectedChannel,
-                                messages = channelMessages,
-                                loading = channelMessagesLoading,
-                                draft = channelDraft,
-                                error = channelError,
-                                onDraft = onChannelDraft,
-                                onSend = onSendChannelMessage,
-                                onToggleFollow = onToggleChannelFollow,
-                                onSaveChannel = onSaveChannel,
-                                onDeleteChannel = onDeleteChannel,
-                                onAttach = onSendChannelAttachment
-                            )
-                        }
-                    } else {
-                        ChannelsScreen(
-                            myChannels = myChannels,
-                            discoverChannels = discoverChannels,
-                            loading = channelsLoading,
-                            error = channelsError,
-                            onRefresh = onRefreshChannels,
-                            onOpenChannel = onOpenChannel,
-                            onToggleFollow = onToggleChannelFollow,
-                            onSaveChannel = onSaveChannel
-                        )
-                    }
                     MainTab.CALLS -> CallsScreen(callHistory, contacts, callsLoadError, onStartCall)
                     MainTab.COMMUNITIES -> CommunitiesScreen(
                         accountId = account.id,
@@ -355,7 +351,13 @@ internal fun FlopramMainShell(
                 unreadMessages = chats.sumOf { it.unreadCount },
                 hasUnviewedStatus = statusGroups.any { !it.isMine && !it.allViewed },
                 missedCalls = callHistory.count { !it.outgoing && it.status.equals("missed", true) },
+                exploreActive = showExplore,
+                onExplore = {
+                    if (selectedChannel != null) onCloseChannel()
+                    showExplore = true
+                },
                 onSelect = { destination ->
+                    if (selectedChannel != null) onCloseChannel()
                     if (destination == MainTab.YOU) openSettings() else tab = destination
                 }
             )
@@ -2628,12 +2630,22 @@ private fun UpdatesScreen(
     onLikeStatus: (String) -> Unit,
     onDeleteStatus: (String) -> Unit,
     onDeleteGroupStatus: (String) -> Unit,
-    onReplyToStatus: (String, String, String) -> Unit
+    onReplyToStatus: (String, String, String) -> Unit,
+    initialSection: String = "recent",
+    myChannels: List<NativeChannel>,
+    discoverChannels: List<NativeChannel>,
+    channelsLoading: Boolean,
+    channelsError: String?,
+    onRefreshChannels: () -> Unit,
+    onOpenChannel: (NativeChannel) -> Unit,
+    onToggleChannelFollow: (NativeChannel) -> Unit,
+    onSaveChannel: suspend (String?, String, String, Uri?) -> Unit
 ) {
     val mine = groups.firstOrNull { it.isMine }
     val others = groups.filterNot { it.isMine }
-    var section by remember { mutableStateOf("recent") }
+    var section by remember(initialSection) { mutableStateOf(initialSection) }
     var showComposer by remember { mutableStateOf(false) }
+    var channelCreateRequest by remember { mutableIntStateOf(0) }
     var viewerUserId by remember { mutableStateOf<String?>(null) }
     var viewerGroupChatId by remember { mutableStateOf<String?>(null) }
     var viewerIndex by remember { mutableStateOf(0) }
@@ -2645,17 +2657,31 @@ private fun UpdatesScreen(
         ) {
             Column(Modifier.weight(1f)) {
                 Text("Updates", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-                Text("Status from your contacts, gone in 24 hours", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                Text(
+                    when (section) {
+                        "groups" -> "Status posted inside your groups"
+                        "channels" -> "Follow creators and public updates"
+                        else -> "Status from your contacts, gone in 24 hours"
+                    },
+                    color = FlopramPalette.textSecondary,
+                    fontSize = 13.sp
+                )
             }
-            IconButton(onClick = { showComposer = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "Add status", tint = FlopramPalette.textPrimary)
+            IconButton(onClick = {
+                if (section == "channels") channelCreateRequest++ else showComposer = true
+            }) {
+                Icon(
+                    Icons.Filled.Add,
+                    contentDescription = if (section == "channels") "Create channel" else "Add status",
+                    tint = FlopramPalette.textPrimary
+                )
             }
         }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("recent" to "Recent", "groups" to "Groups").forEach { (key, label) ->
+            listOf("recent" to "Recent", "groups" to "Groups", "channels" to "Channels").forEach { (key, label) ->
                 val selected = section == key
                 Box(
                     Modifier.clip(FlopramPillShape)
@@ -2672,14 +2698,21 @@ private fun UpdatesScreen(
                 }
             }
         }
-        if ((section == "recent" && loading) || (section == "groups" && groupLoading)) {
+        if ((section == "recent" && loading) ||
+            (section == "groups" && groupLoading) ||
+            (section == "channels" && channelsLoading)
+        ) {
             LinearProgressIndicator(
                 modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 6.dp),
                 color = FlopramPalette.accent,
                 trackColor = FlopramPalette.surface
             )
         }
-        val activeError = if (section == "groups") groupError else error
+        val activeError = when (section) {
+            "groups" -> groupError
+            "channels" -> channelsError
+            else -> error
+        }
         activeError?.let {
             Text(
                 it,
@@ -2688,6 +2721,21 @@ private fun UpdatesScreen(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
             )
         }
+        if (section == "channels") {
+            ChannelsScreen(
+                myChannels = myChannels,
+                discoverChannels = discoverChannels,
+                loading = channelsLoading,
+                error = channelsError,
+                onRefresh = onRefreshChannels,
+                onOpenChannel = onOpenChannel,
+                onToggleFollow = onToggleChannelFollow,
+                onSaveChannel = onSaveChannel,
+                embedded = true,
+                createRequest = channelCreateRequest,
+                modifier = Modifier.weight(1f)
+            )
+        } else {
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp),
@@ -2892,6 +2940,7 @@ private fun UpdatesScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -3503,11 +3552,15 @@ private fun ChannelsScreen(
     onRefresh: () -> Unit,
     onOpenChannel: (NativeChannel) -> Unit,
     onToggleFollow: (NativeChannel) -> Unit,
-    onSaveChannel: suspend (String?, String, String, Uri?) -> Unit
+    onSaveChannel: suspend (String?, String, String, Uri?) -> Unit,
+    embedded: Boolean = false,
+    createRequest: Int = 0,
+    modifier: Modifier = Modifier
 ) {
     var selected by remember { mutableStateOf("Following") }
     var query by remember { mutableStateOf("") }
     var showCreate by remember { mutableStateOf(false) }
+    LaunchedEffect(createRequest) { if (createRequest > 0) showCreate = true }
     val source = if (selected == "Following") myChannels else discoverChannels
     val visible = remember(source, query) {
         val normalized = query.trim()
@@ -3518,20 +3571,22 @@ private fun ChannelsScreen(
                 it.creatorName.contains(normalized, true)
         }
     }
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Channels", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-                Text("Follow creators and public updates", color = FlopramPalette.textSecondary, fontSize = 13.sp)
-            }
-            IconButton(
-                onClick = { showCreate = true },
-                modifier = Modifier.size(40.dp).clip(CircleShape).background(FlopramPalette.primary)
+    Column(modifier.fillMaxSize()) {
+        if (!embedded) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.Add, contentDescription = "Create channel", tint = Color.White)
+                Column(Modifier.weight(1f)) {
+                    Text("Channels", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Follow creators and public updates", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                }
+                IconButton(
+                    onClick = { showCreate = true },
+                    modifier = Modifier.size(40.dp).clip(CircleShape).background(FlopramPalette.primary)
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = "Create channel", tint = Color.White)
+                }
             }
         }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
@@ -7429,12 +7484,15 @@ private fun BottomNavigationBar(
     unreadMessages: Int,
     hasUnviewedStatus: Boolean,
     missedCalls: Int,
+    exploreActive: Boolean,
+    onExplore: () -> Unit,
     onSelect: (MainTab) -> Unit
 ) {
-    // Mirrors the web Flopram FloatingDock exactly: Chats, Updates, Channels,
-    // Calls, Communities, AI and You. Home is reached from the brand logo in
-    // the header, just like the web shell.
+    // Mirrors the web Flopram dock: Chats, Updates, Calls, Communities, AI,
+    // Explore and You. Channels now live inside Updates, and Home is reached
+    // from the brand logo in the header.
     val selectedTab = when (tab) {
+        MainTab.CHANNELS -> MainTab.UPDATES
         MainTab.SPACES -> MainTab.COMMUNITIES
         MainTab.FILES, MainTab.PAYMENTS, MainTab.ORDERS, MainTab.FOLDERS, MainTab.GHOST -> MainTab.YOU
         else -> tab
@@ -7442,11 +7500,9 @@ private fun BottomNavigationBar(
     val destinations = listOf(
         Triple(MainTab.CHATS, "Chats", Icons.Filled.ChatBubble),
         Triple(MainTab.UPDATES, "Updates", Icons.Filled.Circle),
-        Triple(MainTab.CHANNELS, "Channels", Icons.Filled.Campaign),
         Triple(MainTab.CALLS, "Calls", Icons.Filled.Call),
         Triple(MainTab.COMMUNITIES, "Communities", Icons.Filled.Groups),
-        Triple(MainTab.AI, "AI", Icons.Filled.AutoAwesome),
-        Triple(MainTab.YOU, "You", Icons.Filled.Person)
+        Triple(MainTab.AI, "AI", Icons.Filled.AutoAwesome)
     )
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
@@ -7459,62 +7515,90 @@ private fun BottomNavigationBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         destinations.forEach { (destination, label, icon) ->
-            val selected = selectedTab == destination
-            val badge = when (destination) {
-                MainTab.CHATS -> unreadMessages.takeIf { it > 0 }?.let { if (it > 99) "99+" else it.toString() }
-                MainTab.CALLS -> missedCalls.takeIf { it > 0 }?.let { if (it > 9) "9+" else it.toString() }
-                else -> null
-            }
-            val dot = destination == MainTab.UPDATES && hasUnviewedStatus
-            Column(
-                Modifier.width(50.dp).clip(RoundedCornerShape(16.dp))
-                    .clickable { onSelect(destination) }
-                    .padding(vertical = 4.dp, horizontal = 1.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(contentAlignment = Alignment.TopEnd) {
-                    Icon(
-                        icon,
-                        contentDescription = label,
-                        tint = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
-                        modifier = Modifier.size(23.dp)
-                    )
-                    if (badge != null) {
-                        Text(
-                            badge,
-                            color = Color(0xFF020409),
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.offset(x = 9.dp, y = (-6).dp)
-                                .clip(CircleShape)
-                                .background(FlopramPalette.primary)
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
-                        )
-                    } else if (dot) {
-                        Box(
-                            Modifier.offset(x = 3.dp, y = (-2).dp).size(8.dp).clip(CircleShape)
-                                .background(FlopramPalette.success)
-                                .border(1.5.dp, Color(0xF20A0A0C), CircleShape)
-                        )
-                    }
-                }
-                Spacer(Modifier.height(3.dp))
+            DockItem(
+                label = label,
+                icon = icon,
+                selected = selectedTab == destination,
+                badge = when (destination) {
+                    MainTab.CHATS -> unreadMessages.takeIf { it > 0 }?.let { if (it > 99) "99+" else it.toString() }
+                    MainTab.CALLS -> missedCalls.takeIf { it > 0 }?.let { if (it > 9) "9+" else it.toString() }
+                    else -> null
+                },
+                dot = destination == MainTab.UPDATES && hasUnviewedStatus,
+                onClick = { onSelect(destination) }
+            )
+        }
+        DockItem(
+            label = "Explore",
+            icon = Icons.Filled.GridView,
+            selected = exploreActive,
+            onClick = onExplore
+        )
+        DockItem(
+            label = "You",
+            icon = Icons.Filled.Person,
+            selected = selectedTab == MainTab.YOU,
+            onClick = { onSelect(MainTab.YOU) }
+        )
+    }
+}
+
+@Composable
+private fun DockItem(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    badge: String? = null,
+    dot: Boolean = false,
+    onClick: () -> Unit
+) {
+    Column(
+        Modifier.width(50.dp).clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp, horizontal = 1.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(contentAlignment = Alignment.TopEnd) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
+                modifier = Modifier.size(23.dp)
+            )
+            if (badge != null) {
                 Text(
-                    label,
-                    color = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
-                    fontSize = 9.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false
+                    badge,
+                    color = Color(0xFF020409),
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.offset(x = 9.dp, y = (-6).dp)
+                        .clip(CircleShape)
+                        .background(FlopramPalette.primary)
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
                 )
-                Spacer(Modifier.height(2.dp))
+            } else if (dot) {
                 Box(
-                    Modifier.width(if (selected) 12.dp else 0.dp)
-                        .height(3.dp).clip(CircleShape)
-                        .background(if (selected) FlopramPalette.primary else Color.Transparent)
+                    Modifier.offset(x = 3.dp, y = (-2).dp).size(8.dp).clip(CircleShape)
+                        .background(FlopramPalette.success)
+                        .border(1.5.dp, Color(0xF20A0A0C), CircleShape)
                 )
             }
         }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            label,
+            color = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
+            fontSize = 9.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
+        )
+        Spacer(Modifier.height(2.dp))
+        Box(
+            Modifier.width(if (selected) 12.dp else 0.dp)
+                .height(3.dp).clip(CircleShape)
+                .background(if (selected) FlopramPalette.primary else Color.Transparent)
+        )
     }
 }
 
@@ -7522,11 +7606,11 @@ private fun BottomNavigationBar(
 private fun FlopramTopBar(
     account: Account,
     tab: MainTab,
-    onBack: () -> Unit,
+    showExplore: Boolean,
+    onExploreChange: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     onSelect: (MainTab) -> Unit
 ) {
-    var showExplore by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 18.dp, top = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -7541,22 +7625,18 @@ private fun FlopramTopBar(
         Spacer(Modifier.width(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.clickable { onSelect(MainTab.HOME) }) {
             Text("F L O P R A M", color = FlopramPalette.textSecondary, fontSize = 9.sp, letterSpacing = 2.2.sp)
-            Text(tab.title, color = FlopramPalette.textPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (tab == MainTab.CHANNELS) "Updates" else tab.title,
+                color = FlopramPalette.textPrimary,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         Spacer(Modifier.weight(1f))
         IconButton(onClick = { onSelect(MainTab.CHATS) }, modifier = Modifier.size(44.dp)) {
             Icon(Icons.Outlined.Search, contentDescription = "Search chats", tint = FlopramPalette.textSecondary, modifier = Modifier.size(24.dp))
-        }
-        Spacer(Modifier.width(4.dp))
-        Box {
-            IconButton(
-                onClick = { showExplore = true },
-                modifier = Modifier.size(44.dp).clip(CircleShape)
-                    .background(FlopramPalette.elevatedSurface)
-                    .border(1.dp, FlopramPalette.divider, CircleShape)
-            ) {
-                Icon(Icons.Filled.GridView, contentDescription = "Explore Flopram", tint = FlopramPalette.textPrimary, modifier = Modifier.size(23.dp))
-            }
         }
         Spacer(Modifier.width(8.dp))
         Box(
@@ -7583,58 +7663,58 @@ private fun FlopramTopBar(
         FlopramSheet(
             title = "Explore",
             subtitle = "Every Flopram destination, one tap away.",
-            onDismissRequest = { showExplore = false }
+            onDismissRequest = { onExploreChange(false) }
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExploreSheetTile(Modifier.weight(1f), "Home", Icons.Filled.Home, FlopramPalette.primary) {
-                    showExplore = false; onSelect(MainTab.HOME)
+                    onExploreChange(false); onSelect(MainTab.HOME)
                 }
                 ExploreSheetTile(Modifier.weight(1f), "Chats", Icons.Filled.ChatBubble, FlopramPalette.primary) {
-                    showExplore = false; onSelect(MainTab.CHATS)
+                    onExploreChange(false); onSelect(MainTab.CHATS)
                 }
                 ExploreSheetTile(Modifier.weight(1f), "Updates", Icons.Filled.Circle, FlopramPalette.cyan) {
-                    showExplore = false; onSelect(MainTab.UPDATES)
+                    onExploreChange(false); onSelect(MainTab.UPDATES)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExploreSheetTile(Modifier.weight(1f), "Channels", Icons.Filled.Campaign, FlopramPalette.violet) {
-                    showExplore = false; onSelect(MainTab.CHANNELS)
+                    onExploreChange(false); onSelect(MainTab.CHANNELS)
                 }
                 ExploreSheetTile(Modifier.weight(1f), "Calls", Icons.Filled.Call, FlopramPalette.success) {
-                    showExplore = false; onSelect(MainTab.CALLS)
+                    onExploreChange(false); onSelect(MainTab.CALLS)
                 }
                 ExploreSheetTile(Modifier.weight(1f), "Communities", Icons.Filled.Groups, FlopramPalette.cyan) {
-                    showExplore = false; onSelect(MainTab.COMMUNITIES)
+                    onExploreChange(false); onSelect(MainTab.COMMUNITIES)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExploreSheetTile(Modifier.weight(1f), "AI", Icons.Filled.AutoAwesome, FlopramPalette.violet) {
-                    showExplore = false; onSelect(MainTab.AI)
+                    onExploreChange(false); onSelect(MainTab.AI)
                 }
                 ExploreSheetTile(Modifier.weight(1f), "Saved", Icons.Filled.Bookmark, FlopramPalette.warning) {
-                    showExplore = false; onSelect(MainTab.SAVED)
+                    onExploreChange(false); onSelect(MainTab.SAVED)
                 }
                 ExploreSheetTile(Modifier.weight(1f), "Files", Icons.Filled.FolderOpen, FlopramPalette.cyan) {
-                    showExplore = false; onSelect(MainTab.FILES)
+                    onExploreChange(false); onSelect(MainTab.FILES)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExploreSheetTile(Modifier.weight(1f), "Payments", Icons.Filled.Wallet, FlopramPalette.success) {
-                    showExplore = false; onSelect(MainTab.PAYMENTS)
+                    onExploreChange(false); onSelect(MainTab.PAYMENTS)
                 }
                 ExploreSheetTile(Modifier.weight(1f), "Orders", Icons.Filled.ReceiptLong, FlopramPalette.primary) {
-                    showExplore = false; onSelect(MainTab.ORDERS)
+                    onExploreChange(false); onSelect(MainTab.ORDERS)
                 }
                 ExploreSheetTile(Modifier.weight(1f), "Folders", Icons.Filled.Folder, FlopramPalette.warning) {
-                    showExplore = false; onSelect(MainTab.FOLDERS)
+                    onExploreChange(false); onSelect(MainTab.FOLDERS)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExploreSheetTile(Modifier.weight(1f), "Ghost", Icons.Filled.VisibilityOff, FlopramPalette.textSecondary) {
-                    showExplore = false; onSelect(MainTab.GHOST)
+                    onExploreChange(false); onSelect(MainTab.GHOST)
                 }
                 ExploreSheetTile(Modifier.weight(1f), "Settings", Icons.Filled.Settings, FlopramPalette.textSecondary) {
-                    showExplore = false; onOpenSettings()
+                    onExploreChange(false); onOpenSettings()
                 }
                 Spacer(Modifier.weight(1f))
             }
