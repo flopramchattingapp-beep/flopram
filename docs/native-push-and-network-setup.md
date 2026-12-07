@@ -11,7 +11,7 @@ Before native push delivery can work in production:
 3. Generate a JSON key for that service account.
 4. In the backend hosting dashboard, add the entire JSON document as a protected secret named `FIREBASE_SERVICE_ACCOUNT_JSON`.
 5. Never commit that JSON key to Git, include it in the APK, or paste it into chat.
-6. Deploy the backend migration with `npx prisma migrate deploy` before running the server version that uses the `PushDevice` table.
+6. Deploy the backend schema before running the server version that uses the `PushDevice` table. The repository's Render build command runs `npx prisma db push`; if deploying outside that blueprint, apply the Prisma schema using your normal database migration procedure.
 
 The backend derives short-lived OAuth access tokens from this service-account secret. No long-lived server key is placed in the Android app. If the secret is absent, browser Web Push continues to work, but native FCM delivery is skipped and logged.
 
