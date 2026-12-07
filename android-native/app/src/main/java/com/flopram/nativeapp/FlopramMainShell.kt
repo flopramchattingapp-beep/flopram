@@ -3024,8 +3024,14 @@ private fun UpdatesScreen(
     if (activeViewer != null) {
         StatusViewerDialog(
             group = activeViewer,
+            allUserGroups = others,
             startIndex = viewerIndex,
             currentUserId = account.id,
+            onNavigateUserStatus = { userId, startAt ->
+                viewerUserId = userId
+                viewerGroupChatId = null
+                viewerIndex = startAt
+            },
             onClose = {
                 viewerUserId = null
                 viewerGroupChatId = null
@@ -3176,8 +3182,10 @@ private fun StatusComposerDialog(
 @Composable
 private fun StatusViewerDialog(
     group: NativeStatusGroup,
+    allUserGroups: List<NativeStatusGroup>,
     startIndex: Int,
     currentUserId: String,
+    onNavigateUserStatus: (String, Int) -> Unit,
     onClose: () -> Unit,
     onViewStatus: (String) -> Unit,
     onLikeStatus: (String) -> Unit,
@@ -3265,9 +3273,26 @@ private fun StatusViewerDialog(
                             horizontalDistance += dragAmount
                         },
                         onDragEnd = {
-                            when {
-                                horizontalDistance < -72f && safeIndex < group.statuses.lastIndex -> index = safeIndex + 1
-                                horizontalDistance > 72f && safeIndex > 0 -> index = safeIndex - 1
+                            if (kotlin.math.abs(horizontalDistance) > 72f) {
+                                if (!isGroupFeed) {
+                                    val userIndex = allUserGroups.indexOfFirst { it.userId == group.userId }
+                                    when {
+                                        horizontalDistance < 0f && safeIndex < group.statuses.lastIndex -> index = safeIndex + 1
+                                        horizontalDistance < 0f && userIndex >= 0 && userIndex < allUserGroups.lastIndex -> {
+                                            onNavigateUserStatus(allUserGroups[userIndex + 1].userId, 0)
+                                        }
+                                        horizontalDistance > 0f && safeIndex > 0 -> index = safeIndex - 1
+                                        horizontalDistance > 0f && userIndex > 0 -> {
+                                            val previous = allUserGroups[userIndex - 1]
+                                            onNavigateUserStatus(previous.userId, previous.statuses.lastIndex.coerceAtLeast(0))
+                                        }
+                                    }
+                                } else {
+                                    when {
+                                        horizontalDistance < 0f && safeIndex < group.statuses.lastIndex -> index = safeIndex + 1
+                                        horizontalDistance > 0f && safeIndex > 0 -> index = safeIndex - 1
+                                    }
+                                }
                             }
                             horizontalDistance = 0f
                         }
