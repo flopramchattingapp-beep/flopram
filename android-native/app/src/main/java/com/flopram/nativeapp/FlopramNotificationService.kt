@@ -127,7 +127,10 @@ class FlopramNotificationService : Service() {
             return
         }
 
+        val socketHttpClient = NativeNetwork.clientBuilder().build()
         val options = IO.Options().apply {
+            callFactory = socketHttpClient
+            webSocketFactory = socketHttpClient
             reconnection = false
             timeout = 20_000
             auth = mapOf(
