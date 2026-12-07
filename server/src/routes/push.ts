@@ -302,8 +302,11 @@ async function sendFirebaseNotification(
     body,
     type: options.type || "message",
     icon: icon || "",
+    senderAvatar: icon || "",
+    chatName: title,
     chatId: chatId || "",
     callId: options.callId || "",
+    priority: options.priority === "high" ? "high" : "normal",
   };
   const ttl = options.ttlSeconds ?? (options.priority === "high" ? 60 : 3600);
   for (const device of devices) {
@@ -319,7 +322,9 @@ async function sendFirebaseNotification(
           body: JSON.stringify({
             message: {
               token: device.token,
-              notification: { title, body },
+              // Data-only delivery lets the native service build a notification
+              // with Flopram's deep-link routing and sender avatar instead of
+              // Android displaying an uncustomized system notification.
               data,
               android: {
                 priority: options.priority === "high" ? "HIGH" : "NORMAL",
