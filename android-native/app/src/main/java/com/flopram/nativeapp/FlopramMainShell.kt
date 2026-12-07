@@ -2243,7 +2243,12 @@ private fun ChatsScreen(
                 if (settledChats.isNotEmpty()) {
                     item { FlopramSectionLabel(if (activeChats.isEmpty()) "Recent" else "Earlier", Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) }
                     items(settledChats, key = { it.id }) { chat ->
-                        ChatListRow(chat, onClick = { onOpenChat(chat) }, onLongClick = { actionChat = chat; actionError = null })
+                        ChatListRow(
+                            chat,
+                            hasStatus = statusGroups.any { !it.isMine && it.userId == chat.peerId && it.statuses.isNotEmpty() },
+                            onClick = { onOpenChat(chat) },
+                            onLongClick = { actionChat = chat; actionError = null }
+                        )
                     }
                 }
             }
