@@ -497,7 +497,10 @@ internal object FlopramCallManager {
         if (socketConnecting) return
         socketConnecting = true
 
+        val socketHttpClient = NativeNetwork.clientBuilder().build()
         val options = IO.Options().apply {
+            callFactory = socketHttpClient
+            webSocketFactory = socketHttpClient
             reconnection = true
             reconnectionDelay = 1_000
             reconnectionDelayMax = 5_000
