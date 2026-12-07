@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -3134,7 +3136,26 @@ private fun StatusViewerDialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        Box(Modifier.fillMaxSize().background(statusBackgroundColor(status.backgroundColor))) {
+        Box(
+            Modifier.fillMaxSize()
+                .background(statusBackgroundColor(status.backgroundColor))
+                .pointerInput(safeIndex) {
+                    var horizontalDistance = 0f
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            horizontalDistance += dragAmount
+                        },
+                        onDragEnd = {
+                            when {
+                                horizontalDistance < -72f && safeIndex < group.statuses.lastIndex -> index = safeIndex + 1
+                                horizontalDistance > 72f && safeIndex > 0 -> index = safeIndex - 1
+                            }
+                            horizontalDistance = 0f
+                        }
+                    )
+                }
+        ) {
             val mediaUrl = status.mediaUrl
             if (mediaUrl != null) {
                 if (status.mediaType == "video") {
