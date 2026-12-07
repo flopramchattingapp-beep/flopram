@@ -691,18 +691,25 @@ export const setupSocket = (httpServer: HttpServer) => {
             })
           );
         } else {
-          socket.emit("call-unavailable", { calleeId: data.calleeId, chatId: data.chatId, callId: call.id });
-          // Nobody is connected to receive the WebRTC signalling, so the call
-          // can only be recorded as missed. Tell the callee rather than
-          // silently dropping it. This is a missed-call alert, not an
-          // "answer this now" notification.
+          // Wake the callee with the original offer so Android can show a real
+          // incoming-call notification and accept it even when its socket
+          // process is not running. The caller remains in the normal ring
+          // window; it is not incorrectly told the user is unavailable.
           void sendPushNotification(
             data.calleeId,
-            `Missed call from ${callerUser?.username || "someone"}`,
-            data.type === "video" ? "Missed video call" : "Missed voice call",
+            `Incoming call from ${callerUser?.username || "someone"}`,
+            data.type === "video" ? "Incoming video call" : "Incoming voice call",
             data.chatId,
             callerUser?.avatar || undefined,
-            { type: "call", priority: "high", ttlSeconds: 3600, callId: call.id }
+            {
+              type: "incoming_call",
+              priority: "high",
+              ttlSeconds: 45,
+              callId: call.id,
+              callerId: userId,
+              callerName: callerUser?.username || "Someone",
+              signalData: data.signalData,
+            }
           );
         }
       } catch (err) {
