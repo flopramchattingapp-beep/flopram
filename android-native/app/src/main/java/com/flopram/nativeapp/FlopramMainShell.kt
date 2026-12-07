@@ -2751,19 +2751,7 @@ private fun UpdatesScreen(
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Updates", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-                Text("Status from your contacts, gone in 24 hours", color = FlopramPalette.textSecondary, fontSize = 13.sp)
-            }
-            IconButton(onClick = { showComposer = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "Add status", tint = FlopramPalette.textPrimary)
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf("recent" to "Recent", "groups" to "Groups").forEach { (key, label) ->
