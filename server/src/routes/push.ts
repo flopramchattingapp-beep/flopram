@@ -307,7 +307,6 @@ async function sendFirebaseNotification(
     type: options.type || "message",
     icon: icon || "",
     senderAvatar: icon || "",
-    chatName: title,
     chatId: chatId || "",
     callId: options.callId || "",
     callType: body.toLowerCase().includes("video") ? "video" : "voice",
