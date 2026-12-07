@@ -230,6 +230,8 @@ internal fun FlopramMainShell(
                             "updates" -> MainTab.UPDATES
                             "channels" -> MainTab.CHANNELS
                             "communities" -> MainTab.COMMUNITIES
+                            "ai" -> MainTab.AI
+                            "businesses" -> MainTab.BUSINESSES
                             else -> MainTab.SPACES
                         }
                     })
@@ -350,9 +352,16 @@ internal fun FlopramMainShell(
                     )
                 }
             }
-            BottomNavigationBar(tab = tab, onSelect = { destination ->
-                if (destination == MainTab.YOU) openSettings() else tab = destination
-            })
+            BottomNavigationBar(
+                tab = tab,
+                account = account,
+                chats = chats,
+                statusGroups = statusGroups,
+                callHistory = callHistory,
+                onSelect = { destination ->
+                    if (destination == MainTab.YOU) openSettings() else tab = destination
+                }
+            )
         } else {
             ConversationScreen(
                 account = account,
@@ -2518,11 +2527,13 @@ private fun SpacesScreen(onSelect: (String) -> Unit) {
         Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Spaces", color = FlopramPalette.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Explore the places and communities you follow.", color = FlopramPalette.textSecondary, fontSize = 14.sp)
+        Text("Explore", color = FlopramPalette.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("Discover what is happening across Flopram.", color = FlopramPalette.textSecondary, fontSize = 13.sp)
         SpaceEntry("Updates", "Status from people you follow", Icons.Filled.Circle) { onSelect("updates") }
         SpaceEntry("Channels", "Follow creators and discover posts", Icons.Filled.ViewColumn) { onSelect("channels") }
         SpaceEntry("Communities", "Groups built around shared interests", Icons.Filled.Groups) { onSelect("communities") }
+        SpaceEntry("AI tools", "Smart assistance, writing and translation", Icons.Filled.AutoAwesome) { onSelect("ai") }
+        SpaceEntry("Business discovery", "Explore businesses and their catalogues", Icons.Filled.Storefront) { onSelect("businesses") }
     }
 }
 
@@ -7429,63 +7440,105 @@ private fun chatTimestamp(value: String): String {
 }
 
 @Composable
-private fun BottomNavigationBar(tab: MainTab, onSelect: (MainTab) -> Unit) {
+private fun BottomNavigationBar(
+    tab: MainTab,
+    account: Account,
+    chats: List<NativeChat>,
+    statusGroups: List<NativeStatusGroup>,
+    callHistory: List<NativeCallRecord>,
+    onSelect: (MainTab) -> Unit
+) {
+    val unreadChats = chats.sumOf { it.unreadCount }.coerceAtLeast(0)
+    val unreadGroupChats = chats.filter { it.isGroup }.sumOf { it.unreadCount }.coerceAtLeast(0)
+    val unseenStatuses = statusGroups.filter { !it.isMine && !it.allViewed }.size
+    val missedCalls = callHistory.count { !it.outgoing && it.status.equals("missed", true) }
     val selectedTab = when (tab) {
-        MainTab.UPDATES, MainTab.CHANNELS, MainTab.COMMUNITIES -> MainTab.SPACES
-        MainTab.CALLS, MainTab.AI, MainTab.BUSINESSES -> MainTab.HOME
-        MainTab.GHOST, MainTab.FILES, MainTab.PAYMENTS, MainTab.ORDERS, MainTab.FOLDERS -> MainTab.YOU
+        MainTab.HOME -> MainTab.HOME
+        MainTab.UPDATES, MainTab.CHANNELS -> MainTab.UPDATES
+        MainTab.COMMUNITIES -> MainTab.COMMUNITIES
+        MainTab.CALLS -> MainTab.CALLS
+        MainTab.AI, MainTab.BUSINESSES, MainTab.SAVED, MainTab.FILES,
+        MainTab.PAYMENTS, MainTab.ORDERS, MainTab.FOLDERS, MainTab.GHOST -> MainTab.SPACES
         else -> tab
     }
+    val destinations = listOf(
+        MainTab.CHATS, MainTab.UPDATES, MainTab.CALLS,
+        MainTab.COMMUNITIES, MainTab.SPACES, MainTab.YOU
+    )
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(26.dp))
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(24.dp))
             .background(Color(0xF20A0A0C))
-            .border(1.dp, FlopramPalette.divider, RoundedCornerShape(26.dp))
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+            .border(1.dp, FlopramPalette.divider, RoundedCornerShape(24.dp))
+            .padding(horizontal = 3.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        listOf(MainTab.HOME, MainTab.CHATS, MainTab.SPACES, MainTab.YOU).forEach { destination ->
+        destinations.forEach { destination ->
             val selected = selectedTab == destination
             val label = when (destination) {
-                MainTab.HOME -> "Home"
                 MainTab.CHATS -> "Chats"
-                MainTab.SPACES -> "Spaces"
+                MainTab.UPDATES -> "Updates"
+                MainTab.CALLS -> "Calls"
+                MainTab.COMMUNITIES -> "Communities"
+                MainTab.SPACES -> "Explore"
                 else -> "You"
             }
-            val icon = when (destination) {
-                MainTab.HOME -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
-                MainTab.CHATS -> if (selected) Icons.Filled.ChatBubble else Icons.Outlined.ChatBubbleOutline
-                MainTab.SPACES -> Icons.Filled.GridView
-                else -> if (selected) Icons.Filled.Person else Icons.Outlined.PersonOutline
+            val count = when (destination) {
+                MainTab.CHATS -> unreadChats
+                MainTab.UPDATES -> unseenStatuses
+                MainTab.CALLS -> missedCalls
+                MainTab.COMMUNITIES -> unreadGroupChats
+                else -> 0
             }
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
                     .clickable { onSelect(destination) }
-                    .padding(vertical = 4.dp, horizontal = 1.dp),
+                    .padding(vertical = 3.dp, horizontal = 1.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(
-                    icon,
-                    contentDescription = label,
-                    tint = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    label,
-                    color = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
-                    fontSize = 10.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    softWrap = false
-                )
+                Box(Modifier.height(27.dp), contentAlignment = Alignment.Center) {
+                    if (destination == MainTab.YOU && !account.avatar.isNullOrBlank()) {
+                        AsyncImage(
+                            model = absoluteMediaUrl(account.avatar),
+                            contentDescription = "Your profile",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(25.dp).clip(CircleShape)
+                                .border(if (selected) 2.dp else 1.dp, if (selected) FlopramPalette.primary else FlopramPalette.divider, CircleShape)
+                        )
+                    } else {
+                        val icon = when (destination) {
+                            MainTab.CHATS -> if (selected) Icons.Filled.ChatBubble else Icons.Outlined.ChatBubbleOutline
+                            MainTab.UPDATES -> Icons.Filled.Circle
+                            MainTab.CALLS -> Icons.Filled.Call
+                            MainTab.COMMUNITIES -> Icons.Filled.Groups
+                            MainTab.SPACES -> Icons.Filled.GridView
+                            else -> if (selected) Icons.Filled.Person else Icons.Outlined.PersonOutline
+                        }
+                        Icon(icon, contentDescription = label,
+                            tint = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
+                            modifier = Modifier.size(23.dp))
+                    }
+                    if (count > 0) {
+                        Badge(
+                            modifier = Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-3).dp),
+                            containerColor = if (destination == MainTab.CALLS) Color(0xFFE53935) else FlopramPalette.primary,
+                            contentColor = Color.White
+                        ) {
+                            Text(if (count > 99) "99+" else count.toString(), fontSize = 8.sp)
+                        }
+                    }
+                }
                 Spacer(Modifier.height(3.dp))
-                Box(
-                    Modifier.width(if (selected) 18.dp else 4.dp)
-                        .height(3.dp).clip(CircleShape)
-                        .background(if (selected) FlopramPalette.primary else Color.Transparent)
-                )
+                Text(label,
+                    color = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
+                    fontSize = if (destination == MainTab.COMMUNITIES) 8.sp else 9.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1, softWrap = false)
+                Spacer(Modifier.height(3.dp))
+                Box(Modifier.width(if (selected) 16.dp else 4.dp).height(2.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) FlopramPalette.primary else Color.Transparent))
             }
         }
     }
@@ -7499,118 +7552,28 @@ private fun FlopramTopBar(
     onOpenSettings: () -> Unit,
     onSelect: (MainTab) -> Unit
 ) {
-    var showExplore by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 18.dp, top = 12.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 7.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         AsyncImage(
             model = R.drawable.flopram_logo,
-            contentDescription = "Return to Flopram home",
+            contentDescription = "Go to Flopram Home",
             contentScale = ContentScale.Fit,
-            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
                 .clickable { onSelect(MainTab.HOME) }
         )
-        Spacer(Modifier.width(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.clickable { onSelect(MainTab.HOME) }) {
-            Text("F L O P R A M", color = FlopramPalette.textSecondary, fontSize = 9.sp, letterSpacing = 2.2.sp)
-            Text(tab.title, color = FlopramPalette.textPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            "F L O P R A M",
+            color = FlopramPalette.textSecondary,
+            fontSize = 10.sp,
+            letterSpacing = 2.2.sp,
+            modifier = Modifier.clickable { onSelect(MainTab.HOME) }
+        )
         Spacer(Modifier.weight(1f))
-        IconButton(onClick = { onSelect(MainTab.CHATS) }, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.Outlined.Search, contentDescription = "Search chats", tint = FlopramPalette.textSecondary, modifier = Modifier.size(24.dp))
-        }
-        Spacer(Modifier.width(4.dp))
-        Box {
-            IconButton(
-                onClick = { showExplore = true },
-                modifier = Modifier.size(44.dp).clip(CircleShape)
-                    .background(FlopramPalette.elevatedSurface)
-                    .border(1.dp, FlopramPalette.divider, CircleShape)
-            ) {
-                Icon(Icons.Filled.GridView, contentDescription = "Explore Flopram", tint = FlopramPalette.textPrimary, modifier = Modifier.size(23.dp))
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        Box(
-            Modifier.size(44.dp).clip(CircleShape)
-                .background(FlopramPalette.elevatedSurface)
-                .border(1.dp, FlopramPalette.divider, CircleShape)
-                .clickable(onClick = onOpenSettings),
-            contentAlignment = Alignment.Center
-        ) {
-            if (!account.avatar.isNullOrBlank()) {
-                AsyncImage(
-                    model = absoluteMediaUrl(account.avatar),
-                    contentDescription = "Open Settings",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Text(account.username.take(1).uppercase(), color = FlopramPalette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-
-    if (showExplore) {
-        FlopramSheet(
-            title = "Explore",
-            subtitle = "Every Flopram destination, one tap away.",
-            onDismissRequest = { showExplore = false }
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExploreSheetTile(Modifier.weight(1f), "Home", Icons.Filled.Home, FlopramPalette.primary) {
-                    showExplore = false; onSelect(MainTab.HOME)
-                }
-                ExploreSheetTile(Modifier.weight(1f), "Chats", Icons.Filled.ChatBubble, FlopramPalette.primary) {
-                    showExplore = false; onSelect(MainTab.CHATS)
-                }
-                ExploreSheetTile(Modifier.weight(1f), "Updates", Icons.Filled.Circle, FlopramPalette.cyan) {
-                    showExplore = false; onSelect(MainTab.UPDATES)
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExploreSheetTile(Modifier.weight(1f), "Channels", Icons.Filled.Campaign, FlopramPalette.violet) {
-                    showExplore = false; onSelect(MainTab.CHANNELS)
-                }
-                ExploreSheetTile(Modifier.weight(1f), "Calls", Icons.Filled.Call, FlopramPalette.success) {
-                    showExplore = false; onSelect(MainTab.CALLS)
-                }
-                ExploreSheetTile(Modifier.weight(1f), "Communities", Icons.Filled.Groups, FlopramPalette.cyan) {
-                    showExplore = false; onSelect(MainTab.COMMUNITIES)
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExploreSheetTile(Modifier.weight(1f), "AI", Icons.Filled.AutoAwesome, FlopramPalette.violet) {
-                    showExplore = false; onSelect(MainTab.AI)
-                }
-                ExploreSheetTile(Modifier.weight(1f), "Saved", Icons.Filled.Bookmark, FlopramPalette.warning) {
-                    showExplore = false; onSelect(MainTab.SAVED)
-                }
-                ExploreSheetTile(Modifier.weight(1f), "Files", Icons.Filled.FolderOpen, FlopramPalette.cyan) {
-                    showExplore = false; onSelect(MainTab.FILES)
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExploreSheetTile(Modifier.weight(1f), "Payments", Icons.Filled.Wallet, FlopramPalette.success) {
-                    showExplore = false; onSelect(MainTab.PAYMENTS)
-                }
-                ExploreSheetTile(Modifier.weight(1f), "Orders", Icons.Filled.ReceiptLong, FlopramPalette.primary) {
-                    showExplore = false; onSelect(MainTab.ORDERS)
-                }
-                ExploreSheetTile(Modifier.weight(1f), "Folders", Icons.Filled.Folder, FlopramPalette.warning) {
-                    showExplore = false; onSelect(MainTab.FOLDERS)
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExploreSheetTile(Modifier.weight(1f), "Ghost", Icons.Filled.VisibilityOff, FlopramPalette.textSecondary) {
-                    showExplore = false; onSelect(MainTab.GHOST)
-                }
-                ExploreSheetTile(Modifier.weight(1f), "Settings", Icons.Filled.Settings, FlopramPalette.textSecondary) {
-                    showExplore = false; onOpenSettings()
-                }
-                Spacer(Modifier.weight(1f))
-            }
+        IconButton(onClick = { onSelect(MainTab.CHATS) }, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Outlined.Search, contentDescription = "Search Flopram", tint = FlopramPalette.textSecondary, modifier = Modifier.size(22.dp))
         }
     }
 }
