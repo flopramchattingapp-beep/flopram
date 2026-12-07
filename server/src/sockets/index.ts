@@ -125,7 +125,7 @@ export async function deliverMessageNotification(input: MessageNotificationInput
   void sendPushNotification(
     input.recipientId,
     title,
-    input.isGroup ? `${input.message?.sender?.username || "Someone"}: ${body}` : body,
+    body,
     input.chatId,
     input.message?.sender?.avatar || undefined,
     {
