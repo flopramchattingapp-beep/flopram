@@ -39,7 +39,7 @@ import java.util.concurrent.TimeUnit
 class FlopramNotificationService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val replyExecutor = Executors.newSingleThreadExecutor()
-    private val httpClient = OkHttpClient.Builder()
+    private val httpClient = NativeNetwork.clientBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
