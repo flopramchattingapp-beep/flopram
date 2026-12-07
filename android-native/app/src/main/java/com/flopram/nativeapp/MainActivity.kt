@@ -52,6 +52,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import coil.Coil
+import coil.ImageLoader
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -83,7 +85,13 @@ class MainActivity : ComponentActivity() {
                     android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
+        Coil.setImageLoader(
+            ImageLoader.Builder(applicationContext)
+                .okHttpClient(NativeNetwork.clientBuilder().build())
+                .build()
+        )
         FlopramCallManager.initialize(this)
+        NativeFcmRegistration.sync(this)
         handleNotificationIntent(intent)
         setContent { FlopramNativeApp() }
     }
