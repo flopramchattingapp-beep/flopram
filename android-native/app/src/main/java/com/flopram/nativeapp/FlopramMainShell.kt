@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -3154,6 +3155,15 @@ private fun StatusViewerDialog(
                             horizontalDistance = 0f
                         }
                     )
+                }
+                .pointerInput(safeIndex) {
+                    detectTapGestures { position ->
+                        val width = size.width.toFloat().coerceAtLeast(1f)
+                        when {
+                            position.x >= width * 0.62f && safeIndex < group.statuses.lastIndex -> index = safeIndex + 1
+                            position.x <= width * 0.38f && safeIndex > 0 -> index = safeIndex - 1
+                        }
+                    }
                 }
         ) {
             val mediaUrl = status.mediaUrl
