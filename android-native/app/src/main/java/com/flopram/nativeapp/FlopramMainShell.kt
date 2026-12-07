@@ -212,6 +212,8 @@ internal fun FlopramMainShell(
                         chats = chats,
                         statusGroups = statusGroups,
                         callHistory = callHistory,
+                        onSettingsAction = onSettingsAction,
+                        onOpenBusinessChat = onOpenBusinessChat,
                         onTab = { tab = it },
                         onOpenUpdates = { tab = MainTab.UPDATES },
                         onOpenContext = { destination ->
@@ -1693,6 +1695,8 @@ private fun HomeScreen(
     chats: List<NativeChat>,
     statusGroups: List<NativeStatusGroup>,
     callHistory: List<NativeCallRecord>,
+    onSettingsAction: suspend (String, JSONObject) -> JSONObject,
+    onOpenBusinessChat: (String, String, String?) -> Unit,
     onTab: (MainTab) -> Unit,
     onOpenUpdates: () -> Unit,
     onOpenContext: (String) -> Unit,
@@ -1718,6 +1722,34 @@ private fun HomeScreen(
     }
     val dateLine = java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.getDefault())
         .format(java.util.Date())
+    var businessCatalogues by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var selectedBusinessCatalogue by remember { mutableStateOf<JSONObject?>(null) }
+    val businessPeerIds = remember(chats) { chats.mapNotNull { it.peerId }.toSet() }
+    LaunchedEffect(businessPeerIds) {
+        if (businessPeerIds.isEmpty()) {
+            businessCatalogues = emptyList()
+        } else {
+            runCatching {
+                val response = onSettingsAction("business-search", JSONObject())
+                val rows = response.optJSONArray("businesses") ?: JSONArray()
+                val matching = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                    .filter { businessPeerIds.contains(it.optString("userId")) }
+                    .take(8)
+                val loaded = mutableListOf<JSONObject>()
+                matching.forEach { business ->
+                    runCatching {
+                        val catalogue = onSettingsAction("catalog-public", JSONObject().put("userId", business.optString("userId")))
+                        val items = catalogue.optJSONArray("items") ?: JSONArray()
+                        if (items.length() > 0) {
+                            business.put("_catalogItems", items)
+                            loaded.add(business)
+                        }
+                    }
+                }
+                businessCatalogues = loaded
+            }.onFailure { businessCatalogues = emptyList() }
+        }
+    }
     val continueChats = remember(chats) {
         chats.filter { it.preview.isNotBlank() && it.preview != "No messages yet" }
             .sortedWith(compareByDescending<NativeChat> { it.unreadCount }.thenByDescending { it.updatedAt })
@@ -1741,52 +1773,42 @@ private fun HomeScreen(
                 Text(dateLine, color = FlopramPalette.textSecondary, fontSize = 15.sp)
             }
         }
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = FlopramPalette.elevatedSurface),
-                shape = RoundedCornerShape(26.dp),
-                border = BorderStroke(1.dp, FlopramPalette.divider),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(18.dp)) {
+        if (businessCatalogues.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "SMART DISPLAY",
-                                color = FlopramPalette.textSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 2.4.sp
-                            )
-                            Spacer(Modifier.height(9.dp))
-                            Text(headline, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                activeChats.toString() + " active conversations · " +
-                                    statusGroups.sumOf { it.statuses.size }.toString() + " status posts",
-                                color = FlopramPalette.textSecondary,
-                                fontSize = 14.sp
-                            )
-                        }
-                        Box(
-                            Modifier.size(58.dp).clip(RoundedCornerShape(19.dp))
-                                .background(FlopramPalette.primary.copy(alpha = 0.12f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = FlopramPalette.primary, modifier = Modifier.size(29.dp))
-                        }
+                        Text("BUSINESS CATALOGUES", color = FlopramPalette.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text("From your chats", color = FlopramPalette.textTertiary, fontSize = 11.sp)
                     }
-                    Spacer(Modifier.height(20.dp))
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                            .background(FlopramPalette.surface)
-                            .border(1.dp, FlopramPalette.divider, RoundedCornerShape(18.dp))
-                            .padding(vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        HomeMetric(Icons.Filled.ChatBubbleOutline, totalUnread.toString(), "UNREAD")
-                        HomeMetric(Icons.Filled.Circle, unseenUpdates.toString(), "UPDATES")
-                        HomeMetric(Icons.Filled.CallMissed, missedCalls.toString(), "MISSED")
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        businessCatalogues.forEach { business ->
+                            val catalogueItems = business.optJSONArray("_catalogItems") ?: JSONArray()
+                            val first = catalogueItems.optJSONObject(0)
+                            val businessName = business.optString("businessName").ifBlank { business.optString("username", "Business") }
+                            Column(
+                                Modifier.width(154.dp).clip(RoundedCornerShape(17.dp))
+                                    .background(FlopramPalette.elevatedSurface)
+                                    .border(1.dp, FlopramPalette.divider, RoundedCornerShape(17.dp))
+                                    .clickable { selectedBusinessCatalogue = business }
+                            ) {
+                                Box(Modifier.fillMaxWidth().height(112.dp).background(FlopramPalette.surface)) {
+                                    val imageUrl = first?.optString("imageUrl").orEmpty()
+                                    if (imageUrl.isNotBlank() && imageUrl != "null") {
+                                        AsyncImage(model = absoluteMediaUrl(imageUrl), contentDescription = first?.optString("name") ?: "Catalogue item", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    } else {
+                                        Icon(Icons.Filled.Storefront, contentDescription = null, tint = FlopramPalette.textTertiary, modifier = Modifier.align(Alignment.Center).size(32.dp))
+                                    }
+                                    Box(Modifier.align(Alignment.BottomEnd).padding(7.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 7.dp, vertical = 3.dp)) {
+                                        Text("${catalogueItems.length()} items", color = Color.White, fontSize = 9.sp)
+                                    }
+                                }
+                                Column(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(businessName, color = FlopramPalette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(first?.optString("name")?.takeIf { it.isNotBlank() && it != "null" } ?: "View catalogue", color = FlopramPalette.textSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1885,6 +1907,53 @@ private fun HomeScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+    selectedBusinessCatalogue?.let { business ->
+        val catalogueItems = business.optJSONArray("_catalogItems") ?: JSONArray()
+        val businessName = business.optString("businessName").ifBlank { business.optString("username", "Business") }
+        FlopramSheet(
+            onDismissRequest = { selectedBusinessCatalogue = null },
+            title = businessName,
+            subtitle = business.optString("category").ifBlank { "Business catalogue" }
+        ) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (index in 0 until catalogueItems.length()) {
+                    val item = catalogueItems.optJSONObject(index) ?: continue
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(FlopramPalette.surface).padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val imageUrl = item.optString("imageUrl")
+                        if (imageUrl.isNotBlank() && imageUrl != "null") {
+                            AsyncImage(model = absoluteMediaUrl(imageUrl), contentDescription = item.optString("name"), contentScale = ContentScale.Crop, modifier = Modifier.size(62.dp).clip(RoundedCornerShape(10.dp)))
+                        } else {
+                            Box(Modifier.size(62.dp).clip(RoundedCornerShape(10.dp)).background(FlopramPalette.elevatedSurface), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.Storefront, contentDescription = null, tint = FlopramPalette.textTertiary)
+                            }
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(item.optString("name"), color = FlopramPalette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(item.optString("description"), color = FlopramPalette.textSecondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            val price = item.optString("price").takeIf { it.isNotBlank() && it != "null" }
+                            if (price != null) Text(price, color = FlopramPalette.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Button(
+                    onClick = {
+                        val userId = business.optString("userId")
+                        val username = business.optString("username").ifBlank { businessName }
+                        val avatar = business.optString("avatar").takeIf { it.isNotBlank() && it != "null" }
+                        selectedBusinessCatalogue = null
+                        onOpenBusinessChat(userId, username, avatar)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = FlopramPillShape
+                ) {
+                    Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Chat with business")
                 }
             }
         }
