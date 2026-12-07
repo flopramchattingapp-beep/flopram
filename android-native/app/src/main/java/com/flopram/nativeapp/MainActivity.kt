@@ -1306,7 +1306,7 @@ private fun FlopramNativeApp() {
             val cached = loadCachedAccount(sessionPrefs)
             if (cached != null) {
                 account = cached
-                chatError = "Offline mode: showing conversations saved on this device."
+                chatError = null
             }
             // Keep the token. A temporary API outage must not sign the user out.
         } finally {
@@ -1460,7 +1460,7 @@ private fun FlopramNativeApp() {
             messages = parseMessages(fresh)
             chatError = null
         } catch (_: Exception) {
-            chatError = "Offline mode: showing messages saved on this device."
+            chatError = null
         }
     }
 
