@@ -2942,26 +2942,42 @@ private fun StatusComposerDialog(
     var text by remember { mutableStateOf("") }
     var background by remember { mutableStateOf(StatusColors.first()) }
     var media by remember { mutableStateOf<Uri?>(null) }
+    var multipleMedia by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var editingMedia by remember { mutableStateOf<Uri?>(null) }
     var editingVideo by remember { mutableStateOf<Uri?>(null) }
     val context = LocalContext.current
-    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { picked ->
-        if (picked != null) {
-            val mime = context.contentResolver.getType(picked)
-            when {
-                mime?.startsWith("image/") == true -> editingMedia = picked
-                mime?.startsWith("video/") == true -> editingVideo = picked
-                else -> media = picked
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { picked ->
+        if (picked.isNotEmpty()) {
+            if (picked.size == 1) {
+                multipleMedia = emptyList()
+                val uri = picked.first()
+                val mime = context.contentResolver.getType(uri)
+                when {
+                    mime?.startsWith("image/") == true -> editingMedia = uri
+                    mime?.startsWith("video/") == true -> editingVideo = uri
+                    else -> media = uri
+                }
+            } else {
+                // Multi-item publishing sends each selected asset as its own
+                // status. Editing remains available for single-item posts.
+                media = null
+                multipleMedia = picked
             }
         }
     }
-    val canShare = text.isNotBlank() || media != null
+    val canShare = text.isNotBlank() || media != null || multipleMedia.isNotEmpty()
 
     FlopramDialog(
         title = "New status",
         onDismissRequest = onDismiss,
         confirmLabel = "Share",
-        onConfirm = { onCreate(text.trim(), background, media) },
+        onConfirm = {
+            if (multipleMedia.isNotEmpty()) {
+                multipleMedia.forEach { uri -> onCreate(text.trim(), background, uri) }
+            } else {
+                onCreate(text.trim(), background, media)
+            }
+        },
         confirmEnabled = canShare,
         dismissLabel = "Cancel",
         modifier = Modifier.fillMaxWidth(0.94f)
@@ -3004,10 +3020,16 @@ private fun StatusComposerDialog(
             ) {
                 Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(if (media == null) "Add a photo or video" else "Media selected")
+                Text(
+                    when {
+                        multipleMedia.isNotEmpty() -> "${multipleMedia.size} files selected"
+                        media != null || editingMedia != null || editingVideo != null -> "Media selected"
+                        else -> "Add photos or videos"
+                    }
+                )
             }
-            if (media != null) {
-                TextButton(onClick = { media = null }) { Text("Remove attachment") }
+            if (media != null || multipleMedia.isNotEmpty()) {
+                TextButton(onClick = { media = null; multipleMedia = emptyList() }) { Text("Remove attachment") }
             }
             Text(
                 "Photos are edited before upload. Statuses are visible to people on Flopram and disappear after 24 hours.",
