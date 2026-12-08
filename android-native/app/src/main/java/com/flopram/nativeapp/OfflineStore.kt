@@ -20,7 +20,7 @@ import java.time.Instant
  * Small on-device cache for native conversations. Cached rows remain readable
  * without a network connection; the server remains authoritative for delivery.
  */
-class OfflineStore(context: Context) : SQLiteOpenHelper(context, "flopram_offline.db", null, 1) {
+class OfflineStore(context: Context) : SQLiteOpenHelper(context, "flopram_offline.db", null, 2) {
     private val keyAlias = "flopram_offline_cache_key"
 
     private fun encryptionKey(): SecretKey {
@@ -57,10 +57,37 @@ class OfflineStore(context: Context) : SQLiteOpenHelper(context, "flopram_offlin
         db.execSQL("CREATE TABLE messages (id TEXT PRIMARY KEY NOT NULL, chatId TEXT NOT NULL, payload TEXT NOT NULL, createdAt INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX messages_chat_created ON messages(chatId, createdAt)")
         db.execSQL("CREATE TABLE outbox (id TEXT PRIMARY KEY NOT NULL, chatId TEXT NOT NULL, text TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE catalogues (userId TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL, cachedAt INTEGER NOT NULL)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Versioned migrations will be added before the database schema changes.
+        // 4.4.5: home catalogue cache for "From businesses you chat with".
+        if (oldVersion < 2) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS catalogues (userId TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL, cachedAt INTEGER NOT NULL)")
+        }
+    }
+
+    /**
+     * 4.4.5 — cache one business's public catalogue (the raw
+     * GET /api/catalog/:userId response) so the home catalogue section works
+     * offline like chats and messages. Catalogue data is public business
+     * data, so it uses the same encrypted store as the rest of the cache.
+     */
+    @Synchronized
+    fun cacheCatalogue(userId: String, catalogue: JSONObject) {
+        val values = ContentValues().apply {
+            put("userId", userId)
+            put("payload", encrypt(catalogue.toString()))
+            put("cachedAt", System.currentTimeMillis())
+        }
+        writableDatabase.insertWithOnConflict("catalogues", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    @Synchronized
+    fun readCatalogues(): JSONArray = JSONArray().also { result ->
+        readableDatabase.rawQuery("SELECT payload FROM catalogues ORDER BY cachedAt DESC", null).use { cursor ->
+            while (cursor.moveToNext()) result.put(JSONObject(decrypt(cursor.getString(0))))
+        }
     }
 
     @Synchronized
@@ -135,6 +162,7 @@ class OfflineStore(context: Context) : SQLiteOpenHelper(context, "flopram_offlin
             writableDatabase.delete("chats", null, null)
             writableDatabase.delete("messages", null, null)
             writableDatabase.delete("outbox", null, null)
+            writableDatabase.delete("catalogues", null, null)
             writableDatabase.setTransactionSuccessful()
         } finally { writableDatabase.endTransaction() }
     }
