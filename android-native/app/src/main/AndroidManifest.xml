@@ -63,13 +63,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
-        <activity-alias android:name=".LauncherFlopramMinimal" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/ic_flopram_minimal" android:label="Flopram Minimal">
+        <!-- 4.4.5 — one logo only: the plain-"F" monogram drawables were removed;
+             both alternate aliases now use the blue swirl flopram_logo.png. -->
+        <activity-alias android:name=".LauncherFlopramMinimal" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/flopram_logo" android:label="Flopram">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
-        <activity-alias android:name=".LauncherFlopramNight" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/ic_flopram_night" android:label="Flopram Night">
+        <activity-alias android:name=".LauncherFlopramNight" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/flopram_logo" android:label="Flopram">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
