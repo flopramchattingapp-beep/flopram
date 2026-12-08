@@ -34,6 +34,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
@@ -93,6 +94,16 @@ internal object FlopramCallManager {
     private const val TAG = "FlopramCall"
     private const val STREAM_ID = "flopram-stream"
     private const val RING_TIMEOUT_MS = 45_000L
+    // 4.4.5 — a call that has been answered must never hang on
+    // "Answered · connecting audio…": if ICE is not CONNECTED (and no remote
+    // audio track has arrived) within this long after the answer, fail fast
+    // with a clear reason instead of hanging.
+    private const val CONNECT_TIMEOUT_MS = 30_000L
+    // 4.4.5 — ICE gathering must produce at least one candidate quickly.
+    private const val ICE_GATHERING_TIMEOUT_MS = 15_000L
+    // 4.4.5 — how long a CONNECTED call may sit in ICE DISCONNECTED before
+    // an ICE-restart attempt (post-answer only; see attemptIceRestart).
+    private const val ICE_DISCONNECTED_GRACE_MS = 10_000L
     private const val MAX_QUEUED_SIGNALS = 80
     private const val MAX_PENDING_ICE_CANDIDATES = 128
 
@@ -139,6 +150,18 @@ internal object FlopramCallManager {
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private var callTimeoutJob: Job? = null
+    // 4.4.5 — ICE recovery state (see attemptIceRestart / startConnectTimeout).
+    private var iceRecoveryJob: Job? = null
+    private var iceGatheringJob: Job? = null
+    private var iceRestartAttempted = false
+    @Volatile private var relayCandidateSeen = false
+    @Volatile private var localCandidateSeen = false
+    @Volatile private var remoteAudioTrackSeen = false
+    private var iceGatheringComplete = false
+    // Managed TURN (Cloudflare) fetched from the server; null = not fetched
+    // yet or unavailable, in which case defaultIceServers() is used.
+    private var managedTurnServers: List<PeerConnection.IceServer>? = null
+    private var managedTurnFetchedAtMillis = 0L
     private var callServiceStarted = false
 
     private var speakerOn = false
@@ -157,6 +180,7 @@ internal object FlopramCallManager {
         } else {
             ensureSocket()
         }
+        refreshManagedTurnServers()
     }
 
     fun shutdown() {
@@ -237,6 +261,10 @@ internal object FlopramCallManager {
         )
         stopRinging()
         callTimeoutJob?.cancel()
+        // 4.4.5 — re-arm a post-answer timeout: the callee side previously
+        // had NO timeout after this point, so a stalled ICE left the UI on
+        // "Answered · connecting audio…" until the user ended the call.
+        startConnectTimeout()
         val generation = callGeneration
 
         try {
@@ -620,6 +648,20 @@ internal object FlopramCallManager {
                 if (autoAnswer && existing.phase == NativeCallPhase.INCOMING) accept(context)
                 return
             }
+            // 4.4.5 — ICE-restart re-offer: same peer + chat, live call that
+            // has been answered (CONNECTING) or is live (CONNECTED), fresh
+            // offer in the payload. Renegotiate instead of declining our
+            // own restart.
+            val restartSignal = payload.optJSONObject("signalData")
+            val restartOffer = parseSignal(restartSignal)
+            if (existing.incoming &&
+                (existing.phase == NativeCallPhase.CONNECTING || existing.phase == NativeCallPhase.CONNECTED) &&
+                existing.peerId == payload.optString("callerId") &&
+                existing.chatId == payload.optString("chatId") && restartOffer != null
+            ) {
+                handleRestartOffer(restartOffer, callId)
+                return
+            }
             declineIncoming(payload)
             return
         }
@@ -707,17 +749,40 @@ internal object FlopramCallManager {
         val pc = peerConnection
         // The callee can answer before createOffer/setLocalDescription finishes.
         // Queue the one-shot answer instead of silently dropping it.
-        if (pc == null || pc.signalingState() != PeerConnection.SignalingState.HAVE_LOCAL_OFFER) {
+        if (pc == null) {
             pendingAnswer = answer
+            // 4.4.5 — the queued-answer path previously returned with NO
+            // timeout armed. Arm the connect timeout here; the queued answer
+            // is applied from onSignalingChange when the local offer is
+            // ready (applyPendingAnswer is also still called from
+            // beginOutgoing's setLocalDescription onSet).
+            startConnectTimeout()
             return
         }
-        callTimeoutJob?.cancel()
-        startTimeout(45_000L) {
-            if (active && _state.value?.phase != NativeCallPhase.CONNECTED) {
-                finishLocally("Could not connect", emitEnd = true)
+        when (pc.signalingState()) {
+            PeerConnection.SignalingState.HAVE_LOCAL_OFFER -> {
+                startConnectTimeout()
+                applyRemoteAnswer(pc, answer)
+            }
+            PeerConnection.SignalingState.STABLE -> {
+                if (remoteDescriptionSet) {
+                    // 4.4.5 — a re-answer (callee-side ICE restart): apply it
+                    // directly; modern libwebrtc accepts an answer in STABLE
+                    // for exactly this. If the platform rejects it, the SDP
+                    // observer fails the call with a clear message.
+                    startConnectTimeout()
+                    applyRemoteAnswer(pc, answer)
+                } else {
+                    // Offer not yet set (answer raced createOffer): queue it.
+                    pendingAnswer = answer
+                    startConnectTimeout()
+                }
+            }
+            else -> {
+                pendingAnswer = answer
+                startConnectTimeout()
             }
         }
-        applyRemoteAnswer(pc, answer)
     }
 
     private fun applyPendingAnswer() {
@@ -940,7 +1005,7 @@ internal object FlopramCallManager {
 
     private fun createPeerConnection() {
         val pcFactory = factory ?: error("Peer connection factory unavailable")
-        val config = PeerConnection.RTCConfiguration(defaultIceServers()).apply {
+        val config = PeerConnection.RTCConfiguration(iceServersForCall()).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
             rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
@@ -960,6 +1025,109 @@ internal object FlopramCallManager {
         peerConnection = pc
         localAudioTrack?.let { pc.addTrack(it, listOf(STREAM_ID)) }
         localVideoTrack?.let { pc.addTrack(it, listOf(STREAM_ID)) }
+        resetIceTracking()
+        // 4.4.5 — ICE-gathering timeout: if no candidate is gathered at all
+        // within 15s, the network path is unusable; fail fast.
+        iceGatheringJob = scope.launch {
+            delay(ICE_GATHERING_TIMEOUT_MS)
+            if (active && _state.value?.phase != NativeCallPhase.CONNECTED && !localCandidateSeen) {
+                fail("Connection failed — check your network")
+            }
+        }
+    }
+
+    /**
+     * 4.4.5 — managed TURN hook (PR #2, "Flopram calling reliability, video
+     * redesign and managed TURN"). The intended design is short-lived
+     * Cloudflare Realtime TURN credentials minted by a server endpoint
+     * (GET /api/calls/turn, auth) backed by the Render env vars
+     * CLOUDFLARE_TURN_KEY_ID and CLOUDFLARE_TURN_API_TOKEN — neither is in
+     * render.yaml and the endpoint does not exist yet, so this fetch 404s
+     * today and the client falls back to the public openrelay TURN servers
+     * below. No new TURN credentials are hard-coded here. TODO once the
+     * endpoint exists: verify it returns short-lived credentials, then the
+     * public openrelay fallback can be removed.
+     *
+     * What is still needed for managed TURN:
+     *   1. A Cloudflare account + Realtime TURN key id / API token.
+     *   2. Render env CLOUDFLARE_TURN_KEY_ID + CLOUDFLARE_TURN_API_TOKEN.
+     *   3. A server endpoint (GET /api/calls/turn, auth) minting short-lived
+     *      credentials (the 4.4.5 server change does not add it yet).
+     *   4. An on-device two-network test (Wi-Fi vs mobile data) to confirm
+     *      calls connect through it.
+     */
+    private fun iceServersForCall(): List<PeerConnection.IceServer> {
+        val managed = managedTurnServers
+        return if (managed.isNullOrEmpty()) defaultIceServers() else managed + defaultIceServers()
+    }
+
+    /** Fire-and-forget refresh of the managed TURN cache; never blocks a call. */
+    fun refreshManagedTurnServers() {
+        val now = System.currentTimeMillis()
+        if (now - managedTurnFetchedAtMillis < 30 * 60 * 1000L && managedTurnServers != null) return
+        managedTurnFetchedAtMillis = now
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val context = appContext ?: return@launch
+                val token = secureSessionPreferences(context).getString("access_token", null)
+                    ?: return@launch
+                val request = Request.Builder()
+                    .url(BuildConfig.API_BASE_URL + "calls/turn")
+                    .header("Authorization", "Bearer $token")
+                    .header("X-Device-Type", "mobile")
+                    .get().build()
+                httpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use
+                    val json = JSONObject(response.body?.string().orEmpty())
+                    val parsed = parseTurnServers(json)
+                    if (parsed.isNotEmpty()) managedTurnServers = parsed
+                }
+            }
+        }
+    }
+
+    /**
+     * Accepts the Cloudflare-style shape ({ iceServers: [{ urls, username,
+     * credential }] }) and the flat shape ({ urls, username, credential }).
+     * Returns empty on any shape it does not recognise.
+     */
+    private fun parseTurnServers(json: JSONObject): List<PeerConnection.IceServer> {
+        val servers = mutableListOf<PeerConnection.IceServer>()
+        val entries = mutableListOf<JSONObject>()
+        json.optJSONArray("iceServers")?.let { arr ->
+            for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { entries.add(it) }
+        }
+        if (entries.isEmpty() && json.has("urls")) entries.add(json)
+        for (entry in entries) {
+            val urls = when (val raw = entry.opt("urls")) {
+                is String -> listOf(raw)
+                is JSONArray -> List(raw.length()) { raw.optString(it) }
+                else -> emptyList()
+            }
+            val username = entry.optString("username")
+            val credential = entry.optString("credential")
+            for (url in urls) {
+                if (url.isBlank()) continue
+                val builder = PeerConnection.IceServer.builder(url)
+                if (username.isNotBlank() && credential.isNotBlank()) {
+                    builder.setUsername(username).setPassword(credential)
+                }
+                servers.add(builder.createIceServer())
+            }
+        }
+        return servers
+    }
+
+    private fun resetIceTracking() {
+        iceRestartAttempted = false
+        relayCandidateSeen = false
+        localCandidateSeen = false
+        remoteAudioTrackSeen = false
+        iceGatheringComplete = false
+        iceRecoveryJob?.cancel()
+        iceRecoveryJob = null
+        iceGatheringJob?.cancel()
+        iceGatheringJob = null
     }
 
     private fun defaultIceServers(): List<PeerConnection.IceServer> = listOf(
@@ -988,21 +1156,67 @@ internal object FlopramCallManager {
             .createIceServer()
 
     private val peerConnectionObserver = object : PeerConnection.Observer {
-        override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
+        override fun onSignalingChange(state: PeerConnection.SignalingState?) {
+            // 4.4.5 — second trigger for a queued answer: if the callee
+            // answered before the local offer was ready, applyPendingAnswer()
+            // must run when the offer finally lands, not only from
+            // beginOutgoing's setLocalDescription callback.
+            if (state == PeerConnection.SignalingState.HAVE_LOCAL_OFFER) {
+                mainHandler.post { applyPendingAnswer() }
+            }
+        }
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
             mainHandler.post {
                 when (state) {
                     PeerConnection.IceConnectionState.CONNECTED,
                     PeerConnection.IceConnectionState.COMPLETED -> markConnected()
+                    PeerConnection.IceConnectionState.DISCONNECTED -> {
+                        // 4.4.5 — a transient DISCONNECTED is normal on
+                        // network flips; give it a grace period, then try
+                        // an ICE restart (post-answer only) before failing.
+                        if (!active) return@post
+                        val current = _state.value ?: return@post
+                        if (current.phase == NativeCallPhase.CONNECTED) return@post
+                        if (!current.answered) {
+                            fail("Connection failed — check your network")
+                            return@post
+                        }
+                        iceRecoveryJob?.cancel()
+                        iceRecoveryJob = scope.launch {
+                            delay(ICE_DISCONNECTED_GRACE_MS)
+                            if (!active || _state.value?.phase == NativeCallPhase.CONNECTED) return@launch
+                            if (!attemptIceRestart()) {
+                                fail("Connection failed — check your network")
+                            }
+                        }
+                    }
                     PeerConnection.IceConnectionState.FAILED -> {
-                        if (active) finishLocally("Connection lost", emitEnd = true)
+                        if (!active) return@post
+                        // 4.4.5 — one ICE-restart attempt before giving up.
+                        if (!attemptIceRestart()) {
+                            finishLocally("Connection lost", emitEnd = true)
+                        }
                     }
                     else -> {}
                 }
             }
         }
         override fun onIceConnectionReceivingChange(receiving: Boolean) {}
-        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
+        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {
+            if (state == PeerConnection.IceGatheringState.COMPLETE) {
+                iceGatheringComplete = true
+                mainHandler.post {
+                    // 4.4.5 — relay-only (Protect IP) calls with zero relay
+                    // candidates can never connect; fail fast instead of
+                    // waiting out the connect timeout.
+                    if (active && _state.value?.phase != NativeCallPhase.CONNECTED &&
+                        protectIpInCalls() && !relayCandidateSeen
+                    ) {
+                        fail("Connection failed — relay unavailable. Check your network and try again.")
+                    }
+                }
+            }
+        }
         override fun onIceCandidatesRemoved(candidates: Array<IceCandidate>?) {}
         override fun onAddStream(stream: MediaStream?) {}
         override fun onRemoveStream(stream: MediaStream?) {}
@@ -1011,6 +1225,9 @@ internal object FlopramCallManager {
 
         override fun onIceCandidate(candidate: IceCandidate?) {
             val ice = candidate ?: return
+            // 4.4.5 — ICE-gathering tracking (see the gathering timeout).
+            localCandidateSeen = true
+            if (ice.sdp.contains("typ relay", ignoreCase = true)) relayCandidateSeen = true
             val current = _state.value ?: return
             if (current.peerId.isBlank()) return
             val json = JSONObject()
@@ -1028,11 +1245,17 @@ internal object FlopramCallManager {
         override fun onTrack(transceiver: RtpTransceiver?) {
             val track = transceiver?.receiver?.track()
             if (track is VideoTrack) attachRemoteTrack(track)
+            // 4.4.5 — the remote audio track is the real "audio connected"
+            // signal behind the "connecting audio…" label. WebRTC's audio
+            // device module plays it automatically; observing it here only
+            // records arrival for the connect-timeout diagnostic.
+            if (track is AudioTrack) remoteAudioTrackSeen = true
         }
 
         override fun onAddTrack(receiver: RtpReceiver?, streams: Array<MediaStream>?) {
             val track = receiver?.track()
             if (track is VideoTrack) attachRemoteTrack(track)
+            if (track is AudioTrack) remoteAudioTrackSeen = true
         }
 
         override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
@@ -1063,6 +1286,10 @@ internal object FlopramCallManager {
         if (!active) return
         if (current.phase == NativeCallPhase.CONNECTED) return
         callTimeoutJob?.cancel()
+        iceRecoveryJob?.cancel()
+        iceGatheringJob?.cancel()
+        Log.d(TAG, "Call connected; remote audio track seen=$remoteAudioTrackSeen")
+        stopRinging()
         stopRinging()
         _state.value = current.copy(
             phase = NativeCallPhase.CONNECTED,
@@ -1071,6 +1298,133 @@ internal object FlopramCallManager {
             message = null
         )
         startCallService()
+    }
+
+    /**
+     * 4.4.5 — one ICE-restart attempt per call, post-answer only. Re-gathers
+     * candidates and re-offers (caller) or re-answers (callee) over the
+     * existing socket signalling. Returns false when a restart is not
+     * possible (not answered yet, already attempted, no peer connection),
+     * in which case the caller must fail the call instead.
+     *
+     * Known side effect: the restart offer travels as a fresh "call-user",
+     * so the server records a second Call row (left "missed"). The callee
+     * recognises it as a re-offer for the live call (see handleIncoming)
+     * instead of declining it.
+     */
+    private fun attemptIceRestart(): Boolean {
+        val current = _state.value ?: return false
+        if (!current.answered || current.phase != NativeCallPhase.CONNECTING) return false
+        if (iceRestartAttempted) return false
+        val pc = peerConnection ?: return false
+        iceRestartAttempted = true
+        Log.i(TAG, "Attempting ICE restart")
+        return try {
+            pc.restartIce()
+            if (current.incoming) {
+                // Callee: re-answer the stored offer with fresh candidates.
+                val offer = pendingOffer ?: return false
+                pc.setRemoteDescription(observerFor(
+                    onSet = {
+                        remoteDescriptionSet = true
+                        flushCandidates()
+                        pc.createAnswer(observerFor(
+                            onCreate = { answer ->
+                                pc.setLocalDescription(observerFor(
+                                    onSet = {
+                                        if (active) {
+                                            val signal = JSONObject()
+                                                .put("type", "answer")
+                                                .put("sdp", answer.description)
+                                            emit(
+                                                "accept-call",
+                                                JSONObject()
+                                                    .put("chatId", current.chatId)
+                                                    .put("callerId", current.peerId)
+                                                    .put("signalData", signal)
+                                            )
+                                        }
+                                    }
+                                ), answer)
+                            }
+                        ), MediaConstraints())
+                    }
+                ), offer)
+            } else {
+                // Caller: re-offer with ICE restart.
+                val constraints = MediaConstraints().apply {
+                    mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
+                }
+                pc.createOffer(observerFor(
+                    onCreate = { offer ->
+                        pc.setLocalDescription(observerFor(
+                            onSet = {
+                                if (active) {
+                                    val signal = JSONObject()
+                                        .put("type", "offer")
+                                        .put("sdp", offer.description)
+                                    emit(
+                                        "call-user",
+                                        JSONObject()
+                                            .put("chatId", current.chatId)
+                                            .put("calleeId", current.peerId)
+                                            .put("type", if (current.media == CallMediaType.VIDEO) "video" else "voice")
+                                            .put("signalData", signal)
+                                    )
+                                }
+                            }
+                        ), offer)
+                    }
+                ), constraints)
+            }
+            // Give the restart its own window; the connect timeout remains
+            // the backstop if ICE still does not connect.
+            startConnectTimeout()
+            true
+        } catch (error: Exception) {
+            Log.w(TAG, "ICE restart failed", error)
+            false
+        }
+    }
+
+    /**
+     * 4.4.5 — handle a caller's ICE-restart re-offer for the live call.
+     * Replaces the stored offer, answers with fresh candidates and re-arms
+     * the connect timeout. The new callId (the server creates a fresh Call
+     * row per "call-user") is adopted so a later end/decline references it.
+     */
+    private fun handleRestartOffer(offer: SessionDescription, newCallId: String) {
+        val current = _state.value ?: return
+        val pc = peerConnection ?: return
+        pendingOffer = offer
+        _state.value = current.copy(callId = newCallId.ifBlank { current.callId })
+        startConnectTimeout()
+        pc.setRemoteDescription(observerFor(
+            onSet = {
+                remoteDescriptionSet = true
+                flushCandidates()
+                pc.createAnswer(observerFor(
+                    onCreate = { answer ->
+                        pc.setLocalDescription(observerFor(
+                            onSet = {
+                                if (active) {
+                                    val signal = JSONObject()
+                                        .put("type", "answer")
+                                        .put("sdp", answer.description)
+                                    emit(
+                                        "accept-call",
+                                        JSONObject()
+                                            .put("chatId", current.chatId)
+                                            .put("callerId", current.peerId)
+                                            .put("signalData", signal)
+                                    )
+                                }
+                            }
+                        ), answer)
+                    }
+                ), MediaConstraints())
+            }
+        ), offer)
     }
 
     private fun finishLocally(reason: String, emitEnd: Boolean) {
@@ -1158,6 +1512,15 @@ internal object FlopramCallManager {
         pendingCandidates.clear()
         muted = false
         videoEnabled = false
+        iceRecoveryJob?.cancel()
+        iceGatheringJob?.cancel()
+        iceRecoveryJob = null
+        iceGatheringJob = null
+        iceRestartAttempted = false
+        relayCandidateSeen = false
+        localCandidateSeen = false
+        remoteAudioTrackSeen = false
+        iceGatheringComplete = false
     }
 
     private fun missingPermissions(): Boolean {
@@ -1317,6 +1680,15 @@ internal object FlopramCallManager {
         if (!callServiceStarted) return
         FlopramCallService.stop(context)
         callServiceStarted = false
+    }
+
+    /** 4.4.5 — the post-answer timeout shared by both sides. */
+    private fun startConnectTimeout() {
+        startTimeout(CONNECT_TIMEOUT_MS) {
+            if (active && _state.value?.phase != NativeCallPhase.CONNECTED) {
+                fail("Connection failed — check your network")
+            }
+        }
     }
 
     private fun startTimeout(millis: Long, action: () -> Unit) {

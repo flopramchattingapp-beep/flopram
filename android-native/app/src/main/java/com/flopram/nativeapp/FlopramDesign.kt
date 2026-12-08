@@ -1,5 +1,6 @@
 package com.flopram.nativeapp
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,10 +22,14 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,6 +67,16 @@ import coil.compose.AsyncImage
 internal val FlopramCardShape = RoundedCornerShape(18.dp)
 internal val FlopramSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 internal val FlopramPillShape = RoundedCornerShape(999.dp)
+/**
+ * 4.4.5: the single design-system radius for text fields. The welcome/login
+ * fields used 15dp, the chat input 24dp, the profile search 32dp and the
+ * business search the Material default — four radii for the same element.
+ * Every text field in the app now uses this shape.
+ */
+internal val FlopramFieldShape = RoundedCornerShape(18.dp)
+/** Canonical primary-button geometry: 54dp tall, 18dp radius (FlopramDesign). */
+internal val FlopramButtonHeight = 54.dp
+internal val FlopramButtonShape = RoundedCornerShape(18.dp)
 
 @Composable
 internal fun FlopramSectionLabel(text: String, modifier: Modifier = Modifier) {
@@ -394,5 +409,119 @@ internal fun FlopramStatusPill(text: String, color: Color = FlopramPalette.succe
     ) {
         Icon(Icons.Filled.Check, contentDescription = null, tint = color, modifier = Modifier.size(11.dp))
         Text(text, color = color, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/**
+ * 4.4.5 — the one primary-button component. Before this, every screen built
+ * its own raw Material3 Button (54dp/18dp on welcome, 52dp/16dp on the auth
+ * submit, pill in dialogs and the business sheet, no disabled-state rule
+ * anywhere except the dialog confirm). All primary actions now go through
+ * here: 54dp tall, 18dp radius, Flopram blue, elevation that lifts on press,
+ * and explicit disabled colours. Icon + label are aligned in one Row.
+ */
+@Composable
+internal fun FlopramPrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    icon: ImageVector? = null,
+    destructive: Boolean = false
+) {
+    val container = if (destructive) FlopramPalette.danger else FlopramPalette.primary
+    Button(
+        onClick = onClick,
+        enabled = enabled && !loading,
+        modifier = modifier.height(FlopramButtonHeight),
+        shape = FlopramButtonShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = container,
+            contentColor = Color.White,
+            disabledContainerColor = container.copy(alpha = 0.35f),
+            disabledContentColor = Color.White.copy(alpha = 0.6f)
+        ),
+        elevation = ButtonDefaults.buttonElevation(
+            defaultElevation = 2.dp,
+            pressedElevation = 6.dp,
+            disabledElevation = 0.dp
+        )
+    ) {
+        if (loading) {
+            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
+        } else {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(text, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** 4.4.5 — secondary action: same 54dp × 18dp geometry as the primary button. */
+@Composable
+internal fun FlopramSecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(FlopramButtonHeight),
+        shape = FlopramButtonShape,
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = FlopramPalette.textPrimary,
+            disabledContentColor = FlopramPalette.textPrimary.copy(alpha = 0.45f)
+        ),
+        border = BorderStroke(1.dp, FlopramPalette.primary.copy(alpha = 0.55f))
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text)
+    }
+}
+
+/**
+ * 4.4.5 — round action button (mic / send / stop in chat input, mute /
+ * speaker / camera / flip / end in calls). Replaces the old
+ * `IconButton + .background()` circles, which had no ripple, no pressed
+ * state and no disabled styling. A real Material3 IconButton with a
+ * container colour keeps the ripple and the disabled state; 54dp everywhere.
+ */
+@Composable
+internal fun FlopramRoundButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = FlopramPalette.primary,
+    contentColor: Color = Color.White,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    size: Dp = 54.dp
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled && !loading,
+        modifier = modifier.size(size),
+        colors = IconButtonDefaults.iconButtonColors(
+            containerColor = containerColor,
+            contentColor = contentColor,
+            disabledContainerColor = containerColor.copy(alpha = 0.35f),
+            disabledContentColor = Color.White.copy(alpha = 0.6f)
+        )
+    ) {
+        if (loading) {
+            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
+        } else {
+            Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(25.dp))
+        }
     }
 }

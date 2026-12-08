@@ -151,6 +151,9 @@ internal object FlopramNotifications {
     @Synchronized
     fun showMessage(context: Context, payload: JSONObject): Boolean {
         if (!NotificationPreferences.messagesEnabled(context)) return false
+        // 4.4.5 — Groups toggle (web parity): group messages can be silenced
+        // while 1-1 messages still notify.
+        if (payload.optBoolean("isGroup", false) && !NotificationPreferences.groupsEnabled(context)) return false
         if (!areNotificationsEnabled(context)) return false
 
         val chatId = payload.optString("chatId")
@@ -195,11 +198,23 @@ internal object FlopramNotifications {
             .setStyle(NotificationCompat.BigTextStyle().bigText(mentionPrefix + body))
             .setContentIntent(contentIntent(context, chatId, chatName, notificationId))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            // 4.4.5 — banner mode (web parity): NEVER posts silently (stays in
+            // the shade, no heads-up); APP_OPEN only raises a banner while the
+            // app is in the foreground; ALWAYS behaves as before.
             .setPriority(
-                if (payload.optString("priority") == "high") {
-                    NotificationCompat.PRIORITY_HIGH
-                } else {
-                    NotificationCompat.PRIORITY_DEFAULT
+                when (NotificationPreferences.bannerMode(context)) {
+                    NotificationBannerMode.NEVER -> NotificationCompat.PRIORITY_LOW
+                    NotificationBannerMode.APP_OPEN ->
+                        if (AppVisibility.foreground) {
+                            if (payload.optString("priority") == "high") NotificationCompat.PRIORITY_HIGH
+                            else NotificationCompat.PRIORITY_DEFAULT
+                        } else NotificationCompat.PRIORITY_LOW
+                    NotificationBannerMode.ALWAYS ->
+                        if (payload.optString("priority") == "high") {
+                            NotificationCompat.PRIORITY_HIGH
+                        } else {
+                            NotificationCompat.PRIORITY_DEFAULT
+                        }
                 }
             )
             .setGroup(GROUP_MESSAGES)

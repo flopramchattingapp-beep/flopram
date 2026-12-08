@@ -95,6 +95,7 @@ app.use("/api/chats", chatRoutes);
 app.use("/api/messages", messageRoutes);
 app.use("/api/statuses", statusRoutes);
 app.use("/api/ai", aiRoutes);
+app.use("/api/honeypot", honeypotRoutes); // 4.4.5 — imported at :37 but never mounted, so every honeypot request 404d.
 app.use("/api/group-statuses", groupStatusRoutes);
 app.use("/api/calls", callRoutes);
 app.use("/api/communities", communityRoutes);

@@ -53,6 +53,13 @@ internal enum class NotificationPreviewMode(val label: String) {
     HIDDEN("Hidden")
 }
 
+/** 4.4.5 — web parity: when the notification banner (heads-up popup) appears. */
+internal enum class NotificationBannerMode(val label: String) {
+    ALWAYS("Always"),
+    APP_OPEN("Only when app is open"),
+    NEVER("Never")
+}
+
 /**
  * Notification preferences are deliberately device-local: they describe what
  * this phone should reveal on its lock screen, not a server-wide account
@@ -65,6 +72,9 @@ internal object NotificationPreferences {
     private const val KEY_PREVIEW = "preview_mode"
     private const val KEY_RINGTONE = "call_ringtone_enabled"
     private const val KEY_VIBRATE = "call_vibration_enabled"
+    private const val KEY_BANNER = "banner_mode"
+    private const val KEY_GROUPS = "groups_enabled"
+    private const val KEY_STATUS = "status_enabled"
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -99,6 +109,35 @@ internal object NotificationPreferences {
 
     fun setPreviewMode(context: Context, mode: NotificationPreviewMode) {
         prefs(context).edit().putString(KEY_PREVIEW, mode.name).apply()
+    }
+
+    /** 4.4.5 — banner mode (web parity). Default Always, matching prior behaviour. */
+    fun bannerMode(context: Context): NotificationBannerMode {
+        val stored = prefs(context).getString(KEY_BANNER, NotificationBannerMode.ALWAYS.name)
+        return NotificationBannerMode.entries.firstOrNull { it.name == stored } ?: NotificationBannerMode.ALWAYS
+    }
+
+    fun setBannerMode(context: Context, mode: NotificationBannerMode) {
+        prefs(context).edit().putString(KEY_BANNER, mode.name).apply()
+    }
+
+    /** 4.4.5 — group-message notifications. Honoured in FlopramNotifications.showMessage. */
+    fun groupsEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_GROUPS, true)
+
+    fun setGroupsEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_GROUPS, enabled).apply()
+    }
+
+    /**
+     * 4.4.5 — status-update notifications. Stored for web parity; no status
+     * notification is posted by the notification service today, so this
+     * currently gates nothing — it is honoured by the status notifier when
+     * one is added, rather than by a switch that silently does nothing.
+     */
+    fun statusEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_STATUS, true)
+
+    fun setStatusEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_STATUS, enabled).apply()
     }
 
     fun backgroundDeliveryEnabled(context: Context): Boolean = messagesEnabled(context) || callsEnabled(context)

@@ -39,8 +39,12 @@ internal object NativeLauncherIconPreferences {
     data class Choice(val id: String, val label: String, val component: String, val description: String)
     val choices = listOf(
         Choice("classic", "Flopram", "com.flopram.nativeapp.LauncherFlopram", "Original Flopram logo"),
-        Choice("minimal", "Flopram Minimal", "com.flopram.nativeapp.LauncherFlopramMinimal", "Minimal Flopram monogram"),
-        Choice("night", "Flopram Night", "com.flopram.nativeapp.LauncherFlopramNight", "Dark Flopram monogram"),
+        // 4.4.5 — one logo only: the plain-"F" monogram drawables
+        // (ic_flopram_minimal / ic_flopram_night) were removed and both
+        // aliases now use the blue swirl flopram_logo.png. The ids are kept
+        // so an existing preference still resolves to the same component.
+        Choice("minimal", "Flopram Swirl", "com.flopram.nativeapp.LauncherFlopramMinimal", "Flopram swirl logo"),
+        Choice("night", "Flopram Swirl Dark", "com.flopram.nativeapp.LauncherFlopramNight", "Flopram swirl logo on dark"),
         Choice("calculator", "Calculator", "com.flopram.nativeapp.LauncherCalculator", "Discreet calculator-style launcher"),
         Choice("weather", "Weather", "com.flopram.nativeapp.LauncherWeather", "Discreet weather-style launcher"),
         Choice("notes", "Notes", "com.flopram.nativeapp.LauncherNotes", "Discreet notes-style launcher")

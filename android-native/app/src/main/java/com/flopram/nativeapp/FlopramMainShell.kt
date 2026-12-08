@@ -3,6 +3,7 @@
 package com.flopram.nativeapp
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -54,6 +56,8 @@ import android.content.Context
 import android.app.DownloadManager
 import android.os.Environment
 import android.widget.Toast
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
@@ -148,6 +152,8 @@ internal fun FlopramMainShell(
     onSendChannelAttachment: (NativeChannel, Uri, String) -> Unit,
     onUpdateCommunity: suspend (String, String, String, Uri?) -> JSONObject,
     onOpenBusinessChat: (String, String, String?) -> Unit,
+    catalogueProducts: List<CatalogueProduct> = emptyList(),
+    catalogueLoading: Boolean = false,
     onStartDirectChat: (String, String, String?) -> Unit,
     onCreateGroupChat: (String, List<String>) -> Unit,
     onSignOut: () -> Unit
@@ -157,6 +163,9 @@ internal fun FlopramMainShell(
     var tab by remember { mutableStateOf(MainTab.HOME) }
     var previousTab by remember { mutableStateOf(MainTab.HOME) }
     var showExplore by remember { mutableStateOf(false) }
+    // 4.4.5 — a home catalogue product tap opens Discover with that
+    // business's sheet already open (see BusinessDiscoveryScreen preselect).
+    var discoverBusinessId by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var chatFilter by remember { mutableStateOf("All") }
     var newChatRequest by remember { mutableIntStateOf(0) }
@@ -229,6 +238,12 @@ internal fun FlopramMainShell(
                         chats = chats,
                         statusGroups = statusGroups,
                         callHistory = callHistory,
+                        catalogueProducts = catalogueProducts,
+                        catalogueLoading = catalogueLoading,
+                        onOpenCatalogueProduct = { product ->
+                            discoverBusinessId = product.businessUserId
+                            tab = MainTab.BUSINESSES
+                        },
                         onTab = { tab = it },
                         onOpenUpdates = { tab = MainTab.UPDATES },
                         onOpenContext = { destination ->
@@ -253,7 +268,12 @@ internal fun FlopramMainShell(
                             else -> MainTab.SPACES
                         }
                     })
-                    MainTab.BUSINESSES -> BusinessDiscoveryScreen(onSettingsAction = onSettingsAction, onOpenChat = onOpenBusinessChat)
+                    MainTab.BUSINESSES -> BusinessDiscoveryScreen(
+                        onSettingsAction = onSettingsAction,
+                        onOpenChat = onOpenBusinessChat,
+                        preselectedUserId = discoverBusinessId,
+                        onPreselectedConsumed = { discoverBusinessId = null }
+                    )
                     MainTab.CHATS -> ChatsScreen(
                         chats = visibleChats,
                         query = query,
@@ -338,6 +358,7 @@ internal fun FlopramMainShell(
                         statusGroups = statusGroups,
                         myChannels = myChannels,
                         onSignOut = onSignOut,
+                        onAccountDeleted = onSignOut,
                         onUpdatePrivacy = onUpdatePrivacy,
                         onSettingsAction = onSettingsAction,
                         onUploadAvatar = onUploadAvatar,
@@ -747,7 +768,11 @@ private fun ConversationScreen(
                         else -> "Conversation"
                     },
                     color = if (peer?.online == true) FlopramPalette.success else FlopramPalette.textSecondary,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    // 4.4.5 — the last-seen label used to wrap over three lines
+                    // ("Last / seen / 14:38"); it is one line, ellipsised.
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -779,7 +804,7 @@ private fun ConversationScreen(
                 onValueChange = { searchQuery = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = FlopramFieldShape,
                 placeholder = { Text("Search in conversation", color = FlopramPalette.textTertiary) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) },
                 trailingIcon = {
@@ -1257,7 +1282,7 @@ private fun ConversationScreen(
                 onValueChange = onDraft,
                 modifier = Modifier.weight(1f),
                 placeholder = { Text("Message", color = FlopramPalette.textSecondary) },
-                shape = RoundedCornerShape(24.dp),
+                shape = FlopramFieldShape,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                     focusedBorderColor = FlopramPalette.primary, unfocusedBorderColor = FlopramPalette.divider
@@ -1274,18 +1299,25 @@ private fun ConversationScreen(
                 TextButton(onClick = { cancelVoiceRecording() }, enabled = !busy) {
                     Text("Cancel", color = FlopramPalette.danger, fontSize = 12.sp)
                 }
-                IconButton(onClick = { finishVoiceRecording() }, enabled = !busy, modifier = Modifier.size(50.dp).clip(CircleShape).background(FlopramPalette.danger)) { Icon(Icons.Filled.Stop, contentDescription = "Stop and send voice note", tint = Color.White) }
+                FlopramRoundButton(icon = Icons.Filled.Stop, contentDescription = "Stop and send voice note", onClick = { finishVoiceRecording() }, enabled = !busy, containerColor = FlopramPalette.danger)
             } else if (draft.isBlank()) {
-                IconButton(onClick = {
-                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording()
-                    else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                }, enabled = !busy, modifier = Modifier.size(50.dp).clip(CircleShape).background(FlopramPalette.primary)) { Icon(Icons.Filled.Mic, contentDescription = "Record voice note", tint = Color.White) }
+                FlopramRoundButton(
+                    icon = Icons.Filled.Mic,
+                    contentDescription = "Record voice note",
+                    onClick = {
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording()
+                        else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                    enabled = !busy
+                )
             } else {
-                IconButton(
+                FlopramRoundButton(
+                    icon = Icons.Filled.Send,
+                    contentDescription = "Send message",
                     onClick = {
                         if (sendViewOnce) {
                             val text = draft.trim()
-                            if (text.isBlank() || viewOnceBusy) return@IconButton
+                            if (text.isBlank() || viewOnceBusy) return@FlopramRoundButton
                             val replyId = replyTo?.id
                             actionScope.launch {
                                 viewOnceBusy = true
@@ -1308,11 +1340,8 @@ private fun ConversationScreen(
                         }
                     },
                     enabled = draft.isNotBlank() && !busy && !viewOnceBusy,
-                    modifier = Modifier.size(50.dp).clip(CircleShape).background(FlopramPalette.primary)
-                ) {
-                    if (busy || viewOnceBusy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                    else Icon(Icons.Filled.Send, contentDescription = "Send message", tint = Color.White)
-                }
+                    loading = busy || viewOnceBusy
+                )
             }
         }
         if (showAttachmentOptions) {
@@ -1700,7 +1729,10 @@ private fun HomeScreen(
     onOpenUpdates: () -> Unit,
     onOpenContext: (String) -> Unit,
     onOpenChat: (NativeChat) -> Unit,
-    onOpenNewChat: () -> Unit
+    onOpenNewChat: () -> Unit,
+    catalogueProducts: List<CatalogueProduct> = emptyList(),
+    catalogueLoading: Boolean = false,
+    onOpenCatalogueProduct: (CatalogueProduct) -> Unit = {}
 ) {
     val totalUnread = chats.sumOf { it.unreadCount }
     val activeChats = chats.count { it.preview.isNotBlank() && it.preview != "No messages yet" }
@@ -1891,6 +1923,38 @@ private fun HomeScreen(
                 }
             }
         }
+        item {
+            // 4.4.5 — "From businesses you chat with". The section always
+            // renders: products, a loading line, or an empty state — never a
+            // blank hole. Tapping a product opens that business's sheet in
+            // Discover (BusinessDiscoveryScreen preselect).
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("FROM BUSINESSES YOU CHAT WITH", color = FlopramPalette.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                if (catalogueLoading && catalogueProducts.isEmpty()) {
+                    Text("Loading products…", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                } else if (catalogueProducts.isEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().clip(FlopramCardShape)
+                            .background(FlopramPalette.elevatedSurface)
+                            .border(1.dp, FlopramPalette.divider, FlopramCardShape)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("No products here yet", color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Start a chat with a business to see their catalogue products here.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        catalogueProducts.forEach { product ->
+                            CatalogueProductCard(product) { onOpenCatalogueProduct(product) }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 @Composable
@@ -1902,16 +1966,60 @@ private fun HomeMetric(icon: androidx.compose.ui.graphics.vector.ImageVector, va
     }
 }
 
+/**
+ * 4.4.5 — one catalogue product card: image, name, price, business name.
+ * Kind SERVICE renders a briefcase icon when there is no image (web parity:
+ * CatalogView.tsx renders Briefcase for SERVICE, Package otherwise).
+ */
+@Composable
+private fun CatalogueProductCard(product: CatalogueProduct, onClick: () -> Unit) {
+    Column(
+        Modifier.width(168.dp).clip(FlopramCardShape)
+            .background(FlopramPalette.elevatedSurface)
+            .border(1.dp, FlopramPalette.divider, FlopramCardShape)
+            .clickable(onClick = onClick)
+    ) {
+        if (!product.imageUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = absoluteMediaUrl(product.imageUrl),
+                contentDescription = product.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(96.dp)
+                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+            )
+        } else {
+            Box(
+                Modifier.fillMaxWidth().height(96.dp).background(FlopramPalette.surface),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    if (product.kind == "SERVICE") Icons.Filled.Work else Icons.Filled.Inventory2,
+                    contentDescription = null,
+                    tint = FlopramPalette.textTertiary,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        }
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(product.name, color = FlopramPalette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(product.priceText, color = FlopramPalette.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(product.businessName, color = FlopramPalette.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
 @Composable
 private fun HomeAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(20.dp))
+        // 4.4.5 — quick-action tiles use the design-system card radius (18dp),
+        // not a third tile radius family (was 20dp card / 15dp icon box).
+        modifier.clip(FlopramCardShape)
             .background(FlopramPalette.elevatedSurface)
-            .border(1.dp, FlopramPalette.divider, RoundedCornerShape(20.dp))
+            .border(1.dp, FlopramPalette.divider, FlopramCardShape)
             .clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(FlopramPalette.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(FlopramPalette.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = FlopramPalette.primary, modifier = Modifier.size(23.dp))
         }
         Spacer(Modifier.height(8.dp))
@@ -1920,7 +2028,12 @@ private fun HomeAction(label: String, icon: androidx.compose.ui.graphics.vector.
 }
 
 @Composable
-private fun BusinessDiscoveryScreen(onSettingsAction: suspend (String, JSONObject) -> JSONObject, onOpenChat: (String, String, String?) -> Unit) {
+private fun BusinessDiscoveryScreen(
+    onSettingsAction: suspend (String, JSONObject) -> JSONObject,
+    onOpenChat: (String, String, String?) -> Unit,
+    preselectedUserId: String? = null,
+    onPreselectedConsumed: () -> Unit = {}
+) {
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("") }
     var categories by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -1932,7 +2045,29 @@ private fun BusinessDiscoveryScreen(onSettingsAction: suspend (String, JSONObjec
     LaunchedEffect(Unit) {
         runCatching { onSettingsAction("business-categories", JSONObject()) }.onSuccess { result ->
             val arr = result.optJSONArray("categories") ?: JSONArray()
-            categories = List(arr.length()) { arr.optString(it) }.filter { it.isNotBlank() }
+            // 4.4.5 — case-insensitive dedupe (keeps the first casing), so
+            // "Fashions" and "fashions" no longer render as two chips. The
+            // root cause is server-side (GET /launch/businesses/categories
+            // uses case-sensitive Prisma distinct); the server fix ships as
+            // a changed-file copy in 4.4.5 (server/src/routes/launch.ts).
+            categories = List(arr.length()) { arr.optString(it) }
+                .filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+        }
+    }
+    // 4.4.5 — home catalogue tap-through: open this business's sheet.
+    LaunchedEffect(preselectedUserId) {
+        val id = preselectedUserId ?: return@LaunchedEffect
+        onPreselectedConsumed()
+        runCatching { onSettingsAction("business-profile", JSONObject().put("userId", id)) }.onSuccess { result ->
+            val user = result.optJSONObject("user") ?: JSONObject()
+            selected = JSONObject()
+                .put("userId", result.optString("userId").ifBlank { id })
+                .put("businessName", result.optString("businessName"))
+                .put("username", user.optString("username"))
+                .put("avatar", user.optString("avatar"))
+                .put("category", result.optString("category"))
+                .put("description", result.optString("description"))
+                .put("location", result.optString("address"))
         }
     }
     LaunchedEffect(query, category, retry) {
@@ -1950,7 +2085,7 @@ private fun BusinessDiscoveryScreen(onSettingsAction: suspend (String, JSONObjec
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Discover businesses", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
             Text("Find businesses on Flopram by name or category.", color = FlopramPalette.textSecondary, fontSize = 13.sp)
-            OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search businesses") })
+            OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = FlopramFieldShape, placeholder = { Text("Search businesses") })
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 FilterChip(selected = category.isBlank(), onClick = { category = "" }, label = { Text("All") })
                 categories.forEach { item -> FilterChip(selected = category == item, onClick = { category = if (category == item) "" else item }, label = { Text(item) }) }
@@ -1959,6 +2094,18 @@ private fun BusinessDiscoveryScreen(onSettingsAction: suspend (String, JSONObjec
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
         error?.let { Text(it, color = FlopramPalette.danger, modifier = Modifier.padding(16.dp)) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 4.4.5 — a proper empty state instead of a blank list (and never
+            // the red "Provide a search query or category" string, which was
+            // from an older build and is in neither client at HEAD).
+            if (!loading && error == null && businesses.isEmpty()) {
+                item {
+                    FlopramEmptyState(
+                        icon = Icons.Filled.Storefront,
+                        title = "No businesses yet",
+                        body = if (query.isBlank() && category.isBlank()) "Try a different search or category to discover businesses on Flopram." else "No businesses match this search. Try a different search or category."
+                    )
+                }
+            }
             items(businesses, key = { it.optString("userId") }) { business ->
                 val name = business.optString("businessName").ifBlank { business.optString("username", "Business") }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(FlopramPalette.surface).clickable { selected = business }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1991,27 +2138,53 @@ private fun BusinessDiscoveryScreen(onSettingsAction: suspend (String, JSONObjec
                 color = FlopramPalette.textSecondary,
                 fontSize = 13.sp
             )
-            val location = business.optString("location")
+            // 4.4.5 — the public profile carries `address`, not `location`.
+            val location = business.optString("location").ifBlank { business.optString("address") }
             if (location.isNotBlank()) {
                 FlopramActionRow("Location", Icons.Filled.Place, {}, supporting = location, enabled = false)
             }
+            // 4.4.5 — catalogue preview for this business
+            // (GET /api/catalog/:userId, published items only). A business
+            // without a catalogue simply shows no preview rows.
+            var sheetCatalogue by remember(business.optString("userId")) { mutableStateOf<List<CatalogueProduct>>(emptyList()) }
+            LaunchedEffect(business.optString("userId")) {
+                val id = business.optString("userId")
+                if (id.isBlank()) return@LaunchedEffect
+                runCatching { onSettingsAction("catalog", JSONObject().put("userId", id)) }.onSuccess { result ->
+                    sheetCatalogue = parseCatalogue(result, id, name).take(6)
+                }
+            }
+            if (sheetCatalogue.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text("CATALOGUE", color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                sheetCatalogue.forEach { product ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(product.name, color = FlopramPalette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(product.businessName, color = FlopramPalette.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(product.priceText, color = FlopramPalette.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
+                FlopramPrimaryButton(
+                    text = "Message business",
+                    icon = Icons.Filled.Chat,
                     onClick = {
                         val id = business.optString("userId")
-                        val username = business.optString("username").ifBlank { name }
+                        // 4.4.5 — the public profile nests username/avatar
+                        // under `user`; fall back through both shapes.
+                        val user = business.optJSONObject("user")
+                        val username = business.optString("username")
+                            .ifBlank { user?.optString("username").orEmpty() }.ifBlank { name }
                         val avatar = business.optString("avatar").takeIf { it.isNotBlank() && it != "null" }
+                            ?: user?.optString("avatar")?.takeIf { it.isNotBlank() && it != "null" }
                         selected = null
                         onOpenChat(id, username, avatar)
                     },
-                    modifier = Modifier.weight(1f),
-                    shape = FlopramPillShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = FlopramPalette.primary, contentColor = Color.White)
-                ) {
-                    Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Text("Message business", fontWeight = FontWeight.SemiBold)
-                }
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
@@ -3028,7 +3201,7 @@ private fun StatusComposerDialog(
                 placeholder = { Text("What is on your mind?", color = FlopramPalette.textSecondary) },
                 minLines = 3,
                 maxLines = 6,
-                shape = RoundedCornerShape(16.dp)
+                shape = FlopramFieldShape
             )
             Text("Background", color = FlopramPalette.textSecondary, fontSize = 12.sp)
             Row(
@@ -5046,7 +5219,7 @@ private fun CommunitiesScreen(
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                shape = RoundedCornerShape(24.dp),
+                shape = FlopramFieldShape,
                 placeholder = { Text("Search communities", color = FlopramPalette.textSecondary) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) }
             )
@@ -5828,6 +6001,7 @@ private fun ProfileScreen(
     statusGroups: List<NativeStatusGroup>,
     myChannels: List<NativeChannel>,
     onSignOut: () -> Unit,
+    onAccountDeleted: () -> Unit = {},
     onUpdatePrivacy: (JSONObject) -> Unit,
     onSettingsAction: suspend (String, JSONObject) -> JSONObject,
     onUploadAvatar: suspend (Uri) -> Unit,
@@ -5851,7 +6025,14 @@ private fun ProfileScreen(
             SettingsSectionItem("AI", "Smart replies, translate", Icons.Filled.AutoAwesome, Color(0xFF75D3FF)),
             SettingsSectionItem("Payments", "Balance and history", Icons.Filled.CreditCard, Color(0xFFFFD64A)),
             SettingsSectionItem("Advanced & Diagnostics", "Labs and build details", Icons.Filled.DeveloperMode, Color(0xFFC8A8FF)),
-            SettingsSectionItem("Help & Support", "Help and feedback", Icons.Filled.HelpOutline, Color(0xFFB9C3D1))
+            SettingsSectionItem("Help & Support", "Help and feedback", Icons.Filled.HelpOutline, Color(0xFFB9C3D1)),
+            SettingsSectionItem("Subscription", "Plan and usage", Icons.Filled.WorkspacePremium, Color(0xFFFFD64A)),
+            SettingsSectionItem("Business", "Profile, orders, activity", Icons.Filled.Storefront, Color(0xFF38BDF8)),
+            SettingsSectionItem("Activity", "Orders and bookings", Icons.Filled.History, Color(0xFF6BE2B9)),
+            SettingsSectionItem("Bookings", "Your bookings", Icons.Filled.Event, Color(0xFFC8A8FF)),
+            SettingsSectionItem("Starred messages", "Starred in chats", Icons.Filled.Star, Color(0xFFF59E0B)),
+            SettingsSectionItem("Language", "English", Icons.Filled.Language, Color(0xFF75D3FF)),
+            SettingsSectionItem("Invite a friend", "Share Flopram", Icons.Filled.PersonAdd, Color(0xFF55DCEB))
         )
     }
     val filtered = remember(search, sections) {
@@ -5912,7 +6093,7 @@ private fun ProfileScreen(
                 onValueChange = { search = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
                 singleLine = true,
-                shape = RoundedCornerShape(32.dp),
+                shape = FlopramFieldShape,
                 placeholder = { Text("Search settings...", color = Color(0xFF737987), fontSize = 16.sp) },
                 leadingIcon = {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFF737987))
@@ -5977,8 +6158,11 @@ private fun ProfileScreen(
                         ) {
                             filtered.forEachIndexed { index, item ->
                                 SettingsMenuRow(item) {
-                                    if (item.title == "Payments") onOpenTab(MainTab.PAYMENTS)
-                                    else activeSection = item.title
+                                    when (item.title) {
+                                        "Payments" -> onOpenTab(MainTab.PAYMENTS)
+                                        "Starred messages" -> onOpenTab(MainTab.SAVED)
+                                        else -> activeSection = item.title
+                                    }
                                 }
                                 if (index != filtered.lastIndex) {
                                     HorizontalDivider(color = Color(0x1FFFFFFF), thickness = 1.dp)
@@ -6001,13 +6185,11 @@ private fun ProfileScreen(
                     Spacer(Modifier.height(18.dp))
                     NativeUpdateCard()
                     Spacer(Modifier.height(18.dp))
-                    OutlinedButton(
+                    FlopramSecondaryButton(
+                        text = "Sign out",
                         onClick = onSignOut,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp)
-                    ) {
-                        Text("Sign out", color = FlopramPalette.textPrimary)
-                    }
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Text(
                         "Flopram",
                         color = Color(0xFF606B7C),
@@ -6031,7 +6213,10 @@ private fun ProfileScreen(
             onBack = { activeSection = null },
             onUpdatePrivacy = onUpdatePrivacy,
             onSettingsAction = onSettingsAction,
-            onUploadAvatar = onUploadAvatar
+            onUploadAvatar = onUploadAvatar,
+            onOpenTab = onOpenTab,
+            onSelectSection = { activeSection = it },
+            onAccountDeleted = onAccountDeleted
         )
     }
 
@@ -6135,6 +6320,12 @@ private fun AdvancedDiagnosticsScreen(
                 )
             }
             item {
+                SettingsInfoCard(
+                    "More Labs",
+                    "Rewards, Honeypot CTF, My Insights, Integrity Chain and Hyper-Locale are available on the Flopram web client and are not in this native build yet. The Honeypot API mount ships in the 4.4.5 server change (pending deploy); native screens for these Labs follow in a later update."
+                )
+            }
+            item {
                 Text("DIAGNOSTICS", color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
             }
             item {
@@ -6175,7 +6366,10 @@ private fun SettingsDetailScreen(
     onBack: () -> Unit,
     onUpdatePrivacy: (JSONObject) -> Unit,
     onSettingsAction: suspend (String, JSONObject) -> JSONObject,
-    onUploadAvatar: suspend (Uri) -> Unit
+    onUploadAvatar: suspend (Uri) -> Unit,
+    onOpenTab: (MainTab) -> Unit = {},
+    onSelectSection: (String) -> Unit = {},
+    onAccountDeleted: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -6189,6 +6383,29 @@ private fun SettingsDetailScreen(
     var twoFactorRecoveryEmail by remember(account.id) { mutableStateOf(account.recoveryEmail.orEmpty()) }
     var accountMessage by remember { mutableStateOf<String?>(null) }
     var accountBusy by remember { mutableStateOf(false) }
+    // 4.4.5 — state for the new settings branches (Delete Account, Report a
+    // problem, Invite, Activity, Payments, Business).
+    var showDeleteAccount by remember { mutableStateOf(false) }
+    var feedbackDraft by remember { mutableStateOf("") }
+    var feedbackMessage by remember { mutableStateOf<String?>(null) }
+    var inviteCode by remember { mutableStateOf<String?>(null) }
+    var inviteBusy by remember { mutableStateOf(false) }
+    var inviteError by remember { mutableStateOf<String?>(null) }
+    var activityInfo by remember { mutableStateOf<JSONObject?>(null) }
+    var activityBusy by remember { mutableStateOf(false) }
+    var activityError by remember { mutableStateOf<String?>(null) }
+    var paymentsInfo by remember { mutableStateOf<JSONObject?>(null) }
+    var paymentsBusy by remember { mutableStateOf(false) }
+    var paymentsError by remember { mutableStateOf<String?>(null) }
+    var businessProfile by remember { mutableStateOf<JSONObject?>(null) }
+    var businessBusy by remember { mutableStateOf(false) }
+    var businessError by remember { mutableStateOf<String?>(null) }
+    var businessLoaded by remember { mutableStateOf(false) }
+    var businessNameDraft by remember { mutableStateOf("") }
+    var businessCategoryDraft by remember { mutableStateOf("") }
+    var businessAddressDraft by remember { mutableStateOf("") }
+    var businessWebsiteDraft by remember { mutableStateOf("") }
+    var businessDescriptionDraft by remember { mutableStateOf("") }
     var storageInfo by remember(account.id) { mutableStateOf<JSONObject?>(null) }
     var storageBusy by remember { mutableStateOf(false) }
     var storageError by remember { mutableStateOf<String?>(null) }
@@ -6202,7 +6419,7 @@ private fun SettingsDetailScreen(
     }
 
     LaunchedEffect(section, account.id) {
-        if (section == "Data & Storage") {
+        if (section == "Data & Storage" || section == "Subscription") {
             storageBusy = true
             storageError = null
             try {
@@ -6211,6 +6428,62 @@ private fun SettingsDetailScreen(
                 storageError = e.message ?: "Storage usage could not be loaded."
             } finally {
                 storageBusy = false
+            }
+        }
+        if (section == "Payments") {
+            paymentsBusy = true
+            paymentsError = null
+            try {
+                paymentsInfo = onSettingsAction("payments", JSONObject())
+            } catch (e: Exception) {
+                paymentsError = e.message ?: "Payments could not be loaded."
+            } finally {
+                paymentsBusy = false
+            }
+        }
+        if (section == "Invite a friend") {
+            inviteBusy = true
+            inviteError = null
+            try {
+                inviteCode = onSettingsAction("invite-code", JSONObject())
+                    .optString("referralCode").takeIf { it.isNotBlank() }
+            } catch (e: Exception) {
+                inviteError = e.message ?: "Invite code could not be loaded."
+            } finally {
+                inviteBusy = false
+            }
+        }
+        if (section == "Activity") {
+            activityBusy = true
+            activityError = null
+            try {
+                activityInfo = onSettingsAction("activity", JSONObject())
+            } catch (e: Exception) {
+                activityError = e.message ?: "Activity could not be loaded."
+            } finally {
+                activityBusy = false
+            }
+        }
+        if (section == "Business") {
+            businessBusy = true
+            businessError = null
+            try {
+                // 404 (no profile yet) is a normal empty form, not an error.
+                businessProfile = runCatching {
+                    onSettingsAction("business-profile-own", JSONObject())
+                }.getOrNull()
+                businessProfile?.let { profile ->
+                    businessNameDraft = profile.optString("businessName")
+                    businessCategoryDraft = profile.optString("category")
+                    businessAddressDraft = profile.optString("address")
+                    businessWebsiteDraft = profile.optString("website")
+                    businessDescriptionDraft = profile.optString("description")
+                }
+                businessLoaded = true
+            } catch (e: Exception) {
+                businessError = e.message ?: "Business profile could not be loaded."
+            } finally {
+                businessBusy = false
             }
         }
     }
@@ -6259,15 +6532,12 @@ private fun SettingsDetailScreen(
                             Text(account.email, color = FlopramPalette.textSecondary, fontSize = 14.sp)
                             Text(account.phone ?: "No phone number added", color = FlopramPalette.textSecondary, fontSize = 12.sp)
                             Spacer(Modifier.height(10.dp))
-                            OutlinedButton(
+                            FlopramSecondaryButton(
+                                text = if (accountBusy) "Uploading…" else "Change profile photo",
+                                icon = Icons.Filled.Edit,
                                 onClick = { avatarPicker.launch("image/*") },
-                                enabled = !accountBusy,
-                                shape = FlopramPillShape
-                            ) {
-                                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(7.dp))
-                                Text(if (accountBusy) "Uploading…" else "Change profile photo")
-                            }
+                                enabled = !accountBusy
+                            )
                         }
                     }
                     item {
@@ -6281,11 +6551,13 @@ private fun SettingsDetailScreen(
                                 value = accountStatusDraft,
                                 onValueChange = { if (it.length <= 100) accountStatusDraft = it },
                                 modifier = Modifier.fillMaxWidth(),
+                                shape = FlopramFieldShape,
                                 label = { Text("What's happening?") },
                                 supportingText = { Text("${accountStatusDraft.length}/100") },
                                 singleLine = true
                             )
-                            Button(
+                            FlopramPrimaryButton(
+                                text = "Save status",
                                 enabled = !accountBusy,
                                 onClick = {
                                     scope.launch {
@@ -6299,7 +6571,7 @@ private fun SettingsDetailScreen(
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text("Save status") }
+                            )
                         }
                     }
                     item {
@@ -6331,7 +6603,8 @@ private fun SettingsDetailScreen(
                             Text("Two-step verification", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             if (twoFactorEnabled) {
                                 Text("Enabled", color = FlopramPalette.success, fontSize = 13.sp)
-                                OutlinedButton(
+                                FlopramSecondaryButton(
+                                    text = "Disable two-step verification",
                                     enabled = !accountBusy,
                                     onClick = {
                                         scope.launch {
@@ -6347,13 +6620,14 @@ private fun SettingsDetailScreen(
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth()
-                                ) { Text("Disable two-step verification") }
+                                )
                             } else {
                                 Text("Add a six-digit PIN and an optional recovery email.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
                                 OutlinedTextField(
                                     value = twoFactorPin,
                                     onValueChange = { value -> twoFactorPin = value.filter(Char::isDigit).take(6) },
                                     label = { Text("Six-digit PIN") },
+                                    shape = FlopramFieldShape,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                                     visualTransformation = PasswordVisualTransformation(),
                                     singleLine = true,
@@ -6363,11 +6637,13 @@ private fun SettingsDetailScreen(
                                     value = twoFactorRecoveryEmail,
                                     onValueChange = { twoFactorRecoveryEmail = it.take(254) },
                                     label = { Text("Recovery email (optional)") },
+                                    shape = FlopramFieldShape,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                Button(
+                                FlopramPrimaryButton(
+                                    text = "Enable two-step verification",
                                     enabled = !accountBusy && twoFactorPin.length == 6,
                                     onClick = {
                                         scope.launch {
@@ -6388,7 +6664,7 @@ private fun SettingsDetailScreen(
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth()
-                                ) { Text("Enable two-step verification") }
+                                )
                             }
                         }
                     }
@@ -6404,11 +6680,13 @@ private fun SettingsDetailScreen(
                                 value = accountPhoneDraft,
                                 onValueChange = { accountPhoneDraft = it.take(32) },
                                 label = { Text("New phone number") },
+                                shape = FlopramFieldShape,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            Button(
+                            FlopramPrimaryButton(
+                                text = "Save phone number",
                                 enabled = !accountBusy && accountPhoneDraft.isNotBlank() && accountPhoneDraft != account.phone,
                                 onClick = {
                                     scope.launch {
@@ -6422,7 +6700,7 @@ private fun SettingsDetailScreen(
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text("Save phone number") }
+                            )
                         }
                     }
                     item {
@@ -6433,7 +6711,8 @@ private fun SettingsDetailScreen(
                         ) {
                             Text("Request account information", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             Text("Create a JSON report of your account details and activity counts.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
-                            OutlinedButton(
+                            FlopramSecondaryButton(
+                                text = "Create account report",
                                 enabled = !accountBusy,
                                 onClick = {
                                     scope.launch {
@@ -6453,7 +6732,27 @@ private fun SettingsDetailScreen(
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text("Create account report") }
+                            )
+                        }
+                    }
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF111827)).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Delete account", color = FlopramPalette.danger, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "This permanently deletes your account, your messages, your statuses and your group memberships. This cannot be undone.",
+                                color = FlopramPalette.textSecondary,
+                                fontSize = 12.sp
+                            )
+                            FlopramPrimaryButton(
+                                text = "Delete my account",
+                                destructive = true,
+                                onClick = { showDeleteAccount = true },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                     item {
@@ -6531,8 +6830,14 @@ private fun SettingsDetailScreen(
                                         "calculator" -> Icon(Icons.Filled.Calculate, contentDescription = null, tint = FlopramPalette.accent)
                                         "weather" -> Icon(Icons.Filled.Cloud, contentDescription = null, tint = FlopramPalette.accent)
                                         "notes" -> Icon(Icons.Filled.Description, contentDescription = null, tint = FlopramPalette.accent)
-                                        "night" -> Icon(Icons.Filled.DarkMode, contentDescription = null, tint = FlopramPalette.accent)
-                                        else -> Text("F", color = FlopramPalette.accent, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                                        // 4.4.5 — one logo only: the plain-"F"
+                                        // preview is gone; every Flopram-branded
+                                        // choice shows the blue swirl logo.
+                                        else -> Image(
+                                            painter = painterResource(R.drawable.flopram_logo),
+                                            contentDescription = "Flopram logo",
+                                            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))
+                                        )
                                     }
                                 }
                                 Spacer(Modifier.width(12.dp))
@@ -6673,14 +6978,12 @@ private fun SettingsDetailScreen(
                         }
                     }
                     item {
-                        OutlinedButton(
+                        FlopramSecondaryButton(
+                            text = "Test ringtone",
+                            icon = Icons.Filled.MusicNote,
                             onClick = { NativeCallRingtonePreview.play(context) },
                             modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Filled.MusicNote, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Test ringtone")
-                        }
+                        )
                     }
                     item {
                         SettingsInfoCard(
@@ -6711,44 +7014,376 @@ private fun SettingsDetailScreen(
                         )
                     }
                 }
-                "AI" -> item {
-                    SettingsInfoCard(
-                        "Flopram AI",
-                        "Smart replies are available from a conversation's options menu. AI tools open from Home and cover smart replies, message analysis and translation through the signed-in Flopram AI endpoints."
-                    )
+                "AI" -> {
+                    item {
+                        SettingsInfoCard(
+                            "Smart replies",
+                            "Short reply ideas under new messages. (On)"
+                        )
+                    }
+                    item {
+                        SettingsInfoCard(
+                            "Summaries & drafts",
+                            "Catch up or answer from the AI tab. (On) Summaries use the AI chat endpoint; if server AI is not configured, the on-device assistant answers instead."
+                        )
+                    }
+                    item {
+                        FlopramPrimaryButton(
+                            text = "Open AI tools",
+                            onClick = { onOpenTab(MainTab.AI) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
-                "Payments" -> item {
-                    SettingsInfoCard(
-                        "Payments",
-                        "Balance and payment history are not available in the current native client yet. No sample balance is shown."
-                    )
+                "Payments" -> {
+                    item {
+                        if (paymentsBusy) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
+                        } else if (paymentsInfo != null) {
+                            val balance = paymentsInfo!!.optJSONObject("balance")
+                            val balanceText = balance?.let {
+                                when {
+                                    it.has("balance") -> it.opt("balance").toString()
+                                    it.has("amount") -> it.opt("amount").toString()
+                                    else -> null
+                                }
+                            }
+                            val itemCount = paymentsInfo!!.optJSONArray("items")?.length() ?: 0
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                    .background(Color(0xFF111827)).padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("Balance", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                                Text(balanceText ?: "Unavailable", color = FlopramPalette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                Text("$itemCount payment(s) on record", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                            }
+                        } else if (paymentsError != null) {
+                            Text(paymentsError.orEmpty(), color = Color(0xFFFF9C9C), fontSize = 12.sp)
+                        }
+                    }
+                    item {
+                        FlopramPrimaryButton(
+                            text = "Open Payments hub",
+                            onClick = { onOpenTab(MainTab.PAYMENTS) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    item {
+                        SettingsInfoCard(
+                            "Top-up and sending",
+                            "Topping up your balance and sending payments are not available in this native build yet."
+                        )
+                    }
                 }
                 "Help & Support" -> {
                     item {
                         SettingsInfoCard("Help centre", "Visit help.flopram.com for support information.")
                     }
                     item {
-                        Button(
+                        FlopramActionRow(
+                            "Frequently asked questions",
+                            Icons.Filled.Quiz,
+                            {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://help.flopram.com"))
+                                runCatching { context.startActivity(intent) }
+                            },
+                            supporting = "Answers on help.flopram.com"
+                        )
+                    }
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF111827)).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Report a problem", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Tell us what went wrong. Your report goes to the Flopram team.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                            OutlinedTextField(
+                                value = feedbackDraft,
+                                onValueChange = { if (it.length <= 1000) feedbackDraft = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = FlopramFieldShape,
+                                placeholder = { Text("Describe the problem…") },
+                                minLines = 3,
+                                maxLines = 6
+                            )
+                            FlopramPrimaryButton(
+                                text = "Send report",
+                                enabled = feedbackDraft.isNotBlank() && !accountBusy,
+                                onClick = {
+                                    scope.launch {
+                                        accountBusy = true
+                                        try {
+                                            onSettingsAction("feedback", JSONObject().put("message", feedbackDraft.trim()))
+                                            feedbackDraft = ""
+                                            feedbackMessage = "Thanks — your report was sent."
+                                        } catch (e: Exception) {
+                                            feedbackMessage = e.message ?: "Report could not be sent."
+                                        } finally { accountBusy = false }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            feedbackMessage?.let { Text(it, color = FlopramPalette.textSecondary, fontSize = 12.sp) }
+                        }
+                    }
+                    item {
+                        FlopramPrimaryButton(
+                            text = "Open help centre",
                             onClick = {
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://help.flopram.com"))
                                 runCatching { context.startActivity(intent) }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Open help centre") }
+                        )
                     }
                     item {
-                        OutlinedButton(
+                        FlopramSecondaryButton(
+                            text = "Email support",
                             onClick = {
                                 val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:support@flopram.com"))
                                 runCatching { context.startActivity(intent) }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Email support") }
+                        )
                     }
+                    item {
+                        FlopramActionRow(
+                            "Invite a friend",
+                            Icons.Filled.PersonAdd,
+                            { onSelectSection("Invite a friend") },
+                            supporting = "Share your invite code"
+                        )
+                    }
+                    item {
+                        FlopramActionRow(
+                            "Advanced & diagnostics",
+                            Icons.Filled.DeveloperMode,
+                            { onSelectSection("Advanced & Diagnostics") },
+                            supporting = "Labs, build details and diagnostics"
+                        )
+                    }
+                }
+                "Subscription" -> {
+                    item {
+                        if (storageBusy) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
+                        } else if (storageInfo != null) {
+                            SettingsValueRow(
+                                "Current plan",
+                                storageInfo?.optString("tier", "free")?.replaceFirstChar { it.uppercase() }.orEmpty()
+                            )
+                        } else {
+                            SettingsInfoCard("Subscription", "Your plan could not be loaded.")
+                        }
+                    }
+                    item {
+                        SettingsInfoCard(
+                            "Manage your plan",
+                            "Upgrading or managing your subscription is not available inside this native build yet. Manage your plan from the Flopram web app."
+                        )
+                    }
+                }
+                "Business" -> {
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF111827)).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Business profile", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            if (businessBusy) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
+                            } else {
+                                if (businessProfile == null && businessLoaded) {
+                                    Text("No business profile yet — fill in the details below to create one.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                                }
+                                OutlinedTextField(value = businessNameDraft, onValueChange = { businessNameDraft = it }, modifier = Modifier.fillMaxWidth(), shape = FlopramFieldShape, label = { Text("Business name") }, singleLine = true)
+                                OutlinedTextField(value = businessCategoryDraft, onValueChange = { businessCategoryDraft = it }, modifier = Modifier.fillMaxWidth(), shape = FlopramFieldShape, label = { Text("Category") }, singleLine = true)
+                                OutlinedTextField(value = businessAddressDraft, onValueChange = { businessAddressDraft = it }, modifier = Modifier.fillMaxWidth(), shape = FlopramFieldShape, label = { Text("Address") }, singleLine = true)
+                                OutlinedTextField(value = businessWebsiteDraft, onValueChange = { businessWebsiteDraft = it }, modifier = Modifier.fillMaxWidth(), shape = FlopramFieldShape, label = { Text("Website (optional)") }, singleLine = true)
+                                OutlinedTextField(value = businessDescriptionDraft, onValueChange = { businessDescriptionDraft = it }, modifier = Modifier.fillMaxWidth(), shape = FlopramFieldShape, label = { Text("Short description") }, minLines = 2, maxLines = 4)
+                                businessError?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp) }
+                                FlopramPrimaryButton(
+                                    text = "Save business profile",
+                                    enabled = !accountBusy && businessNameDraft.isNotBlank(),
+                                    onClick = {
+                                        scope.launch {
+                                            accountBusy = true
+                                            try {
+                                                onSettingsAction(
+                                                    "business-profile-save",
+                                                    JSONObject()
+                                                        .put("businessName", businessNameDraft.trim())
+                                                        .put("category", businessCategoryDraft.trim())
+                                                        .put("description", businessDescriptionDraft.trim())
+                                                        .put("address", businessAddressDraft.trim())
+                                                        .put("website", businessWebsiteDraft.trim())
+                                                )
+                                                accountMessage = "Business profile saved."
+                                            } catch (e: Exception) {
+                                                accountMessage = e.message ?: "Business profile could not be saved."
+                                            } finally { accountBusy = false }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        FlopramActionRow("Orders", Icons.Filled.ReceiptLong, { onOpenTab(MainTab.ORDERS) }, supporting = "Orders from your catalogue")
+                    }
+                    item {
+                        FlopramActionRow("Activity", Icons.Filled.History, { onSelectSection("Activity") }, supporting = "Orders and bookings")
+                    }
+                    if (accountMessage != null) {
+                        item { Text(accountMessage.orEmpty(), color = FlopramPalette.textSecondary, fontSize = 12.sp) }
+                    }
+                }
+                "Language" -> item {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xFF111827)).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("App language", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        FlopramActionRow(
+                            "English",
+                            Icons.Filled.Language,
+                            {},
+                            supporting = "Selected",
+                            enabled = false,
+                            trailing = { Icon(Icons.Filled.Check, contentDescription = "Selected", tint = FlopramPalette.accent) }
+                        )
+                        Text("The native interface is currently available in English. Additional language packs have not yet been ported.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                    }
+                }
+                "Invite a friend" -> {
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF111827)).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Invite a friend", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            if (inviteBusy) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
+                            } else if (inviteCode != null) {
+                                Text(inviteCode!!, color = FlopramPalette.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                                Text("Share this code — new accounts that redeem it are linked to your invite.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    FlopramSecondaryButton(
+                                        text = "Copy code",
+                                        onClick = {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            clipboard.setPrimaryClip(ClipData.newPlainText("Flopram invite code", inviteCode))
+                                            Toast.makeText(context, "Invite code copied", Toast.LENGTH_SHORT).show()
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    FlopramPrimaryButton(
+                                        text = "Share",
+                                        onClick = {
+                                            val share = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, "Join me on Flopram! Use my invite code: $inviteCode")
+                                            }
+                                            runCatching { context.startActivity(Intent.createChooser(share, "Share invite code")) }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            } else if (inviteError != null) {
+                                Text(inviteError.orEmpty(), color = Color(0xFFFF9C9C), fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+                "Activity" -> {
+                    item {
+                        if (activityBusy) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
+                        } else if (activityInfo != null) {
+                            val counts = activityInfo!!.optJSONObject("counts") ?: JSONObject()
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                    .background(Color(0xFF111827)).padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("Activity", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Active orders: " + counts.optInt("activeOrders", 0), color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                                Text("Upcoming bookings: " + counts.optInt("upcomingBookings", 0), color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                                Text("Pending orders: " + counts.optInt("pendingOrders", 0), color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                                Text("Requested bookings: " + counts.optInt("requestedBookings", 0), color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                            }
+                        } else if (activityError != null) {
+                            Text(activityError.orEmpty(), color = Color(0xFFFF9C9C), fontSize = 12.sp)
+                        }
+                    }
+                    val feed = activityInfo?.optJSONArray("feed") ?: JSONArray()
+                    if (!activityBusy && activityInfo != null && feed.length() == 0) {
+                        item {
+                            FlopramEmptyState(
+                                icon = Icons.Filled.History,
+                                title = "No activity yet",
+                                body = "Orders and bookings you make will show up here."
+                            )
+                        }
+                    } else if (feed.length() > 0) {
+                        items(feed.length()) { index ->
+                            val entry = feed.optJSONObject(index) ?: JSONObject()
+                            val title = entry.optString("title")
+                                .ifBlank { entry.optString("businessName") }
+                                .ifBlank { entry.optString("type").ifBlank { "Activity" } }
+                            val subtitle = entry.optString("status")
+                                .ifBlank { entry.optString("createdAt") }
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                    .background(Color(0xFF111827)).padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(title, color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (subtitle.isNotBlank()) Text(subtitle, color = FlopramPalette.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+                "Bookings" -> item {
+                    SettingsInfoCard(
+                        "Bookings",
+                        "Bookings are not available in this native build yet. The server supports bookings, and a native booking flow (browse services, availability and cancellations) follows in a later update. Your bookings still appear in Activity."
+                    )
                 }
                 else -> item { SettingsInfoCard(section, "This section is not available in the current native build yet.") }
             }
         }
+    }
+
+    if (showDeleteAccount) {
+        FlopramDialog(
+            title = "Delete your account?",
+            message = "This permanently deletes your account, messages, statuses and group memberships. This cannot be undone.",
+            confirmLabel = "Delete my account",
+            destructive = true,
+            onDismissRequest = { showDeleteAccount = false },
+            onConfirm = {
+                showDeleteAccount = false
+                scope.launch {
+                    accountBusy = true
+                    try {
+                        // 4.4.5 — DELETE /api/auth/account, then sign out locally.
+                        onSettingsAction("delete-account", JSONObject())
+                        onAccountDeleted()
+                    } catch (e: Exception) {
+                        accountMessage = e.message ?: "Account could not be deleted."
+                    } finally { accountBusy = false }
+                }
+            }
+        )
     }
 
     avatarEditorUri?.let { uri ->
@@ -7326,6 +7961,9 @@ private fun NotificationSettingsDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     var messagesEnabled by remember { mutableStateOf(NotificationPreferences.messagesEnabled(context)) }
     var callsEnabled by remember { mutableStateOf(NotificationPreferences.callsEnabled(context)) }
+    var groupsEnabled by remember { mutableStateOf(NotificationPreferences.groupsEnabled(context)) }
+    var statusEnabled by remember { mutableStateOf(NotificationPreferences.statusEnabled(context)) }
+    var bannerMode by remember { mutableStateOf(NotificationPreferences.bannerMode(context)) }
     var previewMode by remember { mutableStateOf(NotificationPreferences.previewMode(context)) }
     val connected by NotificationServiceStatus.connected.collectAsState()
     val running by NotificationServiceStatus.running.collectAsState()
@@ -7367,6 +8005,41 @@ private fun NotificationSettingsDialog(onDismiss: () -> Unit) {
                 ) {
                     callsEnabled = it
                     NotificationPreferences.setCallsEnabled(context, it)
+                }
+                NotificationSwitch(
+                    title = "Group notifications",
+                    subtitle = "New messages from groups",
+                    checked = groupsEnabled
+                ) {
+                    groupsEnabled = it
+                    NotificationPreferences.setGroupsEnabled(context, it)
+                }
+                NotificationSwitch(
+                    title = "Status notifications",
+                    subtitle = "New status updates from your contacts",
+                    checked = statusEnabled
+                ) {
+                    statusEnabled = it
+                    NotificationPreferences.setStatusEnabled(context, it)
+                }
+
+                Text("Show notification banner", color = FlopramPalette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NotificationBannerMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = bannerMode == mode,
+                            onClick = {
+                                bannerMode = mode
+                                NotificationPreferences.setBannerMode(context, mode)
+                            },
+                            label = { Text(mode.label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color.White,
+                                selectedLabelColor = Color(0xFF101522),
+                                labelColor = FlopramPalette.textSecondary
+                            )
+                        )
+                    }
                 }
 
                 Text("Message previews", color = FlopramPalette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)

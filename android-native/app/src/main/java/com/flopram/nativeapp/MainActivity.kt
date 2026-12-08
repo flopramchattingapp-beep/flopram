@@ -8,6 +8,8 @@ import android.os.Bundle
 import android.content.Context
 import android.net.Uri
 import android.net.ConnectivityManager
+import android.util.Log
+import android.widget.Toast
 import android.net.NetworkCapabilities
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +31,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
@@ -38,6 +49,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -198,6 +211,61 @@ internal data class NativeMessage(
     val paymentCurrency: String? = null
 )
 
+/**
+ * 4.4.5 — one public catalogue item for the home "From businesses you chat
+ * with" section. Parsed from GET /api/catalog/:userId
+ * ({ business, categories, items[] }); contract in
+ * references/web-android-gap-draft.md §3. priceCents is the canonical price
+ * (integer minor units); price is the legacy Float the server dual-writes.
+ */
+internal data class CatalogueProduct(
+    val itemId: String,
+    val businessUserId: String,
+    val businessName: String,
+    val name: String,
+    val description: String = "",
+    val priceText: String,
+    val imageUrl: String? = null,
+    val kind: String = "PRODUCT"
+)
+
+internal fun formatCataloguePrice(priceCents: Long?, price: Double?, currency: String?): String {
+    val code = currency?.takeIf { it.isNotBlank() }.orEmpty()
+    val amount = when {
+        priceCents != null -> String.format(
+            java.util.Locale.US, "%d.%02d",
+            priceCents / 100, (priceCents % 100).let { if (it < 0) -it else it }
+        )
+        price != null -> String.format(java.util.Locale.US, "%.2f", price)
+        else -> return if (code.isBlank()) "Price on request" else "$code · price on request"
+    }
+    return if (code.isBlank()) amount else "$code $amount"
+}
+
+internal fun parseCatalogue(catalogue: JSONObject, businessUserId: String, businessName: String): List<CatalogueProduct> = buildList {
+    val items = catalogue.optJSONArray("items") ?: JSONArray()
+    for (i in 0 until items.length()) {
+        val item = items.optJSONObject(i) ?: continue
+        val id = item.optString("id")
+        val name = item.optString("name")
+        if (id.isBlank() || name.isBlank()) continue
+        val priceCents = if (item.isNull("priceCents")) null else item.optLong("priceCents")
+        val price = if (item.isNull("price")) null else item.optDouble("price")
+        add(
+            CatalogueProduct(
+                itemId = id,
+                businessUserId = businessUserId,
+                businessName = businessName,
+                name = name,
+                description = item.optString("description"),
+                priceText = formatCataloguePrice(priceCents, price, item.optString("currency")),
+                imageUrl = item.optString("imageUrl").takeIf { it.isNotBlank() && it != "null" },
+                kind = item.optString("kind").takeIf { it.isNotBlank() } ?: "PRODUCT"
+            )
+        )
+    }
+}
+
 internal fun secureSessionPreferences(context: Context) =
     EncryptedSharedPreferences.create(
         context,
@@ -347,6 +415,38 @@ private class FlopramApi {
             JSONArray(raw.ifBlank { "[]" })
         }
     }
+    /** 4.4.5 — public business profile by owner id (404 = not a business). */
+    suspend fun getBusinessProfile(token: String, userId: String): JSONObject =
+        getJson(token, "launch/businesses/" + Uri.encode(userId), "Business profile could not be loaded.")
+
+    /** 4.4.5 — the signed-in user's own business profile (404 = none yet). */
+    suspend fun getOwnBusinessProfile(token: String): JSONObject =
+        getJson(token, "launch/business-profile", "Business profile could not be loaded.")
+
+    /** 4.4.5 — public catalogue: GET /api/catalog/:userId (published items only). */
+    suspend fun getCatalog(token: String, userId: String): JSONObject =
+        getJson(token, "catalog/" + Uri.encode(userId), "Catalogue could not be loaded.")
+
+    /** 4.4.5 — invite code for the Invite a friend settings view. */
+    suspend fun getInviteCode(token: String): JSONObject =
+        getJson(token, "launch/invite-code", "Invite code could not be loaded.")
+
+    /** 4.4.5 — activity feed (orders + bookings) for the Activity settings view. */
+    suspend fun getActivity(token: String): JSONObject =
+        getJson(token, "activity", "Activity could not be loaded.")
+
+    /** 4.4.5 — Report a problem (Help & Support) → POST /launch/feedback. */
+    suspend fun submitFeedback(token: String, message: String): JSONObject =
+        postJson(token, "launch/feedback", JSONObject().put("message", message), "Feedback could not be sent.")
+
+    /**
+     * 4.4.5 — DELETE /api/auth/account (server/src/routes/auth.ts:376).
+     * Deletes the user's messages, chat memberships, statuses and the user
+     * row; returns { ok: true }. The UI signs out locally on success.
+     */
+    suspend fun deleteAccount(token: String): JSONObject =
+        authJson(token, "account", "DELETE", fallback = "Account could not be deleted.")
+
     suspend fun createDirectChat(token: String, peerId: String): String =
         postJson(token, "chats", JSONObject().put("participantId", peerId).put("isGroup", false), "Could not start this chat.")
             .optString("id").takeIf { it.isNotBlank() } ?: throw IllegalStateException("The server did not return a conversation id.")
@@ -1161,6 +1261,17 @@ private fun FlopramNativeApp() {
     var visiblePassword by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // 4.4.5 — stepped auth state. The old single form never explained why
+    // its primary button was greyed out; every step now validates before
+    // advancing and names the missing/invalid field.
+    var registerStep by remember { mutableIntStateOf(1) }
+    var usernameError by remember { mutableStateOf<String?>(null) }
+    var emailError by remember { mutableStateOf<String?>(null) }
+    var passwordError by remember { mutableStateOf<String?>(null) }
+    var birthdayError by remember { mutableStateOf<String?>(null) }
+    var businessError by remember { mutableStateOf<String?>(null) }
+    var authBlocker by remember { mutableStateOf<String?>(null) }
+    var authErrorIsNetwork by remember { mutableStateOf(false) }
     var pairTicketId by remember { mutableStateOf("") }
     var pairCode by remember { mutableStateOf("") }
     var pairExpiresAt by remember { mutableStateOf("") }
@@ -1236,7 +1347,7 @@ private fun FlopramNativeApp() {
                 pairError = "This code has expired. Get a new one to continue."
             }
         } catch (e: Exception) {
-            pairError = e.message ?: "Could not create a device-link code."
+            pairError = friendlyAuthError(e) ?: (e.message ?: "Could not create a device-link code.")
         } finally {
             pairBusy = false
         }
@@ -1259,6 +1370,10 @@ private fun FlopramNativeApp() {
         }
     }
     var chats by remember { mutableStateOf(listOf<NativeChat>()) }
+    // 4.4.5 — home catalogue ("From businesses you chat with").
+    var catalogueProducts by remember { mutableStateOf(listOf<CatalogueProduct>()) }
+    var catalogueLoading by remember { mutableStateOf(false) }
+    var catalogueAttemptedPeers by remember { mutableStateOf<Set<String>>(emptySet()) }
     var callHistory by remember { mutableStateOf(listOf<NativeCallRecord>()) }
     var contacts by remember { mutableStateOf(listOf<NativeContact>()) }
     var callsLoadError by remember { mutableStateOf<String?>(null) }
@@ -1325,6 +1440,59 @@ private fun FlopramNativeApp() {
             chatError = null
         } catch (_: Exception) {
             chatError = "Showing saved conversations. Connect to the internet to sync."
+        }
+    }
+
+    // 4.4.5 — home catalogue: for the user's 1-1 chats, resolve the peers
+    // that have business profiles and fetch their public catalogues
+    // (GET /api/catalog/:userId). Cached catalogues render first (offline);
+    // each peer is attempted once per sign-in so a chat refresh does not
+    // re-fire the lookups. A 404 from either call means "not a business".
+    LaunchedEffect(account?.id, chats) {
+        val token = sessionPrefs.getString("access_token", null) ?: return@LaunchedEffect
+        val peers = chats.filter { !it.isGroup && it.peerId != null }
+            .map { it.peerId!! }.distinct().take(8)
+        val fresh = peers.filter { it !in catalogueAttemptedPeers }
+        if (fresh.isEmpty()) return@LaunchedEffect
+        catalogueAttemptedPeers = catalogueAttemptedPeers + fresh
+        if (catalogueProducts.isEmpty()) {
+            runCatching {
+                val cached = offlineStore.readCatalogues()
+                val parsed = buildList {
+                    for (i in 0 until cached.length()) {
+                        val entry = cached.optJSONObject(i) ?: continue
+                        val business = entry.optJSONObject("business") ?: continue
+                        val userId = business.optString("userId")
+                        val name = business.optString("businessName")
+                        if (userId.isNotBlank()) addAll(parseCatalogue(entry, userId, name))
+                    }
+                }
+                if (parsed.isNotEmpty()) catalogueProducts = parsed.take(12)
+            }
+        }
+        catalogueLoading = true
+        try {
+            val found = coroutineScope {
+                fresh.map { peerId ->
+                    async {
+                        runCatching {
+                            val profile = api.getBusinessProfile(token, peerId)
+                            val businessName = profile.optString("businessName")
+                                .takeIf { it.isNotBlank() }
+                                ?: profile.optString("username").orEmpty()
+                            val catalogue = api.getCatalog(token, peerId)
+                            offlineStore.cacheCatalogue(peerId, catalogue)
+                            parseCatalogue(catalogue, peerId, businessName).take(3)
+                        }.getOrElse { emptyList() }
+                    }
+                }.awaitAll().flatten()
+            }
+            if (found.isNotEmpty()) {
+                catalogueProducts = (catalogueProducts + found)
+                    .distinctBy { it.itemId }.take(12)
+            }
+        } finally {
+            catalogueLoading = false
         }
     }
 
@@ -1709,6 +1877,8 @@ private fun FlopramNativeApp() {
                     chats = chats,
                     selectedChat = selectedChat,
                     callHistory = callHistory,
+                    catalogueProducts = catalogueProducts,
+                    catalogueLoading = catalogueLoading,
                     contacts = contacts,
                     callsLoadError = callsLoadError,
                     messages = messages,
@@ -2260,6 +2430,14 @@ private fun FlopramNativeApp() {
                                 payload.optString("message"),
                                 payload.optString("targetLanguage")
                             )
+                            "business-profile" -> api.getBusinessProfile(token, payload.optString("userId"))
+                            "business-profile-own" -> api.getOwnBusinessProfile(token)
+                            "business-profile-save" -> api.saveBusinessProfile(token, payload).let { JSONObject().put("ok", true) }
+                            "catalog" -> api.getCatalog(token, payload.optString("userId"))
+                            "invite-code" -> api.getInviteCode(token)
+                            "activity" -> api.getActivity(token)
+                            "feedback" -> api.submitFeedback(token, payload.optString("message"))
+                            "delete-account" -> api.deleteAccount(token)
                             "blocked-users" -> api.updatePrivacy(
                                 token,
                                 JSONObject().put("blockedUsers", payload.optString("blockedUsers", "[]"))
@@ -2432,21 +2610,32 @@ private fun FlopramNativeApp() {
                     BrandMark()
                     Spacer(Modifier.height(18.dp))
                     Text("FLOPRAM", fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp, color = Color.White)
-                    Text("Your world. One conversation.", color = Cyan, fontSize = 14.sp)
+                    Text("Chat that respects you.", color = Cyan, fontSize = 14.sp)
                     Spacer(Modifier.height(28.dp))
                     when (page) {
                         "welcome" -> {
-                            Text("Everything starts with a connection.", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(8.dp))
-                            Text("A native messaging experience, designed around people, communities and business.", color = Muted)
+                            // 4.4.5 — one tagline only ("Chat that respects you.",
+                            // the live web hero). The competing second tagline
+                            // "Everything starts with a connection." was dropped
+                            // outright, not kept as supporting copy.
+                            Text("A native messaging experience, designed around people, communities and business.", color = Muted, textAlign = TextAlign.Center)
                             Spacer(Modifier.height(28.dp))
-                            Button(onClick = { page = "login"; error = null }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(18.dp)) { Text("Log in", fontWeight = FontWeight.Bold) }
+                            FlopramPrimaryButton("Log in", onClick = { page = "login"; error = null }, modifier = Modifier.fillMaxWidth())
                             Spacer(Modifier.height(12.dp))
-                            OutlinedButton(onClick = { page = "register"; error = null }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(18.dp)) { Text("Create an account") }
+                            FlopramSecondaryButton("Create an account", onClick = { page = "register"; registerStep = 1; error = null; usernameError = null; emailError = null; passwordError = null; birthdayError = null; businessError = null; authBlocker = null }, modifier = Modifier.fillMaxWidth())
                             Spacer(Modifier.height(10.dp))
                             TextButton(onClick = { page = "link"; pairGeneration += 1; pairError = null }) {
                                 Text("Link an existing device", color = Cyan)
                             }
+                            Spacer(Modifier.height(28.dp))
+                            WelcomeFeatureSection()
+                            Spacer(Modifier.height(16.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Filled.Shield, contentDescription = null, tint = Cyan, modifier = Modifier.size(14.dp))
+                                Text("Private by design — no phone number required.", color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text("Flopram 4.4.5", color = Muted, fontSize = 11.sp)
                         }
                         "link" -> {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2461,7 +2650,7 @@ private fun FlopramNativeApp() {
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text("F L O P R A M", color = Cyan, fontSize = 9.sp, letterSpacing = 1.8.sp)
-                                    Text("Link a companion device", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                    Text("Link a companion device", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                             Spacer(Modifier.height(16.dp))
@@ -2494,11 +2683,12 @@ private fun FlopramNativeApp() {
                                         Text(it, color = Color(0xFFFF8B9B), fontSize = 12.sp)
                                     }
                                     Spacer(Modifier.height(18.dp))
-                                    OutlinedButton(
+                                    FlopramSecondaryButton(
+                                        text = if (pairCode.isBlank()) "Try again" else "Get a new code",
                                         enabled = !pairBusy,
                                         onClick = { pairGeneration += 1; pairError = null },
                                         modifier = Modifier.fillMaxWidth()
-                                    ) { Text(if (pairCode.isBlank()) "Try again" else "Get a new code") }
+                                    )
                                     TextButton(onClick = { page = "welcome"; pairError = null }) {
                                         Text("Back to welcome", color = Muted)
                                     }
@@ -2510,7 +2700,7 @@ private fun FlopramNativeApp() {
                                 IconButton(onClick = { page = "login"; pendingTwoFactorUserId = ""; error = null }) {
                                     Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
                                 }
-                                Text("Two-step verification", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                Text("Two-step verification", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.height(12.dp))
                             Text("Enter the PIN you set up for your Flopram account.", color = Muted)
@@ -2522,35 +2712,42 @@ private fun FlopramNativeApp() {
                                         label = { Text("Verification PIN") }, singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                                         visualTransformation = PasswordVisualTransformation(),
-                                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)
+                                        modifier = Modifier.fillMaxWidth(), shape = FlopramFieldShape
                                     )
                                     error?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 13.sp) }
                                     Spacer(Modifier.height(16.dp))
-                                    Button(enabled = !busy && twoFactorPin.isNotBlank(), onClick = {
-                                        busy = true; error = null
-                                        scope.launch {
-                                            try {
-                                                val (token, _) = api.verifyTwoFactor(pendingTwoFactorUserId, twoFactorPin)
-                                                val refreshed = api.profile(token)
-                                                sessionPrefs.edit().putString("access_token", token).apply()
-                                                account = refreshed
-                                                appLockUnlocked = !refreshed.appLockEnabled
-                                                saveCachedAccount(sessionPrefs, refreshed)
-                                            } catch (e: Exception) {
-                                                error = e.message ?: "Verification failed."
-                                            } finally { busy = false }
-                                        }
-                                    }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
-                                        if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                                        else Text("Verify and continue", fontWeight = FontWeight.Bold)
-                                    }
+                                    FlopramPrimaryButton(text = "Verify and continue", enabled = !busy, loading = busy, onClick = {
+                                            if (twoFactorPin.isBlank()) {
+                                                error = "Enter your verification PIN to continue."
+                                            } else {
+                                                busy = true; error = null
+                                                scope.launch {
+                                                    try {
+                                                        val (token, returned) = api.verifyTwoFactor(pendingTwoFactorUserId, twoFactorPin)
+                                                        // 4.4.5 — same root-cause fix as signup:
+                                                        // save the session first; the profile
+                                                        // refresh is best-effort afterwards.
+                                                        sessionPrefs.edit().putString("access_token", token).apply()
+                                                        account = returned
+                                                        appLockUnlocked = !returned.appLockEnabled
+                                                        saveCachedAccount(sessionPrefs, returned)
+                                                        runCatching { api.profile(token) }.onSuccess { refreshed ->
+                                                            if (refreshed.id.isNotBlank()) { account = refreshed; saveCachedAccount(sessionPrefs, refreshed) }
+                                                        }
+                                                    } catch (e: Exception) {
+                                                        authErrorIsNetwork = e is java.io.IOException
+                                                        error = friendlyAuthError(e) ?: (e.message ?: "Verification failed.")
+                                                    } finally { busy = false }
+                                                }
+                                            }
+                                    }, modifier = Modifier.fillMaxWidth())
                                 }
                             }
                         }
                         "reset-request" -> {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { page = "login"; error = null }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White) }
-                                Text("Reset password", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                Text("Reset password", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.height(10.dp))
                             Text("We’ll email a one-time reset code if this address belongs to a Flopram account.", color = Muted)
@@ -2560,25 +2757,27 @@ private fun FlopramNativeApp() {
                                     Field("Account email", email, { email = it }, KeyboardType.Email)
                                     error?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 13.sp) }
                                     Spacer(Modifier.height(14.dp))
-                                    Button(enabled = !busy && email.contains("@"), onClick = {
-                                        busy = true; error = null
-                                        scope.launch {
-                                            try {
-                                                error = api.requestPasswordReset(email.trim())
-                                                page = "reset-confirm"
-                                            } catch (e: Exception) { error = e.message ?: "Could not request reset." }
-                                            finally { busy = false }
+                                    FlopramPrimaryButton(text = "Send reset code", enabled = !busy, loading = busy, onClick = {
+                                        if (!isValidEmail(email)) {
+                                            error = "Enter a valid email address to continue."
+                                        } else {
+                                            busy = true; error = null
+                                            scope.launch {
+                                                try {
+                                                    error = api.requestPasswordReset(email.trim())
+                                                    page = "reset-confirm"
+                                                } catch (e: Exception) { error = friendlyAuthError(e) ?: (e.message ?: "Could not request reset.") }
+                                                finally { busy = false }
+                                            }
                                         }
-                                    }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
-                                        if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Send reset code")
-                                    }
+                                    }, modifier = Modifier.fillMaxWidth())
                                 }
                             }
                         }
                         "reset-confirm" -> {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { page = "reset-request"; error = null }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White) }
-                                Text("Choose a new password", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                Text("Choose a new password", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.height(10.dp))
                             Text("Check your email for the one-time code. It expires after 30 minutes.", color = Muted)
@@ -2587,27 +2786,185 @@ private fun FlopramNativeApp() {
                                 Column(Modifier.padding(20.dp)) {
                                     Field("Reset code", resetToken, { resetToken = it }, KeyboardType.Ascii)
                                     Spacer(Modifier.height(12.dp))
-                                    OutlinedTextField(value = resetPassword, onValueChange = { resetPassword = it }, label = { Text("New password (8+ characters)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp))
+                                    OutlinedTextField(value = resetPassword, onValueChange = { resetPassword = it }, label = { Text("New password (8+ characters)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), shape = FlopramFieldShape)
                                     error?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 13.sp) }
                                     Spacer(Modifier.height(14.dp))
-                                    Button(enabled = !busy && resetToken.length >= 32 && resetPassword.length >= 8, onClick = {
-                                        busy = true; error = null
-                                        scope.launch {
-                                            try {
-                                                error = api.confirmPasswordReset(email.trim(), resetToken.trim(), resetPassword)
-                                                password = ""; resetPassword = ""; resetToken = ""; page = "login"
-                                            } catch (e: Exception) { error = e.message ?: "Could not reset password." }
-                                            finally { busy = false }
+                                    FlopramPrimaryButton(text = "Update password", enabled = !busy, loading = busy, onClick = {
+                                        when {
+                                            resetToken.isBlank() -> error = "Enter the reset code from your email to continue."
+                                            resetPassword.length < 8 -> error = "Choose a new password of at least 8 characters."
+                                            else -> {
+                                                busy = true; error = null
+                                                scope.launch {
+                                                    try {
+                                                        error = api.confirmPasswordReset(email.trim(), resetToken.trim(), resetPassword)
+                                                        password = ""; resetPassword = ""; resetToken = ""; page = "login"
+                                                    } catch (e: Exception) { error = friendlyAuthError(e) ?: (e.message ?: "Could not reset password.") }
+                                                    finally { busy = false }
+                                                }
+                                            }
                                         }
-                                    }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
-                                        if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Update password")
-                                    }
+                                    }, modifier = Modifier.fillMaxWidth())
                                 }
                             }
                         }
                         "login", "register" -> {
+                            // 4.4.5 — stepped auth (WhatsApp-style) + the
+                            // post-signup root-cause fix. The old single long
+                            // form hid the reason its primary button was
+                            // disabled (the only client-side checks were
+                            // email/password non-blank and username >= 3, with
+                            // no message at all) and ran optional post-signup
+                            // steps (avatar upload, business profile, profile
+                            // refresh) BEFORE saving the session: any failure
+                            // there — e.g. the Vercel edge being unreachable —
+                            // aborted signup AFTER the server had created the
+                            // account, so the user stayed on the form and
+                            // retrying said "Email already in use". The
+                            // session is now saved the moment authenticate()
+                            // returns; avatar/business/profile are best-effort
+                            // afterwards and surface as a dismissible notice,
+                            // never a blocked signup.
+                            val isRegister = page == "register"
+                            fun clearFieldErrors() {
+                                usernameError = null; emailError = null; passwordError = null
+                                birthdayError = null; businessError = null; authBlocker = null
+                            }
+                            fun validateLoginStep(): Boolean {
+                                var ok = true
+                                emailError = when {
+                                    email.isBlank() -> "Enter your email address to continue.".also { ok = false }
+                                    !isValidEmail(email) -> "That email address doesn't look right.".also { ok = false }
+                                    else -> null
+                                }
+                                passwordError = if (password.isBlank()) {
+                                    ok = false; "Enter your password to continue."
+                                } else null
+                                authBlocker = if (ok) null else "Complete the highlighted field to continue."
+                                return ok
+                            }
+                            fun validateAccountStep(): Boolean {
+                                var ok = true
+                                usernameError = when {
+                                    username.trim().length < 3 -> "Choose a username of at least 3 characters.".also { ok = false }
+                                    username.trim().length > 30 -> "Usernames are at most 30 characters.".also { ok = false }
+                                    else -> null
+                                }
+                                emailError = when {
+                                    email.isBlank() -> "Enter your email address to continue.".also { ok = false }
+                                    !isValidEmail(email) -> "That email address doesn't look right.".also { ok = false }
+                                    else -> null
+                                }
+                                passwordError = when {
+                                    password.isBlank() -> "Enter a password to continue.".also { ok = false }
+                                    password.length < 6 -> "Passwords are at least 6 characters.".also { ok = false }
+                                    else -> null
+                                }
+                                authBlocker = if (ok) null else "Complete the highlighted field to continue."
+                                return ok
+                            }
+                            fun validateProfileStep(): Boolean {
+                                if (birthday.isBlank()) { birthdayError = null; authBlocker = null; return true }
+                                val parsed = runCatching {
+                                    java.time.LocalDate.parse(birthday.trim(), java.time.format.DateTimeFormatter.ISO_LOCAL_DATE)
+                                }.getOrNull()
+                                if (parsed == null) {
+                                    birthdayError = "Use the format YYYY-MM-DD, for example 1998-04-12."
+                                    authBlocker = "Fix the birthday to continue — or leave it blank."
+                                    return false
+                                }
+                                val today = java.time.LocalDate.now()
+                                if (!parsed.isBefore(today)) {
+                                    birthdayError = "Your birthday must be a date in the past."
+                                    authBlocker = "Fix the birthday to continue — or leave it blank."
+                                    return false
+                                }
+                                if (java.time.Period.between(parsed, today).years < 13) {
+                                    birthdayError = "You must be at least 13 to use Flopram."
+                                    authBlocker = "Fix the birthday to continue — or leave it blank."
+                                    return false
+                                }
+                                birthdayError = null; authBlocker = null
+                                return true
+                            }
+                            fun validateBusinessStep(): Boolean {
+                                val anyBusiness = businessName.isNotBlank() || businessCategory.isNotBlank() ||
+                                    businessAddress.isNotBlank() || businessWebsite.isNotBlank() || businessDescription.isNotBlank()
+                                if (!anyBusiness) { businessError = null; authBlocker = null; return true }
+                                if (businessName.trim().length < 2) {
+                                    businessError = "Add a business name (at least 2 characters) — or clear the business fields to skip this step."
+                                    authBlocker = "Complete the business name to continue — or tap Skip."
+                                    return false
+                                }
+                                val site = businessWebsite.trim()
+                                if (site.isNotBlank() && !site.startsWith("http://") && !site.startsWith("https://")) {
+                                    businessError = "The website must start with https:// — or leave it blank."
+                                    authBlocker = "Fix the business website to continue — or tap Skip."
+                                    return false
+                                }
+                                businessError = null; authBlocker = null
+                                return true
+                            }
+                            val submitAuth: () -> Unit = {
+                                val valid = if (isRegister) validateBusinessStep() else validateLoginStep()
+                                if (valid) {
+                                    busy = true; error = null; authErrorIsNetwork = false; authBlocker = null
+                                    scope.launch {
+                                        try {
+                                            val payload = JSONObject().put("email", email.trim()).put("password", password)
+                                            if (isRegister) {
+                                                payload.put("username", username.trim()).put("phone", phone.trim()).put("country", country.trim())
+                                                if (birthday.isNotBlank()) payload.put("dateOfBirth", birthday.trim() + "T00:00:00.000Z")
+                                            }
+                                            val (token, returned) = api.authenticate(if (isRegister) "register" else "login", payload)
+                                            // Session first, optional steps after (see the
+                                            // root-cause note at the top of this branch).
+                                            sessionPrefs.edit().putString("access_token", token).apply()
+                                            account = returned
+                                            appLockUnlocked = !returned.appLockEnabled
+                                            saveCachedAccount(sessionPrefs, returned)
+                                            if (isRegister) {
+                                                val warnings = mutableListOf<String>()
+                                                if (selectedAvatar != null) {
+                                                    runCatching { api.uploadAvatar(token, context, selectedAvatar!!) }
+                                                        .onFailure { warnings.add("Your profile photo couldn't be uploaded — you can add it later from your profile.") }
+                                                }
+                                                if (businessName.isNotBlank()) {
+                                                    val business = JSONObject().put("businessName", businessName.trim())
+                                                        .put("category", businessCategory.trim()).put("description", businessDescription.trim())
+                                                        .put("address", businessAddress.trim()).put("website", businessWebsite.trim())
+                                                    runCatching { api.saveBusinessProfile(token, business) }
+                                                        .onFailure { warnings.add("Your business profile couldn't be saved — you can add it later from Settings → Business.") }
+                                                }
+                                                runCatching { api.profile(token) }.onSuccess { refreshed ->
+                                                    if (refreshed.id.isNotBlank()) { account = refreshed; saveCachedAccount(sessionPrefs, refreshed) }
+                                                }.onFailure { warnings.add("Your account details couldn't be refreshed just now.") }
+                                                if (warnings.isNotEmpty()) {
+                                                    val notice = warnings.joinToString(" ")
+                                                    Log.w("FlopramAuth", "Post-signup optional steps failed: $notice")
+                                                    Toast.makeText(context, notice, Toast.LENGTH_LONG).show()
+                                                }
+                                            } else {
+                                                runCatching { api.profile(token) }.onSuccess { refreshed ->
+                                                    if (refreshed.id.isNotBlank()) { account = refreshed; saveCachedAccount(sessionPrefs, refreshed) }
+                                                }
+                                            }
+                                        } catch (e: TwoFactorRequired) {
+                                            pendingTwoFactorUserId = e.userId
+                                            twoFactorPin = ""
+                                            page = "twofactor"
+                                        } catch (e: Exception) {
+                                            authErrorIsNetwork = e is java.io.IOException
+                                            error = friendlyAuthError(e) ?: (e.message ?: "Something went wrong.")
+                                        } finally { busy = false }
+                                    }
+                                }
+                            }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { page = "welcome"; error = null }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White) }
+                                IconButton(onClick = {
+                                    if (isRegister && registerStep > 1) { registerStep -= 1; authBlocker = null }
+                                    else { page = "welcome"; error = null; authBlocker = null }
+                                }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White) }
                                 Image(
                                     painter = painterResource(R.drawable.flopram_logo),
                                     contentDescription = "Flopram logo",
@@ -2616,101 +2973,160 @@ private fun FlopramNativeApp() {
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text("F L O P R A M", color = Cyan, fontSize = 9.sp, letterSpacing = 1.8.sp)
-                                    Text(if (page == "login") "Welcome back" else "Create your account", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                    // 4.4.5 — explicit white: the released
+                                    // build rendered this heading near-black
+                                    // on the dark background.
+                                    Text(if (isRegister) "Create your account" else "Welcome back", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                             Spacer(Modifier.height(16.dp))
+                            if (isRegister) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    for (step in 1..3) {
+                                        Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (step <= registerStep) Cyan else Color.White.copy(alpha = 0.2f)))
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "Step $registerStep of 3 — " + when (registerStep) {
+                                        1 -> "Account"
+                                        2 -> "Profile"
+                                        else -> "Business (optional)"
+                                    },
+                                    color = Muted, fontSize = 12.sp
+                                )
+                                Spacer(Modifier.height(12.dp))
+                            }
                             Card(colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = .94f)), shape = RoundedCornerShape(26.dp), modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(20.dp)) {
-                                    if (page == "register") {
-                                        Field("Username", username, { username = it }, KeyboardType.Text)
+                                    if (!isRegister) {
+                                        Field("Email address", email, { email = it; emailError = null; authBlocker = null }, KeyboardType.Email)
+                                        emailError?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
                                         Spacer(Modifier.height(12.dp))
-                                    }
-                                    Field("Email address", email, { email = it }, KeyboardType.Email)
-                                    if (page == "register") {
+                                        OutlinedTextField(
+                                            value = password, onValueChange = { password = it; passwordError = null; authBlocker = null },
+                                            label = { Text("Password") }, singleLine = true,
+                                            visualTransformation = if (visiblePassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                            trailingIcon = { IconButton(onClick = { visiblePassword = !visiblePassword }) { Icon(if (visiblePassword) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = "Toggle password visibility") } },
+                                            modifier = Modifier.fillMaxWidth(), shape = FlopramFieldShape
+                                        )
+                                        passwordError?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+                                        TextButton(onClick = { page = "reset-request"; error = null; authBlocker = null }) { Text("Forgot password?") }
+                                        error?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 13.sp) }
+                                        authBlocker?.let { Text(it, color = Color(0xFFFFC46B), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+                                        Spacer(Modifier.height(14.dp))
+                                        FlopramPrimaryButton(
+                                            text = "Log in securely",
+                                            enabled = !busy,
+                                            loading = busy,
+                                            onClick = submitAuth,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        if (authErrorIsNetwork && error != null) {
+                                            Spacer(Modifier.height(10.dp))
+                                            FlopramSecondaryButton(
+                                                text = "Try again",
+                                                enabled = !busy,
+                                                onClick = submitAuth,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                        Spacer(Modifier.height(10.dp))
+                                        TextButton(onClick = { page = "register"; registerStep = 1; error = null; clearFieldErrors() }) {
+                                            Text("New to Flopram? Create an account")
+                                        }
+                                        TextButton(onClick = { page = "link"; pairGeneration += 1; pairError = null }) {
+                                            Text("Link an existing device", color = Cyan)
+                                        }
+                                    } else if (registerStep == 1) {
+                                        Field("Username", username, { username = it; usernameError = null; authBlocker = null }, KeyboardType.Text)
+                                        usernameError?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+                                        Spacer(Modifier.height(12.dp))
+                                        Field("Email address", email, { email = it; emailError = null; authBlocker = null }, KeyboardType.Email)
+                                        emailError?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+                                        Spacer(Modifier.height(12.dp))
+                                        OutlinedTextField(
+                                            value = password, onValueChange = { password = it; passwordError = null; authBlocker = null },
+                                            label = { Text("Password (at least 6 characters)") }, singleLine = true,
+                                            visualTransformation = if (visiblePassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                            trailingIcon = { IconButton(onClick = { visiblePassword = !visiblePassword }) { Icon(if (visiblePassword) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = "Toggle password visibility") } },
+                                            modifier = Modifier.fillMaxWidth(), shape = FlopramFieldShape
+                                        )
+                                        passwordError?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+                                        authBlocker?.let { Text(it, color = Color(0xFFFFC46B), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+                                        Spacer(Modifier.height(14.dp))
+                                        FlopramPrimaryButton(
+                                            text = "Continue",
+                                            enabled = !busy,
+                                            onClick = { if (validateAccountStep()) { registerStep = 2; authBlocker = null } },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Spacer(Modifier.height(10.dp))
+                                        TextButton(onClick = { page = "login"; error = null; clearFieldErrors() }) {
+                                            Text("Already have an account? Log in")
+                                        }
+                                    } else if (registerStep == 2) {
+                                        Field("Birthday (YYYY-MM-DD, optional)", birthday, { birthday = it; birthdayError = null; authBlocker = null }, KeyboardType.Ascii)
+                                        birthdayError?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
                                         Spacer(Modifier.height(12.dp))
                                         Field("Phone number (optional)", phone, { phone = it }, KeyboardType.Phone)
                                         Spacer(Modifier.height(12.dp))
                                         Field("Country (optional)", country, { country = it }, KeyboardType.Text)
                                         Spacer(Modifier.height(12.dp))
-                                        Field("Birthday (YYYY-MM-DD, optional)", birthday, { birthday = it }, KeyboardType.Ascii)
-                                        Spacer(Modifier.height(12.dp))
-                                        OutlinedButton(onClick = { avatarPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
-                                            Text(if (selectedAvatar == null) "Choose profile photo (optional)" else "Profile photo selected")
-                                        }
-                                        Spacer(Modifier.height(16.dp))
+                                        FlopramSecondaryButton(
+                                            text = if (selectedAvatar == null) "Choose profile photo (optional)" else "Profile photo selected",
+                                            onClick = { avatarPicker.launch("image/*") },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        authBlocker?.let { Text(it, color = Color(0xFFFFC46B), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+                                        Spacer(Modifier.height(14.dp))
+                                        FlopramPrimaryButton(
+                                            text = "Continue",
+                                            enabled = !busy,
+                                            onClick = { if (validateProfileStep()) { registerStep = 3; authBlocker = null } },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Spacer(Modifier.height(10.dp))
+                                        TextButton(onClick = { registerStep = 1; authBlocker = null }) { Text("Back to account") }
+                                    } else {
                                         Text("BUSINESS PROFILE (OPTIONAL)", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                         Spacer(Modifier.height(8.dp))
-                                        Field("Business name", businessName, { businessName = it }, KeyboardType.Text)
+                                        Field("Business name", businessName, { businessName = it; businessError = null; authBlocker = null }, KeyboardType.Text)
                                         Spacer(Modifier.height(10.dp))
                                         Field("Business category", businessCategory, { businessCategory = it }, KeyboardType.Text)
                                         Spacer(Modifier.height(10.dp))
                                         Field("Business address", businessAddress, { businessAddress = it }, KeyboardType.Text)
                                         Spacer(Modifier.height(10.dp))
-                                        Field("Business website (optional)", businessWebsite, { businessWebsite = it }, KeyboardType.Uri)
+                                        Field("Business website (optional)", businessWebsite, { businessWebsite = it; businessError = null; authBlocker = null }, KeyboardType.Uri)
                                         Spacer(Modifier.height(10.dp))
                                         Field("Short business description", businessDescription, { businessDescription = it }, KeyboardType.Text)
-                                    }
-                                    Spacer(Modifier.height(12.dp))
-                                    OutlinedTextField(
-                                        value = password, onValueChange = { password = it },
-                                        label = { Text("Password") }, singleLine = true,
-                                        visualTransformation = if (visiblePassword) VisualTransformation.None else PasswordVisualTransformation(),
-                                        trailingIcon = { IconButton(onClick = { visiblePassword = !visiblePassword }) { Icon(if (visiblePassword) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = "Toggle password visibility") } },
-                                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)
-                                    )
-                                    if (page == "login") {
-                                        TextButton(onClick = { page = "reset-request"; error = null }) { Text("Forgot password?") }
-                                    }
-                                    error?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 13.sp) }
-                                    Spacer(Modifier.height(14.dp))
-                                    Button(
-                                        enabled = !busy && email.isNotBlank() && password.isNotBlank() && (page != "register" || username.length >= 3),
-                                        onClick = {
-                                            busy = true; error = null
-                                            scope.launch {
-                                                try {
-                                                    val payload = JSONObject().put("email", email.trim()).put("password", password)
-                                                    val (token, returned) = if (page == "register") {
-                                                        payload.put("username", username.trim()).put("phone", phone.trim()).put("country", country.trim())
-                                                        if (birthday.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) payload.put("dateOfBirth", birthday + "T00:00:00.000Z")
-                                                        api.authenticate("register", payload)
-                                                    } else api.authenticate("login", payload)
-                                                    if (page == "register" && selectedAvatar != null) api.uploadAvatar(token, context, selectedAvatar!!)
-                                                    if (page == "register" && businessName.isNotBlank()) {
-                                                        val business = JSONObject().put("businessName", businessName.trim())
-                                                            .put("category", businessCategory.trim()).put("description", businessDescription.trim())
-                                                            .put("address", businessAddress.trim()).put("website", businessWebsite.trim())
-                                                        api.saveBusinessProfile(token, business)
-                                                    }
-                                                    val refreshed = api.profile(token)
-                                                    sessionPrefs.edit().putString("access_token", token).apply()
-                                                    account = if (refreshed.id.isNotBlank()) refreshed else returned
-                                                    appLockUnlocked = !account!!.appLockEnabled
-                                                    saveCachedAccount(sessionPrefs, account!!)
-                                                } catch (e: TwoFactorRequired) {
-                                                    pendingTwoFactorUserId = e.userId
-                                                    twoFactorPin = ""
-                                                    page = "twofactor"
-                                                } catch (e: Exception) {
-                                                    error = e.message ?: "Something went wrong."
-                                                } finally { busy = false }
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                                        shape = RoundedCornerShape(16.dp)
-                                    ) {
-                                        if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                                        else Text(if (page == "login") "Log in securely" else "Create account", fontWeight = FontWeight.Bold)
-                                    }
-                                    Spacer(Modifier.height(10.dp))
-                                    TextButton(onClick = { page = if (page == "login") "register" else "login"; error = null }) {
-                                        Text(if (page == "login") "New to Flopram? Create an account" else "Already have an account? Log in")
-                                    }
-                                    if (page == "login") {
-                                        TextButton(onClick = { page = "link"; pairGeneration += 1; pairError = null }) {
-                                            Text("Link an existing device", color = Cyan)
+                                        businessError?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+                                        error?.let { Text(it, color = Color(0xFFFF8B9B), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+                                        authBlocker?.let { Text(it, color = Color(0xFFFFC46B), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+                                        Spacer(Modifier.height(14.dp))
+                                        FlopramPrimaryButton(
+                                            text = "Create account",
+                                            enabled = !busy,
+                                            loading = busy,
+                                            onClick = submitAuth,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        if (authErrorIsNetwork && error != null) {
+                                            Spacer(Modifier.height(10.dp))
+                                            FlopramSecondaryButton(
+                                                text = "Try again",
+                                                enabled = !busy,
+                                                onClick = submitAuth,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
                                         }
+                                        Spacer(Modifier.height(10.dp))
+                                        TextButton(onClick = {
+                                            businessName = ""; businessCategory = ""; businessAddress = ""; businessWebsite = ""; businessDescription = ""
+                                            businessError = null; authBlocker = null
+                                            submitAuth()
+                                        }) { Text("Skip — create my account without a business profile") }
+                                        TextButton(onClick = { registerStep = 2; authBlocker = null }) { Text("Back to profile") }
                                     }
                                 }
                             }
@@ -2739,6 +3155,36 @@ private fun FlopramNativeApp() {
 }
 
 
+
+/**
+ * 4.4.5 — map raw transport failures to plain language for auth screens.
+ * OkHttp's message ("Failed to connect to /216.198.79.131:443") is a
+ * diagnostic, never UI copy: the host/IP/port are logged for diagnostics
+ * and the user sees the plain sentence plus a Retry button.
+ *
+ * Investigation (2026-12-08): 216.198.79.131 is a Vercel edge address
+ * (ARIN VERCEL-05, 216.198.79.0/24). The login request used to go to
+ * https://flopram.vercel.app/api/auth/login, and Vercel only proxies /api
+ * to the real API server on Render — but those new edge ranges are
+ * unreachable from the user's region (MTN Rwanda reports list this exact
+ * IP; TCP/443 times out before TLS). The native REST base now points at
+ * Render directly (see build.gradle.kts), so this is a fallback message
+ * for any remaining network failure, not the primary path.
+ */
+private fun friendlyAuthError(e: Exception): String? {
+    if (e is java.io.IOException) {
+        Log.w("FlopramAuth", "Auth network failure: ${e.message}")
+        return "Couldn't reach Flopram. Check your connection and try again."
+    }
+    return null
+}
+
+private fun isValidEmail(email: String): Boolean {
+    val trimmed = email.trim()
+    val at = trimmed.indexOf("@")
+    return at > 0 && trimmed.indexOf("@", at + 1) == -1 &&
+        trimmed.substringAfter("@").contains(".") && !trimmed.contains(" ")
+}
 
 private fun accountFromJson(json: JSONObject) = Account(
     id = json.optString("id"),
@@ -3152,6 +3598,49 @@ private fun isDeviceOnline(context: Context): Boolean {
         capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 }
 
+/**
+ * 4.4.5 — the welcome screen's bottom-anchored feature section. The old
+ * welcome page was vertically centred with dead empty space below the
+ * buttons; this compact grid advertises what Flopram already does so a
+ * first-time user sees the capabilities before choosing Log in / Create.
+ * Every entry is a shipped feature — nothing here is aspirational.
+ */
+@Composable
+private fun WelcomeFeatureSection() {
+    val features = listOf(
+        Triple("Messaging", Icons.Filled.Chat, "Chats, groups, voice notes"),
+        Triple("Voice & video calls", Icons.Filled.Videocam, "Real calls, in the app"),
+        Triple("Statuses", Icons.Filled.CameraAlt, "24-hour updates"),
+        Triple("Channels", Icons.Filled.Campaign, "Follow what matters"),
+        Triple("Communities", Icons.Filled.Group, "Groups in one place"),
+        Triple("Business & catalogue", Icons.Filled.Storefront, "Discover and shop"),
+        Triple("AI tools", Icons.Filled.AutoAwesome, "Replies, analysis, translate"),
+        Triple("Ghost Mode", Icons.Filled.VisibilityOff, "Anonymous rooms")
+    )
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(Panel.copy(alpha = .94f)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("WHAT FLOPRAM DOES", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+        features.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { (title, icon, supporting) ->
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        FlopramIconTile(icon = icon, size = 36.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(supporting, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
 @Composable
 private fun BrandMark() {
     Image(
@@ -3167,6 +3656,6 @@ private fun Field(label: String, value: String, onValue: (String) -> Unit, type:
     OutlinedTextField(
         value = value, onValueChange = onValue, label = { Text(label) },
         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = type),
-        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)
+        modifier = Modifier.fillMaxWidth(), shape = FlopramFieldShape
     )
 }

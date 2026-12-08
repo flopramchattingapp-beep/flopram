@@ -448,9 +448,19 @@ router.get("/businesses/categories", authenticate, async (_req: AuthRequest, res
       orderBy: { category: "asc" },
       take: 50,
     });
+    // 4.4.5 — Prisma `distinct: ["category"]` is case-sensitive in
+    // Postgres, so "Fashions" and "fashions" used to appear as two chips.
+    // Dedupe case-insensitively, keeping the first-seen casing.
+    const seenCategories = new Set<string>();
     const categories = rows
       .map((r) => (r.category || "").trim())
       .filter((c) => c.length > 0)
+      .filter((c) => {
+        const key = c.toLowerCase();
+        if (seenCategories.has(key)) return false;
+        seenCategories.add(key);
+        return true;
+      })
       .slice(0, 50);
     return res.json(categories);
   } catch (err: any) {
