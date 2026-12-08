@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -130,6 +131,19 @@ internal object ScheduledMessagesApi {
             }
         }
 
+    suspend fun update(context: Context, id: String, text: String, scheduleAt: String): JSONObject =
+        execute(
+            Request.Builder()
+                .url(BuildConfig.API_BASE_URL + "messages/schedule/" + id)
+                .header("Authorization", "Bearer ${token(context)}")
+                .header("X-Device-Type", "mobile")
+                .put(
+                    JSONObject().put("text", text).put("scheduleAt", scheduleAt)
+                        .toString().toRequestBody("application/json".toMediaType())
+                )
+                .build()
+        )
+
     suspend fun delete(context: Context, id: String) {
         execute(
             Request.Builder()
@@ -156,12 +170,15 @@ internal fun ScheduleMessageSheet(
     }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var scheduledMessages by remember { mutableStateOf<List<NativeScheduledMessage>>(emptyList()) }
+    var editingId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(chatId) { runCatching { ScheduledMessagesApi.list(context, chatId) }.onSuccess { scheduledMessages = it } }
     val dateLabel = scheduledAt.format(DateTimeFormatter.ofPattern("EEE, MMM d"))
     val timeLabel = scheduledAt.format(DateTimeFormatter.ofPattern("h:mm a"))
 
     FlopramSheet(
-        title = "Schedule message",
-        subtitle = "Flopram delivers it to this conversation at the time you choose.",
+        title = if (editingId == null) "Schedule message" else "Edit scheduled message",
+        subtitle = "Choose a time up to 14 days ahead. Flopram servers deliver it even when your phone is off.",
         onDismissRequest = { if (!busy) onDismiss() }
     ) {
         OutlinedTextField(
@@ -241,6 +258,50 @@ internal fun ScheduleMessageSheet(
                 fontSize = 12.sp
             )
         }
+        if (scheduledMessages.isNotEmpty()) {
+            Text("Pending scheduled messages", color = FlopramPalette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            scheduledMessages.forEach { pending ->
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(pending.text.ifBlank { "Attachment" }, color = FlopramPalette.textPrimary, fontSize = 12.sp, maxLines = 2)
+                    Text(
+                        runCatching {
+                            java.time.Instant.parse(pending.scheduleAt).atZone(ZoneId.systemDefault())
+                                .format(DateTimeFormatter.ofPattern("EEE, MMM d · h:mm a"))
+                        }.getOrDefault(pending.scheduleAt),
+                        color = FlopramPalette.textSecondary,
+                        fontSize = 10.sp
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            enabled = !busy,
+                            onClick = {
+                                editingId = pending.id
+                                text = pending.text
+                                scheduledAt = runCatching {
+                                    java.time.Instant.parse(pending.scheduleAt).atZone(ZoneId.systemDefault()).toLocalDateTime()
+                                }.getOrDefault(LocalDateTime.now().plusHours(1))
+                            }
+                        ) { Text("Edit", fontSize = 11.sp) }
+                        OutlinedButton(
+                            enabled = !busy,
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        ScheduledMessagesApi.delete(context, pending.id)
+                                        scheduledMessages = ScheduledMessagesApi.list(context, chatId)
+                                        if (editingId == pending.id) editingId = null
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Could not cancel scheduled message."
+                                    } finally { busy = false }
+                                }
+                            }
+                        ) { Text("Cancel", fontSize = 11.sp) }
+                    }
+                }
+                androidx.compose.material3.HorizontalDivider(color = FlopramPalette.divider)
+            }
+        }
         error?.let { Text(it, color = FlopramPalette.danger, fontSize = 12.sp) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
@@ -259,8 +320,16 @@ internal fun ScheduleMessageSheet(
                     scope.launch {
                         try {
                             val iso = chosen.atZone(ZoneId.systemDefault()).toInstant().toString()
-                            ScheduledMessagesApi.schedule(context, chatId, text.trim(), iso)
+                            val pendingId = editingId
+                            if (pendingId == null) {
+                                ScheduledMessagesApi.schedule(context, chatId, text.trim(), iso)
+                            } else {
+                                ScheduledMessagesApi.update(context, pendingId, text.trim(), iso)
+                            }
+                            scheduledMessages = ScheduledMessagesApi.list(context, chatId)
+                            editingId = null
                             onScheduled(chosen)
+                            text = ""
                             onDismiss()
                         } catch (e: Exception) {
                             error = e.message ?: "The message could not be scheduled."
@@ -273,7 +342,7 @@ internal fun ScheduleMessageSheet(
                 shape = FlopramPillShape
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-                else Text("Schedule")
+                else Text(if (editingId == null) "Schedule" else "Save changes")
             }
         }
     }
