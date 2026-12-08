@@ -50,6 +50,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import androidx.work.WorkManager
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import coil.Coil
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
         )
         FlopramCallManager.initialize(this)
         NativeFcmRegistration.sync(this)
+        NativeUpdatePreferences.schedule(this)
         handleNotificationIntent(intent)
         setContent { FlopramNativeApp() }
     }
