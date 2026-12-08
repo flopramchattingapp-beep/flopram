@@ -66,8 +66,10 @@ import android.net.Uri
 import android.provider.Settings
 import android.widget.MediaController
 import android.widget.VideoView
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -87,7 +89,11 @@ private enum class MainTab(val title: String) {
     FOLDERS("Chat folders"),
     AI("AI"),
     GHOST("Ghost Mode"),
-    YOU("You")
+    YOU("You"),
+    // 4.4.6 Phase 4 — Explore screen, cart, bookings (NativeExplorePhase4.kt).
+    EXPLORE("Explore"),
+    CART("Cart"),
+    BOOKINGS("Bookings")
 }
 
 @Composable
@@ -126,8 +132,11 @@ internal fun FlopramMainShell(
     onRetryPending: () -> Unit,
     onOpenChat: (NativeChat) -> Unit,
     onStartCall: (String?, String, String, String?, CallMediaType) -> Unit,
+    // 4.4.6 — group voice call (audio-only mesh, NativeCallingPhase4.kt).
+    // Default no-op keeps older call sites compiling.
+    onStartGroupCall: (NativeChat) -> Unit = {},
     onRefreshStatuses: () -> Unit,
-    onCreateStatus: (String, String, Uri?) -> Unit,
+    onCreateStatus: (String, String, List<Uri>, StatusAudience) -> Unit,
     onViewStatus: (String) -> Unit,
     onLikeStatus: (String) -> Unit,
     onDeleteStatus: (String) -> Unit,
@@ -137,6 +146,11 @@ internal fun FlopramMainShell(
     onRefreshGroupStatuses: () -> Unit,
     onDeleteGroupStatus: (String) -> Unit,
     onReplyToStatus: (String, String, String) -> Unit,
+    onViewGroupStatus: (String) -> Unit,
+    onLikeGroupStatus: (String) -> Unit,
+    groupLikeBusyIds: Set<String> = emptySet(),
+    onMuteStatusUser: (String) -> Unit,
+    onUnmuteStatusUser: (String) -> Unit,
     onOpenChannel: (NativeChannel) -> Unit,
     onCloseChannel: () -> Unit,
     onChannelDraft: (String) -> Unit,
@@ -151,6 +165,7 @@ internal fun FlopramMainShell(
     onDeleteChannel: suspend (String) -> Unit,
     onSendChannelAttachment: (NativeChannel, Uri, String) -> Unit,
     onUpdateCommunity: suspend (String, String, String, Uri?) -> JSONObject,
+    onGroupJoined: (String) -> Unit = {},
     onOpenBusinessChat: (String, String, String?) -> Unit,
     catalogueProducts: List<CatalogueProduct> = emptyList(),
     catalogueLoading: Boolean = false,
@@ -163,6 +178,11 @@ internal fun FlopramMainShell(
     var tab by remember { mutableStateOf(MainTab.HOME) }
     var previousTab by remember { mutableStateOf(MainTab.HOME) }
     var showExplore by remember { mutableStateOf(false) }
+    var updatesInitialSection by remember { mutableStateOf("recent") }
+    val onOpenUpdatesGroups: () -> Unit = { updatesInitialSection = "groups"; tab = MainTab.UPDATES }
+    // 4.4.6 — global search overlay (Search Anything), opened from the
+    // header search icon on every primary screen.
+    var showGlobalSearch by remember { mutableStateOf(false) }
     // 4.4.5 — a home catalogue product tap opens Discover with that
     // business's sheet already open (see BusinessDiscoveryScreen preselect).
     var discoverBusinessId by remember { mutableStateOf<String?>(null) }
@@ -195,13 +215,32 @@ internal fun FlopramMainShell(
     Column(
         Modifier.fillMaxSize().background(FlopramPalette.background)
     ) {
-        if (selectedChat == null) {
+        if (selectedChat == null && showGlobalSearch) {
+            // 4.4.6 — Search Anything replaces the tab content (and the dock)
+            // while open; back closes it and returns to the previous tab.
+            GlobalSearchScreen(
+                chats = chats,
+                contacts = contacts,
+                accountId = account.id,
+                account = account,
+                onOpenChat = { chat ->
+                    showGlobalSearch = false
+                    onOpenChat(chat)
+                },
+                onStartDirectChat = { userId, username, avatar ->
+                    showGlobalSearch = false
+                    onStartDirectChat(userId, username, avatar)
+                },
+                onClose = { showGlobalSearch = false }
+            )
+        } else if (selectedChat == null) {
             FlopramTopBar(
                 account = account,
                 tab = tab,
                 showExplore = showExplore,
                 onExploreChange = { showExplore = it },
                 onOpenSettings = openSettings,
+                onSearch = { showGlobalSearch = true },
                 onSelect = { destination ->
                     if (selectedChannel != null) onCloseChannel()
                     tab = destination
@@ -233,6 +272,10 @@ internal fun FlopramMainShell(
                         )
                     }
                 } else when (tab) {
+                    // 4.4.6 — SPACES has no screen (SpacesScreen was deleted;
+                    // nothing selects this tab). The branch exists only
+                    // because `when` over MainTab must be exhaustive.
+                    MainTab.SPACES -> Unit
                     MainTab.HOME -> HomeScreen(
                         account = account,
                         chats = chats,
@@ -260,14 +303,10 @@ internal fun FlopramMainShell(
                             newChatRequest++
                         }
                     )
-                    MainTab.SPACES -> SpacesScreen(onSelect = { destination ->
-                        tab = when (destination) {
-                            "updates" -> MainTab.UPDATES
-                            "channels" -> MainTab.CHANNELS
-                            "communities" -> MainTab.COMMUNITIES
-                            else -> MainTab.SPACES
-                        }
-                    })
+                    // 4.4.6 — SpacesScreen deleted: it was a second, poorer
+                    // Explore (3 entries) next to the 14-tile Explore sheet.
+                    // MainTab.SPACES no longer has a screen; nothing selects
+                    // it (the dock never did), so there is no branch for it.
                     MainTab.BUSINESSES -> BusinessDiscoveryScreen(
                         onSettingsAction = onSettingsAction,
                         onOpenChat = onOpenBusinessChat,
@@ -304,7 +343,13 @@ internal fun FlopramMainShell(
                         onDeleteStatus = onDeleteStatus,
                         onDeleteGroupStatus = onDeleteGroupStatus,
                         onReplyToStatus = onReplyToStatus,
-                        initialSection = if (tab == MainTab.CHANNELS) "channels" else "recent",
+                        onViewGroupStatus = onViewGroupStatus,
+                        onLikeGroupStatus = onLikeGroupStatus,
+                        groupLikeBusyIds = groupLikeBusyIds,
+                        onMuteStatusUser = onMuteStatusUser,
+                        onUnmuteStatusUser = onUnmuteStatusUser,
+                        contacts = contacts,
+                        initialSection = if (tab == MainTab.CHANNELS) "channels" else updatesInitialSection,
                         myChannels = myChannels,
                         discoverChannels = discoverChannels,
                         channelsLoading = channelsLoading,
@@ -323,7 +368,8 @@ internal fun FlopramMainShell(
                         chats = chats,
                         onOpenChat = onOpenChat,
                         onAction = onSettingsAction,
-                        onUpdateCommunity = onUpdateCommunity
+                        onUpdateCommunity = onUpdateCommunity,
+                        onGroupJoined = onGroupJoined
                     )
                     MainTab.SAVED -> SavedMessagesScreen(
                         chats = chats,
@@ -342,6 +388,31 @@ internal fun FlopramMainShell(
                     MainTab.ORDERS -> OrdersHubScreen(
                         onAction = onSettingsAction,
                         onChatWithBusiness = onStartDirectChat
+                    )
+                    MainTab.EXPLORE -> ExplorePhase4Screen(
+                        catalogueProducts = catalogueProducts,
+                        catalogueLoading = catalogueLoading,
+                        contacts = contacts,
+                        onSettingsAction = onSettingsAction,
+                        onOpenBusiness = { userId ->
+                            discoverBusinessId = userId
+                            tab = MainTab.BUSINESSES
+                        },
+                        onStartDirectChat = onStartDirectChat,
+                        onOpenCommunities = { tab = MainTab.COMMUNITIES },
+                        onOpenAiTools = { tab = MainTab.AI },
+                        onOpenCart = { tab = MainTab.CART },
+                        onOpenBookings = { tab = MainTab.BOOKINGS },
+                        onOpenOrders = { tab = MainTab.ORDERS }
+                    )
+                    MainTab.CART -> ExploreCartScreen(
+                        onOpenExplore = { tab = MainTab.EXPLORE },
+                        onOpenOrders = { tab = MainTab.ORDERS },
+                        onOpenBusinessChat = onOpenBusinessChat
+                    )
+                    MainTab.BOOKINGS -> ExploreBookingsScreen(
+                        onOpenExplore = { tab = MainTab.EXPLORE },
+                        onOpenBusinessChat = onOpenBusinessChat
                     )
                     MainTab.FOLDERS -> FoldersHubScreen(
                         chats = chats,
@@ -370,7 +441,7 @@ internal fun FlopramMainShell(
             BottomNavigationBar(
                 tab = tab,
                 unreadMessages = chats.sumOf { it.unreadCount },
-                hasUnviewedStatus = statusGroups.any { !it.isMine && !it.allViewed },
+                hasUnviewedStatus = statusGroups.any { !it.isMine && !it.allViewed && !it.muted },
                 missedCalls = callHistory.count { !it.outgoing && it.status.equals("missed", true) },
                 exploreActive = showExplore,
                 onExplore = {
@@ -398,6 +469,9 @@ internal fun FlopramMainShell(
                     tab = MainTab.CHANNELS
                     onBackFromChat()
                 },
+                onOpenChat = onOpenChat,
+                onReplyToStatus = onReplyToStatus,
+                onOpenUpdatesGroups = onOpenUpdatesGroups,
                 messages = messages,
                 pendingMessages = pendingMessages,
                 draft = messageDraft,
@@ -418,9 +492,53 @@ internal fun FlopramMainShell(
                     if (peerId != null) {
                         onStartCall(selectedChat.id, peerId, selectedChat.title, selectedChat.avatar, media)
                     }
+                },
+                // 4.4.6 — group voice call (audio-only mesh); only offered
+                // for group chats, via the options menu row below.
+                onStartGroupCall = { onStartGroupCall(selectedChat) },
+                // 4.4.6 Phase 3 — block/unblock reuses the existing
+                // "blocked-users" settings action (PUT /api/auth/profile),
+                // which refreshes the account in MainActivity.
+                onBlockUser = { peerId, block ->
+                    val current = parseNativeStringList(account.blockedUsers)
+                    val next = if (block) (current + peerId).distinct() else current - peerId
+                    onSettingsAction("blocked-users", JSONObject().put("blockedUsers", JSONArray(next)))
                 }
             )
         }
+    }
+    // 4.4.6 — share-in target picker. Text is prefilled as the draft (the
+    // user still taps Send in the chat); media goes through the existing
+    // attachment path after the chat opens (a short delay lets the
+    // selected-chat state settle first). The pending share is cleared
+    // once a target is picked or the sheet is dismissed.
+    val pendingShare by AppNavigation.pendingShare.collectAsState()
+    val shareScope = rememberCoroutineScope()
+    pendingShare?.let { shared ->
+        ShareTargetSheet(
+            content = shared,
+            chats = chats,
+            onPickChat = { chat ->
+                AppNavigation.pendingShare.value = null
+                onOpenChat(chat)
+                shared.text?.let { onMessageDraft(it) }
+                if (shared.uris.isNotEmpty()) {
+                    shareScope.launch {
+                        delay(400L)
+                        shared.uris.forEach { onSendAttachment(it) }
+                    }
+                }
+            },
+            onPickNewChat = {
+                AppNavigation.pendingShare.value = null
+                tab = MainTab.CHATS
+                newChatRequest++
+                // The text stays available as the draft once the new chat
+                // opens; media cannot be sent until a chat exists.
+                shared.text?.let { onMessageDraft(it) }
+            },
+            onDismiss = { AppNavigation.pendingShare.value = null },
+        )
     }
 }
 
@@ -432,6 +550,9 @@ private fun ConversationScreen(
     allChats: List<NativeChat>,
     commonGroups: List<NativeChat>,
     onViewUserChannel: suspend (String) -> Unit,
+    onOpenChat: (NativeChat) -> Unit = {},
+    onReplyToStatus: (String, String, String) -> Unit = { _, _, _ -> },
+    onOpenUpdatesGroups: (() -> Unit)? = null,
     messages: List<NativeMessage>,
     pendingMessages: List<JSONObject>,
     draft: String,
@@ -447,7 +568,10 @@ private fun ConversationScreen(
     onSendAttachment: (Uri) -> Unit,
     onSendVoiceNote: (java.io.File, Int) -> Unit,
     onRetryPending: () -> Unit,
-    onStartCall: (CallMediaType) -> Unit
+    onStartCall: (CallMediaType) -> Unit,
+    // 4.4.6 — group voice call (audio-only mesh). No-op for 1-1 chats.
+    onStartGroupCall: () -> Unit = {},
+    onBlockUser: suspend (String, Boolean) -> Unit
 ) {
     val context = LocalContext.current
     var showAttachmentOptions by remember { mutableStateOf(false) }
@@ -457,6 +581,28 @@ private fun ConversationScreen(
     var showContactSheet by remember(chat.id) { mutableStateOf(false) }
     var showPollSheet by remember(chat.id) { mutableStateOf(false) }
     var showWallpaperSheet by remember(chat.id) { mutableStateOf(false) }
+    // 4.4.6 Phase 3 — chat options / pickers / camera state.
+    var showGifPicker by remember(chat.id) { mutableStateOf(false) }
+    var showStickerPicker by remember(chat.id) { mutableStateOf(false) }
+    var showMediaSheet by remember(chat.id) { mutableStateOf(false) }
+    var showDisappearingSheet by remember(chat.id) { mutableStateOf(false) }
+    var showReportSheet by remember(chat.id) { mutableStateOf(false) }
+    var reportSubmitting by remember(chat.id) { mutableStateOf(false) }
+    var reportError by remember(chat.id) { mutableStateOf<String?>(null) }
+    var reportSubmitted by remember(chat.id) { mutableStateOf(false) }
+    var showInfoMessage by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
+    var muted by remember(chat.id) { mutableStateOf(chat.isMuted) }
+    var disappearing by remember(chat.id) { mutableStateOf(chat.disappearingDuration) }
+    var blocked by remember(chat.id) { mutableStateOf(chat.peerId != null && parseNativeStringList(account.blockedUsers).contains(chat.peerId)) }
+    var confirmClearChat by remember(chat.id) { mutableStateOf(false) }
+    var confirmBlock by remember(chat.id) { mutableStateOf(false) }
+    var clearingChat by remember(chat.id) { mutableStateOf(false) }
+    var exportingChat by remember(chat.id) { mutableStateOf(false) }
+    var mutingBusy by remember(chat.id) { mutableStateOf(false) }
+    var blockingBusy by remember(chat.id) { mutableStateOf(false) }
+    var sendingRemoteImage by remember(chat.id) { mutableStateOf(false) }
+    var cameraRationale by remember(chat.id) { mutableStateOf(false) }
+    var cameraUri by remember(chat.id) { mutableStateOf<Uri?>(null) }
     var wallpaper by remember(chat.id) { mutableStateOf(chat.wallpaper) }
     var viewerUrl by remember(chat.id) { mutableStateOf<String?>(null) }
     var showSearch by remember(chat.id) { mutableStateOf(false) }
@@ -502,6 +648,18 @@ private fun ConversationScreen(
             }
         }
     }
+    // 4.4.6 Phase 3 — modern photo picker (no storage permission needed;
+    // falls back to the document picker where the photo picker is absent).
+    val visualMediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            val mime = context.contentResolver.getType(uri)
+            when {
+                mime?.startsWith("image/") == true -> editorUri = uri
+                mime?.startsWith("video/") == true -> videoEditorUri = uri
+                else -> onSendAttachment(uri)
+            }
+        }
+    }
     var actionStatus by remember(chat.id) { mutableStateOf<String?>(null) }
     val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val pending = pendingDownload
@@ -516,6 +674,35 @@ private fun ConversationScreen(
     }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) beginVoiceRecording() else recordError = "Microphone permission is needed to record a voice note."
+    }
+    // 4.4.6 Phase 3 — camera capture via TakePicture + FileProvider.
+    // Declared here (after actionStatus) because the permission callback
+    // writes actionStatus on denial.
+    val takePictureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        if (success) cameraUri?.let { onSendAttachment(it) }
+        cameraUri = null
+    }
+    fun launchCamera() {
+        val file = java.io.File.createTempFile("flopram-photo-", ".jpg", context.cacheDir)
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+        cameraUri = uri
+        takePictureLauncher.launch(uri)
+    }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            launchCamera()
+        } else {
+            val activity = context as? android.app.Activity
+            if (activity != null && androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.CAMERA)) {
+                cameraRationale = true
+            } else {
+                actionStatus = "Camera permission is needed to take a photo. You can allow it in the app settings."
+            }
+        }
+    }
+    fun requestCamera() {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launchCamera()
+        else cameraPermission.launch(Manifest.permission.CAMERA)
     }
     fun finishVoiceRecording() {
         val file = recordFile
@@ -560,6 +747,8 @@ private fun ConversationScreen(
     var showProfilePreview by remember(chat.id) { mutableStateOf(false) }
     var showGroupInfo by remember(chat.id) { mutableStateOf(false) }
     var showConversationOptions by remember(chat.id) { mutableStateOf(false) }
+    var showGroupSettings by remember(chat.id) { mutableStateOf(false) }
+    var showGroupNotifications by remember(chat.id) { mutableStateOf(false) }
     var actionMessage by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
     var replyTo by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
     var confirmDeleteEveryone by remember(chat.id) { mutableStateOf<NativeMessage?>(null) }
@@ -728,8 +917,89 @@ private fun ConversationScreen(
             }
         }
     }
+
+    // 4.4.6 Phase 3 helpers — each calls a real backend route; failures
+    // surface in actionStatus, never as a fake success.
+    fun exportChat() {
+        if (exportingChat) return
+        exportingChat = true
+        actionScope.launch {
+            try {
+                val json = ChatPhase3Api.exportChat(context, chat.id)
+                val safeName = chat.title.replace(Regex("[^A-Za-z0-9._-]"), "_").take(60).ifBlank { "chat" }
+                val uri = withContext(Dispatchers.IO) {
+                    val file = java.io.File.createTempFile("flopram-chat-${safeName}-", ".json", context.cacheDir)
+                    file.writeText(json)
+                    androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+                }
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, "Flopram chat export — ${chat.title}")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(share, "Export chat"))
+                actionStatus = "Chat export ready — choose where to save it."
+            } catch (e: Exception) {
+                actionStatus = e.message ?: "The chat could not be exported."
+            } finally {
+                exportingChat = false
+            }
+        }
+    }
+
+    fun setBlockedPeer(block: Boolean) {
+        val peerId = chat.peerId ?: return
+        if (blockingBusy) return
+        blockingBusy = true
+        actionScope.launch {
+            try {
+                onBlockUser(peerId, block)
+                blocked = block
+                actionStatus = if (block) "${chat.title} blocked." else "${chat.title} unblocked."
+                onRefreshChats()
+            } catch (e: Exception) {
+                actionStatus = e.message ?: if (block) "Could not block this contact." else "Could not unblock this contact."
+            } finally {
+                blockingBusy = false
+            }
+        }
+    }
+
+    fun submitReport(reason: String, details: String) {
+        val peerId = chat.peerId ?: return
+        if (reportSubmitting) return
+        reportSubmitting = true
+        reportError = null
+        actionScope.launch {
+            try {
+                ChatPhase3Api.reportUser(context, peerId, reason, details.ifBlank { null }, chat.id)
+                reportSubmitted = true
+            } catch (e: Exception) {
+                reportError = e.message ?: "The report could not be sent."
+            } finally {
+                reportSubmitting = false
+            }
+        }
+    }
+
+    fun sendRemoteImage(imageUrl: String, fileName: String) {
+        if (sendingRemoteImage) return
+        sendingRemoteImage = true
+        actionScope.launch {
+            try {
+                ChatPhase3Api.sendImageUrl(context, chat.id, imageUrl, fileName)
+                actionStatus = null
+                onReloadMessages()
+            } catch (e: Exception) {
+                actionStatus = e.message ?: "The image could not be sent."
+            } finally {
+                sendingRemoteImage = false
+            }
+        }
+    }
     Box(Modifier.fillMaxSize()) {
-        WallpaperBackdrop(wallpaper)
+        WallpaperBackdrop(wallpaper, isLight = NativeThemePreferences.isLightMode(context))
         Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -878,68 +1148,52 @@ private fun ConversationScreen(
                 }
             }
         }
+        // 4.4.6 Phase 3 — disappearing timer status, from the server value.
+        if (disappearing > 0) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(FlopramPalette.primary.copy(alpha = 0.12f))
+                    .border(1.dp, FlopramPalette.primary.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.Timer, contentDescription = null, tint = FlopramPalette.accent, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Disappearing messages are on — messages vanish after ${disappearingLabel(disappearing)}.",
+                    color = FlopramPalette.textSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        }
         }
         if (showProfilePreview) {
-            FlopramSheet(
-                onDismissRequest = { showProfilePreview = false },
-                title = chat.title,
-                subtitle = if (chat.isGroup) "Group conversation" else peer?.username?.let { "@$it" } ?: "Flopram user"
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(54.dp).clip(CircleShape).background(FlopramPalette.elevatedSurface), contentAlignment = Alignment.Center) {
-                        Text(chat.title.take(1).uppercase(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        if (!peerAvatar.isNullOrBlank()) AsyncImage(model = absoluteMediaUrl(peerAvatar), contentDescription = "Profile picture", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
-                    }
-                    Column(Modifier.weight(1f)) {
-                        if (!chat.isGroup) Text(if (peer?.online == true) "Online" else "Offline", color = if (peer?.online == true) FlopramPalette.success else FlopramPalette.textSecondary, fontSize = 12.sp)
-                        else Text("${chat.memberIds.size} members", color = FlopramPalette.textSecondary, fontSize = 12.sp)
-                    }
-                }
-                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!chat.isGroup) {
-                        peer?.customStatus?.takeIf { it.isNotBlank() }?.let {
-                            Text(it, color = FlopramPalette.textPrimary, fontSize = 14.sp, lineHeight = 19.sp)
+            val peerContact = peer
+            if (peerContact != null) {
+                UserProfileSheet(
+                    contact = peerContact,
+                    accountId = account.id,
+                    account = account,
+                    commonGroups = commonGroups,
+                    onMessage = { showProfilePreview = false },
+                    onViewChannel = { userId ->
+                        profileScope.launch {
+                            profileActionError = null
+                            try { onViewUserChannel(userId) }
+                            catch (e: Exception) { profileActionError = e.message ?: "Could not open this user channel." }
                         }
-                        peer?.lastSeen?.let { SettingsValueRow("Last seen", nativeClockTime(it)) }
-                        Text("Common groups", color = FlopramPalette.textPrimary, fontWeight = FontWeight.SemiBold)
-                        if (commonGroups.isEmpty()) Text("No common groups found.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
-                        else commonGroups.forEach { group ->
-                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(FlopramPalette.surface).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Groups, contentDescription = null, tint = FlopramPalette.accent)
-                                Spacer(Modifier.width(8.dp))
-                                Text(group.title, color = FlopramPalette.textPrimary, fontSize = 13.sp)
-                            }
-                        }
-                        if (chat.peerId != null) {
-                            FlopramActionRow("View channel", Icons.Filled.Podcasts, {
-                                profileScope.launch {
-                                    profileActionError = null
-                                    try { onViewUserChannel(chat.peerId) }
-                                    catch (e: Exception) { profileActionError = e.message ?: "Could not open this user channel." }
-                                }
-                            })
-                        }
-                        profileActionError?.let { Text(it, color = FlopramPalette.danger, fontSize = 11.sp) }
-                    }
-                }
-                if (!chat.isGroup && chat.peerId != null) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        FlopramActionRow("Voice call", Icons.Filled.Call, {
-                            showProfilePreview = false
-                            onStartCall(CallMediaType.VOICE)
-                        }, modifier = Modifier.weight(1f))
-                        FlopramActionRow("Video call", Icons.Filled.Videocam, {
-                            showProfilePreview = false
-                            onStartCall(CallMediaType.VIDEO)
-                        }, modifier = Modifier.weight(1f))
-                    }
-                }
+                    },
+                    onOpenChat = { group -> showProfilePreview = false; onOpenChat(group) },
+                    onDismiss = { showProfilePreview = false }
+                )
             }
         }
         if (showGroupInfo) {
             GroupInfoSheet(
                 chatId = chat.id,
                 accountId = account.id,
+                account = account,
                 contacts = contacts,
                 onDismiss = { showGroupInfo = false },
                 onChanged = { onRefreshChats() },
@@ -947,8 +1201,18 @@ private fun ConversationScreen(
                     showGroupInfo = false
                     onRefreshChats()
                     onBack()
-                }
+                },
+                onReplyToStatus = onReplyToStatus,
+                onOpenUpdatesGroups = onOpenUpdatesGroups
             )
+        }
+        if (showGroupSettings) {
+            GroupSettingsSheet(chatId = chat.id, accountId = account.id,
+                onDismiss = { showGroupSettings = false }, onChanged = onRefreshChats)
+        }
+        if (showGroupNotifications) {
+            GroupNotificationsSheet(chatId = chat.id, chatTitle = chat.title, isMuted = chat.isMuted,
+                onMutedChanged = { onRefreshChats() }, onDismiss = { showGroupNotifications = false })
         }
         if (showConversationOptions) {
             FlopramSheet(
@@ -971,10 +1235,94 @@ private fun ConversationScreen(
                     showConversationOptions = false
                     loadSuggestions()
                 }, supporting = "Ask Flopram for reply ideas from this chat")
+                // 4.4.6 Phase 3 — mute, media, disappearing, export, clear,
+                // block, report. Each row calls a real route (see
+                // NativeChatPhase3.kt); nothing here is decorative.
+                FlopramActionRow(
+                    if (muted) "Unmute conversation" else "Mute conversation",
+                    if (muted) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
+                    {
+                        showConversationOptions = false
+                        if (mutingBusy) return@FlopramActionRow
+                        mutingBusy = true
+                        actionScope.launch {
+                            try {
+                                ChatPhase3Api.setMuted(context, chat.id, !muted)
+                                muted = !muted
+                                actionStatus = if (muted) "Conversation muted." else "Conversation unmuted."
+                                onRefreshChats()
+                            } catch (e: Exception) {
+                                actionStatus = e.message ?: "The mute setting could not be changed."
+                            } finally {
+                                mutingBusy = false
+                            }
+                        }
+                    },
+                    supporting = if (muted) "Muted · you will not be notified" else "Get notified about new messages"
+                )
+                FlopramActionRow("Media & documents", Icons.Filled.PermMedia, {
+                    showConversationOptions = false
+                    showMediaSheet = true
+                }, supporting = "Photos, videos and voice notes in this chat")
+                FlopramActionRow("Disappearing messages", Icons.Filled.Timer, {
+                    showConversationOptions = false
+                    showDisappearingSheet = true
+                }, supporting = disappearingLabel(disappearing))
+                FlopramActionRow(
+                    "Export chat",
+                    Icons.Filled.Download,
+                    {
+                        showConversationOptions = false
+                        exportChat()
+                    },
+                    supporting = if (exportingChat) "Exporting…" else "Download this chat as JSON"
+                )
+                FlopramActionRow(
+                    "Clear chat",
+                    Icons.Filled.CleaningServices,
+                    {
+                        showConversationOptions = false
+                        confirmClearChat = true
+                    },
+                    supporting = "Deletes every message for everyone",
+                    destructive = true
+                )
+                if (!chat.isGroup && chat.peerId != null) {
+                    FlopramActionRow(
+                        if (blocked) "Unblock ${chat.title}" else "Block ${chat.title}",
+                        Icons.Filled.Block,
+                        {
+                            showConversationOptions = false
+                            if (blocked) setBlockedPeer(false) else confirmBlock = true
+                        },
+                        supporting = if (blocked) "Blocked · they cannot message you" else "They will not be able to message you",
+                        destructive = !blocked
+                    )
+                    FlopramActionRow("Report ${chat.title}", Icons.Filled.Flag, {
+                        showConversationOptions = false
+                        reportSubmitted = false
+                        reportError = null
+                        showReportSheet = true
+                    }, supporting = "Recorded for Flopram admin review")
+                }
                 FlopramActionRow(if (chat.isGroup) "Group information" else "View profile", Icons.Filled.Person, {
                     showConversationOptions = false
                     if (chat.isGroup) showGroupInfo = true else showProfilePreview = true
                 })
+                if (chat.isGroup) {
+                    FlopramActionRow("Group updates", Icons.Filled.Groups, {
+                        showConversationOptions = false
+                        showGroupInfo = true
+                    }, supporting = "Status posted inside this group")
+                    FlopramActionRow("Group settings", Icons.Filled.Settings, {
+                        showConversationOptions = false
+                        showGroupSettings = true
+                    }, supporting = "Who can send and edit")
+                    FlopramActionRow("Group notifications", Icons.Filled.Notifications, {
+                        showConversationOptions = false
+                        showGroupNotifications = true
+                    }, supporting = if (chat.isMuted) "Muted" else "Notified")
+                }
                 if (!chat.isGroup && chat.peerId != null) {
                     FlopramActionRow("Voice call", Icons.Filled.Call, {
                         showConversationOptions = false
@@ -984,6 +1332,14 @@ private fun ConversationScreen(
                         showConversationOptions = false
                         onStartCall(CallMediaType.VIDEO)
                     })
+                }
+                if (chat.isGroup) {
+                    // 4.4.6 — group voice call (audio-only mesh). Group
+                    // video is not offered: it is not implemented.
+                    FlopramActionRow("Group voice call", Icons.Filled.Group, {
+                        showConversationOptions = false
+                        onStartGroupCall()
+                    }, supporting = "Audio only")
                 }
                 FlopramActionRow("Share contact", Icons.Filled.Share, {
                     showConversationOptions = false
@@ -1023,6 +1379,8 @@ private fun ConversationScreen(
                 val mine = message.sender.equals(account.username, ignoreCase = true)
                 val mediaUrl = message.fileUrl
                 val bubbleShape = if (mine) RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp) else RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)
+                // 4.4.6 Phase 3 — swipe right on a bubble to reply.
+                SwipeToReplyBox(onReply = { replyTo = message }) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                     Column(
                         Modifier.widthIn(max = 300.dp).clip(bubbleShape)
@@ -1140,6 +1498,15 @@ private fun ConversationScreen(
                                 else -> Text("Unsupported attachment", color = Color.White, fontSize = 13.sp)
                             }
                         }
+                        // 4.4.6 Phase 3 — link preview, fetched lazily and
+                        // never blocking; nothing renders when unavailable
+                        // or when the user disabled link previews.
+                        if (message.type in listOf("text", "image", "video")) {
+                            firstLinkInText(message.text)?.let { url ->
+                                Spacer(Modifier.height(6.dp))
+                                ChatLinkPreview(url = url, linkPreviewsDisabled = account.linkPreviewsDisabled)
+                            }
+                        }
                         Row(
                             Modifier.align(Alignment.End),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1170,6 +1537,7 @@ private fun ConversationScreen(
                         )
                     }
                 }
+                }
             }
             if (searchQuery.isBlank()) {
                 items(pendingMessages, key = { it.optString("id") }) { pending ->
@@ -1189,6 +1557,14 @@ private fun ConversationScreen(
         if (suggesting) {
             Text(
                 "Suggesting replies…",
+                color = FlopramPalette.textSecondary,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
+            )
+        }
+        if (sendingRemoteImage) {
+            Text(
+                "Sending image…",
                 color = FlopramPalette.textSecondary,
                 fontSize = 11.sp,
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
@@ -1256,6 +1632,40 @@ private fun ConversationScreen(
             }
         }
         recordError?.let { Text(it, color = FlopramPalette.danger, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
+        // 4.4.6 Phase 3 — camera permission rationale, with a way to the
+        // system settings when the user has denied it before.
+        if (cameraRationale) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(FlopramPalette.elevatedSurface)
+                    .border(1.dp, FlopramPalette.divider, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Camera access is needed to take a photo in this chat.",
+                    color = FlopramPalette.textPrimary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = {
+                    cameraRationale = false
+                    runCatching {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                        )
+                    }
+                }) {
+                    Text("Open settings", color = FlopramPalette.accent, fontSize = 11.sp)
+                }
+                TextButton(onClick = { cameraRationale = false }) {
+                    Text("Dismiss", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                }
+            }
+        }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 2.dp),
@@ -1271,12 +1681,29 @@ private fun ConversationScreen(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clickable { showEmojiPicker = true }.padding(horizontal = 6.dp, vertical = 6.dp)
             )
+            // 4.4.6 Phase 3 — GIF and sticker pickers, next to the emoji picker.
+            Text(
+                "GIF",
+                color = FlopramPalette.accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { showGifPicker = true }.padding(horizontal = 6.dp, vertical = 6.dp)
+            )
+            Text(
+                "Stickers",
+                color = FlopramPalette.accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { showStickerPicker = true }.padding(horizontal = 6.dp, vertical = 6.dp)
+            )
         }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { showAttachmentOptions = true }, enabled = !busy && !isRecording) { Icon(Icons.Filled.AttachFile, contentDescription = "Share media", tint = FlopramPalette.textSecondary) }
+            // 4.4.6 Phase 3 — camera button (was missing entirely).
+            IconButton(onClick = { requestCamera() }, enabled = !busy && !isRecording) { Icon(Icons.Filled.PhotoCamera, contentDescription = "Take a photo", tint = FlopramPalette.textSecondary) }
             OutlinedTextField(
                 value = draft,
                 onValueChange = onDraft,
@@ -1350,13 +1777,18 @@ private fun ConversationScreen(
                 title = "Share with Flopram",
                 subtitle = "Photos are edited before upload. Files go straight to the conversation."
             ) {
+                // 4.4.6 Phase 3 — camera capture + modern photo picker.
+                FlopramActionRow("Take photo", Icons.Filled.PhotoCamera, {
+                    showAttachmentOptions = false
+                    requestCamera()
+                }, supporting = "Use the camera, then crop before sending")
                 FlopramActionRow("Photo", Icons.Filled.Image, {
                     showAttachmentOptions = false
-                    attachmentPicker.launch("image/*")
+                    visualMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }, supporting = "Crop, rotate or flip before sending")
                 FlopramActionRow("Video", Icons.Filled.Videocam, {
                     showAttachmentOptions = false
-                    attachmentPicker.launch("video/*")
+                    visualMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                 })
                 FlopramActionRow("File", Icons.Filled.InsertDriveFile, {
                     showAttachmentOptions = false
@@ -1450,6 +1882,109 @@ private fun ConversationScreen(
                 }
             )
         }
+        // 4.4.6 Phase 3 — clear/block confirmations and picker sheets.
+        if (confirmClearChat) {
+            FlopramDialog(
+                title = "Clear this chat?",
+                message = "This deletes every message in this chat for everyone and cannot be undone.",
+                onDismissRequest = { if (!clearingChat) confirmClearChat = false },
+                confirmLabel = if (clearingChat) "Clearing…" else "Clear chat",
+                onConfirm = {
+                    confirmClearChat = false
+                    clearingChat = true
+                    actionScope.launch {
+                        try {
+                            ChatPhase3Api.clearChat(context, chat.id)
+                            actionStatus = "Chat cleared."
+                            onReloadMessages()
+                            onRefreshChats()
+                        } catch (e: Exception) {
+                            actionStatus = e.message ?: "The chat could not be cleared."
+                        } finally {
+                            clearingChat = false
+                        }
+                    }
+                },
+                destructive = true,
+                confirmEnabled = !clearingChat
+            )
+        }
+        if (confirmBlock && chat.peerId != null) {
+            FlopramDialog(
+                title = "Block ${chat.title}?",
+                message = "They will not be able to message you, and you will not be able to message them. You can unblock them later from this menu or from Privacy settings.",
+                onDismissRequest = { if (!blockingBusy) confirmBlock = false },
+                confirmLabel = "Block",
+                onConfirm = {
+                    confirmBlock = false
+                    setBlockedPeer(true)
+                },
+                destructive = true,
+                confirmEnabled = !blockingBusy
+            )
+        }
+        if (showGifPicker) {
+            GifPickerSheet(
+                onDismiss = { showGifPicker = false },
+                onPick = { gif ->
+                    showGifPicker = false
+                    sendRemoteImage(gif.url, "flopram-gif-${gif.id}.gif")
+                }
+            )
+        }
+        if (showStickerPicker) {
+            StickerPickerSheet(
+                onDismiss = { showStickerPicker = false },
+                onPick = { sticker ->
+                    showStickerPicker = false
+                    val fileName = sticker.imageUrl.substringAfterLast('/').takeIf { it.isNotBlank() } ?: "sticker.png"
+                    sendRemoteImage(sticker.imageUrl, fileName)
+                }
+            )
+        }
+        if (showMediaSheet) {
+            ChatMediaSheet(
+                chatId = chat.id,
+                onDismiss = { showMediaSheet = false },
+                onViewImage = { url ->
+                    showMediaSheet = false
+                    viewerUrl = url
+                },
+                onDownload = { url, fileName ->
+                    startNativeAttachmentDownload(context, url, fileName)
+                    actionStatus = "Download started. Find the file in Downloads or in your notification shade."
+                }
+            )
+        }
+        if (showDisappearingSheet) {
+            DisappearingMessagesSheet(
+                chatId = chat.id,
+                currentSeconds = disappearing,
+                onDismiss = { showDisappearingSheet = false },
+                onSaved = { saved ->
+                    disappearing = saved
+                    actionStatus = if (saved == 0) "Disappearing messages off." else "Messages will disappear after ${disappearingLabel(saved)}."
+                    onRefreshChats()
+                }
+            )
+        }
+        if (showReportSheet && chat.peerId != null) {
+            ReportUserSheet(
+                peerName = chat.title,
+                onDismiss = { showReportSheet = false },
+                onSubmit = { reason, details -> submitReport(reason, details) },
+                submitting = reportSubmitting,
+                submitError = reportError,
+                submitted = reportSubmitted
+            )
+        }
+        showInfoMessage?.let { infoMessage ->
+            MessageInfoSheet(
+                message = infoMessage,
+                contacts = contacts,
+                onDismiss = { showInfoMessage = null }
+            )
+        }
         viewerUrl?.let { url ->
             FullScreenImageViewer(url = url, onDismiss = { viewerUrl = null })
         }
@@ -1501,6 +2036,10 @@ private fun ConversationScreen(
                 onDeleteForEveryone = {
                     actionMessage = null
                     confirmDeleteEveryone = message
+                },
+                onInfo = {
+                    showInfoMessage = message
+                    actionMessage = null
                 }
             )
         }
@@ -1734,16 +2273,11 @@ private fun HomeScreen(
     catalogueLoading: Boolean = false,
     onOpenCatalogueProduct: (CatalogueProduct) -> Unit = {}
 ) {
-    val totalUnread = chats.sumOf { it.unreadCount }
-    val activeChats = chats.count { it.preview.isNotBlank() && it.preview != "No messages yet" }
+    // 4.4.6 — Smart Display removed entirely (greeting + headline +
+    // UNREAD/UPDATES/MISSED metrics). The unread / unviewed / missed counts
+    // still exist where they are used: the dock badges, computed in
+    // FlopramMainShell from chats / statusGroups / callHistory.
     val otherStatuses = statusGroups.filter { !it.isMine }
-    val unseenUpdates = otherStatuses.count { !it.allViewed }
-    val missedCalls = callHistory.count { !it.outgoing && it.status.equals("missed", true) }
-    val headline = when {
-        unseenUpdates > 0 -> unseenUpdates.toString() + " new status update" + if (unseenUpdates == 1) "" else "s"
-        totalUnread > 0 -> totalUnread.toString() + " unread message" + if (totalUnread == 1) "" else "s"
-        else -> "You're all caught up"
-    }
     val firstName = account.username.trim().substringBefore(" ").ifBlank { "there" }
     val hour = java.time.LocalTime.now().hour
     val greeting = when {
@@ -1757,6 +2291,16 @@ private fun HomeScreen(
         chats.filter { it.preview.isNotBlank() && it.preview != "No messages yet" }
             .sortedWith(compareByDescending<NativeChat> { it.unreadCount }.thenByDescending { it.updatedAt })
             .take(4)
+    }
+    // 4.4.6 — Catalogues Display: the real-backend home catalogue, grouped
+    // per business. Products carry a kind (PRODUCT / SERVICE) but no
+    // category, so the filter chips are All / Products / Services.
+    var catalogueKindFilter by remember { mutableStateOf("") }
+    val groupedCatalogue = remember(catalogueProducts, catalogueKindFilter) {
+        catalogueProducts
+            .filter { catalogueKindFilter.isBlank() || it.kind == catalogueKindFilter }
+            .groupBy { it.businessUserId }
+            .entries.sortedBy { it.value.firstOrNull()?.businessName.orEmpty() }
     }
 
     LazyColumn(
@@ -1777,51 +2321,78 @@ private fun HomeScreen(
             }
         }
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = FlopramPalette.elevatedSurface),
-                shape = RoundedCornerShape(26.dp),
-                border = BorderStroke(1.dp, FlopramPalette.divider),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "SMART DISPLAY",
-                                color = FlopramPalette.textSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 2.4.sp
-                            )
-                            Spacer(Modifier.height(9.dp))
-                            Text(headline, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                activeChats.toString() + " active conversations · " +
-                                    statusGroups.sumOf { it.statuses.size }.toString() + " status posts",
-                                color = FlopramPalette.textSecondary,
-                                fontSize = 14.sp
-                            )
-                        }
+            // 4.4.6 — Catalogues Display, promoted to the top of Home (was a
+            // flat strip at the bottom). Same data, loader and Room cache as
+            // 4.4.5 (MainActivity home-catalogue LaunchedEffect, 8 peers /
+            // 3 products each / max 12, cached first). Tapping a product or
+            // "View catalogue" opens that business's sheet in Discover.
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("CATALOGUES", color = FlopramPalette.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    listOf("" to "All", "PRODUCT" to "Products", "SERVICE" to "Services").forEach { (kind, label) ->
+                        val selected = catalogueKindFilter == kind
                         Box(
-                            Modifier.size(58.dp).clip(RoundedCornerShape(19.dp))
-                                .background(FlopramPalette.primary.copy(alpha = 0.12f)),
-                            contentAlignment = Alignment.Center
+                            Modifier.clip(FlopramPillShape)
+                                .background(if (selected) FlopramPalette.textPrimary else FlopramPalette.surface)
+                                .clickable { catalogueKindFilter = kind }
+                                .padding(horizontal = 15.dp, vertical = 7.dp)
                         ) {
-                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = FlopramPalette.primary, modifier = Modifier.size(29.dp))
+                            Text(
+                                label,
+                                color = if (selected) FlopramPalette.background else FlopramPalette.textSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
-                    Spacer(Modifier.height(20.dp))
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                            .background(FlopramPalette.surface)
-                            .border(1.dp, FlopramPalette.divider, RoundedCornerShape(18.dp))
-                            .padding(vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
+                }
+                if (catalogueLoading && catalogueProducts.isEmpty()) {
+                    Text("Loading products…", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                } else if (catalogueProducts.isEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().clip(FlopramCardShape)
+                            .background(FlopramPalette.elevatedSurface)
+                            .border(1.dp, FlopramPalette.divider, FlopramCardShape)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        HomeMetric(Icons.Filled.ChatBubbleOutline, totalUnread.toString(), "UNREAD")
-                        HomeMetric(Icons.Filled.Circle, unseenUpdates.toString(), "UPDATES")
-                        HomeMetric(Icons.Filled.CallMissed, missedCalls.toString(), "MISSED")
+                        Text("No products here yet", color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Start a chat with a business to see their catalogue products here.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                    }
+                } else if (groupedCatalogue.isEmpty()) {
+                    Text(
+                        "No " + (if (catalogueKindFilter == "SERVICE") "services" else "products") + " here yet.",
+                        color = FlopramPalette.textSecondary, fontSize = 13.sp
+                    )
+                } else {
+                    groupedCatalogue.forEach { (_, products) ->
+                        val businessName = products.first().businessName
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    Modifier.size(30.dp).clip(CircleShape).background(FlopramPalette.surface),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(businessName.take(1).uppercase(), color = FlopramPalette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Text(businessName, color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { onOpenCatalogueProduct(products.first()) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                                    Text("View catalogue  →", color = FlopramPalette.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                products.forEach { product ->
+                                    CatalogueProductCard(product) { onOpenCatalogueProduct(product) }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1881,7 +2452,9 @@ private fun HomeScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     HomeAction("New chat", Icons.Filled.Add, Modifier.weight(1f)) { onOpenNewChat() }
-                    HomeAction("Assistant", Icons.Filled.AutoAwesome, Modifier.weight(1f)) { onOpenContext("assistant") }
+                    // 4.4.6 — "AI", not "Assistant": the dock, Explore sheet
+                    // and Settings all call it AI; one name everywhere.
+                    HomeAction("AI", Icons.Filled.AutoAwesome, Modifier.weight(1f)) { onOpenContext("assistant") }
                     HomeAction("Calls", Icons.Filled.Call, Modifier.weight(1f)) { onOpenContext("calls") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1904,7 +2477,7 @@ private fun HomeScreen(
                                 .padding(horizontal = 13.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            StatusAvatar(chat.avatar, chat.title, viewed = true, size = 44)
+                            StatusAvatar(chat.avatar, chat.title, viewed = statusRingViewed(chat.peerId, statusGroups), size = 44)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(chat.title, color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -1923,48 +2496,9 @@ private fun HomeScreen(
                 }
             }
         }
-        item {
-            // 4.4.5 — "From businesses you chat with". The section always
-            // renders: products, a loading line, or an empty state — never a
-            // blank hole. Tapping a product opens that business's sheet in
-            // Discover (BusinessDiscoveryScreen preselect).
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("FROM BUSINESSES YOU CHAT WITH", color = FlopramPalette.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                if (catalogueLoading && catalogueProducts.isEmpty()) {
-                    Text("Loading products…", color = FlopramPalette.textSecondary, fontSize = 13.sp)
-                } else if (catalogueProducts.isEmpty()) {
-                    Column(
-                        Modifier.fillMaxWidth().clip(FlopramCardShape)
-                            .background(FlopramPalette.elevatedSurface)
-                            .border(1.dp, FlopramPalette.divider, FlopramCardShape)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text("No products here yet", color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Start a chat with a business to see their catalogue products here.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
-                    }
-                } else {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        catalogueProducts.forEach { product ->
-                            CatalogueProductCard(product) { onOpenCatalogueProduct(product) }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
-@Composable
-private fun HomeMetric(icon: androidx.compose.ui.graphics.vector.ImageVector, value: String, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(20.dp))
-        Text(value, color = FlopramPalette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text(label, color = FlopramPalette.textSecondary, fontSize = 10.sp)
-    }
-}
+// 4.4.6 — HomeMetric deleted with Smart Display; it had no other callers.
 
 /**
  * 4.4.5 — one catalogue product card: image, name, price, business name.
@@ -2005,6 +2539,404 @@ private fun CatalogueProductCard(product: CatalogueProduct, onClick: () -> Unit)
             Text(product.priceText, color = FlopramPalette.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(product.businessName, color = FlopramPalette.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/**
+ * 4.4.6 — Search Anything: functional global search, opened from the header
+ * search icon on every primary screen. Messages come from the existing
+ * GET /api/messages/search (ChatExtrasApi.searchGlobal — same endpoint the
+ * web GlobalSearch uses, q/dateFrom/dateTo/type/senderId, max 50, newest
+ * first); chats and people are filtered locally from the loaded lists.
+ * A message result opens its chat (from the loaded list, or a minimal
+ * NativeChat built from the server's chatName/chatAvatar when the chat is
+ * not in the local list). Plain text search is free; the server gates date /
+ * type / sender filters behind Flopram Premium (403) — that error is shown
+ * honestly with a "search without filters" retry, never silently dropped.
+ */
+@Composable
+private fun GlobalSearchScreen(
+    chats: List<NativeChat>,
+    contacts: List<NativeContact>,
+    accountId: String,
+    account: Account,
+    onOpenChat: (NativeChat) -> Unit,
+    onStartDirectChat: (String, String, String?) -> Unit,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showProfile by remember { mutableStateOf<NativeContact?>(null) }
+    var query by remember { mutableStateOf("") }
+    var selectedType by remember { mutableStateOf("") }
+    var senderId by remember { mutableStateOf<String?>(null) }
+    var dateFrom by remember { mutableStateOf<String?>(null) }
+    var dateTo by remember { mutableStateOf<String?>(null) }
+    var results by remember { mutableStateOf<List<GlobalSearchResult>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var searched by remember { mutableStateOf(false) }
+    var searchSeq by remember { mutableIntStateOf(0) }
+
+    val trimmed = query.trim()
+    val hasFilters = selectedType.isNotBlank() || senderId != null || dateFrom != null || dateTo != null
+    val canSearch = trimmed.length >= 2 || hasFilters
+    val matchingChats = remember(chats, trimmed) {
+        if (trimmed.length < 2) emptyList()
+        else chats.filter { it.title.contains(trimmed, true) }.take(5)
+    }
+    val matchingPeople = remember(contacts, trimmed) {
+        if (trimmed.length < 2) emptyList()
+        else contacts.filter { it.username.contains(trimmed, true) }.take(5)
+    }
+    val selectedSender = senderId?.let { id -> contacts.firstOrNull { it.id == id } }
+
+    fun runSearch() {
+        if (!canSearch) {
+            results = emptyList()
+            error = null
+            searched = false
+            loading = false
+            return
+        }
+        val seq = ++searchSeq
+        loading = true
+        error = null
+        scope.launch {
+            try {
+                val found = ChatExtrasApi.searchGlobal(
+                    context, trimmed,
+                    type = selectedType.ifBlank { null },
+                    senderId = senderId,
+                    dateFrom = dateFrom,
+                    dateTo = dateTo
+                )
+                if (seq == searchSeq) {
+                    results = found
+                    searched = true
+                }
+            } catch (e: Exception) {
+                if (seq == searchSeq) {
+                    error = e.message ?: "Search could not be completed."
+                    results = emptyList()
+                    searched = true
+                }
+            } finally {
+                if (seq == searchSeq) loading = false
+            }
+        }
+    }
+
+    // Debounced: a search fires 400 ms after the last keystroke/filter change.
+    LaunchedEffect(trimmed, selectedType, senderId, dateFrom, dateTo) {
+        if (!canSearch) {
+            results = emptyList()
+            error = null
+            searched = false
+            loading = false
+            return@LaunchedEffect
+        }
+        delay(400)
+        runSearch()
+    }
+
+    fun pickDate(current: String?, onPicked: (String) -> Unit) {
+        val cal = java.util.Calendar.getInstance()
+        runCatching { java.time.LocalDate.parse(current) }.getOrNull()?.let {
+            cal.set(it.year, it.monthValue - 1, it.dayOfMonth)
+        }
+        android.app.DatePickerDialog(
+            context,
+            { _, year, month, day ->
+                onPicked(String.format(java.util.Locale.US, "%04d-%02d-%02d", year, month + 1, day))
+            },
+            cal.get(java.util.Calendar.YEAR),
+            cal.get(java.util.Calendar.MONTH),
+            cal.get(java.util.Calendar.DAY_OF_MONTH)
+        ).show()
+    }
+    fun displayDate(value: String?): String = value?.let {
+        runCatching {
+            java.time.LocalDate.parse(it)
+                .format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy"))
+        }.getOrDefault(it)
+    } ?: "Any date"
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = FlopramPalette.textPrimary)
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Search anything", color = FlopramPalette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Messages, chats and people", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search messages across all chats…", color = FlopramPalette.textSecondary) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = FlopramPalette.textSecondary, modifier = Modifier.size(18.dp))
+                    }
+                }
+            },
+            singleLine = true,
+            shape = FlopramFieldShape,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { runSearch() }),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                focusedBorderColor = FlopramPalette.primary, unfocusedBorderColor = FlopramPalette.divider,
+                cursorColor = FlopramPalette.accent
+            )
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            listOf(
+                "" to "All", "text" to "Text", "image" to "Photos",
+                "video" to "Videos", "audio" to "Voice", "file" to "Files"
+            ).forEach { (type, label) ->
+                FilterChip(
+                    selected = selectedType == type,
+                    onClick = { selectedType = type },
+                    shape = RoundedCornerShape(20.dp),
+                    label = { Text(label, fontSize = 12.sp) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = FlopramPalette.elevatedSurface,
+                        labelColor = FlopramPalette.textSecondary,
+                        selectedContainerColor = FlopramPalette.primary,
+                        selectedLabelColor = Color.White
+                    )
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("From", color = FlopramPalette.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            FilterChip(
+                selected = senderId == null,
+                onClick = { senderId = null },
+                shape = RoundedCornerShape(20.dp),
+                label = { Text("Anyone", fontSize = 12.sp) },
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = FlopramPalette.elevatedSurface,
+                    labelColor = FlopramPalette.textSecondary,
+                    selectedContainerColor = FlopramPalette.primary,
+                    selectedLabelColor = Color.White
+                )
+            )
+            val senderChips = buildList {
+                selectedSender?.let { add(it) }
+                matchingPeople.filter { it.id != senderId }.forEach { add(it) }
+            }.take(6)
+            senderChips.forEach { person ->
+                FilterChip(
+                    selected = senderId == person.id,
+                    onClick = { senderId = if (senderId == person.id) null else person.id },
+                    shape = RoundedCornerShape(20.dp),
+                    label = { Text(person.username, fontSize = 12.sp) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = FlopramPalette.elevatedSurface,
+                        labelColor = FlopramPalette.textSecondary,
+                        selectedContainerColor = FlopramPalette.primary,
+                        selectedLabelColor = Color.White
+                    )
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf("From" to dateFrom, "To" to dateTo).forEach { (label, value) ->
+                Box(
+                    Modifier.clip(RoundedCornerShape(20.dp))
+                        .background(FlopramPalette.elevatedSurface)
+                        .border(1.dp, FlopramPalette.divider, RoundedCornerShape(20.dp))
+                        .clickable {
+                            pickDate(value) { picked ->
+                                if (label == "From") dateFrom = picked else dateTo = picked
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text("$label · ${displayDate(value)}", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                }
+            }
+            if (hasFilters) {
+                TextButton(onClick = {
+                    selectedType = ""
+                    senderId = null
+                    dateFrom = null
+                    dateTo = null
+                }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                    Text("Clear filters", color = FlopramPalette.accent, fontSize = 12.sp)
+                }
+            }
+        }
+        Text(
+            "Plain text search is free. Date, type and sender filters need Flopram Premium (the server enforces this).",
+            color = FlopramPalette.textSecondary, fontSize = 11.sp,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        if (loading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp), color = FlopramPalette.accent)
+        }
+        error?.let { message ->
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(message, color = FlopramPalette.danger, fontSize = 13.sp)
+                if (message.contains("Premium", ignoreCase = true)) {
+                    FlopramSecondaryButton(
+                        text = "Search without filters",
+                        onClick = {
+                            selectedType = ""
+                            senderId = null
+                            dateFrom = null
+                            dateTo = null
+                        }
+                    )
+                } else {
+                    FlopramSecondaryButton(text = "Try again", onClick = { runSearch() })
+                }
+            }
+        }
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp),
+            contentPadding = PaddingValues(bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (!canSearch && error == null) {
+                item {
+                    FlopramEmptyState(
+                        icon = Icons.Filled.Search,
+                        title = "Search all messages",
+                        body = "Type at least 2 characters to search every message, or pick a type, sender or date filter."
+                    )
+                }
+            }
+            if (matchingPeople.isNotEmpty()) {
+                item {
+                    Text("PEOPLE", color = FlopramPalette.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, modifier = Modifier.padding(top = 4.dp))
+                }
+                items(matchingPeople, key = { it.id }) { person ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(FlopramCardShape)
+                            .background(FlopramPalette.elevatedSurface)
+                            .border(1.dp, FlopramPalette.divider, FlopramCardShape)
+                            .clickable { onStartDirectChat(person.id, person.username, person.avatar) }
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.clickable { showProfile = person }) { FlopramAvatar(person.avatar, person.username, 40.dp) }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(person.username, color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(if (person.online) "Online" else "Tap to message", color = FlopramPalette.textSecondary, fontSize = 12.sp, maxLines = 1)
+                        }
+                        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FlopramPalette.textSecondary)
+                    }
+                }
+            }
+            if (matchingChats.isNotEmpty()) {
+                item {
+                    Text("CHATS", color = FlopramPalette.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, modifier = Modifier.padding(top = 4.dp))
+                }
+                items(matchingChats, key = { it.id }) { chat ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(FlopramCardShape)
+                            .background(FlopramPalette.elevatedSurface)
+                            .border(1.dp, FlopramPalette.divider, FlopramCardShape)
+                            .clickable { onOpenChat(chat) }
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FlopramAvatar(chat.avatar, chat.title, 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(chat.title, color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(chat.preview, color = FlopramPalette.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FlopramPalette.textSecondary)
+                    }
+                }
+            }
+            if (searched && error == null && results.isNotEmpty()) {
+                item {
+                    Text("MESSAGES", color = FlopramPalette.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, modifier = Modifier.padding(top = 4.dp))
+                }
+                items(results, key = { it.id }) { result ->
+                    val snippet = when (result.type) {
+                        "image" -> "Photo" + if (result.text.isNotBlank()) " · ${result.text}" else ""
+                        "video" -> "Video" + if (result.text.isNotBlank()) " · ${result.text}" else ""
+                        "audio" -> "Voice note"
+                        "file" -> "Document" + if (result.text.isNotBlank()) " · ${result.text}" else ""
+                        "location" -> "Location"
+                        "contact" -> "Contact"
+                        else -> result.text.ifBlank { "[Attachment]" }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clip(FlopramCardShape)
+                            .background(FlopramPalette.elevatedSurface)
+                            .border(1.dp, FlopramPalette.divider, FlopramCardShape)
+                            .clickable {
+                                val target = chats.firstOrNull { it.id == result.chatId }
+                                    ?: NativeChat(
+                                        id = result.chatId,
+                                        title = result.chatName,
+                                        preview = result.text,
+                                        avatar = result.chatAvatar
+                                    )
+                                onOpenChat(target)
+                            }
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FlopramAvatar(result.chatAvatar, result.chatName, 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(result.senderName, color = FlopramPalette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(chatTimestamp(result.createdAt), color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                            }
+                            Text(snippet, color = FlopramPalette.textSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(result.chatName, color = FlopramPalette.accent, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            if (searched && error == null && results.isEmpty() && matchingChats.isEmpty() && matchingPeople.isEmpty() && !loading) {
+                item {
+                    FlopramEmptyState(
+                        icon = Icons.Filled.Search,
+                        title = "No matches",
+                        body = "Nothing matched \"$trimmed\". Try different words or clear the filters."
+                    )
+                }
+            }
+        }
+    }
+    showProfile?.let { person ->
+        UserProfileSheet(
+            contact = person,
+            accountId = accountId,
+            account = account,
+            commonGroups = emptyList(),
+            onMessage = { contact -> showProfile = null; onStartDirectChat(contact.id, contact.username, contact.avatar) },
+            onDismiss = { showProfile = null }
+        )
     }
 }
 
@@ -2083,7 +3015,8 @@ private fun BusinessDiscoveryScreen(
     }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Discover businesses", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+            // 4.4.6 — no in-screen "Discover businesses" title: the header
+            // already shows it.
             Text("Find businesses on Flopram by name or category.", color = FlopramPalette.textSecondary, fontSize = 13.sp)
             OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = FlopramFieldShape, placeholder = { Text("Search businesses") })
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -2269,18 +3202,23 @@ private fun ChatsScreen(
         Row(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = query, onValueChange = onQuery, modifier = Modifier.weight(1f),
-                placeholder = { Text("Search anything…", color = FlopramPalette.textSecondary) },
+                // 4.4.6 — this field filters the chat list only. Global
+                // message search lives in the header (Search Anything).
+                placeholder = { Text("Search chats…", color = FlopramPalette.textSecondary) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) },
-                singleLine = true, shape = RoundedCornerShape(22.dp),
+                singleLine = true, shape = FlopramFieldShape,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                     focusedBorderColor = FlopramPalette.primary, unfocusedBorderColor = FlopramPalette.divider,
                     cursorColor = FlopramPalette.accent
                 )
             )
-            IconButton(onClick = { openNewChat() }, modifier = Modifier.size(42.dp).clip(CircleShape).background(FlopramPalette.primary)) {
-                Icon(Icons.Filled.Edit, contentDescription = "New chat", tint = Color.White, modifier = Modifier.size(19.dp))
-            }
+            FlopramRoundButton(
+                icon = Icons.Filled.Edit,
+                contentDescription = "New chat",
+                onClick = { openNewChat() },
+                size = 42.dp
+            )
         }
         val filterScroll = rememberScrollState()
         Box(Modifier.fillMaxWidth()) {
@@ -2383,7 +3321,7 @@ private fun ChatsScreen(
         confirmAction?.let { action ->
             FlopramDialog(
                 title = if (action == "clear") "Clear chat history?" else "Delete chat?",
-                message = if (action == "clear") "This removes the messages from this conversation for you." else "This removes this conversation from your chat list.",
+                message = if (action == "clear") "This deletes every message in this chat for everyone and cannot be undone." else "This removes this conversation from your chat list.",
                 onDismissRequest = { if (!actionBusy) confirmAction = null },
                 confirmLabel = if (actionBusy) "Working…" else if (action == "clear") "Clear" else "Delete",
                 onConfirm = { performAction(action, target) },
@@ -2451,7 +3389,7 @@ private fun ChatsScreen(
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) },
                 placeholder = { Text("Search people", color = FlopramPalette.textSecondary) },
-                shape = RoundedCornerShape(22.dp),
+                shape = FlopramFieldShape,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = FlopramPalette.textPrimary,
                     unfocusedTextColor = FlopramPalette.textPrimary,
@@ -2521,7 +3459,8 @@ private fun ChatsScreen(
             }
             if (groupMode) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Button(
+                    FlopramPrimaryButton(
+                        text = "Create group",
                         onClick = {
                             showNewChat = false
                             onCreateGroupChat(groupName.trim(), selectedUsers.toList())
@@ -2529,12 +3468,8 @@ private fun ChatsScreen(
                             selectedUsers = emptySet()
                             groupMode = false
                         },
-                        enabled = groupName.trim().isNotBlank() && selectedUsers.isNotEmpty(),
-                        shape = FlopramPillShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = FlopramPalette.primary, contentColor = Color.White)
-                    ) {
-                        Text("Create group", fontWeight = FontWeight.SemiBold)
-                    }
+                        enabled = groupName.trim().isNotBlank() && selectedUsers.isNotEmpty()
+                    )
                 }
             }
         }
@@ -2637,8 +3572,9 @@ private fun SavedMessagesScreen(
         }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Text("Saved messages", color = FlopramPalette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-        Text("Messages you starred, across every conversation.", color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
+        // 4.4.6 — no in-screen "Saved messages" title: the header already
+        // shows "Saved".
+        Text("Messages you starred, across every conversation.", color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
         error?.let {
             Text(it, color = FlopramPalette.danger, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
@@ -2693,44 +3629,6 @@ private fun SavedMessagesScreen(
     }
 }
 
-@Composable
-private fun SpacesScreen(onSelect: (String) -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text("Spaces", color = FlopramPalette.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Explore the places and communities you follow.", color = FlopramPalette.textSecondary, fontSize = 14.sp)
-        SpaceEntry("Updates", "Status from people you follow", Icons.Filled.Circle) { onSelect("updates") }
-        SpaceEntry("Channels", "Follow creators and discover posts", Icons.Filled.ViewColumn) { onSelect("channels") }
-        SpaceEntry("Communities", "Groups built around shared interests", Icons.Filled.Groups) { onSelect("communities") }
-    }
-}
-
-@Composable
-private fun SpaceEntry(
-    title: String,
-    subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit
-) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(FlopramPalette.surface)
-            .clickable(onClick = onClick).padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(FlopramPalette.elevatedSurface),
-            contentAlignment = Alignment.Center
-        ) { Icon(icon, contentDescription = null, tint = FlopramPalette.accent) }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = FlopramPalette.textSecondary, fontSize = 12.sp)
-        }
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FlopramPalette.textSecondary)
-    }
-}
 
 private val StatusColors = listOf(
     "#16A34A", "#0EA5E9", "#6366F1", "#DB2777", "#F59E0B", "#0F172A"
@@ -2798,12 +3696,18 @@ private fun UpdatesScreen(
     groupError: String?,
     onRefresh: () -> Unit,
     onRefreshGroups: () -> Unit,
-    onCreateStatus: (String, String, Uri?) -> Unit,
+    onCreateStatus: (String, String, List<Uri>, StatusAudience) -> Unit,
     onViewStatus: (String) -> Unit,
     onLikeStatus: (String) -> Unit,
     onDeleteStatus: (String) -> Unit,
     onDeleteGroupStatus: (String) -> Unit,
     onReplyToStatus: (String, String, String) -> Unit,
+    onViewGroupStatus: (String) -> Unit,
+    onLikeGroupStatus: (String) -> Unit,
+    groupLikeBusyIds: Set<String> = emptySet(),
+    onMuteStatusUser: (String) -> Unit,
+    onUnmuteStatusUser: (String) -> Unit,
+    contacts: List<NativeContact>,
     initialSection: String = "recent",
     myChannels: List<NativeChannel>,
     discoverChannels: List<NativeChannel>,
@@ -2815,7 +3719,9 @@ private fun UpdatesScreen(
     onSaveChannel: suspend (String?, String, String, Uri?) -> Unit
 ) {
     val mine = groups.firstOrNull { it.isMine }
-    val others = groups.filterNot { it.isMine }
+    val others = groups.filterNot { it.isMine || it.muted }
+    val mutedOthers = groups.filter { !it.isMine && it.muted }
+    var muteTarget by remember { mutableStateOf<NativeStatusGroup?>(null) }
     var section by remember(initialSection) { mutableStateOf(initialSection) }
     var showComposer by remember { mutableStateOf(false) }
     var channelCreateRequest by remember { mutableIntStateOf(0) }
@@ -2829,7 +3735,8 @@ private fun UpdatesScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Updates", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+                // 4.4.6 — no in-screen "Updates" title: the header already
+                // shows it. The subtitle stays (it describes the section).
                 Text(
                     when (section) {
                         "groups" -> "Status posted inside your groups"
@@ -3018,9 +3925,19 @@ private fun UpdatesScreen(
                             Box(Modifier.size(9.dp).clip(CircleShape).background(FlopramPalette.accent))
                             Spacer(Modifier.width(8.dp))
                         }
+                        IconButton(onClick = { muteTarget = group }) {
+                            Icon(Icons.Filled.VolumeOff, contentDescription = "Mute ${group.username}'s updates", tint = FlopramPalette.textSecondary)
+                        }
                         Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FlopramPalette.textSecondary)
                     }
                 }
+            }
+            item {
+                MutedStatusSection(
+                    mutedGroups = mutedOthers,
+                    onOpen = { viewerIndex = 0; viewerUserId = it },
+                    onUnmute = onUnmuteStatusUser
+                )
             }
             } else {
                 if (groupFeeds.isEmpty() && !groupLoading) {
@@ -3120,9 +4037,24 @@ private fun UpdatesScreen(
     if (showComposer) {
         StatusComposerDialog(
             onDismiss = { showComposer = false },
-            onCreate = { text, background, media ->
-                onCreateStatus(text, background, media)
+            onCreate = { text, background, mediaUris, audience ->
+                onCreateStatus(text, background, mediaUris, audience)
                 showComposer = false
+            },
+            contacts = contacts
+        )
+    }
+
+    muteTarget?.let { target ->
+        StatusMuteDialog(
+            username = target.username,
+            isMuted = target.muted,
+            busy = false,
+            error = null,
+            onDismiss = { muteTarget = null },
+            onConfirm = {
+                muteTarget = null
+                if (target.muted) onUnmuteStatusUser(target.userId) else onMuteStatusUser(target.userId)
             }
         )
     }
@@ -3153,7 +4085,21 @@ private fun UpdatesScreen(
                 viewerUserId = null
                 viewerGroupChatId = null
             },
-            onReplyToStatus = onReplyToStatus
+            onReplyToStatus = onReplyToStatus,
+            onViewGroupStatus = onViewGroupStatus,
+            onLikeGroupStatus = onLikeGroupStatus,
+            groupLikeBusyIds = groupLikeBusyIds,
+            siblingGroups = if (viewerGroupChatId != null) groupFeeds else groups,
+            onSwipeToGroup = { adjacent ->
+                viewerIndex = 0
+                if (adjacent.groupChatId != null) {
+                    viewerUserId = null
+                    viewerGroupChatId = adjacent.groupChatId
+                } else {
+                    viewerGroupChatId = null
+                    viewerUserId = adjacent.userId
+                }
+            }
         )
     }
 }
@@ -3161,11 +4107,15 @@ private fun UpdatesScreen(
 @Composable
 private fun StatusComposerDialog(
     onDismiss: () -> Unit,
-    onCreate: (String, String, Uri?) -> Unit
+    onCreate: (String, String, List<Uri>, StatusAudience) -> Unit,
+    contacts: List<NativeContact> = emptyList()
 ) {
     var text by remember { mutableStateOf("") }
     var background by remember { mutableStateOf(StatusColors.first()) }
     var media by remember { mutableStateOf<Uri?>(null) }
+    var extraFiles by remember { mutableStateOf(listOf<Uri>()) }
+    var audience by remember { mutableStateOf(StatusAudience()) }
+    var showAudience by remember { mutableStateOf(false) }
     var editingMedia by remember { mutableStateOf<Uri?>(null) }
     var editingVideo by remember { mutableStateOf<Uri?>(null) }
     val context = LocalContext.current
@@ -3179,13 +4129,13 @@ private fun StatusComposerDialog(
             }
         }
     }
-    val canShare = text.isNotBlank() || media != null
+    val canShare = text.isNotBlank() || media != null || extraFiles.isNotEmpty()
 
     FlopramDialog(
         title = "New status",
         onDismissRequest = onDismiss,
         confirmLabel = "Share",
-        onConfirm = { onCreate(text.trim(), background, media) },
+        onConfirm = { onCreate(text.trim(), background, listOfNotNull(media) + extraFiles, audience) },
         confirmEnabled = canShare,
         dismissLabel = "Cancel",
         modifier = Modifier.fillMaxWidth(0.94f)
@@ -3233,12 +4183,36 @@ private fun StatusComposerDialog(
             if (media != null) {
                 TextButton(onClick = { media = null }) { Text("Remove attachment") }
             }
+            StatusMultiFilePicker(onFilesSelected = { extraFiles = it })
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(FlopramPalette.surface)
+                    .clickable { showAudience = true }
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.Public, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Who can see this", color = FlopramPalette.textPrimary, fontSize = 14.sp)
+                    Text(audience.summary(), color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                }
+                Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FlopramPalette.textSecondary)
+            }
             Text(
                 "Photos are edited before upload. Statuses are visible to people on Flopram and disappear after 24 hours.",
                 color = FlopramPalette.textSecondary,
                 fontSize = 11.sp
             )
         }
+    }
+    if (showAudience) {
+        StatusAudiencePicker(
+            contacts = contacts,
+            initial = audience,
+            onDismiss = { showAudience = false },
+            onConfirm = { audience = it; showAudience = false }
+        )
     }
     editingMedia?.let { uri ->
         ImageEditorDialog(
@@ -3272,7 +4246,12 @@ private fun StatusViewerDialog(
     onLikeStatus: (String) -> Unit,
     onDeleteStatus: (String) -> Unit,
     onDeleteGroupStatus: (String) -> Unit,
-    onReplyToStatus: (String, String, String) -> Unit
+    onReplyToStatus: (String, String, String) -> Unit,
+    onViewGroupStatus: ((String) -> Unit)? = null,
+    onLikeGroupStatus: ((String) -> Unit)? = null,
+    groupLikeBusyIds: Set<String> = emptySet(),
+    siblingGroups: List<NativeStatusGroup> = emptyList(),
+    onSwipeToGroup: ((NativeStatusGroup) -> Unit)? = null
 ) {
     if (group.statuses.isEmpty()) return
     val isGroupFeed = group.groupChatId != null
@@ -3305,16 +4284,10 @@ private fun StatusViewerDialog(
         }
     }
 
-    LaunchedEffect(group.groupChatId, group.userId, safeIndex, paused) {
-        if (paused) return@LaunchedEffect
-        // Personal statuses have a view endpoint; group statuses do not.
-        if (!isGroupFeed) onViewStatus(status.id)
-        // Photo/text updates advance after a short reading window. Videos
-        // remain visible until playback completes or the viewer taps forward.
-        if (status.mediaType != "video") {
-            delay(6000)
-            if (safeIndex < group.statuses.lastIndex) index = safeIndex + 1 else onClose()
-        }
+    LaunchedEffect(group.groupChatId, group.userId, safeIndex) {
+        // 4.4.6 — group statuses DO have a view endpoint now (Phase 5
+        // backend + StatusPhase4Api); the old comment was stale.
+        if (isGroupFeed) onViewGroupStatus?.invoke(status.id) else onViewStatus(status.id)
     }
 
     LaunchedEffect(showViewers, status.id) {
@@ -3335,6 +4308,14 @@ private fun StatusViewerDialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        StatusContactSwipeBox(
+            onSwipeLeft = {
+                adjacentStatusGroup(siblingGroups, group.userId, swipeLeft = true)?.let { onSwipeToGroup?.invoke(it) }
+            },
+            onSwipeRight = {
+                adjacentStatusGroup(siblingGroups, group.userId, swipeLeft = false)?.let { onSwipeToGroup?.invoke(it) }
+            }
+        ) {
         Box(Modifier.fillMaxSize().background(statusBackgroundColor(status.backgroundColor))) {
             val mediaUrl = status.mediaUrl
             if (mediaUrl != null) {
@@ -3394,13 +4375,23 @@ private fun StatusViewerDialog(
                 Modifier.fillMaxSize().systemBarsPadding().imePadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    group.statuses.forEachIndexed { segment, _ ->
-                        Box(
-                            Modifier.weight(1f).height(3.dp).clip(CircleShape)
-                                .background(Color.White.copy(alpha = if (segment <= safeIndex) 0.95f else 0.28f))
-                        )
+                if (status.mediaType == "video") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        group.statuses.forEachIndexed { segment, _ ->
+                            Box(
+                                Modifier.weight(1f).height(3.dp).clip(CircleShape)
+                                    .background(Color.White.copy(alpha = if (segment <= safeIndex) 0.95f else 0.28f))
+                            )
+                        }
                     }
+                } else {
+                    StatusProgressSegments(
+                        total = group.statuses.size,
+                        currentIndex = safeIndex,
+                        durationMs = 6000,
+                        paused = paused,
+                        onFinished = { if (safeIndex < group.statuses.lastIndex) index = safeIndex + 1 else onClose() }
+                    )
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -3422,6 +4413,7 @@ private fun StatusViewerDialog(
                         )
                         Text(
                             statusAge(status.createdAt) +
+                                statusExpiryLabel(status.createdAt, status.expiresAt).let { if (it.isNotBlank()) " · $it" else "" } +
                                 if (isGroupFeed) " · " + (group.title?.takeIf { it.isNotBlank() } ?: "Group") else "",
                             color = Color.White.copy(alpha = 0.7f),
                             fontSize = 11.sp,
@@ -3547,10 +4539,12 @@ private fun StatusViewerDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (isOwnStatus) {
                         if (isGroupFeed) {
-                            Text(
-                                "Posted to " + (group.title?.takeIf { it.isNotBlank() } ?: "group"),
-                                color = Color.White.copy(alpha = 0.75f),
-                                fontSize = 12.sp
+                            GroupStatusViewerPanel(
+                                status = status,
+                                isOwnStatus = true,
+                                groupTitle = group.title?.takeIf { it.isNotBlank() } ?: "Group",
+                                likeBusy = false,
+                                onToggleLike = {}
                             )
                         } else {
                             Row(
@@ -3611,19 +4605,21 @@ private fun StatusViewerDialog(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (!isGroupFeed) {
-                            IconButton(
-                                onClick = { onLikeStatus(status.id) },
-                                modifier = Modifier.size(40.dp).clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.1f))
-                            ) {
-                                Icon(
-                                    if (status.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                    contentDescription = if (status.liked) "Unlike status" else "Like status",
-                                    tint = if (status.liked) FlopramPalette.danger else Color.White,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
+                        if (isGroupFeed) {
+                            StatusLikeButton(
+                                liked = status.liked,
+                                likeCount = status.likeCount,
+                                busy = status.id in groupLikeBusyIds,
+                                onLike = { onLikeGroupStatus?.invoke(status.id) }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        } else {
+                            StatusLikeButton(
+                                liked = status.liked,
+                                likeCount = status.likeCount,
+                                busy = false,
+                                onLike = { onLikeStatus(status.id) }
+                            )
                             Spacer(Modifier.width(8.dp))
                         }
                         BasicTextField(
@@ -3668,6 +4664,7 @@ private fun StatusViewerDialog(
                     }
                 }
             }
+        }
         }
     }
 
@@ -4894,7 +5891,8 @@ private fun AiToolsScreen(
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Flopram AI", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                // 4.4.6 — no in-screen "Flopram AI" title: the header
+                // already shows "AI".
                 Text("Smart replies, message insights and translation.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
             }
         }
@@ -5054,9 +6052,12 @@ private fun CommunitiesScreen(
     chats: List<NativeChat>,
     onOpenChat: (NativeChat) -> Unit,
     onAction: suspend (String, JSONObject) -> JSONObject,
-    onUpdateCommunity: suspend (String, String, String, Uri?) -> JSONObject
+    onUpdateCommunity: suspend (String, String, String, Uri?) -> JSONObject,
+    onGroupJoined: (String) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var showJoinByCode by remember { mutableStateOf(false) }
     var joined by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var discoverable by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selected by remember { mutableStateOf<JSONObject?>(null) }
@@ -5099,7 +6100,11 @@ private fun CommunitiesScreen(
             loading = true
             error = null
             try {
-                val response = onAction("communities-list", JSONObject())
+                val response = if (query.trim().length >= 2) {
+                    CommunitiesPhase4Api.searchCommunities(context, query.trim())
+                } else {
+                    onAction("communities-list", JSONObject())
+                }
                 joined = jsonArrayToList(response.optJSONArray("joined"))
                 discoverable = jsonArrayToList(response.optJSONArray("discoverable"))
             } catch (e: Exception) {
@@ -5108,6 +6113,14 @@ private fun CommunitiesScreen(
                 loading = false
             }
         }
+    }
+
+    var firstQueryLoad by remember { mutableStateOf(true) }
+    LaunchedEffect(query) {
+        if (firstQueryLoad) { firstQueryLoad = false; return@LaunchedEffect }
+        if (query.trim().length < 2) { loadCommunities(); return@LaunchedEffect }
+        delay(400)
+        loadCommunities()
     }
 
     fun openCommunity(item: JSONObject) {
@@ -5209,7 +6222,8 @@ private fun CommunitiesScreen(
         if (selected == null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Communities", color = FlopramPalette.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    // 4.4.6 — no in-screen "Communities" title: the header
+                    // already shows it.
                     Text("Find people and groups around shared interests.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
                 }
             }
@@ -5228,6 +6242,7 @@ private fun CommunitiesScreen(
                 FilterChip(selected = showJoined, onClick = { showJoined = true }, label = { Text("Joined · " + joined.size) })
                 FilterChip(selected = !showJoined, onClick = { showJoined = false }, label = { Text("Discover · " + discoverable.size) })
                 Spacer(Modifier.weight(1f))
+                TextButton(onClick = { showJoinByCode = true }) { Text("Join by code") }
                 Button(onClick = { creating = true }) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(4.dp))
@@ -5942,6 +6957,15 @@ private fun CommunitiesScreen(
         )
     }
 
+    if (showJoinByCode) {
+        JoinGroupByCodeSheet(
+            onJoined = { json ->
+                showJoinByCode = false
+                onGroupJoined(json.optString("id"))
+            },
+            onDismiss = { showJoinByCode = false }
+        )
+    }
     if (creating) {
         FlopramDialog(
             title = "Create community",
@@ -6010,6 +7034,9 @@ private fun ProfileScreen(
 ) {
     var search by remember { mutableStateOf("") }
     var activeSection by remember { mutableStateOf<String?>(null) }
+    var showPhoto by remember { mutableStateOf(false) }
+    var showProfileEditor by remember { mutableStateOf(false) }
+    val profileScope = rememberCoroutineScope()
     val context = LocalContext.current
     val profilePosts = statusGroups.firstOrNull { it.isMine }?.statuses?.size ?: 0
     val profileFollowers = myChannels.filter { it.isOwner }.sumOf { it.followerCount }
@@ -6063,13 +7090,15 @@ private fun ProfileScreen(
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FlopramAvatar(account.avatar, account.username, size = 58.dp)
+                Box(Modifier.clickable(enabled = !account.avatar.isNullOrBlank()) { showPhoto = true }) {
+                    FlopramAvatar(account.avatar, account.username, size = 58.dp)
+                }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(account.username.ifBlank { "Your profile" }, color = FlopramPalette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text(account.customStatus?.takeIf { it.isNotBlank() } ?: account.email, color = FlopramPalette.textSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                TextButton(onClick = { activeSection = "Account" }) {
+                TextButton(onClick = { showProfileEditor = true }) {
                     Text("Edit", color = FlopramPalette.accent)
                 }
             }
@@ -6222,6 +7251,27 @@ private fun ProfileScreen(
 
     if (activeSection == "Notifications") {
         NotificationSettingsDialog(onDismiss = { activeSection = null })
+    }
+    if (showPhoto && !account.avatar.isNullOrBlank()) {
+        ProfilePhotoViewer(avatarUrl = account.avatar!!, name = account.username, onDismiss = { showPhoto = false })
+    }
+    if (showProfileEditor) {
+        ProfileEditorSheet(
+            account = account,
+            onUploadAvatar = onUploadAvatar,
+            onSaved = { newName, newStatus ->
+                showProfileEditor = false
+                profileScope.launch {
+                    runCatching {
+                        onSettingsAction("profile", JSONObject()
+                            .put("username", newName)
+                            .put("customStatus", newStatus ?: JSONObject.NULL))
+                    }
+                }
+            },
+            onOpenPrivacySettings = { activeSection = "Privacy & Security" },
+            onDismiss = { showProfileEditor = false }
+        )
     }
 }
 
@@ -6768,6 +7818,7 @@ private fun SettingsDetailScreen(
                 }
                 "Appearance" -> item {
                     var selectedAccent by remember { mutableStateOf(NativeAppearancePreferences.selectedAccent(context)) }
+                    var selectedThemeMode by remember { mutableStateOf(NativeThemePreferences.selectedMode(context)) }
                     var selectedLauncherIcon by remember { mutableStateOf(NativeLauncherIconPreferences.selected(context)) }
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
@@ -6852,10 +7903,25 @@ private fun SettingsDetailScreen(
                             }
                         }
                     }
-                    SettingsInfoCard(
-                        "App theme",
-                        "This native build currently follows Flopram's original dark navy theme. Light mode has not yet been ported, so it is not offered as a non-working switch."
-                    )
+                    // 4.4.6 Phase 4 — real theme switch. Lands together
+                    // with the NativeExperience.kt palette patch: without it
+                    // the picker only re-themes the Phase 4 screens
+                    // (Explore / Cart / Bookings / Language).
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                            .background(FlopramPalette.surface).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        ThemeModePicker(
+                            palette = phase4PaletteFor(context),
+                            selectedMode = selectedThemeMode,
+                            onSelect = { mode ->
+                                selectedThemeMode = mode
+                                NativeThemePreferences.setMode(context, mode)
+                                FlopramPalette.applyTheme(NativeThemePreferences.isLightMode(context, mode))
+                            }
+                        )
+                    }
                     SettingsInfoCard(
                         "Language",
                         "The native interface is currently available in English. Additional language packs have not yet been ported."
@@ -7236,6 +8302,12 @@ private fun SettingsDetailScreen(
                         FlopramActionRow("Orders", Icons.Filled.ReceiptLong, { onOpenTab(MainTab.ORDERS) }, supporting = "Orders from your catalogue")
                     }
                     item {
+                        FlopramActionRow("Cart", Icons.Filled.ShoppingCart, { onOpenTab(MainTab.CART) }, supporting = "Items from business catalogues")
+                    }
+                    item {
+                        FlopramActionRow("Bookings", Icons.Filled.Event, { onOpenTab(MainTab.BOOKINGS) }, supporting = "Your service bookings")
+                    }
+                    item {
                         FlopramActionRow("Activity", Icons.Filled.History, { onSelectSection("Activity") }, supporting = "Orders and bookings")
                     }
                     if (accountMessage != null) {
@@ -7243,22 +8315,7 @@ private fun SettingsDetailScreen(
                     }
                 }
                 "Language" -> item {
-                    Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF111827)).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text("App language", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        FlopramActionRow(
-                            "English",
-                            Icons.Filled.Language,
-                            {},
-                            supporting = "Selected",
-                            enabled = false,
-                            trailing = { Icon(Icons.Filled.Check, contentDescription = "Selected", tint = FlopramPalette.accent) }
-                        )
-                        Text("The native interface is currently available in English. Additional language packs have not yet been ported.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
-                    }
+                    ExploreLanguageScreen(onOpenAiTools = { onOpenTab(MainTab.AI) })
                 }
                 "Invite a friend" -> {
                     item {
@@ -7353,10 +8410,7 @@ private fun SettingsDetailScreen(
                     }
                 }
                 "Bookings" -> item {
-                    SettingsInfoCard(
-                        "Bookings",
-                        "Bookings are not available in this native build yet. The server supports bookings, and a native booking flow (browse services, availability and cancellations) follows in a later update. Your bookings still appear in Activity."
-                    )
+                    FlopramActionRow("My bookings", Icons.Filled.Event, { onOpenTab(MainTab.BOOKINGS) }, supporting = "Request, view and cancel service bookings")
                 }
                 else -> item { SettingsInfoCard(section, "This section is not available in the current native build yet.") }
             }
@@ -8161,21 +9215,23 @@ private fun BottomNavigationBar(
     onExplore: () -> Unit,
     onSelect: (MainTab) -> Unit
 ) {
-    // Mirrors the web Flopram dock: Chats, Updates, Calls, Communities, AI,
-    // Explore and You. Channels now live inside Updates, and Home is reached
-    // from the brand logo in the header.
+    // 4.4.6 — dock: Home, Chats, Updates, Calls, Communities, Explore,
+    // You. AI is no longer a dock destination (still reachable via the
+    // Explore sheet, the Home "AI" tile and Settings → AI); Home was
+    // previously reachable only by tapping the logo in the header.
     val selectedTab = when (tab) {
         MainTab.CHANNELS -> MainTab.UPDATES
-        MainTab.SPACES -> MainTab.COMMUNITIES
-        MainTab.FILES, MainTab.PAYMENTS, MainTab.ORDERS, MainTab.FOLDERS, MainTab.GHOST -> MainTab.YOU
+        MainTab.FILES, MainTab.PAYMENTS, MainTab.ORDERS, MainTab.FOLDERS, MainTab.GHOST,
+        MainTab.CART, MainTab.BOOKINGS -> MainTab.YOU
+        MainTab.EXPLORE -> MainTab.YOU // full Explore screen highlights You, like Orders; the Explore dock item is the sheet
         else -> tab
     }
     val destinations = listOf(
+        Triple(MainTab.HOME, "Home", Icons.Filled.Home),
         Triple(MainTab.CHATS, "Chats", Icons.Filled.ChatBubble),
         Triple(MainTab.UPDATES, "Updates", Icons.Filled.Circle),
         Triple(MainTab.CALLS, "Calls", Icons.Filled.Call),
-        Triple(MainTab.COMMUNITIES, "Communities", Icons.Filled.Groups),
-        Triple(MainTab.AI, "AI", Icons.Filled.AutoAwesome)
+        Triple(MainTab.COMMUNITIES, "Communities", Icons.Filled.Groups)
     )
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
@@ -8282,6 +9338,7 @@ private fun FlopramTopBar(
     showExplore: Boolean,
     onExploreChange: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
+    onSearch: () -> Unit = {},
     onSelect: (MainTab) -> Unit
 ) {
     Row(
@@ -8308,8 +9365,11 @@ private fun FlopramTopBar(
             )
         }
         Spacer(Modifier.weight(1f))
-        IconButton(onClick = { onSelect(MainTab.CHATS) }, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.Outlined.Search, contentDescription = "Search chats", tint = FlopramPalette.textSecondary, modifier = Modifier.size(24.dp))
+        // 4.4.6 — this opens Search Anything (global search across all
+        // messages, chats and people). It used to just jump to the Chats
+        // tab, where the field only filters chat titles.
+        IconButton(onClick = onSearch, modifier = Modifier.size(44.dp)) {
+            Icon(Icons.Outlined.Search, contentDescription = "Search all messages", tint = FlopramPalette.textSecondary, modifier = Modifier.size(24.dp))
         }
         Spacer(Modifier.width(8.dp))
         Box(
@@ -8389,7 +9449,22 @@ private fun FlopramTopBar(
                 ExploreSheetTile(Modifier.weight(1f), "Settings", Icons.Filled.Settings, FlopramPalette.textSecondary) {
                     onExploreChange(false); onOpenSettings()
                 }
-                Spacer(Modifier.weight(1f))
+                // 4.4.6 — business discovery was reachable from Home and the
+                // Businesses tab but not from Explore; it fills the last slot.
+                ExploreSheetTile(Modifier.weight(1f), "Discover", Icons.Filled.Storefront, FlopramPalette.primary) {
+                    onExploreChange(false); onSelect(MainTab.BUSINESSES)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ExploreSheetTile(Modifier.weight(1f), "Cart", Icons.Filled.ShoppingCart, FlopramPalette.primary) {
+                    onExploreChange(false); onSelect(MainTab.CART)
+                }
+                ExploreSheetTile(Modifier.weight(1f), "Bookings", Icons.Filled.Event, FlopramPalette.cyan) {
+                    onExploreChange(false); onSelect(MainTab.BOOKINGS)
+                }
+                ExploreSheetTile(Modifier.weight(1f), "Explore", Icons.Filled.Explore, FlopramPalette.violet) {
+                    onExploreChange(false); onSelect(MainTab.EXPLORE)
+                }
             }
         }
     }
