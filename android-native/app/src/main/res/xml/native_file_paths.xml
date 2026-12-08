@@ -2,4 +2,8 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="native_updates" path="updates/" />
     <cache-path name="media" path="media/" />
+    <!-- 4.4.6 Phase 3 — camera captures (TakePicture) and chat-export files
+         are created directly in the cache dir, so the FileProvider must
+         cover the cache root, not only the two subdirs above. -->
+    <cache-path name="flopram-cache" path="." />
 </paths>
