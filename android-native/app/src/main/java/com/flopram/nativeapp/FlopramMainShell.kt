@@ -4560,11 +4560,30 @@ private fun GhostModeScreen(
         Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            "Temporary rooms with rotating-style aliases",
-            color = FlopramPalette.textSecondary,
-            fontSize = 12.sp
-        )
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+                .background(Color(0xFF160F2B))
+                .border(1.dp, Color(0x664F3C85), RoundedCornerShape(28.dp))
+                .padding(horizontal = 20.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Box(
+                Modifier.size(76.dp).clip(CircleShape)
+                    .background(Color(0xFF241744))
+                    .border(1.dp, Color(0x885E43A8), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.VisibilityOff, contentDescription = null,
+                    tint = Color(0xFFD7C4FF), modifier = Modifier.size(34.dp))
+            }
+            Text("G H O S T   M O D E", color = Color(0xFFE8DDFF),
+                fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+            Text("Your identity. Your choice.", color = Color(0xFFB8A9D4), fontSize = 13.sp)
+            Text("Temporary aliases · Private rooms · Expiring conversations",
+                color = Color(0xFF9988B9), fontSize = 11.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
         SettingsInfoCard(
             "Important privacy limits",
             "Ghost Mode masks participant names with aliases inside the room and sets an expiry time. The server still authenticates accounts and processes/stores messages. It is not end-to-end encrypted and does not guarantee anonymity. Revealing identities is irreversible for everyone in the room."
@@ -4579,7 +4598,7 @@ private fun GhostModeScreen(
                 item {
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF111827)).padding(16.dp),
+                            .background(Color(0xFF17122B)).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text("Create a Ghost room", color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -4625,7 +4644,7 @@ private fun GhostModeScreen(
                 item {
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF111827)).padding(16.dp),
+                            .background(Color(0xFF17122B)).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text("Join a Ghost room", color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -4662,7 +4681,7 @@ private fun GhostModeScreen(
             ) {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFF111827)).padding(14.dp),
+                        .background(Color(0xFF17122B)).padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -4681,7 +4700,7 @@ private fun GhostModeScreen(
                     if (identities.isNotEmpty()) {
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFF111827)).padding(12.dp),
+                                .background(Color(0xFF17122B)).padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             identities.forEach { Text(it, color = FlopramPalette.textPrimary, fontSize = 12.sp) }
@@ -4691,7 +4710,7 @@ private fun GhostModeScreen(
 
                 LazyColumn(
                     Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                        .background(Color(0x66101827)).padding(10.dp),
+                        .background(Color(0xAA100B1D)).padding(10.dp),
                     contentPadding = PaddingValues(vertical = 5.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -4718,7 +4737,7 @@ private fun GhostModeScreen(
                             )
                             Box(
                                 Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(14.dp))
-                                    .background(if (message.mine) Color(0x332F7BFF) else Color(0xFF172338))
+                                    .background(if (message.mine) Color(0x554F2D91) else Color(0xFF24183D))
                                     .padding(horizontal = 12.dp, vertical = 9.dp)
                             ) {
                                 Text(message.text, color = FlopramPalette.textPrimary, fontSize = 14.sp)
@@ -6015,38 +6034,6 @@ private fun ProfileScreen(
 
     if (activeSection == null) {
         Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF111827))
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FlopramAvatar(account.avatar, account.username, size = 58.dp)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(account.username.ifBlank { "Your profile" }, color = FlopramPalette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text(account.customStatus?.takeIf { it.isNotBlank() } ?: account.email, color = FlopramPalette.textSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                TextButton(onClick = { activeSection = "Account" }) {
-                    Text("Edit", color = FlopramPalette.accent)
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf("Posts" to profilePosts, "Followers" to profileFollowers, "Following" to profileFollowing).forEach { (label, count) ->
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF111827)).padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(count.toString(), color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text(label, color = FlopramPalette.textSecondary, fontSize = 10.sp)
-                    }
-                }
-            }
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
