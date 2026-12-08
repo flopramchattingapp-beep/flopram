@@ -4,13 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       versionName:
-        description: "Public version name, for example 4.4.2"
+        description: "Public version name, greater than the currently published 4.4.3"
         required: true
-        default: "4.4.3"
+        default: "4.4.4"
       versionCode:
-        description: "Monotonic version code greater than the published build"
+        description: "Monotonic version code greater than the currently published 50106"
         required: true
-        default: "50106"
+        default: "50107"
 
 permissions:
   contents: write
