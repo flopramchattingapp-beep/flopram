@@ -5984,6 +5984,7 @@ private fun ProfileScreen(
             SettingsSectionItem("Account", "Profile, name, phone", Icons.Filled.Person, Color(0xFF75D3FF)),
             SettingsSectionItem("Privacy & Security", "Visibility and locks", Icons.Filled.Shield, Color(0xFFC8A8FF)),
             SettingsSectionItem("Notifications", "Banners and sounds", Icons.Filled.Notifications, Color(0xFFFFD64A)),
+            SettingsSectionItem("App updates", "Automatic checks and release alerts", Icons.Filled.SystemUpdate, Color(0xFF55DCEB)),
             SettingsSectionItem("Appearance", "Theme and style", Icons.Filled.Palette, Color(0xFFFF9BCB)),
             SettingsSectionItem("Data & Storage", "Usage and space", Icons.Filled.Storage, Color(0xFF55DCEB)),
             SettingsSectionItem("Calls", "Ringtone and IP", Icons.Filled.Call, Color(0xFF6BE2B9)),
@@ -6138,7 +6139,6 @@ private fun ProfileScreen(
                 }
                 item {
                     Spacer(Modifier.height(18.dp))
-                    NativeUpdateCard()
                     Spacer(Modifier.height(18.dp))
                     OutlinedButton(
                         onClick = onSignOut,
@@ -6604,6 +6604,35 @@ private fun SettingsDetailScreen(
                         item {
                             Text(accountMessage.orEmpty(), color = FlopramPalette.textSecondary, fontSize = 12.sp)
                         }
+                    }
+                }
+                "App updates" -> {
+                    item {
+                        NativeUpdateCard()
+                    }
+                    item {
+                        SettingsSwitchRow(
+                            "Automatic updates",
+                            "Check for new Flopram versions automatically every 12 hours when connected",
+                            NativeUpdatePreferences.automaticChecks(context)
+                        ) { enabled ->
+                            NativeUpdatePreferences.setAutomaticChecks(context, enabled)
+                        }
+                    }
+                    item {
+                        SettingsSwitchRow(
+                            "Update notifications",
+                            "Notify this phone when a newer version or release is available",
+                            NativeUpdatePreferences.notificationsEnabled(context)
+                        ) { enabled ->
+                            NativeUpdatePreferences.setNotificationsEnabled(context, enabled)
+                        }
+                    }
+                    item {
+                        SettingsInfoCard(
+                            "Installing updates",
+                            "Flopram can check for updates automatically and alert you when one is available. Android requires you to approve installation of each downloaded APK."
+                        )
                     }
                 }
                 "Appearance" -> item {
