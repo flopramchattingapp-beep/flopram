@@ -264,7 +264,7 @@ async function processScheduledMessages() {
     console.error("Scheduled messages processing failed:", err);
   }
 }
-setInterval(processScheduledMessages, 60 * 1000);
+// Poll frequently so delivery follows the chosen minute closely; this worker\n// runs on the server and is independent of the sender phone being online.\nsetInterval(processScheduledMessages, 5 * 1000);
 processScheduledMessages();
 
 async function cleanupSelfDestructMessages() {
