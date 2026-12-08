@@ -18,6 +18,9 @@ import androidx.work.WorkerParameters
 import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 
 internal object NativeUpdatePreferences {
     private const val PREFS = "flopram_update_preferences"
@@ -81,6 +84,36 @@ internal class FlopramUpdateWorker(
             if (update.optString("channel") != "staging" || code <= BuildConfig.VERSION_CODE ||
                 !version.matches(Regex("\\d+\\.\\d+\\.\\d+"))) return Result.success()
 
+            val apkUrl = update.optString("apkUrl")
+            val sha256 = update.optString("sha256").lowercase()
+            require(apkUrl.startsWith("https://flopram.vercel.app/downloads/native/"))
+            require(sha256.matches(Regex("[a-f0-9]{64}")))
+            val apk = File(applicationContext.cacheDir, "updates/Flopram-$version.apk")
+            apk.parentFile?.mkdirs()
+            val downloadRequest = Request.Builder().url(apkUrl).get().build()
+            client.newCall(downloadRequest).execute().use { response ->
+                require(response.isSuccessful && response.request.url.isHttps &&
+                    response.request.url.host == "flopram.vercel.app")
+                val body = response.body ?: error("Empty update download")
+                val digest = MessageDigest.getInstance("SHA-256")
+                body.byteStream().use { input ->
+                    FileOutputStream(apk).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= 200L * 1024L * 1024L)
+                            digest.update(buffer, 0, count)
+                            output.write(buffer, 0, count)
+                        }
+                        output.fd.sync()
+                    }
+                }
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                require(actual == sha256) { "Update checksum mismatch" }
+            }
             if (NativeUpdatePreferences.notificationsEnabled(applicationContext)) {
                 postUpdateNotification(version, update.optString("notes"))
             }
