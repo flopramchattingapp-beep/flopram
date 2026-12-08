@@ -63,6 +63,8 @@ model User {
   statuses              Status[]
   statusViews           StatusView[]
   statusLikes           StatusLike[]
+  statusMutesGiven      StatusMute[] @relation("StatusMuteMuter")
+  statusMutesReceived   StatusMute[] @relation("StatusMuteMuted")
   groupStatuses         GroupStatus[]
   groupStatusPermissions GroupStatusPermission[]
   communities           CommunityMember[]
@@ -78,6 +80,7 @@ model User {
   sentPayments          Payment[]         @relation("PaymentSender")
   receivedPayments      Payment[]         @relation("PaymentReceiver")
   activityLogs          ActivityLog[]
+  pushDevices           PushDevice[]
   pushSubscriptions     PushSubscription[]
   reminders             Reminder[]
   eyeballs              EyeballBookmark[]
@@ -106,6 +109,8 @@ model User {
   transactionEvents     TransactionEvent[]
   joinRequests          JoinRequest[]
   feedback              Feedback[]
+  reportsFiled          Report[]        @relation("ReportReporter")
+  reportsAgainst        Report[]        @relation("ReportReported")
   referralCode          String?   @unique
 
   // E2E Encryption
@@ -376,7 +381,28 @@ model Status {
   views     StatusView[]
   likes     StatusLike[]
   expiresAt DateTime
+  // 4.4.6 — per-status audience (Phase 4). "everyone" (default) |
+  // "only" (author + audienceUserIds) | "except" (everyone but
+  // audienceUserIds). Stored as a JSON string like User.blockedUsers;
+  // enforced in statuses.ts GET / (list) — see that file. There is no
+  // server-side contacts graph, so no "contacts" value exists.
+  audience        String @default("everyone")
+  audienceUserIds String @default("[]")
   createdAt DateTime @default(now())
+}
+
+// 4.4.6 — per-contact status mute (Phase 4). One row per (muter,
+// muted author); the list route returns a `muted` flag per group and
+// the client hides muted groups from Recent updates + the Updates dot.
+model StatusMute {
+  id          String   @id @default(uuid())
+  userId      String
+  mutedUserId String
+  user        User     @relation("StatusMuteMuter", fields: [userId], references: [id], onDelete: Cascade)
+  muted       User     @relation("StatusMuteMuted", fields: [mutedUserId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, mutedUserId])
 }
 
 model StatusLike {
@@ -410,7 +436,36 @@ model GroupStatus {
   userId    String
   chat      Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // 4.4.6 — parity with 1-1 Status (statuses.ts): group statuses now
+  // expire after 24h and support likes + views. expiresAt is nullable so
+  // existing rows (created before this field) stay visible; the list
+  // route treats NULL as unexpired.
+  expiresAt DateTime?
+  likes     GroupStatusLike[]
+  views     GroupStatusView[]
   createdAt DateTime @default(now())
+}
+
+model GroupStatusLike {
+  id            String      @id @default(uuid())
+  groupStatusId String
+  userId        String
+  groupStatus   GroupStatus @relation(fields: [groupStatusId], references: [id], onDelete: Cascade)
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt     DateTime    @default(now())
+
+  @@unique([groupStatusId, userId])
+}
+
+model GroupStatusView {
+  id            String      @id @default(uuid())
+  groupStatusId String
+  userId        String
+  groupStatus   GroupStatus @relation(fields: [groupStatusId], references: [id], onDelete: Cascade)
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt     DateTime    @default(now())
+
+  @@unique([groupStatusId, userId])
 }
 
 model GroupStatusPermission {
@@ -544,6 +599,19 @@ model PushSubscription {
   @@index([userId])
 }
 
+model PushDevice {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  platform  String   @default("android")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
 /// VAPID key material used when the deployment has not supplied
 /// VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY. A single row (id = "default") is
 /// generated on first use so browser push cannot silently disappear again.
@@ -668,10 +736,25 @@ model ScheduledMessage {
   fileSize  Int?
   scheduleAt DateTime
   sent      Boolean  @default(false)
+  // 4.4.6 — delivery claiming + bounded retries (see server/src/index.ts
+  // processScheduledMessages). claimedAt is a short lease: the worker
+  // claims a due row with claimedAt=NULL-or-stale, delivers, then sets
+  // sent=true. A crash between create and sent:true can no longer
+  // double-send, and a stale lease is reclaimed after 5 minutes.
+  // attempts counts delivery tries; at 5 the row is marked failed with
+  // lastError instead of retrying every minute forever (e.g. orphaned
+  // rows whose chat was deleted — ScheduledMessage deliberately keeps
+  // plain string FKs with no Chat relation, so a deleted chat leaves
+  // orphans the worker must retire, not retry forever).
+  claimedAt DateTime?
+  attempts  Int      @default(0)
+  failed    Boolean  @default(false)
+  lastError String?
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
   @@index([userId])
   @@index([scheduleAt])
+  @@index([chatId])
 }
 
 model StickerPack {
@@ -749,6 +832,24 @@ model Feedback {
   tier      String   @default("free")
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// 4.4.6 — user reports (Phase 3). POST /api/reports writes here for admin
+// review; no admin review UI exists yet.
+model Report {
+  id             String   @id @default(uuid())
+  reporterId     String
+  reportedUserId String
+  reason         String
+  details        String?
+  chatId         String?
+  status         String   @default("open")
+  createdAt      DateTime @default(now())
+  reporter       User     @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reported       User     @relation("ReportReported", fields: [reportedUserId], references: [id], onDelete: Cascade)
+
+  @@index([reportedUserId])
+  @@index([status])
 }
 
 model BusinessApiToken {
