@@ -7671,8 +7671,7 @@ private fun BottomNavigationBar(
     onSelect: (MainTab) -> Unit
 ) {
     val unreadChats = chats.sumOf { it.unreadCount }.coerceAtLeast(0)
-    val unreadGroupChats = chats.filter { it.isGroup }.sumOf { it.unreadCount }.coerceAtLeast(0)
-    val unseenStatuses = statusGroups.filter { !it.isMine && !it.allViewed }.size
+    val unseenStatuses = statusGroups.count { !it.isMine && !it.allViewed }
     val missedCalls = callHistory.count { !it.outgoing && it.status.equals("missed", true) }
     val selectedTab = when (tab) {
         MainTab.HOME -> MainTab.HOME
@@ -7688,11 +7687,16 @@ private fun BottomNavigationBar(
         MainTab.COMMUNITIES, MainTab.SPACES, MainTab.YOU
     )
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xF20A0A0C))
-            .border(1.dp, FlopramPalette.divider, RoundedCornerShape(24.dp))
-            .padding(horizontal = 3.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xF5161B2B), Color(0xF20A0D17), Color(0xF51B1530))
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(28.dp))
+            .padding(horizontal = 5.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -7702,7 +7706,7 @@ private fun BottomNavigationBar(
                 MainTab.CHATS -> "Chats"
                 MainTab.UPDATES -> "Updates"
                 MainTab.CALLS -> "Calls"
-                MainTab.COMMUNITIES -> "Communities"
+                MainTab.COMMUNITIES -> "Community"
                 MainTab.SPACES -> "Explore"
                 else -> "You"
             }
@@ -7710,23 +7714,37 @@ private fun BottomNavigationBar(
                 MainTab.CHATS -> unreadChats
                 MainTab.UPDATES -> unseenStatuses
                 MainTab.CALLS -> missedCalls
-                MainTab.COMMUNITIES -> unreadGroupChats
                 else -> 0
             }
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                Modifier.weight(1f)
+                    .clip(RoundedCornerShape(18.dp))
                     .clickable { onSelect(destination) }
-                    .padding(vertical = 3.dp, horizontal = 1.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(horizontal = 1.dp, vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                Box(Modifier.height(27.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(width = 48.dp, height = 34.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (selected) Brush.linearGradient(
+                                listOf(Color(0xFF3478F6).copy(alpha = 0.28f), Color(0xFF7656E8).copy(alpha = 0.22f))
+                            ) else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
                     if (destination == MainTab.YOU && !account.avatar.isNullOrBlank()) {
                         AsyncImage(
                             model = absoluteMediaUrl(account.avatar),
                             contentDescription = "Your profile",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.size(25.dp).clip(CircleShape)
-                                .border(if (selected) 2.dp else 1.dp, if (selected) FlopramPalette.primary else FlopramPalette.divider, CircleShape)
+                                .border(
+                                    if (selected) 2.dp else 1.dp,
+                                    if (selected) FlopramPalette.primary else Color.White.copy(alpha = 0.22f),
+                                    CircleShape
+                                )
                         )
                     } else {
                         val icon = when (destination) {
@@ -7737,30 +7755,39 @@ private fun BottomNavigationBar(
                             MainTab.SPACES -> Icons.Filled.GridView
                             else -> if (selected) Icons.Filled.Person else Icons.Outlined.PersonOutline
                         }
-                        Icon(icon, contentDescription = label,
-                            tint = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
-                            modifier = Modifier.size(23.dp))
+                        Icon(
+                            icon,
+                            contentDescription = label,
+                            tint = if (selected) Color(0xFF70A5FF) else Color(0xFF9BA4B5),
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                     if (count > 0) {
                         Badge(
-                            modifier = Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-3).dp),
-                            containerColor = if (destination == MainTab.CALLS) Color(0xFFE53935) else FlopramPalette.primary,
+                            modifier = Modifier.align(Alignment.TopEnd).offset(x = 1.dp, y = (-2).dp),
+                            containerColor = if (destination == MainTab.CALLS) Color(0xFFFF5268) else Color(0xFF3478F6),
                             contentColor = Color.White
                         ) {
                             Text(if (count > 99) "99+" else count.toString(), fontSize = 8.sp)
                         }
                     }
                 }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    label,
+                    color = if (selected) Color(0xFFEAF1FF) else Color(0xFF929AAA),
+                    fontSize = 9.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false
+                )
                 Spacer(Modifier.height(3.dp))
-                Text(label,
-                    color = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
-                    fontSize = if (destination == MainTab.COMMUNITIES) 8.sp else 9.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1, softWrap = false)
-                Spacer(Modifier.height(3.dp))
-                Box(Modifier.width(if (selected) 16.dp else 4.dp).height(2.dp)
-                    .clip(CircleShape)
-                    .background(if (selected) FlopramPalette.primary else Color.Transparent))
+                Box(
+                    Modifier.width(if (selected) 15.dp else 4.dp)
+                        .height(2.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) Color(0xFF4C8DFF) else Color.Transparent)
+                )
             }
         }
     }
