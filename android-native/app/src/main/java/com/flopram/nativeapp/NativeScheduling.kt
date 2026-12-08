@@ -190,7 +190,8 @@ internal fun ScheduleMessageSheet(
             placeholder = { Text("Message text…", color = FlopramPalette.textSecondary) },
             shape = RoundedCornerShape(16.dp)
         )
-        Text("Choose any time up to 14 days ahead. Delivery is handled by Flopram servers, even when your phone is off.", color = FlopramPalette.textSecondary, fontSize = 11.sp)\n        Spacer(Modifier.height(4.dp))
+        Text("Choose any time up to 14 days ahead. Delivery is handled by Flopram servers, even when your phone is off.", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+        Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
                 enabled = !busy,
@@ -241,7 +242,8 @@ internal fun ScheduleMessageSheet(
                 "In 1 hour" to LocalDateTime.now().plusHours(1).withSecond(0).withNano(0),
                 "Tomorrow 9am" to LocalDateTime.now().plusDays(1)
                     .withHour(9).withMinute(0).withSecond(0).withNano(0),
-                "Next week" to LocalDateTime.now().plusWeeks(1).withSecond(0).withNano(0),\n                "In 14 days" to LocalDateTime.now().plusDays(14).withSecond(0).withNano(0)
+                "Next week" to LocalDateTime.now().plusWeeks(1).withSecond(0).withNano(0),
+                "In 14 days" to LocalDateTime.now().plusDays(14).withSecond(0).withNano(0)
             ).forEach { (label, value) ->
                 OutlinedButton(
                     enabled = !busy,
