@@ -6334,6 +6334,8 @@ private fun SettingsDetailScreen(
     var callNotifications by remember(context) { mutableStateOf(NotificationPreferences.callsEnabled(context)) }
     var callRingtone by remember(context) { mutableStateOf(NotificationPreferences.ringtoneEnabled(context)) }
     var callVibration by remember(context) { mutableStateOf(NotificationPreferences.vibrationEnabled(context)) }
+    var autoUpdatesEnabled by remember(context) { mutableStateOf(NativeUpdatePreferences.automaticChecks(context)) }
+    var updateNotificationsEnabled by remember(context) { mutableStateOf(NativeUpdatePreferences.notificationsEnabled(context)) }
     var linkPreviewsDisabled by remember(account.id) { mutableStateOf(account.linkPreviewsDisabled) }
     var avatarEditorUri by remember { mutableStateOf<Uri?>(null) }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { picked ->
@@ -6614,8 +6616,9 @@ private fun SettingsDetailScreen(
                         SettingsSwitchRow(
                             "Automatic updates",
                             "Check for new Flopram versions automatically every 12 hours when connected",
-                            NativeUpdatePreferences.automaticChecks(context)
+                            autoUpdatesEnabled
                         ) { enabled ->
+                            autoUpdatesEnabled = enabled
                             NativeUpdatePreferences.setAutomaticChecks(context, enabled)
                         }
                     }
@@ -6623,8 +6626,9 @@ private fun SettingsDetailScreen(
                         SettingsSwitchRow(
                             "Update notifications",
                             "Notify this phone when a newer version or release is available",
-                            NativeUpdatePreferences.notificationsEnabled(context)
+                            updateNotificationsEnabled
                         ) { enabled ->
+                            updateNotificationsEnabled = enabled
                             NativeUpdatePreferences.setNotificationsEnabled(context, enabled)
                         }
                     }
