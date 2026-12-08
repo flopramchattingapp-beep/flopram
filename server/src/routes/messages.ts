@@ -784,7 +784,19 @@ router.post("/schedule", authenticate, async (req: AuthRequest, res: Response) =
   try {
     const data = scheduledMessageSchema.parse(req.body);
     const chatId = data.chatId;
-    
+    const scheduleAt = new Date(data.scheduleAt);
+    const now = new Date();
+    const latestAllowed = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+    if (!Number.isFinite(scheduleAt.getTime()) || scheduleAt <= now) {
+      return res.status(400).json({ error: "Choose a delivery time in the future." });
+    }
+    if (scheduleAt > latestAllowed) {
+      return res.status(400).json({ error: "Messages can be scheduled up to 14 days ahead." });
+    }
+    if (!data.text?.trim() && !data.fileUrl) {
+      return res.status(400).json({ error: "Add message text or an attachment before scheduling." });
+    }
+
     const member = await prisma.chatMember.findFirst({
       where: { chatId, userId: req.userId },
     });
@@ -799,7 +811,7 @@ router.post("/schedule", authenticate, async (req: AuthRequest, res: Response) =
         fileUrl: data.fileUrl,
         fileName: data.fileName,
         fileSize: data.fileSize,
-        scheduleAt: new Date(data.scheduleAt),
+        scheduleAt,
       },
     });
     return res.status(201).json(scheduled);
