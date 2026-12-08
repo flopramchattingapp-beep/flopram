@@ -252,11 +252,9 @@ internal fun ScheduleMessageSheet(
             }
         }
         if (scheduledAt <= LocalDateTime.now()) {
-            Text(
-                "Choose a time in the future.",
-                color = FlopramPalette.danger,
-                fontSize = 12.sp
-            )
+            Text("Choose a time in the future.", color = FlopramPalette.danger, fontSize = 12.sp)
+        } else if (scheduledAt > LocalDateTime.now().plusDays(14)) {
+            Text("Choose a time within the next 14 days.", color = FlopramPalette.danger, fontSize = 12.sp)
         }
         if (scheduledMessages.isNotEmpty()) {
             Text("Pending scheduled messages", color = FlopramPalette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -311,7 +309,7 @@ internal fun ScheduleMessageSheet(
                 shape = FlopramPillShape
             ) { Text("Cancel") }
             Button(
-                enabled = !busy && text.trim().isNotBlank() && scheduledAt > LocalDateTime.now(),
+                enabled = !busy && text.trim().isNotBlank() && scheduledAt > LocalDateTime.now() && scheduledAt <= LocalDateTime.now().plusDays(14),
                 onClick = {
                     if (busy) return@Button
                     busy = true
