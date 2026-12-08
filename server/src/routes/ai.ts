@@ -81,4 +81,29 @@ router.post("/suggest", authenticate, aiLimiter, async (req: AuthRequest, res: R
   }
 });
 
+// 4.4.5 — POST /chat: the route the web/native clients call. Previously the
+// route did not exist at all, so every AI reply failed with
+// 404 {"error":"Endpoint not found"}. With GEMINI_API_KEY it answers via
+// Gemini; without it, it returns 200 {configured:false} so clients can show
+// the labelled on-device assistant instead of an error.
+router.post("/chat", authenticate, aiLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    const { message, context } = req.body;
+    if (!message?.trim()) return res.status(400).json({ error: "message required" });
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return res.json({ reply: null, configured: false, error: "AI not configured" });
+    }
+    const reply = await gemini(
+      "You are Flopram AI, a helpful in-app assistant inside the Flopram chat app. Answer briefly and helpfully. If asked about Flopram features, describe them accurately and never invent features that do not exist.",
+      context ? `Context:\n${context}\n\nMessage: ${message}` : message,
+      0.7
+    );
+    return res.json({ reply: reply.trim(), configured: true });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || "AI chat failed" });
+  }
+});
+
 export default router;
+
