@@ -837,6 +837,43 @@ router.get("/scheduled/:chatId", authenticate, async (req: AuthRequest, res: Res
   }
 });
 
+router.put("/schedule/:id", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const input = z.object({
+      text: z.string().max(5000).optional(),
+      scheduleAt: z.string().datetime().optional(),
+    }).refine((value) => value.text !== undefined || value.scheduleAt !== undefined).parse(req.body);
+    const existing = await prisma.scheduledMessage.findUnique({ where: { id: req.params.id } });
+    if (!existing || existing.userId !== req.userId || existing.sent) {
+      return res.status(404).json({ error: "Pending scheduled message not found." });
+    }
+    if (input.text !== undefined && !input.text.trim()) {
+      return res.status(400).json({ error: "Message text cannot be empty." });
+    }
+    let scheduleAt: Date | undefined;
+    if (input.scheduleAt) {
+      scheduleAt = new Date(input.scheduleAt);
+      const now = new Date();
+      if (!Number.isFinite(scheduleAt.getTime()) || scheduleAt <= now) {
+        return res.status(400).json({ error: "Choose a delivery time in the future." });
+      }
+      if (scheduleAt.getTime() > now.getTime() + 14 * 24 * 60 * 60 * 1000) {
+        return res.status(400).json({ error: "Messages can be scheduled up to 14 days ahead." });
+      }
+    }
+    const updated = await prisma.scheduledMessage.update({
+      where: { id: existing.id },
+      data: {
+        ...(input.text !== undefined ? { text: input.text.trim() } : {}),
+        ...(scheduleAt ? { scheduleAt } : {}),
+      },
+    });
+    return res.json(updated);
+  } catch (err: any) {
+    return res.status(400).json({ error: err.message || "Scheduled message could not be updated." });
+  }
+});
+
 router.delete("/schedule/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const scheduled = await prisma.scheduledMessage.findUnique({ where: { id: req.params.id } });
