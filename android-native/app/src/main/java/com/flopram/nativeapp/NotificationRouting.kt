@@ -45,6 +45,11 @@ internal data class OpenChatRequest(val chatId: String, val title: String)
 internal object AppNavigation {
     /** Set from the notification's content intent and consumed by the UI. */
     val openChat = MutableStateFlow<OpenChatRequest?>(null)
+    /** 4.4.6 — content shared into Flopram from another app (ACTION_SEND);
+     * consumed by the shell's ShareTargetSheet. Persists until the user
+     * picks a target or dismisses it, so a share that arrives before
+     * sign-in is not lost. */
+    val pendingShare = MutableStateFlow<SharedContent?>(null)
 }
 
 internal enum class NotificationPreviewMode(val label: String) {

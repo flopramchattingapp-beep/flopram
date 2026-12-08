@@ -15,24 +15,66 @@ import androidx.compose.ui.graphics.Color
  */
 internal object FlopramPalette {
     // Canonical values from client/tailwind.config.ts + client/app/globals.css.
-    val background = Color(0xFF04060D)
-    val surface = Color(0xFF0A0F1C)
-    val elevatedSurface = Color(0xFF0B1120)
+    var background by mutableStateOf(Color(0xFF04060D))
+    var surface by mutableStateOf(Color(0xFF0A0F1C))
+    var elevatedSurface by mutableStateOf(Color(0xFF0B1120))
     val surfaceElevated get() = elevatedSurface
-    val card = Color(0xFF101A30)
-    val brandDeep = Color(0xFF1F63E0)
-    val brandHighlight = Color(0xFF5B93FF)
-    val cyan = Color(0xFF22D3EE)
-    val violet = Color(0xFF8B5CF6)
+    var card by mutableStateOf(Color(0xFF101A30))
+    var brandDeep by mutableStateOf(Color(0xFF1F63E0))
+    var brandHighlight by mutableStateOf(Color(0xFF5B93FF))
+    var cyan by mutableStateOf(Color(0xFF22D3EE))
+    var violet by mutableStateOf(Color(0xFF8B5CF6))
     var primary by mutableStateOf(Color(0xFF2F7BFF))
     var accent by mutableStateOf(Color(0xFF2F7BFF))
-    val textPrimary = Color(0xFFF4F6FB)
-    val textSecondary = Color(0x9EF4F6FB)
-    val textTertiary = Color(0x61F4F6FB)
-    val divider = Color(0x14FFFFFF)
-    val danger = Color(0xFFEF4444)
-    val success = Color(0xFF34D399)
-    val warning = Color(0xFFF59E0B)
+    var textPrimary by mutableStateOf(Color(0xFFF4F6FB))
+    var textSecondary by mutableStateOf(Color(0x9EF4F6FB))
+    var textTertiary by mutableStateOf(Color(0x61F4F6FB))
+    var divider by mutableStateOf(Color(0x14FFFFFF))
+    var danger by mutableStateOf(Color(0xFFEF4444))
+    var success by mutableStateOf(Color(0xFF34D399))
+    var warning by mutableStateOf(Color(0xFFF59E0B))
+
+    /**
+     * 4.4.6 Phase 4 — light theme. Swaps the surface/text tokens only;
+     * primary/accent are the user's chosen accent and are never changed
+     * here. Light values match phase4LightPalette() in
+     * NativeExplorePhase4.kt — keep the two in sync.
+     */
+    fun applyTheme(light: Boolean) {
+        if (light) {
+            background = Color(0xFFF2F5FA)
+            surface = Color(0xFFFFFFFF)
+            elevatedSurface = Color(0xFFFFFFFF)
+            card = Color(0xFFFFFFFF)
+            textPrimary = Color(0xFF0B1220)
+            textSecondary = Color(0xFF5B6472)
+            textTertiary = Color(0xFF6B7280)
+            divider = Color(0x1F0B1220)
+            brandDeep = Color(0xFF1F63E0)
+            brandHighlight = Color(0xFF2F7BFF)
+            cyan = Color(0xFF0E7490)
+            violet = Color(0xFF7C3AED)
+            danger = Color(0xFFDC2626)
+            success = Color(0xFF047857)
+            warning = Color(0xFFB45309)
+        } else {
+            background = Color(0xFF04060D)
+            surface = Color(0xFF0A0F1C)
+            elevatedSurface = Color(0xFF0B1120)
+            card = Color(0xFF101A30)
+            textPrimary = Color(0xFFF4F6FB)
+            textSecondary = Color(0x9EF4F6FB)
+            textTertiary = Color(0x61F4F6FB)
+            divider = Color(0x14FFFFFF)
+            brandDeep = Color(0xFF1F63E0)
+            brandHighlight = Color(0xFF5B93FF)
+            cyan = Color(0xFF22D3EE)
+            violet = Color(0xFF8B5CF6)
+            danger = Color(0xFFEF4444)
+            success = Color(0xFF34D399)
+            warning = Color(0xFFF59E0B)
+        }
+    }
 }
 
 internal object NativeLauncherIconPreferences {
@@ -224,7 +266,8 @@ internal data class NativeStatusItem(
     val viewCount: Int,
     val authorId: String = "",
     val authorName: String = "",
-    val authorAvatar: String? = null
+    val authorAvatar: String? = null,
+    val expiresAt: String? = null
 )
 
 internal data class NativeStatusGroup(
@@ -235,7 +278,8 @@ internal data class NativeStatusGroup(
     val allViewed: Boolean,
     val isMine: Boolean,
     val groupChatId: String? = null,
-    val title: String? = null
+    val title: String? = null,
+    val muted: Boolean = false
 )
 
 internal data class NativeChannel(

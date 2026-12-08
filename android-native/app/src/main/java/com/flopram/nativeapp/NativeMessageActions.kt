@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Forward
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Reply
 import androidx.compose.material.icons.filled.Star
@@ -70,7 +71,9 @@ internal fun MessageActionsDialog(
     onStar: () -> Unit,
     onPin: () -> Unit,
     onDeleteForMe: () -> Unit,
-    onDeleteForEveryone: () -> Unit
+    onDeleteForEveryone: () -> Unit,
+    // 4.4.6 Phase 3 — message info (sent time, delivered/read state).
+    onInfo: () -> Unit = {}
 ) {
     val clipboard = LocalClipboardManager.current
     val mine = message.senderId != null && message.senderId == accountId
@@ -115,6 +118,10 @@ internal fun MessageActionsDialog(
         FlopramActionRow("Reply", Icons.Filled.Reply, onClick = {
             onDismiss()
             onReply()
+        })
+        FlopramActionRow("Message info", Icons.Filled.Info, onClick = {
+            onDismiss()
+            onInfo()
         })
         FlopramActionRow("Forward", Icons.Filled.Forward, onClick = {
             onDismiss()

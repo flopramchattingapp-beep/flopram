@@ -343,6 +343,10 @@ class FlopramNotificationService : Service() {
             // The conversation is on screen: the message flow updates it and
             // the recipient has effectively read it, so do not buzz.
             markRead(chatId)
+            // 4.4.6 Phase 3 — delivered ack for the live receipt path (the
+            // REST PUT in MainActivity covers chat-open / poll; this covers
+            // a message arriving while the chat is already open).
+            markDelivered(chatId)
             return
         }
         FlopramNotifications.showMessage(this, payload)
@@ -426,6 +430,19 @@ class FlopramNotificationService : Service() {
         }
     }
 
+    /**
+     * 4.4.6 Phase 3 — socket twin of PUT /api/messages/delivered/:chatId
+     * (server Phase 5, sockets/index.ts "messages:delivered"): backfills
+     * deliveredTo for messages sent while this user was offline, so the
+     * sender's tick moves 1 → 2 without waiting for a read. No-op when the
+     * socket is down — the REST call in MainActivity is the reliable path.
+     */
+    private fun markDelivered(chatId: String) {
+        runCatching {
+            socket?.emit("messages:delivered", JSONObject().put("chatId", chatId))
+        }
+    }
+
     private fun declineCall(chatId: String, callerId: String, callId: String) {
         runCatching {
             socket?.emit(
@@ -498,6 +515,10 @@ class FlopramNotificationService : Service() {
 
         fun markRead(chatId: String) {
             instance?.markRead(chatId)
+        }
+
+        fun markDelivered(chatId: String) {
+            instance?.markDelivered(chatId)
         }
 
         fun declineCall(chatId: String, callerId: String, callId: String) {

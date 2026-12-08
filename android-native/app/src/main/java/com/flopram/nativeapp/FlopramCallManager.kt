@@ -150,6 +150,18 @@ internal object FlopramCallManager {
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private var callTimeoutJob: Job? = null
+    // 4.4.6 — group-call hook surface (see groupSignalEmit / groupSignalOn).
+    // Group calls run their own mesh engine (NativeCallingPhase4.kt) but
+    // share this manager's signalling socket and peer-connection factory,
+    // so there is exactly one audio device module and one socket.
+    private val groupSignalHandlers = mutableMapOf<String, MutableList<(JSONObject) -> Unit>>()
+    // 4.4.6 — accept-call ack state (see armAcceptAckWatchdog). The server
+    // now acks "accept-call" with "call-accepted-ack"; if the ack never
+    // arrives the answer was lost (caller offline) and we retry once, then
+    // fail clearly instead of sitting on CONNECTING until the 30 s timeout.
+    private var acceptAckJob: Job? = null
+    private var acceptAckAttempts = 0
+    private var lastAcceptPayload: JSONObject? = null
     // 4.4.5 — ICE recovery state (see attemptIceRestart / startConnectTimeout).
     private var iceRecoveryJob: Job? = null
     private var iceGatheringJob: Job? = null
@@ -285,13 +297,21 @@ internal object FlopramCallManager {
                                         val signal = JSONObject()
                                             .put("type", "answer")
                                             .put("sdp", answer.description)
-                                        emit(
-                                            "accept-call",
-                                            JSONObject()
-                                                .put("chatId", current.chatId)
-                                                .put("callerId", current.peerId)
-                                                .put("signalData", signal)
-                                        )
+                                        // 4.4.6 — include callId: without it
+                                        // the server had to guess which call
+                                        // was answered (caller + "missed" +
+                                        // newest-first) and could mark the
+                                        // wrong one when several missed calls
+                                        // existed for the same caller.
+                                        val acceptPayload = JSONObject()
+                                            .put("chatId", current.chatId)
+                                            .put("callerId", current.peerId)
+                                            .put("signalData", signal)
+                                        if (current.callId.isNotBlank()) acceptPayload.put("callId", current.callId)
+                                        lastAcceptPayload = acceptPayload
+                                        acceptAckAttempts = 0
+                                        emit("accept-call", acceptPayload)
+                                        armAcceptAckWatchdog()
                                     }
                                 }
                             ), answer)
@@ -505,6 +525,36 @@ internal object FlopramCallManager {
         }
     }
 
+    // ------------------------------------------------------------- group calls
+    // 4.4.6 — hook surface for the group-call mesh engine
+    // (NativeCallingPhase4.kt). Group calls share this manager's socket
+    // and peer-connection factory; the engine owns its own peer
+    // connections and state. Audio-only for now: group video is not
+    // implemented (see the engine file).
+    /** Emit a group-call signalling event over the shared call socket. */
+    fun groupSignalEmit(event: String, payload: JSONObject) {
+        emit(event, payload)
+    }
+
+    /** Register a handler for a group-call signalling event. Handlers run on the main thread. */
+    fun groupSignalOn(event: String, handler: (JSONObject) -> Unit) {
+        groupSignalHandlers.getOrPut(event) { mutableListOf() }.add(handler)
+        socket?.on(event, Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+            mainHandler.post { handler(payload) }
+        })
+    }
+
+    /** ICE servers for group calls (managed TURN when configured, else the public fallback). */
+    fun groupIceServers(): List<PeerConnection.IceServer> = iceServersForCall()
+
+    /** The shared peer-connection factory (one audio device module for the whole app). */
+    fun sharedPeerFactory(context: Context): PeerConnectionFactory {
+        appContext = context.applicationContext
+        initialize(context)
+        return ensureFactory(context)
+    }
+
     // ------------------------------------------------------------- signalling
 
     private fun ensureSocket() {
@@ -576,6 +626,23 @@ internal object FlopramCallManager {
             val payload = args.firstOrNull() as? JSONObject ?: return@Listener
             mainHandler.post { handleCallAccepted(payload) }
         })
+        // 4.4.6 — server ack for our "accept-call" (see armAcceptAckWatchdog).
+        newSocket.on("call-accepted-ack", Emitter.Listener { args ->
+            mainHandler.post {
+                acceptAckJob?.cancel()
+                acceptAckAttempts = 0
+                lastAcceptPayload = null
+            }
+        })
+        newSocket.on("call-accepted-failed", Emitter.Listener { args ->
+            val payload = args.firstOrNull() as? JSONObject
+            val message = payload?.optString("error").orEmpty()
+                .ifBlank { "The caller is no longer online. Try again." }
+            mainHandler.post {
+                acceptAckJob?.cancel()
+                if (active && _state.value?.incoming == true) fail(message)
+            }
+        })
         newSocket.on("ice-candidate", Emitter.Listener { args ->
             val payload = args.firstOrNull() as? JSONObject ?: return@Listener
             mainHandler.post { handleRemoteIce(payload) }
@@ -594,12 +661,20 @@ internal object FlopramCallManager {
             }
         })
         newSocket.on("call-error", Emitter.Listener { args ->
-            val payload = args.firstOrNull() as? JSONObject
-            val message = payload?.optString("error").orEmpty().ifBlank { "The call could not be placed." }
+            val message = args.firstOrNull() as? JSONObject
+            val message2 = message?.optString("error").orEmpty().ifBlank { "The call could not be placed." }
             mainHandler.post {
-                if (active) fail(message)
+                if (active) fail(message2)
             }
         })
+
+        // 4.4.6 — group-call handlers registered before the socket existed.
+        groupSignalHandlers.forEach { (event, handlers) ->
+            newSocket.on(event, Emitter.Listener { args ->
+                val payload = args.firstOrNull() as? JSONObject ?: return@Listener
+                mainHandler.post { handlers.forEach { it(payload) } }
+            })
+        }
 
         socket = newSocket
         newSocket.connect()
@@ -1444,6 +1519,7 @@ internal object FlopramCallManager {
             )
         }
         callTimeoutJob?.cancel()
+        acceptAckJob?.cancel() // 4.4.6 — stop the accept-ack watchdog too.
         cleanupMedia()
         stopRinging()
         abandonAudioFocus()
@@ -1464,6 +1540,7 @@ internal object FlopramCallManager {
         if (current?.phase == NativeCallPhase.ENDED || current?.phase == NativeCallPhase.FAILED) return
         callGeneration++
         callTimeoutJob?.cancel()
+        acceptAckJob?.cancel() // 4.4.6 — stop the accept-ack watchdog too.
         cleanupMedia()
         stopRinging()
         abandonAudioFocus()
@@ -1687,6 +1764,31 @@ internal object FlopramCallManager {
         startTimeout(CONNECT_TIMEOUT_MS) {
             if (active && _state.value?.phase != NativeCallPhase.CONNECTED) {
                 fail("Connection failed — check your network")
+            }
+        }
+    }
+
+    /**
+     * 4.4.6 — accept-call ack watchdog. The server acks our answer; if no
+     * ack arrives in 5 s the answer was probably lost (caller offline or
+     * socket flap), so re-send the stored accept payload once. If the
+     * second wait also expires, fail with a clear message instead of
+     * sitting on "Answered · connecting audio…" until the 30 s timeout.
+     * Cancelled by the ack listener; a successful connection also ends
+     * the call flow, and fail() ends the call.
+     */
+    private fun armAcceptAckWatchdog() {
+        acceptAckJob?.cancel()
+        acceptAckJob = scope.launch {
+            delay(5_000L)
+            val current = _state.value ?: return@launch
+            if (!active || !current.incoming || current.phase != NativeCallPhase.CONNECTING) return@launch
+            if (acceptAckAttempts < 1) {
+                acceptAckAttempts++
+                lastAcceptPayload?.let { emit("accept-call", it) }
+                armAcceptAckWatchdog()
+            } else {
+                fail("Your answer did not reach the caller. Check your connection and try again.")
             }
         }
     }

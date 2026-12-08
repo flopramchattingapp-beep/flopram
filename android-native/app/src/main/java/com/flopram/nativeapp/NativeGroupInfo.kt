@@ -23,12 +23,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -155,10 +157,13 @@ internal object GroupInfoApi {
 internal fun GroupInfoSheet(
     chatId: String,
     accountId: String,
+    account: Account,
     contacts: List<NativeContact>,
     onDismiss: () -> Unit,
     onChanged: () -> Unit,
-    onLeft: () -> Unit
+    onLeft: () -> Unit,
+    onReplyToStatus: (String, String, String) -> Unit = { _, _, _ -> },
+    onOpenUpdatesGroups: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -176,6 +181,9 @@ internal fun GroupInfoSheet(
     var removeTarget by remember(chatId) { mutableStateOf<NativeGroupMember?>(null) }
     var confirmLeave by remember(chatId) { mutableStateOf(false) }
     var confirmDelete by remember(chatId) { mutableStateOf(false) }
+    var showGroupSettings by remember(chatId) { mutableStateOf(false) }
+    var showGroupPermissions by remember(chatId) { mutableStateOf(false) }
+    var profileContact by remember(chatId) { mutableStateOf<NativeContact?>(null) }
 
     LaunchedEffect(chatId, reload) {
         loading = true
@@ -350,12 +358,28 @@ internal fun GroupInfoSheet(
                         }) { Text("Copy", fontSize = 12.sp) }
                     }
                 }
+                GroupStatusEntryRow(
+                    chatId = chatId,
+                    chatTitle = current.name,
+                    accountId = accountId,
+                    onReplyToStatus = onReplyToStatus,
+                    onOpenUpdatesGroups = onOpenUpdatesGroups,
+                    onRefreshChats = onChanged
+                )
+                if (isAdmin) {
+                    FlopramActionRow("Group settings", Icons.Filled.Settings, { showGroupSettings = true },
+                        supporting = "Who can send messages and edit this group")
+                    FlopramActionRow("Status posting rights", Icons.Filled.Campaign, { showGroupPermissions = true },
+                        supporting = "Who else may post group updates")
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Members", color = FlopramPalette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { showAddMembers = !showAddMembers }) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (showAddMembers) "Close" else "Add", fontSize = 12.sp)
+                    if (isAdmin) {
+                        TextButton(onClick = { showAddMembers = !showAddMembers }) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (showAddMembers) "Close" else "Add", fontSize = 12.sp)
+                        }
                     }
                 }
                 if (showAddMembers) {
@@ -405,6 +429,10 @@ internal fun GroupInfoSheet(
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                             .background(FlopramPalette.surface)
+                            .then(Modifier.clickable {
+                                profileContact = contacts.firstOrNull { it.id == member.id }
+                                    ?: NativeContact(id = member.id, username = member.username, avatar = member.avatar, online = false)
+                            })
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -488,6 +516,25 @@ internal fun GroupInfoSheet(
                 }
             }
         }
+    }
+    if (showGroupSettings) {
+        GroupSettingsSheet(chatId = chatId, accountId = accountId,
+            onDismiss = { showGroupSettings = false }, onChanged = onChanged)
+    }
+    if (showGroupPermissions) {
+        val memberList = details?.members.orEmpty()
+        GroupStatusPermissionsSheet(chatId = chatId, members = memberList, accountId = accountId,
+            onDismiss = { showGroupPermissions = false })
+    }
+    profileContact?.let { contact ->
+        UserProfileSheet(
+            contact = contact,
+            accountId = accountId,
+            account = account,
+            commonGroups = emptyList(),
+            onMessage = { profileContact = null },
+            onDismiss = { profileContact = null }
+        )
     }
     removeTarget?.let { member ->
         FlopramDialog(

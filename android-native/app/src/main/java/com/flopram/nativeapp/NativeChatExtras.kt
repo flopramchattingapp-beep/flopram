@@ -223,6 +223,80 @@ internal object ChatExtrasApi {
         val array = runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
         return parseMessages(array)
     }
+
+    /**
+     * 4.4.6 — global search: GET /api/messages/search (server/src/routes/
+     * messages.ts:16 on master). Same endpoint the web GlobalSearch uses.
+     * Returns a bare JSON array (max 50, newest first) of
+     * { id, text, type, sender{id,username,avatar}, chatId, chatName,
+     * chatAvatar, createdAt }. Plain text search (q only) is free; date /
+     * type / sender filters are Premium-gated server-side and answer 403
+     * { error: "Advanced search filters require Flopram Premium" } — that
+     * message is thrown through so the UI can offer a filter-free retry.
+     * q shorter than 2 chars with no filters returns [] on the server.
+     */
+    suspend fun searchGlobal(
+        context: Context,
+        query: String,
+        type: String? = null,
+        senderId: String? = null,
+        dateFrom: String? = null,
+        dateTo: String? = null
+    ): List<GlobalSearchResult> {
+        val params = buildList {
+            query.trim().takeIf { it.isNotEmpty() }?.let { add("q=" + Uri.encode(it)) }
+            type?.takeIf { it.isNotBlank() }?.let { add("type=" + Uri.encode(it)) }
+            senderId?.takeIf { it.isNotBlank() }?.let { add("senderId=" + Uri.encode(it)) }
+            dateFrom?.takeIf { it.isNotBlank() }?.let { add("dateFrom=" + Uri.encode(it)) }
+            dateTo?.takeIf { it.isNotBlank() }?.let { add("dateTo=" + Uri.encode(it)) }
+        }.joinToString("&")
+        val raw = execute(
+            requestBuilder(context, "messages/search" + if (params.isEmpty()) "" else "?$params").get().build()
+        )
+        val array = runCatching { JSONArray(raw) }.getOrElse {
+            // Defensive: accept an object wrapper ({ results | messages })
+            // if the server ever changes shape; today it returns a bare array.
+            val obj = runCatching { JSONObject(raw) }.getOrNull()
+            obj?.optJSONArray("results") ?: obj?.optJSONArray("messages") ?: JSONArray()
+        }
+        return parseGlobalSearchResults(array)
+    }
+}
+
+/** 4.4.6 — one GET /api/messages/search hit. chatName/chatAvatar come from the server (see searchGlobal). */
+internal data class GlobalSearchResult(
+    val id: String,
+    val text: String,
+    val type: String,
+    val senderName: String,
+    val senderId: String?,
+    val chatId: String,
+    val chatName: String,
+    val chatAvatar: String?,
+    val createdAt: String
+)
+
+internal fun parseGlobalSearchResults(array: JSONArray): List<GlobalSearchResult> = buildList {
+    for (i in 0 until array.length()) {
+        val item = array.optJSONObject(i) ?: continue
+        val id = item.optString("id")
+        val chatId = item.optString("chatId")
+        if (id.isBlank() || chatId.isBlank()) continue
+        val sender = item.optJSONObject("sender")
+        add(
+            GlobalSearchResult(
+                id = id,
+                text = item.optString("text"),
+                type = item.optString("type", "text").ifBlank { "text" },
+                senderName = sender?.optString("username").orEmpty().ifBlank { "Flopram user" },
+                senderId = sender?.optString("id")?.takeIf { it.isNotBlank() },
+                chatId = chatId,
+                chatName = item.optString("chatName").ifBlank { "Chat" },
+                chatAvatar = item.optString("chatAvatar").takeIf { it.isNotBlank() && it != "null" },
+                createdAt = item.optString("createdAt")
+            )
+        )
+    }
 }
 
 private val wallpaperPresets = listOf(
@@ -245,42 +319,130 @@ internal fun wallpaperName(value: String?): String = when {
 }
 
 @Composable
-internal fun WallpaperBackdrop(wallpaper: String?) {
+internal fun WallpaperBackdrop(wallpaper: String?, isLight: Boolean = false) {
     val value = wallpaper?.takeIf { it.isNotBlank() && it != "none" && it != "null" } ?: return
-    when {
-        value == "flopram:grid" -> Canvas(Modifier.fillMaxSize()) {
-            val step = 22.dp.toPx()
-            val dot = 1.dp.toPx()
-            val color = Color(0x247DB4FF)
-            var x = 0f
-            while (x <= size.width) {
-                var y = 0f
-                while (y <= size.height) {
-                    drawCircle(color, dot, Offset(x, y))
-                    y += step
+    // 4.4.6 Phase 4 — light counterparts of the five web presets (same hue
+    // family, light base, low-alpha glows). Custom images fall through to
+    // the dark branch's AsyncImage (0.22 alpha), which reads fine on light.
+    if (isLight) {
+        when (value) {
+            "flopram:grid" -> Box(Modifier.fillMaxSize().background(Color(0xFFF2F5FA))) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val step = 22.dp.toPx()
+                    val dot = 1.dp.toPx()
+                    val color = Color(0x1A2F7BFF)
+                    var x = 0f
+                    while (x <= size.width) {
+                        var y = 0f
+                        while (y <= size.height) {
+                            drawCircle(color, dot, Offset(x, y))
+                            y += step
+                        }
+                        x += step
+                    }
                 }
-                x += step
+            }
+            "flopram:abyss" -> Canvas(Modifier.fillMaxSize()) {
+                drawRect(Color(0xFFEAF1FF))
+                val center = Offset(size.width * 0.5f, size.height * 0.2f)
+                drawCircle(Brush.radialGradient(listOf(Color(0x1A2F7BFF), Color.Transparent), center = center, radius = size.width * 0.9f), radius = size.width * 0.9f, center = center)
+            }
+            "flopram:aurora" -> Canvas(Modifier.fillMaxSize()) {
+                drawRect(Color(0xFFE8FBFF))
+                val top = Offset(size.width * 0.8f, 0f)
+                drawCircle(Brush.radialGradient(listOf(Color(0x1A22D3EE), Color.Transparent), center = top, radius = size.width * 0.8f), radius = size.width * 0.8f, center = top)
+                val bottom = Offset(size.width * 0.15f, size.height)
+                drawCircle(Brush.radialGradient(listOf(Color(0x142F7BFF), Color.Transparent), center = bottom, radius = size.width * 0.7f), radius = size.width * 0.7f, center = bottom)
+            }
+            "flopram:nebula" -> Canvas(Modifier.fillMaxSize()) {
+                drawRect(Color(0xFFF1EBFF))
+                val top = Offset(size.width * 0.2f, size.height * 0.15f)
+                drawCircle(Brush.radialGradient(listOf(Color(0x147C3AED), Color.Transparent), center = top, radius = size.width * 0.7f), radius = size.width * 0.7f, center = top)
+                val bottom = Offset(size.width * 0.85f, size.height * 0.85f)
+                drawCircle(Brush.radialGradient(listOf(Color(0x122F7BFF), Color.Transparent), center = bottom, radius = size.width * 0.6f), radius = size.width * 0.6f, center = bottom)
+            }
+            "flopram:tide" -> Canvas(Modifier.fillMaxSize()) {
+                drawRect(
+                    Brush.verticalGradient(
+                        0.0f to Color(0xFFE2F2F7),
+                        0.45f to Color(0xFFEAF2F8),
+                        1.0f to Color(0xFFF2F5FA),
+                        startY = 0f,
+                        endY = size.height
+                    )
+                )
+            }
+            else -> { /* custom image: fall through to the AsyncImage branch below */ }
+        }
+        if (value.startsWith("flopram:")) return
+    }
+    when {
+        value == "flopram:grid" -> Box(Modifier.fillMaxSize().background(Color(0xFF04060D))) {
+            Canvas(Modifier.fillMaxSize()) {
+                val step = 22.dp.toPx()
+                val dot = 1.dp.toPx()
+                val color = Color(0x247DB4FF)
+                var x = 0f
+                while (x <= size.width) {
+                    var y = 0f
+                    while (y <= size.height) {
+                        drawCircle(color, dot, Offset(x, y))
+                        y += step
+                    }
+                    x += step
+                }
             }
         }
-        value.startsWith("flopram:") -> Box(
-            Modifier.fillMaxSize().background(
-                when (value) {
-                    "flopram:abyss" -> Brush.verticalGradient(
-                        listOf(Color(0xFF0A1633), Color(0xFF050A16), Color(0xFF020409))
-                    )
-                    "flopram:aurora" -> Brush.linearGradient(
-                        listOf(Color(0xFF06222B), Color(0xFF071736), Color(0xFF020409))
-                    )
-                    "flopram:nebula" -> Brush.verticalGradient(
-                        listOf(Color(0xFF160D2E), Color(0xFF091127), Color(0xFF020409))
-                    )
-                    "flopram:tide" -> Brush.verticalGradient(
-                        listOf(Color(0xFF04202B), Color(0xFF031420), Color(0xFF020409))
-                    )
-                    else -> Brush.verticalGradient(listOf(Color(0xFF070C18), Color(0xFF020409)))
+        // 4.4.6 Phase 3 — exact web CSS values (redesign-backend-web-audit.md
+        // §6.1, WallpaperPicker.tsx): a 180deg linear base plus the radial
+        // glows the old approximation dropped. Bubbles stay opaque on top,
+        // so readability is unchanged. No image files exist for these.
+        value.startsWith("flopram:") -> Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            when (value) {
+                "flopram:abyss" -> {
+                    // linear-gradient(180deg, #060a14, #020409) +
+                    // radial-gradient(90% 60% at 50% 20%, rgba(47,123,255,0.16), transparent 65%)
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFF060A14), Color(0xFF020409)), startY = 0f, endY = h))
+                    val center = Offset(w * 0.5f, h * 0.2f)
+                    drawCircle(Brush.radialGradient(listOf(Color(0x292F7BFF), Color.Transparent), center = center, radius = w * 0.9f), radius = w * 0.9f, center = center)
                 }
-            )
-        )
+                "flopram:aurora" -> {
+                    // linear-gradient(180deg, #05080f, #020409) +
+                    // radial rgba(34,211,238,0.16) at 80% 0% +
+                    // radial rgba(47,123,255,0.12) at 15% 100%
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFF05080F), Color(0xFF020409)), startY = 0f, endY = h))
+                    val top = Offset(w * 0.8f, 0f)
+                    drawCircle(Brush.radialGradient(listOf(Color(0x2922D3EE), Color.Transparent), center = top, radius = w * 0.8f), radius = w * 0.8f, center = top)
+                    val bottom = Offset(w * 0.15f, h)
+                    drawCircle(Brush.radialGradient(listOf(Color(0x1F2F7BFF), Color.Transparent), center = bottom, radius = w * 0.7f), radius = w * 0.7f, center = bottom)
+                }
+                "flopram:nebula" -> {
+                    // linear-gradient(180deg, #070612, #020409) +
+                    // radial rgba(124,58,237,0.14) at 20% 15% +
+                    // radial rgba(47,123,255,0.10) at 85% 85%
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFF070612), Color(0xFF020409)), startY = 0f, endY = h))
+                    val top = Offset(w * 0.2f, h * 0.15f)
+                    drawCircle(Brush.radialGradient(listOf(Color(0x247C3AED), Color.Transparent), center = top, radius = w * 0.7f), radius = w * 0.7f, center = top)
+                    val bottom = Offset(w * 0.85f, h * 0.85f)
+                    drawCircle(Brush.radialGradient(listOf(Color(0x1A2F7BFF), Color.Transparent), center = bottom, radius = w * 0.6f), radius = w * 0.6f, center = bottom)
+                }
+                "flopram:tide" -> {
+                    // linear-gradient(180deg, #04202b 0%, #031420 45%, #020409 100%)
+                    drawRect(
+                        Brush.verticalGradient(
+                            0.0f to Color(0xFF04202B),
+                            0.45f to Color(0xFF031420),
+                            1.0f to Color(0xFF020409),
+                            startY = 0f,
+                            endY = h
+                        )
+                    )
+                }
+                else -> drawRect(Brush.verticalGradient(listOf(Color(0xFF070C18), Color(0xFF020409)), startY = 0f, endY = h))
+            }
+        }
         else -> AsyncImage(
             model = absoluteMediaUrl(value),
             contentDescription = null,
