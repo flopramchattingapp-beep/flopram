@@ -5,7 +5,7 @@ import dotenv from "dotenv";
 import { uploadDir } from "./middleware/upload";
 import { isAllowedOrigin } from "./lib/allowedOrigin";
 import { PrismaClient } from "@prisma/client";
-import { setupSocket } from "./sockets";
+import { setupSocket, deliverMessageNotification } from "./sockets";
 import authRoutes from "./routes/auth";
 import deviceRoutes from "./routes/devices";
 import chatRoutes from "./routes/chats";
@@ -198,22 +198,72 @@ async function processScheduledMessages() {
     const now = new Date();
     const due = await prisma.scheduledMessage.findMany({
       where: { sent: false, scheduleAt: { lte: now } },
+      orderBy: { scheduleAt: "asc" },
+      take: 100,
     });
-    for (const msg of due) {
+
+    for (const scheduled of due) {
       try {
-        await prisma.message.create({
-          data: { chatId: msg.chatId, senderId: msg.userId, text: msg.text, type: msg.type, fileUrl: msg.fileUrl, fileName: msg.fileName, fileSize: msg.fileSize },
+        // Claim and create in one database transaction. If multiple server
+        // instances run the poller, only one can change sent=false to true.
+        const delivered = await prisma.$transaction(async (tx) => {
+          const claim = await tx.scheduledMessage.updateMany({
+            where: { id: scheduled.id, sent: false },
+            data: { sent: true },
+          });
+          if (claim.count !== 1) return null;
+
+          const senderStillInChat = await tx.chatMember.findFirst({
+            where: { chatId: scheduled.chatId, userId: scheduled.userId },
+            select: { id: true },
+          });
+          if (!senderStillInChat) return null;
+
+          const message = await tx.message.create({
+            data: {
+              chatId: scheduled.chatId,
+              senderId: scheduled.userId,
+              text: scheduled.text,
+              type: scheduled.type,
+              fileUrl: scheduled.fileUrl,
+              fileName: scheduled.fileName,
+              fileSize: scheduled.fileSize,
+            },
+            include: {
+              sender: { select: { id: true, username: true, avatar: true } },
+              chat: { select: { id: true, name: true, isGroup: true } },
+            },
+          });
+          return message;
         });
-        await prisma.scheduledMessage.update({ where: { id: msg.id }, data: { sent: true } });
+
+        if (!delivered) continue;
+
+        // Notify every other current chat member through the same socket/FCM
+        // delivery path used by ordinary messages. The sender's phone is not
+        // involved in this server-side send.
+        const recipients = await prisma.chatMember.findMany({
+          where: { chatId: scheduled.chatId, userId: { not: scheduled.userId } },
+          select: { userId: true, isMuted: true },
+        });
+        await Promise.allSettled(recipients.map((recipient) =>
+          deliverMessageNotification({
+            recipientId: recipient.userId,
+            message: delivered,
+            chatId: delivered.chatId,
+            chatName: delivered.chat.name || undefined,
+            isGroup: delivered.chat.isGroup,
+            isMuted: recipient.isMuted,
+          })
+        ));
       } catch (e) {
-        console.error("Failed to send scheduled message:", e);
+        console.error("Failed to deliver scheduled message:", e);
       }
     }
   } catch (err) {
     console.error("Scheduled messages processing failed:", err);
   }
 }
-
 setInterval(processScheduledMessages, 60 * 1000);
 processScheduledMessages();
 
