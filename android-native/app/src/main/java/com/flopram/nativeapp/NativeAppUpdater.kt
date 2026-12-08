@@ -267,10 +267,16 @@ internal fun NativeUpdateCard() {
                             downloadProgress = 0f
                             message = "Downloading Flopram ${available.version}…"
                             val file = File(context.cacheDir, "updates/Flopram-${available.version}.apk")
-                            downloadNativeUpdate(available, file) { downloaded, total ->
-                                downloadBytes = downloaded
-                                downloadTotal = total
-                                if (total > 0L) downloadProgress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                            if (!file.isFile || file.length() == 0L) {
+                                downloadNativeUpdate(available, file) { downloaded, total ->
+                                    downloadBytes = downloaded
+                                    downloadTotal = total
+                                    if (total > 0L) downloadProgress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                                }
+                            } else {
+                                downloadBytes = file.length()
+                                downloadTotal = file.length()
+                                downloadProgress = 1f
                             }
                             message = "Download complete. Verifying the update…"
                             verifyDownloadedUpdate(context, available, file)
