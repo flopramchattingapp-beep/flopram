@@ -127,5 +127,70 @@ router.post("/end", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
+router.get("/turn", authenticate, async (req: AuthRequest, res) => {
+  // 4.4.6 — managed TURN (redesign-backend-web-audit §1.1/§4, plan §5).
+  // The native client already fetches this route (FlopramCallManager
+  // refreshManagedTurnServers / parseTurnServers) and the web client falls
+  // back to public openrelay TURN while it 404s. Credentials are minted
+  // server-side from Cloudflare Realtime TURN and are short-lived (1h);
+  // nothing TURN-related is hard-coded here.
+  //
+  // Required Render env (both must be set; neither is in render.yaml yet —
+  // the deploy owner adds them in the Render dashboard):
+  //   CLOUDFLARE_TURN_KEY_ID     — Cloudflare Realtime TURN key id
+  //   CLOUDFLARE_TURN_API_TOKEN  — Cloudflare API token with Realtime:Edit
+  // Without them the route returns 503 { error: "TURN not configured" }
+  // and clients keep their public-relay fallback; it never 404s.
+  try {
+    const keyId = process.env.CLOUDFLARE_TURN_KEY_ID;
+    const apiToken = process.env.CLOUDFLARE_TURN_API_TOKEN;
+    if (!keyId || !apiToken) {
+      return res.status(503).json({ error: "TURN not configured" });
+    }
+    const ttlSeconds = 3600;
+    const response = await fetch(
+      `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/generate`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ ttl: ttlSeconds }),
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+    if (!response.ok) {
+      console.error("Cloudflare TURN credential request failed:", response.status);
+      return res.status(502).json({ error: "TURN provider unavailable" });
+    }
+    const data: any = await response.json();
+    // Cloudflare wraps the servers in result.iceServers; accept a
+    // top-level iceServers object/array too so a provider-side shape
+    // change degrades to a clear error instead of a broken reply.
+    const raw = data?.result?.iceServers ?? data?.iceServers;
+    const entries = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    const iceServers = entries
+      .map((entry: any) => ({
+        urls: Array.isArray(entry?.urls) ? entry.urls.filter((u: any) => typeof u === "string") : typeof entry?.urls === "string" ? [entry.urls] : [],
+        username: typeof entry?.username === "string" ? entry.username : "",
+        credential: typeof entry?.credential === "string" ? entry.credential : "",
+      }))
+      .filter((s: any) => s.urls.length > 0 && s.username && s.credential);
+    if (iceServers.length === 0) {
+      console.error("Cloudflare TURN response had no usable iceServers");
+      return res.status(502).json({ error: "TURN provider returned no credentials" });
+    }
+    return res.json({
+      iceServers,
+      ttl: ttlSeconds,
+      expiresAt: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
+    });
+  } catch (err) {
+    console.error("Failed to mint TURN credentials:", err);
+    return res.status(502).json({ error: "TURN provider unavailable" });
+  }
+});
+
 export default router;
 

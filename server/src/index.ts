@@ -5,7 +5,7 @@ import dotenv from "dotenv";
 import { uploadDir } from "./middleware/upload";
 import { isAllowedOrigin } from "./lib/allowedOrigin";
 import { PrismaClient } from "@prisma/client";
-import { setupSocket } from "./sockets";
+import { setupSocket, deliverMessageNotification, emitToUser, isUserOnline } from "./sockets";
 import authRoutes from "./routes/auth";
 import deviceRoutes from "./routes/devices";
 import chatRoutes from "./routes/chats";
@@ -39,6 +39,9 @@ import integrityRoutes from "./routes/integrity";
 import localeRoutes from "./routes/locale";
 import insightsRoutes from "./routes/insights";
 import gamificationRoutes from "./routes/gamification";
+import linkPreviewRoutes from "./routes/linkPreview";
+import gifRoutes from "./routes/gif";
+import reportRoutes from "./routes/reports";
 import { apiLimiter } from "./middleware/rateLimit";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { authenticate, AuthRequest } from "./middleware/auth";
@@ -121,6 +124,9 @@ app.use("/api/integrity", integrityRoutes);
 app.use("/api/locale", localeRoutes);
 app.use("/api/insights", insightsRoutes);
 app.use("/api/gamification", gamificationRoutes);
+app.use("/api/link-preview", linkPreviewRoutes);
+app.use("/api/gif", gifRoutes);
+app.use("/api/reports", reportRoutes);
 
 app.get("/api/health", (_req, res) => {
   res.set("Cache-Control", "no-store");
@@ -194,20 +200,179 @@ async function cleanupDisappearingMessages() {
 setInterval(cleanupDisappearingMessages, 60 * 60 * 1000);
 cleanupDisappearingMessages();
 
+// 4.4.6 — scheduled-message worker, rewritten (audit §5). The old worker
+// was non-transactional: a crash between message.create and
+// scheduledMessage.update(sent:true) re-created the message on the next
+// tick, delivery was silent (no socket emit, no notification, no
+// deliveredTo), and orphaned rows (chat deleted — ScheduledMessage has no
+// Chat FK) retried every minute forever.
+//
+// Now: (1) each due row is claimed atomically with a 5-minute lease
+// (claimedAt) via updateMany — only the worker whose claim matches one
+// row delivers it, so two Render instances can no longer double-send;
+// a stale lease is reclaimed after 5 minutes. (2) The message row, the
+// chat touch and sent:true commit in ONE transaction, so a crash can
+// never leave a delivered message marked unsent. (3) Delivery reuses the
+// REST-send path (messages.ts POST /): deliveredTo for recipients online
+// now, receive-message fan-out, message-delivered acks to the sender,
+// and deliverMessageNotification per recipient. (4) Orphans and
+// non-members are permanent failures: marked failed with lastError.
+// Transient failures release the lease and retry next tick, up to 5
+// attempts, then are marked failed too.
+const SCHEDULED_MAX_ATTEMPTS = 5;
+const SCHEDULED_CLAIM_LEASE_MS = 5 * 60 * 1000;
+
+async function deliverScheduledMessage(msg: any) {
+  const chat = await prisma.chat.findUnique({
+    where: { id: msg.chatId },
+    select: {
+      id: true,
+      name: true,
+      isGroup: true,
+      members: { select: { userId: true, isMuted: true } },
+    },
+  });
+  if (!chat) return { ok: false, permanent: true, error: "chat no longer exists" };
+  if (!chat.members.some((m) => m.userId === msg.userId)) {
+    return { ok: false, permanent: true, error: "sender is no longer a member of the chat" };
+  }
+  const otherMembers = chat.members.filter((m) => m.userId !== msg.userId);
+
+  const mentionUsernames: string[] = [];
+  if (msg.text) {
+    const mentionRegex = /@(\w+)/g;
+    let m;
+    while ((m = mentionRegex.exec(msg.text)) !== null) mentionUsernames.push(m[1]);
+  }
+  let mentionedUserIds: string[] = [];
+  if (mentionUsernames.length > 0) {
+    const mentionedUsers = await prisma.user.findMany({
+      where: { username: { in: mentionUsernames } },
+      select: { id: true },
+    });
+    mentionedUserIds = mentionedUsers.map((u) => u.id);
+  }
+
+  const onlineRecipientIds = otherMembers
+    .filter((recipient) => isUserOnline(recipient.userId))
+    .map((recipient) => recipient.userId);
+
+  // Atomic core: message + chat touch + sent:true commit together, so a
+  // crash can never produce a delivered-but-unsent row (the double-send).
+  // Socket emits and notifications happen after commit; losing those to
+  // a crash is safe — the recipient still sees the message on next fetch
+  // and a re-emit would fold by id on the client.
+  const message = await prisma.$transaction(async (tx) => {
+    const created = await tx.message.create({
+      data: {
+        chatId: msg.chatId,
+        senderId: msg.userId,
+        text: msg.text,
+        type: msg.type,
+        fileUrl: msg.fileUrl,
+        fileName: msg.fileName,
+        fileSize: msg.fileSize,
+        mentions: mentionedUserIds.length > 0 ? JSON.stringify(mentionedUserIds) : null,
+        deliveredTo: onlineRecipientIds.length > 0 ? JSON.stringify(onlineRecipientIds) : "[]",
+      },
+      include: {
+        sender: { select: { id: true, username: true, avatar: true, isVerified: true } },
+        replyTo: {
+          select: { id: true, text: true, sender: { select: { id: true, username: true } } },
+        },
+      },
+    });
+    await tx.chat.update({ where: { id: msg.chatId }, data: { updatedAt: new Date() } });
+    await tx.scheduledMessage.update({
+      where: { id: msg.id },
+      data: { sent: true, claimedAt: null },
+    });
+    return created;
+  });
+
+  emitToUser(msg.userId, "receive-message", message);
+  for (const recipient of otherMembers) {
+    emitToUser(recipient.userId, "receive-message", message);
+    if (isUserOnline(recipient.userId)) {
+      emitToUser(msg.userId, "message-delivered", {
+        chatId: msg.chatId,
+        messageId: message.id,
+        recipientId: recipient.userId,
+      });
+    }
+  }
+  const isUrgent = /\b(urgent|emergency|asap|sos)\b/i.test(msg.text || "");
+  await Promise.all(
+    otherMembers.map((recipient) =>
+      deliverMessageNotification({
+        recipientId: recipient.userId,
+        message,
+        chatId: msg.chatId,
+        chatName: chat.name || "Chat",
+        isGroup: chat.isGroup,
+        isMuted: recipient.isMuted,
+        isMentioned: mentionedUserIds.includes(recipient.userId),
+        isUrgent,
+      }).catch(() => {})
+    )
+  );
+  return { ok: true };
+}
+
 async function processScheduledMessages() {
   try {
     const now = new Date();
+    const leaseCutoff = new Date(now.getTime() - SCHEDULED_CLAIM_LEASE_MS);
     const due = await prisma.scheduledMessage.findMany({
-      where: { sent: false, scheduleAt: { lte: now } },
+      where: {
+        sent: false,
+        failed: false,
+        scheduleAt: { lte: now },
+        OR: [{ claimedAt: null }, { claimedAt: { lt: leaseCutoff } }],
+      },
+      orderBy: { scheduleAt: "asc" },
+      take: 50,
     });
     for (const msg of due) {
+      // Atomic claim: exactly one worker (or tick) wins the row.
+      const claimed = await prisma.scheduledMessage.updateMany({
+        where: {
+          id: msg.id,
+          sent: false,
+          failed: false,
+          OR: [{ claimedAt: null }, { claimedAt: { lt: leaseCutoff } }],
+        },
+        data: { claimedAt: now, attempts: { increment: 1 } },
+      });
+      if (claimed.count !== 1) continue;
+      const fresh = await prisma.scheduledMessage.findUnique({ where: { id: msg.id } });
+      if (!fresh) continue;
       try {
-        await prisma.message.create({
-          data: { chatId: msg.chatId, senderId: msg.userId, text: msg.text, type: msg.type, fileUrl: msg.fileUrl, fileName: msg.fileName, fileSize: msg.fileSize },
-        });
-        await prisma.scheduledMessage.update({ where: { id: msg.id }, data: { sent: true } });
-      } catch (e) {
+        const result: any = await deliverScheduledMessage(fresh);
+        if (result.ok) continue; // sent:true was set inside the transaction
+        if (result.permanent || fresh.attempts >= SCHEDULED_MAX_ATTEMPTS) {
+          await prisma.scheduledMessage.update({
+            where: { id: msg.id },
+            data: { failed: true, claimedAt: null, lastError: result.error || "max delivery attempts reached" },
+          });
+        } else {
+          // Transient failure: release the lease, retry next tick.
+          await prisma.scheduledMessage.update({
+            where: { id: msg.id },
+            data: { claimedAt: null, lastError: result.error || "delivery failed" },
+          });
+        }
+      } catch (e: any) {
         console.error("Failed to send scheduled message:", e);
+        const failed = fresh.attempts >= SCHEDULED_MAX_ATTEMPTS;
+        await prisma.scheduledMessage
+          .update({
+            where: { id: msg.id },
+            data: failed
+              ? { failed: true, claimedAt: null, lastError: String(e?.message || e) }
+              : { claimedAt: null, lastError: String(e?.message || e) },
+          })
+          .catch(() => {});
       }
     }
   } catch (err) {

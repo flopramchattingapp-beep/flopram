@@ -12,6 +12,20 @@ const MAX_GROUP_MEMBERS = 1024;
 router.get("/", authenticate, async (req: AuthRequest, res) => {
   try {
     const userId = req.userId!;
+    // 4.4.6 — server-side search (?q=). The list previously had no search
+    // at all: discoverable was capped at 50 ordered by createdAt, so the
+    // native client could only filter what it had already fetched. With q,
+    // both lists are searched by name/description (case-insensitive) across
+    // the whole table; without q the response is byte-identical to before.
+    const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    const searchWhere = q
+      ? {
+          OR: [
+            { name: { contains: q, mode: "insensitive" as const } },
+            { description: { contains: q, mode: "insensitive" as const } },
+          ],
+        }
+      : {};
     const memberships = await prisma.communityMember.findMany({
       where: { userId },
       include: {
@@ -31,7 +45,7 @@ router.get("/", authenticate, async (req: AuthRequest, res) => {
     const joinedIds = joined.map((c) => c.id);
 
     const discoverable = await prisma.community.findMany({
-      where: { id: { notIn: joinedIds } },
+      where: { id: { notIn: joinedIds }, ...searchWhere },
       include: {
         _count: { select: { members: true, groups: true } },
         announcementChat: {
@@ -44,7 +58,15 @@ router.get("/", authenticate, async (req: AuthRequest, res) => {
       take: 50,
     });
 
-    res.json({ joined, discoverable });
+    const filteredJoined = q
+      ? joined.filter(
+          (c: any) =>
+            c.name?.toLowerCase().includes(q.toLowerCase()) ||
+            c.description?.toLowerCase().includes(q.toLowerCase())
+        )
+      : joined;
+
+    res.json({ joined: filteredJoined, discoverable });
   } catch (err) {
     console.error("Failed to fetch communities:", err);
     res.status(500).json({ error: "Failed to fetch communities" });

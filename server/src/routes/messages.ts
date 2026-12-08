@@ -703,8 +703,7 @@ router.get("/polls/:chatId", authenticate, async (req: AuthRequest, res: Respons
   }
 });
 
-router.put("/read/:chatId", authenticate, async (req: AuthRequest, res: Response) => {
-  try {
+router.put("/read/:chatId", authenticate, async (req: AuthRequest, res: Response) => {  try {
     const chatId = req.params.chatId;
     const member = await prisma.chatMember.findFirst({
       where: { chatId, userId: req.userId },
@@ -744,6 +743,53 @@ router.put("/read/:chatId", authenticate, async (req: AuthRequest, res: Response
   }
 });
 
+// 4.4.6 — delivered counterpart of PUT /read/:chatId (audit §3.3).
+// deliveredTo was send-time-online only and never backfilled, so a
+// recipient who was offline at send time jumped from 1 tick straight to
+// blue ticks on read. A client opening a chat calls this (or emits the
+// socket "messages:delivered" event) to backfill delivery for messages
+// sent while they were offline. Read receipts are untouched here.
+router.put("/delivered/:chatId", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const chatId = req.params.chatId;
+    const member = await prisma.chatMember.findFirst({
+      where: { chatId, userId: req.userId },
+    });
+    if (!member) return res.status(403).json({ error: "Not a member" });
+
+    const messages = await prisma.message.findMany({
+      where: {
+        chatId,
+        senderId: { not: req.userId },
+        deletedForEveryone: false,
+      },
+      select: { id: true, senderId: true, deliveredTo: true },
+    });
+
+    const updatedIds: string[] = [];
+    for (const msg of messages) {
+      const deliveredTo = msg.deliveredTo ? JSON.parse(msg.deliveredTo) : [];
+      if (!deliveredTo.includes(req.userId)) {
+        deliveredTo.push(req.userId);
+        await prisma.message.update({
+          where: { id: msg.id },
+          data: { deliveredTo: JSON.stringify(deliveredTo) },
+        });
+        updatedIds.push(msg.id);
+        emitToUser(msg.senderId, "message-delivered", {
+          chatId,
+          messageId: msg.id,
+          recipientId: req.userId,
+        });
+      }
+    }
+
+    return res.json({ success: true, updatedIds });
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
 // Mark a view-once message as viewed
 router.put("/:id/view-once", authenticate, async (req: AuthRequest, res: Response) => {
   try {
@@ -770,6 +816,24 @@ router.put("/:id/view-once", authenticate, async (req: AuthRequest, res: Respons
 });
 
 // Scheduled messages
+// 4.4.6 — 14-day max horizon + past-date rejection (audit §5). A schedule
+// more than 14 days out or already in the past is a 400, on both this
+// router and launch.ts. Past dates used to fire on the next worker tick;
+// far-future dates could sit unnoticed for years.
+const MAX_SCHEDULE_HORIZON_MS = 14 * 24 * 60 * 60 * 1000;
+// Returns { at, error: null } on success, { at: null, error } on failure.
+// (Single object type, not a discriminated union: the server tsconfig
+// runs with strict:false, where union narrowing on `ok` does not apply.)
+function validateScheduleAt(value: string): { at: Date | null; error: string | null } {
+  const at = new Date(value);
+  if (Number.isNaN(at.getTime())) return { at: null, error: "scheduleAt must be a valid date" };
+  if (at.getTime() <= Date.now()) return { at: null, error: "scheduleAt must be in the future" };
+  if (at.getTime() - Date.now() > MAX_SCHEDULE_HORIZON_MS) {
+    return { at: null, error: "scheduleAt must be within 14 days" };
+  }
+  return { at, error: null };
+}
+
 const scheduledMessageSchema = z.object({
   chatId: z.string().uuid(),
   text: z.string().optional(),
@@ -778,6 +842,11 @@ const scheduledMessageSchema = z.object({
   fileName: z.string().optional(),
   fileSize: z.number().optional(),
   scheduleAt: z.string().datetime(),
+}).superRefine((d, ctx) => {
+  const check = validateScheduleAt(d.scheduleAt);
+  if (check.error) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["scheduleAt"], message: check.error });
+  }
 });
 
 router.post("/schedule", authenticate, async (req: AuthRequest, res: Response) => {
@@ -831,6 +900,38 @@ router.delete("/schedule/:id", authenticate, async (req: AuthRequest, res: Respo
     if (!scheduled || scheduled.userId !== req.userId) return res.status(404).json({ error: "Not found" });
     await prisma.scheduledMessage.delete({ where: { id: req.params.id } });
     return res.json({ ok: true });
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+// 4.4.6 — edit a pending scheduled message (new; previously edit meant
+// delete + recreate with a new id). Owner only, unsent and unfailed only;
+// the new time gets the same future / 14-day validation as create.
+router.put("/schedule/:id", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const scheduled = await prisma.scheduledMessage.findUnique({ where: { id: req.params.id } });
+    if (!scheduled || scheduled.userId !== req.userId) return res.status(404).json({ error: "Not found" });
+    if (scheduled.sent) return res.status(400).json({ error: "Message already sent" });
+    if (scheduled.failed) return res.status(400).json({ error: "Message failed to send and cannot be edited" });
+
+    const { text, type, fileUrl, fileName, fileSize, scheduleAt } = req.body || {};
+    const data: any = {};
+    if (text !== undefined) data.text = text;
+    if (type !== undefined) data.type = type;
+    if (fileUrl !== undefined) data.fileUrl = fileUrl;
+    if (fileName !== undefined) data.fileName = fileName;
+    if (fileSize !== undefined) data.fileSize = fileSize;
+    if (scheduleAt !== undefined) {
+      const check = validateScheduleAt(scheduleAt);
+      if (check.error) return res.status(400).json({ error: check.error });
+      data.scheduleAt = check.at;
+    }
+    const updated = await prisma.scheduledMessage.update({
+      where: { id: req.params.id },
+      data,
+    });
+    return res.json(updated);
   } catch {
     return res.status(500).json({ error: "Server error" });
   }

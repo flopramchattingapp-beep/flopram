@@ -22,7 +22,35 @@ export async function buildQuotedStatusSnapshot(
       user: { select: { username: true } },
     },
   });
-  if (!status) return null;
+  if (!status) {
+    // 4.4.6 — Phase 4: replies to a GROUP status used to snapshot
+    // nothing (this only looked in the 1-1 Status table), so the
+    // reply arrived as a plain message with no quote at all. Fall
+    // back to GroupStatus. GroupStatus has no backgroundColor column,
+    // so the snapshot uses the default; groupChatId is included so a
+    // client can open the group the status was posted in.
+    const groupStatus: any = await (prisma as any).groupStatus.findUnique({
+      where: { id: statusId },
+      select: {
+        id: true,
+        text: true,
+        mediaUrl: true,
+        mediaType: true,
+        chatId: true,
+        user: { select: { username: true } },
+      },
+    });
+    if (!groupStatus) return null;
+    return {
+      id: groupStatus.id,
+      text: typeof groupStatus.text === "string" ? groupStatus.text.slice(0, 200) : null,
+      mediaUrl: groupStatus.mediaUrl || null,
+      mediaType: groupStatus.mediaType || null,
+      backgroundColor: "#16a34a",
+      username: groupStatus.user?.username || "someone",
+      groupChatId: groupStatus.chatId,
+    };
+  }
   return {
     id: status.id,
     text: typeof status.text === "string" ? status.text.slice(0, 200) : null,

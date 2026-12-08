@@ -134,8 +134,22 @@ router.post("/scheduled", authenticate, async (req: AuthRequest, res: Response) 
   try {
     const { chatId, text, scheduleAt } = req.body;
     if (!chatId || !scheduleAt) return res.status(400).json({ error: "chatId and scheduleAt required" });
+    // 4.4.6 — same validation as POST /api/messages/schedule: future
+    // date, within 14 days. Previously any date was accepted (past dates
+    // fired on the next worker tick) and the caller was never checked to
+    // be a member of the chat they were scheduling into.
+    const at = new Date(scheduleAt);
+    if (Number.isNaN(at.getTime())) return res.status(400).json({ error: "scheduleAt must be a valid date" });
+    if (at.getTime() <= Date.now()) return res.status(400).json({ error: "scheduleAt must be in the future" });
+    if (at.getTime() - Date.now() > 14 * 24 * 60 * 60 * 1000) {
+      return res.status(400).json({ error: "scheduleAt must be within 14 days" });
+    }
+    const member = await prisma.chatMember.findFirst({
+      where: { chatId, userId: req.userId },
+    });
+    if (!member) return res.status(403).json({ error: "Not a member" });
     const msg = await prisma.scheduledMessage.create({
-      data: { userId: req.userId!, chatId, text, scheduleAt: new Date(scheduleAt) },
+      data: { userId: req.userId!, chatId, text, scheduleAt: at },
     });
     return res.json(msg);
   } catch (err: any) {

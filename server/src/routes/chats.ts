@@ -289,6 +289,17 @@ router.post("/:id/members", authenticate, async (req: AuthRequest, res: Response
     });
     if (!chat) return res.status(404).json({ error: "Group not found" });
 
+    // 4.4.6 — adding members is admin-only. The web client already gates
+    // its "+ Add" button on the caller's admin role (GroupInfoPanel.tsx:461)
+    // and every other group write (role change, invite codes, settings,
+    // delete) enforces admin server-side; this route was the one exception
+    // — any member could add anyone. The native GroupInfoSheet also gates
+    // its Add toggle on the server-provided role (see the Phase 4 log).
+    const requesterMember = await prisma.chatMember.findFirst({
+      where: { chatId, userId: req.userId, role: "admin" },
+    });
+    if (!requesterMember) return res.status(403).json({ error: "Only admins can add members" });
+
     const existingMembers = await prisma.chatMember.findMany({
       where: { chatId },
       select: { userId: true },
@@ -558,6 +569,50 @@ router.put("/:id/wallpaper", authenticate, async (req: AuthRequest, res: Respons
 
     await prisma.chat.update({ where: { id: req.params.id }, data: { wallpaper: wallpaper || null } });
     return res.json({ ok: true });
+  } catch {
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+// 4.4.6 — per-chat disappearing-message timer (Phase 3). The group route
+// above only lets a group ADMIN set disappearingMessagesDuration, so 1:1
+// chats had no way to set it at all. Any member may set it in a 1:1 chat;
+// groups still require admin. Allowed values are Off (0/null) and the
+// durations the native/web pickers offer, in seconds.
+// Enforcement already exists server-side: cleanupDisappearingMessages in
+// index.ts deletes messages older than the chat's timer (hourly + on boot).
+// Note its known quirk, kept deliberately: the cutoff applies to every
+// message older than the duration, including ones sent before the timer
+// was switched on — WhatsApp-style "only messages sent after enabling"
+// would need a per-message expiresAt column.
+router.put("/:id/disappearing", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const { durationSeconds } = req.body;
+    const duration =
+      durationSeconds === null || durationSeconds === undefined
+        ? null
+        : Number(durationSeconds);
+    const allowed = [0, 60, 300, 900, 3600, 86400];
+    if (duration !== null && (!Number.isInteger(duration) || !allowed.includes(duration))) {
+      return res.status(400).json({ error: "durationSeconds must be one of 0, 60, 300, 900, 3600, 86400, or null" });
+    }
+    const chat = await prisma.chat.findFirst({
+      where: { id: req.params.id, members: { some: { userId: req.userId } } },
+      select: { id: true, isGroup: true },
+    });
+    if (!chat) return res.status(404).json({ error: "Chat not found" });
+    if (chat.isGroup) {
+      const admin = await prisma.chatMember.findFirst({
+        where: { chatId: req.params.id, userId: req.userId, role: "admin" },
+      });
+      if (!admin) return res.status(403).json({ error: "Only group admins can change disappearing messages" });
+    }
+    const updated = await prisma.chat.update({
+      where: { id: req.params.id },
+      data: { disappearingMessagesDuration: duration === null || duration === 0 ? null : duration },
+      select: { id: true, disappearingMessagesDuration: true },
+    });
+    return res.json({ ok: true, disappearingMessagesDuration: updated.disappearingMessagesDuration });
   } catch {
     return res.status(500).json({ error: "Server error" });
   }

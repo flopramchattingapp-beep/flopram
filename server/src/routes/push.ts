@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { authenticate } from "../middleware/auth";
 import { AuthRequest } from "../types/express";
 import webpush from "web-push";
+import jwt from "jsonwebtoken";
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -186,6 +187,37 @@ router.delete("/subscribe", authenticate, async (req: AuthRequest, res: Response
   }
 });
 
+// Native Android FCM registration. Tokens are device-scoped and move to the
+// currently authenticated account when a device changes users.
+router.post("/device", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+    if (!token || token.length > 4096 || /\\s/.test(token)) {
+      return res.status(400).json({ error: "Invalid device token" });
+    }
+    await prisma.pushDevice.upsert({
+      where: { token },
+      create: { userId: req.userId!, token, platform: "android" },
+      update: { userId: req.userId!, platform: "android", updatedAt: new Date() },
+    });
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("FCM device registration error:", err);
+    return res.status(500).json({ error: "Device registration failed" });
+  }
+});
+
+router.delete("/device", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+    if (!token) return res.status(400).json({ error: "Missing device token" });
+    await prisma.pushDevice.deleteMany({ where: { token, userId: req.userId! } });
+    return res.json({ ok: true });
+  } catch {
+    return res.status(500).json({ error: "Device removal failed" });
+  }
+});
+
 router.get("/vapid-public-key", async (_req, res) => {
   res.set("Cache-Control", "no-store");
   const keys = await resolveVapid();
@@ -200,11 +232,135 @@ export default router;
 export interface PushNotificationOptions {
   icon?: string;
   priority?: "normal" | "high";
-  type?: "message" | "call" | "transaction";
+  type?: "message" | "call" | "incoming_call" | "transaction";
   /** Web Push TTL. Call notifications should expire quickly. */
   ttlSeconds?: number;
   /** Lets a tapped call/missed-call notification open the right call. */
   callId?: string;
+  senderName?: string;
+  messageId?: string;
+  chatName?: string;
+  isGroup?: boolean;
+  callerId?: string;
+  callerName?: string;
+  signalData?: unknown;
+}
+
+let fcmAccessToken: { value: string; expiresAt: number } | null = null;
+
+async function getFcmAccessToken(): Promise<{ token: string; projectId: string } | null> {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!raw) return null;
+  const service = JSON.parse(raw) as { project_id?: string; client_email?: string; private_key?: string };
+  if (!service.project_id || !service.client_email || !service.private_key) {
+    throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON is missing project_id, client_email or private_key");
+  }
+  if (fcmAccessToken && fcmAccessToken.expiresAt > Date.now() + 60_000) {
+    return { token: fcmAccessToken.value, projectId: service.project_id };
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const assertion = jwt.sign(
+    {
+      iss: service.client_email,
+      scope: "https://www.googleapis.com/auth/firebase.messaging",
+      aud: "https://oauth2.googleapis.com/token",
+      iat: now,
+      exp: now + 3600,
+    },
+    service.private_key,
+    { algorithm: "RS256" }
+  );
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion,
+    }),
+  });
+  if (!response.ok) throw new Error(`Google OAuth token request failed (${response.status})`);
+  const result = await response.json() as { access_token?: string; expires_in?: number };
+  if (!result.access_token) throw new Error("Google OAuth did not return an access token");
+  fcmAccessToken = {
+    value: result.access_token,
+    expiresAt: Date.now() + Math.max(60, result.expires_in || 3600) * 1000,
+  };
+  return { token: result.access_token, projectId: service.project_id };
+}
+
+async function sendFirebaseNotification(
+  userId: string,
+  title: string,
+  body: string,
+  chatId?: string,
+  icon?: string,
+  options: PushNotificationOptions = {}
+): Promise<void> {
+  const devices = await prisma.pushDevice.findMany({ where: { userId } });
+  if (!devices.length) return;
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    console.warn("[push] Native FCM skipped: FIREBASE_SERVICE_ACCOUNT_JSON is not configured.");
+    return;
+  }
+  const credentials = await getFcmAccessToken();
+  if (!credentials) return;
+  const data: Record<string, string> = {
+    title,
+    body,
+    type: options.type || "message",
+    icon: icon || "",
+    senderAvatar: icon || "",
+    chatId: chatId || "",
+    callId: options.callId || "",
+    callType: body.toLowerCase().includes("video") ? "video" : "voice",
+    callerId: options.callerId || "",
+    callerName: options.callerName || options.senderName || title,
+    signalData: options.signalData ? JSON.stringify(options.signalData) : "",
+    senderName: options.senderName || title,
+    messageId: options.messageId || "",
+    chatName: options.chatName || title,
+    isGroup: options.isGroup ? "true" : "false",
+    priority: options.priority === "high" ? "high" : "normal",
+  };
+  const ttl = options.ttlSeconds ?? (options.priority === "high" ? 60 : 3600);
+  for (const device of devices) {
+    try {
+      const response = await fetch(
+        `https://fcm.googleapis.com/v1/projects/${credentials.projectId}/messages:send`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${credentials.token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            message: {
+              token: device.token,
+              // Data-only delivery lets the native service build a notification
+              // with Flopram's deep-link routing and sender avatar instead of
+              // Android displaying an uncustomized system notification.
+              data,
+              android: {
+                // User-visible chat/call alerts should wake Doze-mode devices.
+                priority: options.priority === "high" || options.type === "message" || options.type === "call" ? "HIGH" : "NORMAL",
+                ttl: `${ttl}s`,
+              },
+            },
+          }),
+        }
+      );
+      if (!response.ok) {
+        const detail = await response.text();
+        if (response.status === 404 || detail.includes("UNREGISTERED") || detail.includes("INVALID_ARGUMENT")) {
+          await prisma.pushDevice.deleteMany({ where: { id: device.id } }).catch(() => {});
+        } else {
+          console.error("[push] FCM delivery failed:", response.status, detail.slice(0, 300));
+        }
+      }
+    } catch (err) {
+      console.error("[push] FCM delivery error:", err);
+    }
+  }
 }
 
 /**
@@ -221,9 +377,17 @@ export async function sendPushNotification(
   options: PushNotificationOptions = {}
 ) {
   try {
+    // Native Android delivery is independent of browser VAPID configuration.
+    try {
+      await sendFirebaseNotification(userId, title, body, chatId, icon, options);
+    } catch (error) {
+      // A missing or misconfigured Firebase service account must not break
+      // the existing browser Web Push delivery path.
+      console.error("[push] Native FCM unavailable:", error);
+    }
     const keys = await resolveVapid();
     if (!keys) {
-      console.warn("[push] Notification skipped: no VAPID keys available.");
+      console.warn("[push] Browser notification skipped: no VAPID keys available.");
       return;
     }
 
