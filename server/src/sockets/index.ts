@@ -56,6 +56,30 @@ const addOnlineUser = (userId: string, socketId: string) => {
   onlineUsers.get(userId)!.add(socketId);
 };
 
+// 4.4.6 — server-side ICE buffering. ICE candidates are useless if the
+// peer is not connected yet (e.g. the callee's app is waking up); relaying
+// them into the void was one cause of calls stuck on "connecting" after an
+// answer. Candidates for an offline target are held in memory (max 50 per
+// user, 60 s TTL) and flushed to the target's socket when it connects.
+// In-memory only: a server restart drops buffered candidates, and the
+// clients' own connect-timeout + ICE-restart paths are still the fallback.
+type BufferedIce = { fromUserId: string; candidate: any; at: number };
+const bufferedIce = new Map<string, BufferedIce[]>();
+const flushBufferedIce = (userId: string) => {
+  const held = bufferedIce.get(userId);
+  if (!held || held.length === 0) return;
+  bufferedIce.delete(userId);
+  const now = Date.now();
+  const fresh = held.filter((c) => now - c.at < 60_000);
+  const sids = onlineUsers.get(userId);
+  if (!sids || fresh.length === 0) return;
+  fresh.forEach((c) =>
+    sids.forEach((sid) =>
+      ioInstance?.to(sid).emit("ice-candidate", { fromUserId: c.fromUserId, candidate: c.candidate })
+    )
+  );
+};
+
 type MessageNotificationInput = {
   recipientId: string;
   message: any;
@@ -193,9 +217,75 @@ export const setupSocket = (httpServer: HttpServer) => {
     }
   });
 
+  // 4.4.6 — server-side ring timeout (audit §3.4.3). Ring timeout lived
+  // only in the native client, so a caller whose app died mid-ring left
+  // the callee ringing until the client gave up. Each call-user arms a
+  // 45 s timer (matching the client's ring timeout); if the call is still
+  // "missed" when it fires, the server ends it: "call-missed" +
+  // "call-ended" to the callee, "call-ended" to the caller, and a missed-
+  // call push if the callee is offline. Accept/decline/end-call clear it.
+  // Timers are per-process, like the presence map — a second Render
+  // instance would not see them.
+  const RING_TIMEOUT_MS = 45_000;
+  const ringTimers = new Map<string, NodeJS.Timeout>();
+  const clearRingTimer = (callId: string | undefined | null) => {
+    if (!callId) return;
+    const timer = ringTimers.get(callId);
+    if (timer) {
+      clearTimeout(timer);
+      ringTimers.delete(callId);
+    }
+  };
+  const armRingTimer = (call: { id: string; callerId: string; calleeId: string; chatId: string; type: string; createdAt: Date }) => {
+    clearRingTimer(call.id);
+    const timer = setTimeout(async () => {
+      ringTimers.delete(call.id);
+      try {
+        const current = await prisma.call.findUnique({ where: { id: call.id } });
+        if (!current || current.status !== "missed") return;
+        const caller = await prisma.user.findUnique({
+          where: { id: call.callerId },
+          select: { username: true, avatar: true },
+        });
+        const callerName = caller?.username || "Someone";
+        const calleeSids = onlineUsers.get(call.calleeId);
+        if (calleeSids && calleeSids.size > 0) {
+          calleeSids.forEach((sid) => {
+            io.to(sid).emit("call-missed", {
+              callId: call.id,
+              callerId: call.callerId,
+              callerName,
+              chatId: call.chatId,
+              type: call.type,
+              createdAt: call.createdAt,
+            });
+            io.to(sid).emit("call-ended", { userId: call.callerId, missed: true });
+          });
+        } else {
+          void sendPushNotification(
+            call.calleeId,
+            `Missed call from ${callerName}`,
+            call.type === "video" ? "Missed video call" : "Missed voice call",
+            call.chatId,
+            caller?.avatar || undefined,
+            { type: "call", priority: "high", ttlSeconds: 3600, callId: call.id }
+          );
+        }
+        const callerSids = onlineUsers.get(call.callerId);
+        if (callerSids) callerSids.forEach((sid) => io.to(sid).emit("call-ended", { userId: call.calleeId }));
+      } catch (err) {
+        console.error("Ring timeout failed:", err);
+      }
+    }, RING_TIMEOUT_MS);
+    timer.unref?.();
+    ringTimers.set(call.id, timer);
+  };
+
   io.on("connection", async (socket) => {
     const userId = (socket as any).userId;
     addOnlineUser(userId, socket.id);
+    // Flush any ICE candidates buffered while this user was offline.
+    flushBufferedIce(userId);
 
     const connUser = await prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } }).catch(() => null);
     const isStealthAdmin = !!connUser?.isAdmin;
@@ -520,6 +610,54 @@ export const setupSocket = (httpServer: HttpServer) => {
       } catch {}
     });
 
+    // 4.4.6 — per-message delivered ack (audit §3.3). A recipient opening
+    // a chat emits this to backfill deliveredTo for messages sent while
+    // they were offline; each sender gets a "message-delivered" event so
+    // the tick moves 1 → 2 without waiting for a read. The REST twin is
+    // PUT /api/messages/delivered/:chatId. Read receipts are untouched.
+    socket.on("messages:delivered", async (data: { chatId: string; messageIds?: string[] }) => {
+      try {
+        if (!data?.chatId) return;
+        const member = await prisma.chatMember.findFirst({ where: { chatId: data.chatId, userId } });
+        if (!member) return;
+        const messages = await prisma.message.findMany({
+          where: {
+            chatId: data.chatId,
+            senderId: { not: userId },
+            deletedForEveryone: false,
+            ...(Array.isArray(data.messageIds) && data.messageIds.length > 0
+              ? { id: { in: data.messageIds } }
+              : {}),
+          },
+          select: { id: true, senderId: true, deliveredTo: true },
+        });
+        const updatedIds: string[] = [];
+        for (const msg of messages) {
+          const deliveredTo = msg.deliveredTo ? JSON.parse(msg.deliveredTo) : [];
+          if (!deliveredTo.includes(userId)) {
+            deliveredTo.push(userId);
+            await prisma.message.update({
+              where: { id: msg.id },
+              data: { deliveredTo: JSON.stringify(deliveredTo) },
+            });
+            updatedIds.push(msg.id);
+            emitToUser(msg.senderId, "message-delivered", {
+              chatId: data.chatId,
+              messageId: msg.id,
+              recipientId: userId,
+            });
+          }
+        }
+        if (updatedIds.length > 0) {
+          io.to(data.chatId).emit("messages:delivered:ack", {
+            chatId: data.chatId,
+            userId,
+            messageIds: updatedIds,
+          });
+        }
+      } catch {}
+    });
+
     socket.on("delete-message", async (data: { chatId: string; messageId: string; mode: "everyone" | "me" }) => {
       const reject = (error: string) => {
         socket.emit("message-error", { error, chatId: data?.chatId });
@@ -665,6 +803,7 @@ export const setupSocket = (httpServer: HttpServer) => {
           },
         });
         (socket as any).activeCallId = call.id;
+        armRingTimer(call);
 
         const calleeSids = onlineUsers.get(data.calleeId);
         if (calleeSids) {
@@ -704,36 +843,65 @@ export const setupSocket = (httpServer: HttpServer) => {
       chatId: string;
       callerId: string;
       signalData: any;
+      callId?: string;
     }) => {
       try {
-        if ((socket as any).activeCallId) {
-          await prisma.call.update({
-            where: { id: (socket as any).activeCallId },
-            data: { status: "answered" },
-          });
-        } else {
-          const existingCall = await prisma.call.findFirst({
-            where: { callerId: data.callerId, calleeId: userId, status: "missed" },
-            orderBy: { createdAt: "desc" },
-          });
-          if (existingCall) {
-            await prisma.call.update({
-              where: { id: existingCall.id },
-              data: { status: "answered" },
-            });
-            (socket as any).activeCallId = existingCall.id;
+        // 4.4.6 — the old fallback lookup (callerId + calleeId + "missed",
+        // no chatId) could mark the WRONG call answered when the same
+        // caller had several missed calls. Prefer an explicit callId,
+        // then filter by chatId when one is supplied.
+        let answeredCallId: string | undefined = (socket as any).activeCallId;
+        if (!answeredCallId && data.callId) {
+          const byId = await prisma.call.findUnique({ where: { id: data.callId } });
+          if (byId && byId.calleeId === userId && byId.status === "missed") {
+            answeredCallId = byId.id;
           }
         }
-
-        const callerSids = onlineUsers.get(data.callerId);
-        if (callerSids) {
-          callerSids.forEach((sid) =>
-            io.to(sid).emit("call-accepted", {
+        if (!answeredCallId) {
+          const existingCall = await prisma.call.findFirst({
+            where: {
+              callerId: data.callerId,
               calleeId: userId,
-              signalData: data.signalData,
-            })
-          );
+              status: "missed",
+              ...(data.chatId ? { chatId: data.chatId } : {}),
+            },
+            orderBy: { createdAt: "desc" },
+          });
+          if (existingCall) answeredCallId = existingCall.id;
         }
+        // 4.4.6 — accept-call ack. Previously the callee got no
+        // confirmation the answer reached the caller: if the caller had
+        // gone offline, the answer was silently dropped and the callee sat
+        // on "Answered · connecting audio…" until the 30 s timeout. Now:
+        // caller offline → the callee gets "call-accepted-failed" and the
+        // call is NOT marked answered; caller online → the callee gets
+        // "call-accepted-ack" (with callId) so it can retry if the ack
+        // never arrives.
+        const callerSids = onlineUsers.get(data.callerId);
+        if (!callerSids || callerSids.size === 0) {
+          socket.emit("call-accepted-failed", {
+            callId: answeredCallId,
+            chatId: data.chatId,
+            error: "The caller is no longer online. Try again.",
+          });
+          return;
+        }
+        if (answeredCallId) {
+          await prisma.call.update({
+            where: { id: answeredCallId },
+            data: { status: "answered" },
+          });
+          (socket as any).activeCallId = answeredCallId;
+          clearRingTimer(answeredCallId);
+        }
+
+        callerSids.forEach((sid) =>
+          io.to(sid).emit("call-accepted", {
+            calleeId: userId,
+            signalData: data.signalData,
+          })
+        );
+        socket.emit("call-accepted-ack", { callId: answeredCallId, chatId: data.chatId });
       } catch (err) {
         console.error("Failed to update call record:", err);
       }
@@ -753,6 +921,8 @@ export const setupSocket = (httpServer: HttpServer) => {
         if (existingCall && existingCall.calleeId === userId) {
           await prisma.call.update({ where: { id: existingCall.id }, data: { status: "declined" } });
         }
+        clearRingTimer(data.callId);
+        clearRingTimer(existingCall?.id);
 
         const callerSids = onlineUsers.get(data.callerId);
         if (callerSids) {
@@ -776,13 +946,21 @@ export const setupSocket = (httpServer: HttpServer) => {
             candidate: data.candidate,
           })
         );
+        return;
       }
+      // 4.4.6 — target offline: buffer instead of dropping (see
+      // flushBufferedIce; flushed when the target connects, 60 s TTL).
+      const held = bufferedIce.get(data.targetUserId) ?? [];
+      held.push({ fromUserId: userId, candidate: data.candidate, at: Date.now() });
+      while (held.length > 50) held.shift();
+      bufferedIce.set(data.targetUserId, held);
     });
 
     socket.on("end-call", async (data: { chatId: string; calleeId?: string; duration?: number }) => {
       let missedCall: any = null;
       try {
         const callId = (socket as any).activeCallId;
+        clearRingTimer(callId);
         if (callId) {
           const existingCall = await prisma.call.findUnique({ where: { id: callId } });
           if (existingCall && existingCall.status === "missed") {
