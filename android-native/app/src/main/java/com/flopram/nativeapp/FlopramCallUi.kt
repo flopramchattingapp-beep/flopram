@@ -303,13 +303,18 @@ private fun CallControl(
     tint: Color,
     onClick: () -> Unit
 ) {
+    // 4.4.5 — the old Box + .clickable() circle had no ripple, no pressed
+    // state and no disabled styling. FlopramRoundButton keeps the same
+    // 54dp circle + label, with a real Material ripple and pressed state.
+    // The red End button stays red (FlopramPalette.danger).
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier.size(54.dp).clip(CircleShape).background(background).clickable(onClick = onClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(25.dp))
-        }
+        FlopramRoundButton(
+            icon = icon,
+            contentDescription = label,
+            onClick = onClick,
+            containerColor = background,
+            contentColor = tint
+        )
         Spacer(Modifier.height(6.dp))
         Text(label, color = FlopramPalette.textSecondary, fontSize = 11.sp)
     }
