@@ -1,5 +1,6 @@
 plugins {
     id("com.android.application")
+    id("com.google.gms.google-services")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
@@ -12,8 +13,8 @@ android {
         applicationId = "com.flopram.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = (project.findProperty("nativeVersionCode") as String?)?.toInt() ?: 50108
-        versionName = project.findProperty("nativeVersionName") as String? ?: "4.4.5"
+        versionCode = (project.findProperty("nativeVersionCode") as String?)?.toInt() ?: 50109
+        versionName = project.findProperty("nativeVersionName") as String? ?: "4.4.6"
         // Match the existing Capacitor client's API route: phones use Vercel's
         // same-origin API rewrite to avoid device-side Render DNS failures.
         // 4.4.5 — the REST base points at Render directly. The API server runs
@@ -81,5 +82,9 @@ dependencies {
     }
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
+    implementation(platform("com.google.firebase:firebase-bom:34.0.0"))
+    implementation("com.google.firebase:firebase-messaging")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

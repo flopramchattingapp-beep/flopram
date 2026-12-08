@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "709425507894",
+    "project_id": "flopram-cd259",
+    "storage_bucket": "flopram-cd259.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:709425507894:android:67eb2e1d38575450af7297",
+        "android_client_info": {
+          "package_name": "com.flopram.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBq803EDP_UHXMmj5JgFrN9OpaKT9LPcMc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
