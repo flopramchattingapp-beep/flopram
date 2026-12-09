@@ -175,8 +175,8 @@ internal fun FlopramMainShell(
 ) {
     val appearanceContext = LocalContext.current
     LaunchedEffect(Unit) { NativeAppearancePreferences.load(appearanceContext) }
-    var tab by remember { mutableStateOf(MainTab.HOME) }
-    var previousTab by remember { mutableStateOf(MainTab.HOME) }
+    var tab by remember { mutableStateOf(MainTab.CHATS) }
+    var previousTab by remember { mutableStateOf(MainTab.CHATS) }
     var showExplore by remember { mutableStateOf(false) }
     var updatesInitialSection by remember { mutableStateOf("recent") }
     val onOpenUpdatesGroups: () -> Unit = { updatesInitialSection = "groups"; tab = MainTab.UPDATES }
@@ -9227,11 +9227,11 @@ private fun BottomNavigationBar(
         else -> tab
     }
     val destinations = listOf(
-        Triple(MainTab.HOME, "Home", Icons.Filled.Home),
         Triple(MainTab.CHATS, "Chats", Icons.Filled.ChatBubble),
         Triple(MainTab.UPDATES, "Updates", Icons.Filled.Circle),
         Triple(MainTab.CALLS, "Calls", Icons.Filled.Call),
-        Triple(MainTab.COMMUNITIES, "Communities", Icons.Filled.Groups)
+        Triple(MainTab.COMMUNITIES, "Communities", Icons.Filled.Groups),
+        Triple(MainTab.AI, "AI", Icons.Filled.AutoAwesome)
     )
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
