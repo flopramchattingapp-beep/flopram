@@ -165,6 +165,7 @@ jobs:
           cat release-output/staging.json
 
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: flopram-native-android-signed-${{ github.run_number }}
           path: release-output/
