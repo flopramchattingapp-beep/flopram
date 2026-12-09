@@ -18,12 +18,13 @@ const jakarta = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   metadataBase: new URL("https://flopram.vercel.app"),
   title: {
-    default: "Flopram — Chat That Respects You",
+    default: "Flopram — Private Messaging, Communities & Calls",
     template: "%s | Flopram",
   },
   applicationName: "Flopram",
+  alternates: { canonical: "/" },
   description:
-    "Flopram is an African-founded messaging platform for private chats, communities, calls, status updates and connection across web, phone and desktop.",
+    "Flopram is an African-founded messaging app for private one-to-one and group chats, communities, voice and video calls, and 24-hour status updates. Connect on web, Android and desktop.",
   robots: {
     index: true,
     follow: true,
@@ -40,19 +41,38 @@ export const metadata: Metadata = {
     apple: "/logo.png",
   },
   openGraph: {
-    title: "Flopram — Chat That Respects You",
+    title: "Flopram — Private Messaging, Communities & Calls",
     description:
-      "Private chats, communities, calls and status updates. Connect with the people who matter on Flopram.",
+      "Private one-to-one and group chats, communities, voice and video calls, and 24-hour status updates on Flopram.",
     type: "website",
     siteName: "Flopram",
     url: "https://flopram.vercel.app/",
   },
   twitter: {
     card: "summary",
-    title: "Flopram — Chat That Respects You",
+    title: "Flopram — Private Messaging, Communities & Calls",
     description:
-      "Private chats, communities, calls and status updates. Connect with the people who matter on Flopram.",
+      "Private one-to-one and group chats, communities, voice and video calls, and 24-hour status updates on Flopram.",
   },
+};
+
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "name": "Flopram",
+      "url": "https://flopram.vercel.app/",
+      "logo": "https://flopram.vercel.app/logo.png",
+    },
+    {
+      "@type": "WebSite",
+      "name": "Flopram",
+      "url": "https://flopram.vercel.app/",
+      "description": "Flopram is an African-founded messaging app for private chats, communities, calls and status updates.",
+      "inLanguage": "en",
+    },
+  ],
 };
 
 export default function RootLayout({
@@ -68,6 +88,10 @@ export default function RootLayout({
         <meta name="theme-color" content="#02050b" />
       </head>
       <body>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }}
+        />
         <ThemeProvider>
           <DeviceProvider>
             <Providers>
