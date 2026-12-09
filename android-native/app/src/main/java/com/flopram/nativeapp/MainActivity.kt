@@ -208,7 +208,8 @@ internal data class NativeMessage(
     val contactPhone: String? = null,
     val paymentAmount: Double? = null,
     val paymentNote: String? = null,
-    val paymentCurrency: String? = null
+    val paymentCurrency: String? = null,
+    val createdAtRaw: String = ""
 )
 
 /**
@@ -836,11 +837,16 @@ private class FlopramApi {
         context: Context,
         text: String,
         backgroundColor: String,
-        mediaUri: Uri?
+        mediaUri: Uri?,
+        audience: StatusAudience = StatusAudience()
     ): JSONObject = withContext(Dispatchers.IO) {
         val builder = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("text", text)
             .addFormDataPart("backgroundColor", backgroundColor)
+        if (audience.choice != StatusAudienceChoice.EVERYONE) {
+            builder.addFormDataPart("audience", audience.choice.name.lowercase())
+            builder.addFormDataPart("audienceUserIds", JSONArray(audience.userIds).toString())
+        }
         var temporaryFile: File? = null
         try {
             if (mediaUri != null) {
@@ -1392,6 +1398,7 @@ private fun FlopramNativeApp() {
     var groupStatusesLoading by remember { mutableStateOf(false) }
     var groupStatusesError by remember { mutableStateOf<String?>(null) }
     var groupStatusRefresh by remember { mutableIntStateOf(0) }
+    var groupLikeBusyIds by remember { mutableStateOf(emptySet<String>()) }
     var myChannels by remember { mutableStateOf(listOf<NativeChannel>()) }
     var discoverChannels by remember { mutableStateOf(listOf<NativeChannel>()) }
     var channelsLoading by remember { mutableStateOf(false) }
@@ -2050,12 +2057,22 @@ private fun FlopramNativeApp() {
                             }
                         }
                     },
-                    onCreateStatus = { text, background, mediaUri ->
+                    onCreateStatus = { text, background, mediaUris, audience ->
                         scope.launch {
                             val token = sessionPrefs.getString("access_token", null) ?: return@launch
                             statusesLoading = true
                             try {
-                                api.createStatus(token, context, text, background, mediaUri)
+                                val uris: List<Uri?> = if (mediaUris.isEmpty()) listOf(null) else mediaUris
+                                uris.forEachIndexed { index, uri ->
+                                    api.createStatus(
+                                        token = token,
+                                        context = context,
+                                        text = if (index == 0) text else "",
+                                        backgroundColor = background,
+                                        mediaUri = uri,
+                                        audience = audience
+                                    )
+                                }
                                 statusGroups = parseStatusGroups(api.getStatuses(token), account?.id.orEmpty())
                                 statusesError = null
                             } catch (e: Exception) {
@@ -2122,6 +2139,66 @@ private fun FlopramNativeApp() {
                     groupStatusesLoading = groupStatusesLoading,
                     groupStatusesError = groupStatusesError,
                     onRefreshGroupStatuses = { groupStatusRefresh += 1 },
+                    onViewGroupStatus = { statusId ->
+                        groupStatusGroups = groupStatusGroups.map { group ->
+                            val updated = group.statuses.map { item ->
+                                if (item.id == statusId) item.copy(viewed = true) else item
+                            }
+                            group.copy(statuses = updated)
+                        }
+                        scope.launch {
+                            runCatching { StatusPhase4Api.markGroupStatusViewed(context, statusId) }
+                        }
+                    },
+                    onLikeGroupStatus = { statusId ->
+                        if (statusId !in groupLikeBusyIds) {
+                            groupLikeBusyIds = groupLikeBusyIds + statusId
+                            scope.launch {
+                                try {
+                                    val result = StatusPhase4Api.toggleGroupStatusLike(context, statusId)
+                                    val liked = result.optBoolean("liked")
+                                    val count = result.optInt("count")
+                                    groupStatusGroups = groupStatusGroups.map { group ->
+                                        group.copy(statuses = group.statuses.map { item ->
+                                            if (item.id == statusId) item.copy(liked = liked, likeCount = count) else item
+                                        })
+                                    }
+                                    groupStatusesError = null
+                                } catch (e: Exception) {
+                                    groupStatusesError = e.message ?: "The update like could not be saved."
+                                } finally {
+                                    groupLikeBusyIds = groupLikeBusyIds - statusId
+                                }
+                            }
+                        }
+                    },
+                    groupLikeBusyIds = groupLikeBusyIds,
+                    onMuteStatusUser = { userId ->
+                        scope.launch {
+                            try {
+                                StatusPhase4Api.muteStatusUser(context, userId)
+                                groupStatusGroups = groupStatusGroups.map { group ->
+                                    if (group.userId == userId) group.copy(muted = true) else group
+                                }
+                                groupStatusesError = null
+                            } catch (e: Exception) {
+                                groupStatusesError = e.message ?: "This person could not be muted."
+                            }
+                        }
+                    },
+                    onUnmuteStatusUser = { userId ->
+                        scope.launch {
+                            try {
+                                StatusPhase4Api.unmuteStatusUser(context, userId)
+                                groupStatusGroups = groupStatusGroups.map { group ->
+                                    if (group.userId == userId) group.copy(muted = false) else group
+                                }
+                                groupStatusesError = null
+                            } catch (e: Exception) {
+                                groupStatusesError = e.message ?: "This person could not be unmuted."
+                            }
+                        }
+                    },
                     onDeleteGroupStatus = { statusId ->
                         scope.launch {
                             try {
@@ -3550,6 +3627,7 @@ internal fun parseMessages(array: JSONArray): List<NativeMessage> = buildList {
             text = text,
             sender = sender?.optString("username").orEmpty().ifBlank { "Flopram user" },
             time = nativeClockTime(item.optString("createdAt")),
+            createdAtRaw = item.optString("createdAt"),
             type = when {
                 paymentPayload != null -> "payment"
                 location != null -> "location"
