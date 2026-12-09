@@ -24,9 +24,6 @@ export const metadata: Metadata = {
   applicationName: "Flopram",
   description:
     "Flopram is an African-founded messaging platform for private chats, communities, calls, status updates and connection across web, phone and desktop.",
-  alternates: {
-    canonical: "/",
-  },
   robots: {
     index: true,
     follow: true,
