@@ -35,3 +35,6 @@ android-native/app/build/
 android-native/local.properties
 release-output*/
 
+
+# Kotlin build cache
+.kotlin/
