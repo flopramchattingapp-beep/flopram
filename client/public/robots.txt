@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /chat
+Disallow: /login
+Disallow: /register
+Disallow: /welcome
+Disallow: /native-test
+Disallow: /api/
+
+Sitemap: https://flopram.vercel.app/sitemap.xml
