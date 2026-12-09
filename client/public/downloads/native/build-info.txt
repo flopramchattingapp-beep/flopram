@@ -1,9 +1,9 @@
 package=com.flopram.app
-version=4.4.4
-versionCode=50107
+version=4.4.6
+versionCode=50109
 buildType=release-signed
-sourceBranch=work/native-android-checklist-20261206
-sourceCommit=175798ffece7b1ec690c4e72c4fc477641c5b6c7
-sha256=3e825f9a12ee97059ff303bf110a73060cbbed9777dce9895e6c1a0dd024e368
-builtAt=2026-12-08T08:54:47Z
+sourceBranch=release/4.4.6
+sourceCommit=f031697d9d6cc66c4137db1062c982abe1a592cf
+sha256=6e7107e08f4802447e4259509d0f82afacd1b764e8c3ae702687d6796c5fd096
+builtAt=2026-12-09T04:57:57Z
 signer=verified-against-current-published-native
