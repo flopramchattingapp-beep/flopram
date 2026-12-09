@@ -67,6 +67,8 @@ model User {
   statusMutesReceived   StatusMute[] @relation("StatusMuteMuted")
   groupStatuses         GroupStatus[]
   groupStatusPermissions GroupStatusPermission[]
+  groupStatusLikes      GroupStatusLike[]
+  groupStatusViews      GroupStatusView[]
   communities           CommunityMember[]
   createdCommunities    Community[]
   createdChannels       Channel[]
