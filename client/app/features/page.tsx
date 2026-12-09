@@ -64,8 +64,8 @@ export default function FeaturesPage() {
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 w-full">
         <div className="text-center max-w-2xl mx-auto">
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">One app, three worlds</h1>
-          <p className="text-white/50 text-sm sm:text-base mt-2">Flopram speaks to everyday chats, team workflows, and the technically curious — without compromise.</p>
+          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">Flopram features for chats, communities and calls</h1>
+          <p className="text-white/50 text-sm sm:text-base mt-2">Explore Flopram, an African-founded messaging app with private one-to-one and group chats, 24-hour status updates, voice and video calls, communities, channels and privacy-focused rooms.</p>
         </div>
 
         <div className="mt-6 flex justify-center gap-2">
