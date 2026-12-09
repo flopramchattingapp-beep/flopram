@@ -396,20 +396,28 @@ export default function Home() {
               <span className="text-sm font-medium text-white/70">Flopram</span>
               <span className="text-xs text-white/25">{VERSION}</span>
             </div>
-            <nav className="flex flex-wrap items-center gap-5 text-xs text-white/40">
-              <Link href="/features" className="transition-colors hover:text-white">
-                Features
-              </Link>
-              <Link href="/download" className="transition-colors hover:text-white">
-                Download
-              </Link>
-              <Link href="/login" className="transition-colors hover:text-white">
-                Log in
-              </Link>
-              <Link href="/chat" className="transition-colors hover:text-white">
-                Open app
-              </Link>
-            </nav>
+            <div className="flex flex-col gap-4 sm:items-end">
+              <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-5 text-xs text-white/40">
+                <Link href="/features" className="transition-colors hover:text-white">
+                  Features
+                </Link>
+                <Link href="/download" className="transition-colors hover:text-white">
+                  Download
+                </Link>
+                <Link href="/login" className="transition-colors hover:text-white">
+                  Log in
+                </Link>
+                <Link href="/chat" className="transition-colors hover:text-white">
+                  Open app
+                </Link>
+              </nav>
+              <nav aria-label="Official Flopram social media" className="flex flex-wrap items-center gap-4 text-xs text-white/45">
+                <a href="https://www.instagram.com/officialflopram/" target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-white">Instagram</a>
+                <a href="https://www.tiktok.com/@flopram" target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-white">TikTok</a>
+                <a href="https://x.com/officialflopram" target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-white">X</a>
+                <a href="https://youtube.com/@officialflopram" target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-white">YouTube</a>
+              </nav>
+            </div>
           </div>
         </footer>
       </div>
