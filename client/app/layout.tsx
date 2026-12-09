@@ -16,17 +16,45 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Flopram",
-  description: "Modern chat application",
+  metadataBase: new URL("https://flopram.vercel.app"),
+  title: {
+    default: "Flopram — Chat That Respects You",
+    template: "%s | Flopram",
+  },
+  applicationName: "Flopram",
+  description:
+    "Flopram is an African-founded messaging platform for private chats, communities, calls, status updates and connection across web, phone and desktop.",
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
   icons: {
     icon: "/logo.png",
     apple: "/logo.png",
   },
   openGraph: {
-    title: "Flopram",
-    description: "Modern chat application",
+    title: "Flopram — Chat That Respects You",
+    description:
+      "Private chats, communities, calls and status updates. Connect with the people who matter on Flopram.",
     type: "website",
     siteName: "Flopram",
+    url: "https://flopram.vercel.app/",
+  },
+  twitter: {
+    card: "summary",
+    title: "Flopram — Chat That Respects You",
+    description:
+      "Private chats, communities, calls and status updates. Connect with the people who matter on Flopram.",
   },
 };
 
