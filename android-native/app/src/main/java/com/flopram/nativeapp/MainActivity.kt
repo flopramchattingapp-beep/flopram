@@ -2261,13 +2261,7 @@ private fun FlopramNativeApp() {
                                 val freshChats = api.getChats(token)
                                 offlineStore.cacheChats(freshChats)
                                 chats = parseChats(freshChats, account?.id.orEmpty())
-                                val chat = chats.firstOrNull { it.id == chatId }
-                                if (chat != null) {
-                                    selectedChat = chat
-                                    chatError = null
-                                } else {
-                                    chatError = "Your reply was sent, but the conversation could not be opened."
-                                }
+                                Toast.makeText(context, "Status reply sent", Toast.LENGTH_SHORT).show()
                             } catch (e: Exception) {
                                 chatError = e.message ?: "Your reply could not be sent."
                             }
