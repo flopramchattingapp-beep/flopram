@@ -1641,6 +1641,10 @@ private fun FlopramNativeApp() {
 
     LaunchedEffect(account?.id) {
         if (account == null) return@LaunchedEffect
+        // Register the current FCM token on every signed-in session restore.
+        // FCM is the wake-up path when Android has reclaimed the app process;
+        // the foreground Socket.IO service below is only an additional live-sync path.
+        NativeFcmRegistration.sync(context.applicationContext)
         FlopramCallManager.initialize(context)
         FlopramNotificationService.start(context, forceReconnect = true)
         if (Build.VERSION.SDK_INT >= 33 &&
