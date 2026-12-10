@@ -279,13 +279,19 @@ internal object FlopramCallManager {
         startConnectTimeout()
         val generation = callGeneration
 
-        try {
-            prepareMedia()
-            createPeerConnection()
-            requestAudioFocus()
-            startCallService()
-            val pc = peerConnection ?: error("Peer connection unavailable")
-            pc.setRemoteDescription(observerFor(
+        scope.launch {
+            // Wait briefly for authenticated Cloudflare TURN credentials before
+            // creating the ICE agent. The old fire-and-forget refresh raced this
+            // call setup, so calls often captured only the public fallback list.
+            awaitManagedTurnServers()
+            if (generation != callGeneration || !active) return@launch
+            try {
+                prepareMedia()
+                createPeerConnection()
+                requestAudioFocus()
+                startCallService()
+                val pc = peerConnection ?: error("Peer connection unavailable")
+                pc.setRemoteDescription(observerFor(
                 onSet = {
                     remoteDescriptionSet = true
                     flushCandidates()
@@ -319,9 +325,10 @@ internal object FlopramCallManager {
                     ), MediaConstraints())
                 }
             ), offer)
-        } catch (error: Exception) {
-            Log.w(TAG, "Could not answer call", error)
-            fail("Could not answer the call. Check your connection and try again.")
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not answer call", error)
+                fail("Could not answer the call. Check your connection and try again.")
+            }
         }
     }
 
@@ -944,13 +951,18 @@ internal object FlopramCallManager {
 
         _state.value = current.copy(phase = NativeCallPhase.CONNECTING, message = null)
         val generation = callGeneration
-        try {
-            prepareMedia()
-            createPeerConnection()
-            requestAudioFocus()
-            startCallService()
-            val pc = peerConnection ?: error("Peer connection unavailable")
-            pc.createOffer(observerFor(
+        scope.launch {
+            // Do not construct the ICE agent until the managed relay fetch has
+            // completed (or failed and the documented fallback is required).
+            awaitManagedTurnServers()
+            if (generation != callGeneration || !active) return@launch
+            try {
+                prepareMedia()
+                createPeerConnection()
+                requestAudioFocus()
+                startCallService()
+                val pc = peerConnection ?: error("Peer connection unavailable")
+                pc.createOffer(observerFor(
                 onCreate = { offer ->
                     pc.setLocalDescription(observerFor(
                         onSet = {
@@ -977,9 +989,10 @@ internal object FlopramCallManager {
                     ), offer)
                 }
             ), MediaConstraints())
-        } catch (error: Exception) {
-            Log.w(TAG, "Could not place call", error)
-            fail("Could not start the call. Check permissions and your connection.")
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not place call", error)
+                fail("Could not start the call. Check permissions and your connection.")
+            }
         }
     }
 
@@ -1136,7 +1149,43 @@ internal object FlopramCallManager {
         return if (managed.isNullOrEmpty()) defaultIceServers() else managed + defaultIceServers()
     }
 
-    /** Fire-and-forget refresh of the managed TURN cache; never blocks a call. */
+    /**
+     * Fetch fresh managed relay credentials before a new PeerConnection is
+     * created. TURN configuration is immutable for a PeerConnection, so a
+     * background fetch racing createPeerConnection() silently leaves that call
+     * on the public fallback servers even when Render is correctly configured.
+     * Failure is non-fatal: the existing STUN/TURN fallback remains available.
+     */
+    private suspend fun awaitManagedTurnServers() {
+        val now = System.currentTimeMillis()
+        if (managedTurnServers != null && now - managedTurnFetchedAtMillis < 30 * 60 * 1000L) return
+        withContext(Dispatchers.IO) {
+            val context = appContext ?: return@withContext
+            val token = runCatching {
+                secureSessionPreferences(context).getString("access_token", null)
+            }.getOrNull() ?: return@withContext
+            val request = Request.Builder()
+                .url(BuildConfig.API_BASE_URL + "calls/turn")
+                .header("Authorization", "Bearer $token")
+                .header("X-Device-Type", "mobile")
+                .get().build()
+            runCatching {
+                val call = httpClient.newCall(request)
+                call.timeout().timeout(7, TimeUnit.SECONDS)
+                call.execute().use { response ->
+                    if (!response.isSuccessful) return@use
+                    val json = JSONObject(response.body?.string().orEmpty())
+                    val parsed = parseTurnServers(json)
+                    if (parsed.isNotEmpty()) {
+                        managedTurnServers = parsed
+                        managedTurnFetchedAtMillis = System.currentTimeMillis()
+                    }
+                }
+            }.onFailure { Log.w(TAG, "Managed TURN unavailable; using fallback ICE servers", it) }
+        }
+    }
+
+    /** Fire-and-forget refresh of the managed TURN cache; never blocks app startup. */
     fun refreshManagedTurnServers() {
         val now = System.currentTimeMillis()
         if (now - managedTurnFetchedAtMillis < 30 * 60 * 1000L && managedTurnServers != null) return
