@@ -135,6 +135,7 @@ internal fun ShareTargetSheet(
     chats: List<NativeChat>,
     onPickChat: (NativeChat) -> Unit,
     onPickNewChat: () -> Unit,
+    onPickStatus: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -182,7 +183,10 @@ internal fun ShareTargetSheet(
             }
         },
         confirmButton = {
-            TextButton(onClick = onPickNewChat) { Text("New chat", color = FlopramPalette.accent) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onPickStatus) { Text("My Status", color = FlopramPalette.accent) }
+                TextButton(onClick = onPickNewChat) { Text("New chat", color = FlopramPalette.accent) }
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel", color = FlopramPalette.textSecondary) }
