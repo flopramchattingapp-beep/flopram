@@ -452,15 +452,6 @@ export default function ChannelsPanel({ users, onSelectChannel }: ChannelsPanelP
                             <Followers count={c._count?.followers} messages={c._count?.messages} />
                           </span>
                         </span>
-                        <button
-                          type="button"
-                          onClick={(event) => { event.stopPropagation(); void handleShareChannel(c); }}
-                          aria-label={`Share ${c.name}`}
-                          title="Share channel invite"
-                          className="w-8 h-8 rounded-full text-white/40 hover:text-white hover:bg-white/[0.08] flex items-center justify-center flex-shrink-0"
-                        >
-                          <Share2 className="w-4 h-4" />
-                        </button>
                         <svg
                           className="w-4 h-4 text-white/20 group-hover:text-white/40 flex-shrink-0"
                           fill="none"
@@ -469,6 +460,15 @@ export default function ChannelsPanel({ users, onSelectChannel }: ChannelsPanelP
                         >
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                         </svg>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleShareChannel(c)}
+                        aria-label={`Share ${c.name}`}
+                        title="Share channel invite"
+                        className="w-8 h-8 mr-2 rounded-full text-white/40 hover:text-white hover:bg-white/[0.08] flex items-center justify-center flex-shrink-0"
+                      >
+                        <Share2 className="w-4 h-4" />
                       </button>
                     </div>
                   ))}
