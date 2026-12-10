@@ -243,6 +243,10 @@ internal fun FlopramMainShell(
                 showExplore = showExplore,
                 onExploreChange = { showExplore = it },
                 onSearch = { showGlobalSearch = true },
+                onOpenSettings = {
+                    showExplore = false
+                    openSettings()
+                },
                 onSelect = { destination ->
                     if (selectedChannel != null) onCloseChannel()
                     tab = destination
@@ -9486,6 +9490,7 @@ private fun FlopramTopBar(
     showExplore: Boolean,
     onExploreChange: (Boolean) -> Unit,
     onSearch: () -> Unit = {},
+    onOpenSettings: () -> Unit,
     onSelect: (MainTab) -> Unit
 ) {
     Row(
