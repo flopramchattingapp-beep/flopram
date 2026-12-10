@@ -6,6 +6,7 @@ import { channelApi, requestErrorMessage } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/media";
 import { markChannelsSeenFor } from "@/lib/badges";
 import { useAuth } from "@/hooks/useAuth";
+import { Share2 } from "lucide-react";
 
 interface ChannelsPanelProps {
   users: User[];
@@ -191,6 +192,19 @@ export default function ChannelsPanel({ users, onSelectChannel }: ChannelsPanelP
         return;
       }
       showMsg(err?.message || "Could not follow channel");
+    }
+  };
+
+  const handleShareChannel = async (channel: Channel) => {
+    const url = `${window.location.origin}/invite/channel/${encodeURIComponent(channel.id)}`;
+    try {
+      if (navigator.share) await navigator.share({ title: `Follow ${channel.name} on Flopram`, text: `Join me on ${channel.name}`, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        showMsg("Channel invite link copied");
+      }
+    } catch (error: any) {
+      if (error?.name !== "AbortError") showMsg("Could not share this channel link");
     }
   };
 
@@ -438,6 +452,15 @@ export default function ChannelsPanel({ users, onSelectChannel }: ChannelsPanelP
                             <Followers count={c._count?.followers} messages={c._count?.messages} />
                           </span>
                         </span>
+                        <button
+                          type="button"
+                          onClick={(event) => { event.stopPropagation(); void handleShareChannel(c); }}
+                          aria-label={`Share ${c.name}`}
+                          title="Share channel invite"
+                          className="w-8 h-8 rounded-full text-white/40 hover:text-white hover:bg-white/[0.08] flex items-center justify-center flex-shrink-0"
+                        >
+                          <Share2 className="w-4 h-4" />
+                        </button>
                         <svg
                           className="w-4 h-4 text-white/20 group-hover:text-white/40 flex-shrink-0"
                           fill="none"
@@ -523,6 +546,15 @@ export default function ChannelsPanel({ users, onSelectChannel }: ChannelsPanelP
                   </span>
                 </button>
                 {renderFollowButton(c)}
+                <button
+                  type="button"
+                  onClick={() => void handleShareChannel(c)}
+                  aria-label={`Share ${c.name}`}
+                  title="Share channel invite"
+                  className="w-9 h-9 rounded-full border border-white/10 bg-white/[0.04] text-white/55 hover:text-white hover:bg-white/[0.09] flex items-center justify-center flex-shrink-0"
+                >
+                  <Share2 className="w-4 h-4" />
+                </button>
               </div>
             ))}
           </div>
