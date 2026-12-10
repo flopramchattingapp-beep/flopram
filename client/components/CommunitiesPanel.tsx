@@ -27,6 +27,7 @@ import {
   X,
   ImagePlus,
   PartyPopper,
+  Share2,
 } from "lucide-react";
 
 interface CommunitiesPanelProps {
@@ -379,6 +380,19 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
     setJoiningId(null);
   };
 
+  const handleShareCommunity = async (community: Community) => {
+    const url = `${window.location.origin}/invite/community/${encodeURIComponent(community.id)}`;
+    try {
+      if (navigator.share) await navigator.share({ title: `Join ${community.name} on Flopram`, text: community.description || `Join the ${community.name} community`, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        showMsg("Community invite link copied");
+      }
+    } catch (error: any) {
+      if (error?.name !== "AbortError") showMsg("Could not share this community link");
+    }
+  };
+
   const handleLeave = async (id: string) => {
     try {
       await communityApi.leave(id);
@@ -562,6 +576,13 @@ export default function CommunitiesPanel({ users, onSelectChat }: CommunitiesPan
               )}
               <ActivityDot label={activity} />
             </div>
+            <button
+              type="button"
+              onClick={() => void handleShareCommunity(selectedCommunity)}
+              className="mt-3 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-4 py-2 text-xs font-semibold text-white/75 hover:bg-white/[0.09] hover:text-white transition-colors"
+            >
+              <Share2 className="w-3.5 h-3.5" /> Share community invite
+            </button>
 
             {/* join / leave controls */}
             <div className="mt-3.5">
