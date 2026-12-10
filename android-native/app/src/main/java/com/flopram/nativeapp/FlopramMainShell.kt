@@ -239,7 +239,6 @@ internal fun FlopramMainShell(
                 tab = tab,
                 showExplore = showExplore,
                 onExploreChange = { showExplore = it },
-                onOpenSettings = openSettings,
                 onSearch = { showGlobalSearch = true },
                 onSelect = { destination ->
                     if (selectedChannel != null) onCloseChannel()
@@ -440,6 +439,8 @@ internal fun FlopramMainShell(
             }
             BottomNavigationBar(
                 tab = tab,
+                profileAvatar = account.avatar,
+                profileName = account.username,
                 unreadMessages = chats.sumOf { it.unreadCount },
                 hasUnviewedStatus = statusGroups.any { !it.isMine && !it.allViewed && !it.muted },
                 missedCalls = callHistory.count { !it.outgoing && it.status.equals("missed", true) },
@@ -9265,6 +9266,8 @@ private fun chatTimestamp(value: String): String {
 @Composable
 private fun BottomNavigationBar(
     tab: MainTab,
+    profileAvatar: String?,
+    profileName: String,
     unreadMessages: Int,
     hasUnviewedStatus: Boolean,
     missedCalls: Int,
@@ -9287,8 +9290,7 @@ private fun BottomNavigationBar(
         Triple(MainTab.CHATS, "Chats", Icons.Filled.ChatBubble),
         Triple(MainTab.UPDATES, "Updates", Icons.Filled.Circle),
         Triple(MainTab.CALLS, "Calls", Icons.Filled.Call),
-        Triple(MainTab.COMMUNITIES, "Communities", Icons.Filled.Groups),
-        Triple(MainTab.AI, "AI", Icons.Filled.AutoAwesome)
+        Triple(MainTab.COMMUNITIES, "Communities", Icons.Filled.Groups)
     )
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
@@ -9323,6 +9325,8 @@ private fun BottomNavigationBar(
         DockItem(
             label = "You",
             icon = Icons.Filled.Person,
+            avatarUrl = profileAvatar,
+            avatarName = profileName,
             selected = selectedTab == MainTab.YOU,
             onClick = { onSelect(MainTab.YOU) }
         )
@@ -9334,6 +9338,8 @@ private fun DockItem(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     selected: Boolean,
+    avatarUrl: String? = null,
+    avatarName: String = "You",
     badge: String? = null,
     dot: Boolean = false,
     onClick: () -> Unit
@@ -9345,12 +9351,22 @@ private fun DockItem(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(contentAlignment = Alignment.TopEnd) {
-            Icon(
-                icon,
-                contentDescription = label,
-                tint = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
-                modifier = Modifier.size(23.dp)
-            )
+            if (label == "You" && !avatarUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = absoluteMediaUrl(avatarUrl),
+                    contentDescription = "$avatarName profile",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(25.dp).clip(CircleShape)
+                        .then(if (selected) Modifier.border(2.dp, FlopramPalette.primary, CircleShape) else Modifier)
+                )
+            } else {
+                Icon(
+                    icon,
+                    contentDescription = label,
+                    tint = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
+                    modifier = Modifier.size(23.dp)
+                )
+            }
             if (badge != null) {
                 Text(
                     badge,
@@ -9394,7 +9410,6 @@ private fun FlopramTopBar(
     tab: MainTab,
     showExplore: Boolean,
     onExploreChange: (Boolean) -> Unit,
-    onOpenSettings: () -> Unit,
     onSearch: () -> Unit = {},
     onSelect: (MainTab) -> Unit
 ) {
@@ -9428,25 +9443,7 @@ private fun FlopramTopBar(
         IconButton(onClick = onSearch, modifier = Modifier.size(44.dp)) {
             Icon(Icons.Outlined.Search, contentDescription = "Search all messages", tint = FlopramPalette.textSecondary, modifier = Modifier.size(24.dp))
         }
-        Spacer(Modifier.width(8.dp))
-        Box(
-            Modifier.size(44.dp).clip(CircleShape)
-                .background(FlopramPalette.elevatedSurface)
-                .border(1.dp, FlopramPalette.divider, CircleShape)
-                .clickable(onClick = onOpenSettings),
-            contentAlignment = Alignment.Center
-        ) {
-            if (!account.avatar.isNullOrBlank()) {
-                AsyncImage(
-                    model = absoluteMediaUrl(account.avatar),
-                    contentDescription = "Open Settings",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Text(account.username.take(1).uppercase(), color = FlopramPalette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            }
-        }
+
     }
 
     if (showExplore) {
