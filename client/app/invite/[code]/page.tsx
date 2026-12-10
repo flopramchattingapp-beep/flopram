@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { authApi } from "@/lib/api";
+import { launchApi } from "@/lib/api";
 import Logo from "@/components/Logo";
 
 export default function ReferralInvitePage() {
@@ -24,7 +24,7 @@ export default function ReferralInvitePage() {
       return;
     }
     setSignedIn(true);
-    authApi.redeemInvite(code)
+    launchApi.redeemInvite(code)
       .then(() => {
         setStatus("Invite accepted. Opening Flopram…");
         router.replace("/chat");
