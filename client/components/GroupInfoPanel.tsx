@@ -152,6 +152,20 @@ export default function GroupInfoPanel({
     showMsg("Invite link copied");
   };
 
+  const handleShareInvite = async () => {
+    if (!inviteCode) return;
+    const url = `${window.location.origin}/join/${encodeURIComponent(inviteCode)}`;
+    try {
+      if (navigator.share) await navigator.share({ title: `Join ${chat.name || "our group"} on Flopram`, text: `Join ${chat.name || "our group"} on Flopram`, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        showMsg("Invite link copied");
+      }
+    } catch (error: any) {
+      if (error?.name !== "AbortError") showMsg("Could not share the invite link");
+    }
+  };
+
   const handleCreatePoll = async () => {
     const validOptions = pollOptions.filter((o) => o.trim());
     if (!pollQuestion.trim() || validOptions.length < 2) return;
@@ -349,6 +363,7 @@ export default function GroupInfoPanel({
                   <input type="text" readOnly value={`${typeof window !== "undefined" ? window.location.origin : ""}/join/${inviteCode}`}
                     className="flex-1 px-2 py-1.5 bg-gray-800 text-gray-300 rounded text-xs border border-gray-700" />
                   <button onClick={handleCopyInvite} className="px-2 py-1.5 bg-green-600 text-white rounded text-xs hover:bg-green-500">Copy</button>
+                  <button onClick={() => void handleShareInvite()} className="px-2 py-1.5 bg-gray-700 text-white rounded text-xs hover:bg-gray-600">Share</button>
                 </div>
               ) : (
                 <button onClick={handleGenerateInvite} className="text-green-400 text-xs hover:underline">Generate invite link</button>
