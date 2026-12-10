@@ -21,8 +21,8 @@
     <application
         android:allowBackup="false"
         android:label="Flopram"
-        android:icon="@drawable/flopram_logo"
-        android:roundIcon="@drawable/flopram_logo"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
         <provider
@@ -57,7 +57,7 @@
             </intent-filter>
         </activity>
 
-        <activity-alias android:name=".LauncherFlopram" android:targetActivity=".MainActivity" android:enabled="true" android:exported="true" android:icon="@drawable/flopram_logo" android:label="Flopram">
+        <activity-alias android:name=".LauncherFlopram" android:targetActivity=".MainActivity" android:enabled="true" android:exported="true" android:icon="@mipmap/ic_launcher" android:label="Flopram">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -65,13 +65,13 @@
         </activity-alias>
         <!-- 4.4.5 — one logo only: the plain-"F" monogram drawables were removed;
              both alternate aliases now use the blue swirl flopram_logo.png. -->
-        <activity-alias android:name=".LauncherFlopramMinimal" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/flopram_logo" android:label="Flopram">
+        <activity-alias android:name=".LauncherFlopramMinimal" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher" android:label="Flopram">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
-        <activity-alias android:name=".LauncherFlopramNight" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/flopram_logo" android:label="Flopram">
+        <activity-alias android:name=".LauncherFlopramNight" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher" android:label="Flopram">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
