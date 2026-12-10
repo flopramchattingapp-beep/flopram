@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { authApi, quietAuthError } from "@/lib/api";
@@ -66,6 +66,8 @@ export default function RegisterPage() {
   const { register, updateUser } = useAuth();
   const { isNative } = useDeviceContext();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const inviteCode = searchParams.get("invite")?.trim() || "";
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [step, setStep] = useState(0);
@@ -80,6 +82,11 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       await register(username, email, password, phone);
+      if (inviteCode) {
+        // Referral redemption is best-effort: an invite must never prevent
+        // a new account from being created or signed in.
+        await authApi.redeemInvite(inviteCode).catch(() => null);
+      }
       if (isNative && avatarFile) {
         try {
           const formData = new FormData();
