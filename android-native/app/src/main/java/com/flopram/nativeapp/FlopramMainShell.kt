@@ -5072,6 +5072,16 @@ private fun ChannelDetailScreen(
                     fontSize = 11.sp
                 )
             }
+            IconButton(onClick = {
+                val url = "https://flopram.vercel.app/invite/channel/${channel.id}"
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, "Follow ${channel.name} on Flopram: $url")
+                }
+                runCatching { context.startActivity(Intent.createChooser(share, "Share channel invite")) }
+            }) {
+                Icon(Icons.Filled.Share, contentDescription = "Share channel invite", tint = FlopramPalette.textSecondary)
+            }
             if (!channel.isOwner) {
                 if (channel.isFollowing) {
                     OutlinedButton(onClick = { onToggleFollow(channel) }, shape = RoundedCornerShape(14.dp)) {
@@ -6447,6 +6457,17 @@ private fun CommunitiesScreen(
                     Text(detail?.optString("name")?.ifBlank { selected?.optString("name").orEmpty() } ?: selected?.optString("name").orEmpty(),
                         color = FlopramPalette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text("Community details", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                }
+                IconButton(onClick = {
+                    val communityName = detail?.optString("name")?.takeIf { !it.isNullOrBlank() } ?: selected?.optString("name").orEmpty()
+                    val url = "https://flopram.vercel.app/invite/community/${selected?.optString("id").orEmpty()}"
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "Join $communityName on Flopram: $url")
+                    }
+                    runCatching { context.startActivity(Intent.createChooser(share, "Share community invite")) }
+                }) {
+                    Icon(Icons.Filled.Share, contentDescription = "Share community invite", tint = FlopramPalette.textSecondary)
                 }
             }
             error?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp) }
