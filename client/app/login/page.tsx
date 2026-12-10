@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { launchApi, quietAuthError, getLastWorkingHost } from "@/lib/api";
-import { version as APP_VERSION } from "../../package.json";
+import packageJson from "../../package.json";
 import Logo from "@/components/Logo";
 import LinkDevicePanel from "@/components/LinkDevicePanel";
 
@@ -121,7 +121,7 @@ export default function LoginPage() {
         const shell = w.Capacitor?.isNativePlatform?.() ? "android-app" : w.__TAURI__ ? "desktop-app" : "web";
         setDiag(
           [
-            `app v${APP_VERSION} (${shell})`,
+            `app v${packageJson.version} (${shell})`,
             webviewInfo(),
             `online: ${typeof navigator !== "undefined" ? navigator.onLine : "?"}`,
             `route: ${getLastWorkingHost() || "none reached"}`,
@@ -319,7 +319,7 @@ export default function LoginPage() {
           </Link>
         </p>
       </div>
-      <p className="text-center text-white/20 text-[11px] font-mono mt-5">Flopram v{APP_VERSION}</p>
+      <p className="text-center text-white/20 text-[11px] font-mono mt-5">Flopram v{packageJson.version}</p>
     </AuthShell>
   );
 }
