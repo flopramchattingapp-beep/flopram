@@ -48,6 +48,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import coil.compose.AsyncImage
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -72,6 +73,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.net.URL
 
 private enum class MainTab(val title: String) {
     HOME("Home"),
@@ -4333,6 +4336,48 @@ private fun StatusViewerDialog(
         (!isGroupFeed && group.isMine)
     val paused = confirmDelete || showViewers || showLikers || replyText.isNotBlank()
     val context = LocalContext.current
+    val shareScope = rememberCoroutineScope()
+    var sharingStatus by remember(status.id) { mutableStateOf(false) }
+    val shareStatus: () -> Unit = {
+        if (!sharingStatus) {
+            sharingStatus = true
+            shareScope.launch {
+                try {
+                    val mediaUrl = status.mediaUrl
+                    val shareIntent = if (!mediaUrl.isNullOrBlank()) {
+                        val (uri, mime) = withContext(Dispatchers.IO) {
+                            val isVideo = status.mediaType.equals("video", true)
+                            val mimeType = if (isVideo) "video/mp4" else "image/jpeg"
+                            val extension = if (isVideo) "mp4" else "jpg"
+                            val file = File(context.cacheDir, "flopram-status-${status.id}.$extension")
+                            URL(absoluteMediaUrl(mediaUrl)).openConnection().apply {
+                                connectTimeout = 12_000
+                                readTimeout = 20_000
+                            }.getInputStream().use { input -> file.outputStream().use { output -> input.copyTo(output) } }
+                            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file) to mimeType
+                        }
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = mime
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            if (status.text.isNotBlank()) putExtra(Intent.EXTRA_TEXT, status.text)
+                            clipData = ClipData.newUri(context.contentResolver, "Flopram status media", uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                    } else {
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, status.text.ifBlank { "Shared from Flopram" })
+                        }
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Share status"))
+                } catch (e: Exception) {
+                    Toast.makeText(context, e.message ?: "Status media could not be shared.", Toast.LENGTH_LONG).show()
+                } finally {
+                    sharingStatus = false
+                }
+            }
+        }
+    }
     val sendReply: () -> Unit = {
         val text = replyText.trim()
         if (text.isNotEmpty()) {
@@ -4478,6 +4523,13 @@ private fun StatusViewerDialog(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                    IconButton(onClick = shareStatus, enabled = !sharingStatus) {
+                        if (sharingStatus) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                        } else {
+                            Icon(Icons.Filled.Share, contentDescription = "Share status media", tint = Color.White)
+                        }
                     }
                     IconButton(onClick = onClose) {
                         Icon(Icons.Filled.Close, contentDescription = "Close status", tint = Color.White)
