@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
-import { quietAuthError, getLastWorkingHost } from "@/lib/api";
+import { authApi, quietAuthError, getLastWorkingHost } from "@/lib/api";
 import { version as APP_VERSION } from "../../package.json";
 import Logo from "@/components/Logo";
 import LinkDevicePanel from "@/components/LinkDevicePanel";
@@ -102,7 +102,9 @@ export default function LoginPage() {
       if (result && result.requiresTwoFactor) {
         setPendingTwoFactor({ userId: result.userId, email: result.email });
       } else {
-        router.replace("/chat");
+        const inviteCode = searchParams.get("invite")?.trim();
+        if (inviteCode) await authApi.redeemInvite(inviteCode).catch(() => null);
+        router.replace(searchParams.get("next") || "/chat");
       }
     } catch (err: any) {
       setError(quietAuthError(err, "sign in"));
@@ -136,7 +138,9 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await completeTwoFactor(pendingTwoFactor.userId, pin);
-      router.replace("/chat");
+      const inviteCode = searchParams.get("invite")?.trim();
+      if (inviteCode) await authApi.redeemInvite(inviteCode).catch(() => null);
+      router.replace(searchParams.get("next") || "/chat");
     } catch (err: any) {
       setError(quietAuthError(err, "sign in"));
     } finally {
