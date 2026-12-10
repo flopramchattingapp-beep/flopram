@@ -1125,24 +1125,17 @@ internal object FlopramCallManager {
     }
 
     /**
-     * 4.4.5 — managed TURN hook (PR #2, "Flopram calling reliability, video
-     * redesign and managed TURN"). The intended design is short-lived
-     * Cloudflare Realtime TURN credentials minted by a server endpoint
-     * (GET /api/calls/turn, auth) backed by the Render env vars
-     * CLOUDFLARE_TURN_KEY_ID and CLOUDFLARE_TURN_API_TOKEN — neither is in
-     * render.yaml and the endpoint does not exist yet, so this fetch 404s
-     * today and the client falls back to the public openrelay TURN servers
-     * below. No new TURN credentials are hard-coded here. TODO once the
-     * endpoint exists: verify it returns short-lived credentials, then the
-     * public openrelay fallback can be removed.
+     * Managed TURN credentials are minted by GET /api/calls/turn on the
+     * authenticated server. The route uses CLOUDFLARE_TURN_KEY_ID and
+     * CLOUDFLARE_TURN_API_TOKEN from the server environment and returns
+     * short-lived credentials. If the provider is not configured or is
+     * temporarily unavailable, the client retains its STUN/TURN fallback.
      *
-     * What is still needed for managed TURN:
-     *   1. A Cloudflare account + Realtime TURN key id / API token.
-     *   2. Render env CLOUDFLARE_TURN_KEY_ID + CLOUDFLARE_TURN_API_TOKEN.
-     *   3. A server endpoint (GET /api/calls/turn, auth) minting short-lived
-     *      credentials (the 4.4.5 server change does not add it yet).
-     *   4. An on-device two-network test (Wi-Fi vs mobile data) to confirm
-     *      calls connect through it.
+     * The route and client contract exist in this release branch. The
+     * call-setup path awaits the fetch (with a short timeout) before creating
+     * a PeerConnection so the ICE server list cannot be frozen before managed
+     * credentials arrive. A real Wi-Fi-to-mobile-data two-device test is
+     * still required to verify relay connectivity on live networks.
      */
     private fun iceServersForCall(): List<PeerConnection.IceServer> {
         val managed = managedTurnServers
