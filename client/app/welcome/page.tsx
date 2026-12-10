@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MonitorSmartphone, Sparkles } from "lucide-react";
 import FlopramBuddy from "@/components/welcome/FlopramBuddy";
-import { version as APP_VERSION } from "../../package.json";
+import packageJson from "../../package.json";
 
 /**
  * Reads the signed-in user's account-anniversary date (real data) so the
@@ -111,7 +111,7 @@ export default function WelcomePage() {
             <div className="mt-6">
               <StartKey onClick={() => setStep("choose")} label="Start" />
             </div>
-            <p className="text-white/20 text-[11px] font-mono mt-8">Flopram v{APP_VERSION}</p>
+            <p className="text-white/20 text-[11px] font-mono mt-8">Flopram v{packageJson.version}</p>
           </div>
         ) : (
           <div className="w-full max-w-sm flex flex-col items-center animate-rise">
