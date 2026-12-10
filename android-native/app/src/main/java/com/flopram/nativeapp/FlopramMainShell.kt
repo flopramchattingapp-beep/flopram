@@ -4383,7 +4383,8 @@ private fun StatusViewerDialog(
         if (text.isNotEmpty()) {
             onReplyToStatus(authorId, status.id, text)
             replyText = ""
-            onClose()
+            // Keep the viewer open; the sent chat message carries a quoted
+            // status snapshot and can be inspected later in the conversation.
         }
     }
 
