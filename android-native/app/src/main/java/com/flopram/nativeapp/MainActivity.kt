@@ -2263,7 +2263,7 @@ private fun FlopramNativeApp() {
                                 chats = parseChats(freshChats, account?.id.orEmpty())
                                 Toast.makeText(context, "Status reply sent", Toast.LENGTH_SHORT).show()
                             } catch (e: Exception) {
-                                chatError = e.message ?: "Your reply could not be sent."
+                                Toast.makeText(context, e.message ?: "Your status reply could not be sent.", Toast.LENGTH_LONG).show()
                             }
                         }
                     },
