@@ -1,6 +1,16 @@
 name: Native Android signed compatibility build
 
 on:
+  # One deliberate signed release build when the completed release branch is
+  # pushed. Future ordinary commits should not be made to this release branch.
+  push:
+    branches:
+      - release/4.4.7
+    paths:
+      - "android-native/**"
+      - "client/**"
+      - "server/**"
+      - ".github/workflows/native-android-signed-release.yml"
   workflow_dispatch:
     inputs:
       versionName:
@@ -43,7 +53,7 @@ jobs:
       - name: Preflight version code before the expensive APK build
         shell: bash
         env:
-          CANDIDATE_CODE: ${{ inputs.versionCode }}
+          CANDIDATE_CODE: ${{ inputs.versionCode || '50110' }}
         run: |
           set -euo pipefail
           STABLE="$RUNNER_TEMP/flopram-current-published.apk"
@@ -87,8 +97,8 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          NATIVE_CODE="${{ inputs.versionCode }}"
-          NATIVE_VERSION="${{ inputs.versionName }}"
+          NATIVE_CODE="${{ inputs.versionCode || '50110' }}"
+          NATIVE_VERSION="${{ inputs.versionName || '4.4.7' }}"
           test -n "$NATIVE_CODE"
           test -n "$NATIVE_VERSION"
           gradle :app:assembleRelease --no-daemon -PnativeVersionCode="$NATIVE_CODE" -PnativeVersionName="$NATIVE_VERSION"
