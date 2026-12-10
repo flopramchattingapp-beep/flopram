@@ -29,12 +29,13 @@ import java.util.concurrent.TimeUnit
  * Keeps an authenticated Socket.IO connection open while the app is not in
  * the foreground and turns server events into native notifications.
  *
- * This is genuine background delivery for a running process: Android keeps a
- * foreground service alive and restarts it after boot or a task swipe. It is
- * NOT FCM. If the OS force-stops the app, or the device is offline, delivery
- * resumes when the service is restarted; delivery to a force-stopped app
- * requires Firebase Cloud Messaging credentials, which this repository still
- * does not have.
+ * This foreground Socket.IO service supplements FCM with realtime presence,
+ * typing, call signalling and live synchronization while Android allows it to run.
+ * FCM is the independent notification wake-up path when this process is absent;
+ * its device token is registered by NativeFcmRegistration after session restore.
+ * Android still blocks delivery to an app the user explicitly force-stopped until
+ * the user launches it again, and no push mechanism can deliver while the device
+ * has no network connection.
  */
 class FlopramNotificationService : Service() {
     private val handler = Handler(Looper.getMainLooper())
