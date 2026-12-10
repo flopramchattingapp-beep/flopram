@@ -246,8 +246,9 @@ export default function StatusViewer({
     onReplyToStatus?.(group.userId, group.user.username, currentStatus.id, text, previewOf(currentStatus));
     setReplyText("");
     setIsPaused(false);
-    onClose();
-  }, [replyText, currentStatus, group, onReplyToStatus, onClose]);
+    // Keep the full-screen status viewer open after replying; the message
+    // is delivered with its quoted status snapshot in the recipient's chat.
+  }, [replyText, currentStatus, group, onReplyToStatus]);
 
   const formatTime = (dateStr: string) => {
     const d = new Date(dateStr);
