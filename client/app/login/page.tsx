@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
-import { authApi, quietAuthError, getLastWorkingHost } from "@/lib/api";
+import { launchApi, quietAuthError, getLastWorkingHost } from "@/lib/api";
 import { version as APP_VERSION } from "../../package.json";
 import Logo from "@/components/Logo";
 import LinkDevicePanel from "@/components/LinkDevicePanel";
@@ -109,7 +109,7 @@ export default function LoginPage() {
         setPendingTwoFactor({ userId: result.userId, email: result.email });
       } else {
         const inviteCode = searchParams.get("invite")?.trim();
-        if (inviteCode) await authApi.redeemInvite(inviteCode).catch(() => null);
+        if (inviteCode) await launchApi.redeemInvite(inviteCode).catch(() => null);
         router.replace(safeNextPath);
       }
     } catch (err: any) {
@@ -145,7 +145,7 @@ export default function LoginPage() {
     try {
       await completeTwoFactor(pendingTwoFactor.userId, pin);
       const inviteCode = searchParams.get("invite")?.trim();
-      if (inviteCode) await authApi.redeemInvite(inviteCode).catch(() => null);
+      if (inviteCode) await launchApi.redeemInvite(inviteCode).catch(() => null);
       router.replace(searchParams.get("next") || "/chat");
     } catch (err: any) {
       setError(quietAuthError(err, "sign in"));
