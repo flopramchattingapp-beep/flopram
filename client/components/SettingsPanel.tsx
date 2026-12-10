@@ -53,7 +53,7 @@ import { useTheme } from "./ThemeContext";
 import { User } from "@/lib/types";
 import SubscriptionPanel from "./SubscriptionPanel";
 import QRScanner from "./QRScanner";
-import { version as APP_VERSION } from "../../package.json";
+import packageJson from "../../package.json";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { getSocket } from "@/lib/socket";
 import MobileAppUpdater from "./MobileAppUpdater";
@@ -228,7 +228,7 @@ function ConnectionDiagnostics() {
       </p>
       <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] p-3 space-y-2 text-xs font-mono">
         <div className="flex items-center gap-2 text-white/80">
-          <Dot ok={true} /> <span>App v{APP_VERSION} · {shellKind()}</span>
+          <Dot ok={true} /> <span>App v{packageJson.version} · {shellKind()}</span>
         </div>
         <div className="flex items-center gap-2 text-white/80">
           <Dot ok={online} /> <span>Device network: {online ? "online" : "OFFLINE"}</span>
@@ -2774,7 +2774,7 @@ export default function SettingsPanel({
             {t("Log out")}
           </button>
           <p className="text-center text-white/25 text-[11px] font-mono mt-3">
-            Flopram v{APP_VERSION}
+            Flopram v{packageJson.version}
           </p>
         </div>
       </div>
