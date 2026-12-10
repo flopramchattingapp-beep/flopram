@@ -84,10 +84,16 @@ function getChatUrl(chatId) {
 function showNotification(data) {
   const chatId = data.chatId ? String(data.chatId) : null;
   const callId = data.callId ? String(data.callId) : null;
+  const senderImage = typeof data.icon === "string" && /^https:\/\//i.test(data.icon)
+    ? data.icon
+    : undefined;
   const options = {
     body: typeof data.body === "string" ? data.body : "",
-    icon: typeof data.icon === "string" ? data.icon : "/logo.png",
+    // Keep Flopram's own mark in the notification's leading icon slot.
+    // The sender avatar is shown as the larger image instead of replacing the brand.
+    icon: "/logo.png",
     badge: "/logo.png",
+    ...(senderImage ? { image: senderImage } : {}),
     data: {
       chatId,
       callId,
