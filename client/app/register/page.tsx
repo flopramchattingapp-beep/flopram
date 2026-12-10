@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
-import { authApi, quietAuthError } from "@/lib/api";
+import { authApi, launchApi, quietAuthError } from "@/lib/api";
 import { useDeviceContext } from "@/context/DeviceContext";
 import { version as APP_VERSION } from "../../package.json";
 import Logo from "@/components/Logo";
@@ -85,7 +85,7 @@ export default function RegisterPage() {
       if (inviteCode) {
         // Referral redemption is best-effort: an invite must never prevent
         // a new account from being created or signed in.
-        await authApi.redeemInvite(inviteCode).catch(() => null);
+        await launchApi.redeemInvite(inviteCode).catch(() => null);
       }
       if (isNative && avatarFile) {
         try {
