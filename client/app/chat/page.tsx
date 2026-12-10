@@ -740,22 +740,20 @@ const [showGhost, setShowGhost] = useState(false);
   ) => {
     try {
       const chat = await createChat(statusUserId);
-      selectChat(chat);
-      setActiveNav("chats");
       if (text?.trim()) {
-        // WhatsApp-style: the reply text is the message body; the status
-        // itself travels as a quoted snapshot (quotedStatusId) so the
-        // recipient sees the actual status media/text under the reply.
-        const sent = await messagesApi.send(chat.id, {
+        // Send a real status reply with the immutable status snapshot. Do not
+        // navigate away from the viewer; the recipient sees the quoted status
+        // card when they open the conversation.
+        await messagesApi.send(chat.id, {
           text: text.trim(),
           ...(statusId ? { quotedStatusId: statusId } : {}),
         });
-        addMessage(sent);
       }
+      addToast("Status reply sent", `Your reply was sent to ${statusUsername || "the status owner"}.`);
     } catch {
-      addToast("Reply not sent", `Could not send your reply${statusUsername ? ` to ${statusUsername}` : ""}. Try again from the chat.`);
+      addToast("Reply not sent", `Could not send your reply${statusUsername ? ` to ${statusUsername}` : ""}. Try again.`);
     }
-  }, [createChat, selectChat, addMessage, addToast]);
+  }, [createChat, addToast]);
 
   const handleBack = useCallback(() => {
     setShowGroupInfo(false);
