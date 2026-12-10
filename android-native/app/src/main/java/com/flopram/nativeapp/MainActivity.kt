@@ -125,6 +125,20 @@ class MainActivity : ComponentActivity() {
 
     private fun handleNotificationIntent(intent: Intent?) {
         if (intent == null) return
+        // Android Sharesheet targets arrive as ACTION_SEND / SEND_MULTIPLE.
+        // Preserve the granted content URIs and hand them to the in-app
+        // ShareTargetSheet; nothing is sent until the user chooses a destination.
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            val shared = ShareInHandler.parse(intent)
+            if (shared != null) {
+                AppNavigation.pendingShare.value = shared
+                intent.removeExtra(Intent.EXTRA_TEXT)
+                intent.removeExtra(Intent.EXTRA_SUBJECT)
+                intent.removeExtra(Intent.EXTRA_STREAM)
+                intent.action = Intent.ACTION_MAIN
+                return
+            }
+        }
         // Call intents must be consumed first: they also carry a chatId, but
         // opening the conversation must not replace the incoming-call screen.
         if (FlopramCallManager.handleCallIntent(this, intent)) return
@@ -176,6 +190,16 @@ internal data class NativeChat(
     val disappearingDuration: Int = 0,
     val previewSenderId: String? = null
 )
+internal data class NativeQuotedStatus(
+    val id: String,
+    val text: String? = null,
+    val mediaUrl: String? = null,
+    val mediaType: String? = null,
+    val backgroundColor: String? = null,
+    val username: String = "Flopram user",
+    val groupChatId: String? = null
+)
+
 internal data class NativeMessage(
     val id: String,
     val text: String,
@@ -191,6 +215,7 @@ internal data class NativeMessage(
     val replyToId: String? = null,
     val replyToText: String? = null,
     val replyToSender: String? = null,
+    val quotedStatus: NativeQuotedStatus? = null,
     val edited: Boolean = false,
     val voiceDuration: Int? = null,
     val voiceWaveform: String? = null,
@@ -3614,6 +3639,20 @@ internal fun parseMessages(array: JSONArray): List<NativeMessage> = buildList {
         val location = runCatching { JSONObject(item.optString("locationData")) }.getOrNull()
         val contact = runCatching { JSONObject(item.optString("contactData")) }.getOrNull()
         val replyTo = item.optJSONObject("replyTo")
+        val quotedStatusJson = item.optJSONObject("quotedStatus")
+        val quotedStatus = quotedStatusJson?.let { quoted ->
+            quoted.takeIf { it.optString("id").isNotBlank() }?.let {
+                NativeQuotedStatus(
+                    id = it.optString("id"),
+                    text = it.optString("text").takeIf { value -> value.isNotBlank() && value != "null" },
+                    mediaUrl = it.optString("mediaUrl").takeIf { value -> value.isNotBlank() && value != "null" },
+                    mediaType = it.optString("mediaType").takeIf { value -> value.isNotBlank() && value != "null" },
+                    backgroundColor = it.optString("backgroundColor").takeIf { value -> value.isNotBlank() && value != "null" },
+                    username = it.optString("username").ifBlank { "Flopram user" },
+                    groupChatId = it.optString("groupChatId").takeIf { value -> value.isNotBlank() && value != "null" }
+                )
+            }
+        }
         val reactions = buildMap {
             val raw = item.opt("reactions")
             val objectValue = when (raw) {
@@ -3647,6 +3686,7 @@ internal fun parseMessages(array: JSONArray): List<NativeMessage> = buildList {
             replyToId = replyTo?.optString("id")?.takeIf { it.isNotBlank() },
             replyToText = replyTo?.optString("text")?.takeIf { it.isNotBlank() && it != "null" },
             replyToSender = replyTo?.optJSONObject("sender")?.optString("username")?.takeIf { it.isNotBlank() },
+            quotedStatus = quotedStatus,
             edited = item.optBoolean("edited", false) || item.optInt("editCount", 0) > 0,
             voiceDuration = item.optInt("voiceDuration", 0).takeIf { it > 0 }
                 ?: item.optInt("duration", 0).takeIf { it > 0 },
