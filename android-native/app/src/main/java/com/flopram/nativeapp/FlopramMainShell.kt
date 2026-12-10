@@ -1399,6 +1399,53 @@ private fun ConversationScreen(
                                 Text("Forwarded from ${message.forwardedFrom}", color = if (mine) Color.White.copy(alpha = 0.7f) else FlopramPalette.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Medium)
                             }
                         }
+                        message.quotedStatus?.let { status ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0x33000000))
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (!status.mediaUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = absoluteMediaUrl(status.mediaUrl),
+                                        contentDescription = "Quoted status media",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(42.dp).clip(RoundedCornerShape(7.dp))
+                                    )
+                                } else {
+                                    Box(
+                                        Modifier.size(42.dp).clip(RoundedCornerShape(7.dp))
+                                            .background(runCatching { Color(android.graphics.Color.parseColor(status.backgroundColor ?: "#16a34a")) }.getOrDefault(FlopramPalette.accent)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("S", color = Color.White, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Spacer(Modifier.width(9.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "${status.username} · status",
+                                        color = FlopramPalette.accent,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        when {
+                                            status.mediaType.equals("video", true) -> "Video status"
+                                            !status.mediaUrl.isNullOrBlank() -> "Photo status"
+                                            else -> status.text ?: "Status update"
+                                        },
+                                        color = FlopramPalette.textSecondary,
+                                        fontSize = 11.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                        }
                         if (message.replyToId != null) {
                             Column(
                                 Modifier.fillMaxWidth()
