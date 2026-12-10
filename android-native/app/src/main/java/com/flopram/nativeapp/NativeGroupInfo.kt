@@ -305,7 +305,7 @@ internal fun GroupInfoSheet(
                             scope.launch {
                                 try {
                                     inviteCode = GroupInfoApi.createInviteCode(context, chatId)
-                                    status = "Invite code created."
+                                    status = "Invite link created."
                                 } catch (e: Exception) {
                                     status = e.message ?: "An invite code could not be created."
                                 } finally {
@@ -325,7 +325,7 @@ internal fun GroupInfoSheet(
                                         Intent.createChooser(
                                             Intent(Intent.ACTION_SEND).apply {
                                                 type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, "Join ${current.name} on Flopram: $code")
+                                                putExtra(Intent.EXTRA_TEXT, "Join ${current.name} on Flopram: https://flopram.vercel.app/join/$code")
                                             },
                                             "Share invite"
                                         )
@@ -337,7 +337,7 @@ internal fun GroupInfoSheet(
                         ) {
                             Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("Share code")
+                            Text("Share link")
                         }
                     }
                 }
@@ -350,12 +350,13 @@ internal fun GroupInfoSheet(
                     ) {
                         Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = FlopramPalette.accent, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(code, color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        val inviteLink = "https://flopram.vercel.app/join/$code"
+                        Text(inviteLink, color = FlopramPalette.textPrimary, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         TextButton(onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Flopram invite", code))
-                            status = "Invite code copied."
-                        }) { Text("Copy", fontSize = 12.sp) }
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Flopram group invite", inviteLink))
+                            status = "Invite link copied."
+                        }) { Text("Copy link", fontSize = 12.sp) }
                     }
                 }
                 GroupStatusEntryRow(
