@@ -2561,7 +2561,7 @@ export default function SettingsPanel({
   }
 
   if (view === "invite") {
-    const inviteLink = `https://flopram.com/invite/${inviteCode}`;
+    const inviteLink = `${typeof window !== "undefined" ? window.location.origin : "https://flopram.vercel.app"}/invite/${inviteCode}`;
     return (
       <div className="w-full h-full min-h-0 bg-[#050508] border-r border-white/[0.06] flex flex-col">
         <SettingsHeader
