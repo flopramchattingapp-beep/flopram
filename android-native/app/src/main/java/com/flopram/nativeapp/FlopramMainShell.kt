@@ -8386,26 +8386,27 @@ private fun SettingsDetailScreen(
                             if (inviteBusy) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
                             } else if (inviteCode != null) {
-                                Text(inviteCode!!, color = FlopramPalette.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-                                Text("Share this code — new accounts that redeem it are linked to your invite.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                                val inviteLink = "https://flopram.vercel.app/invite/$inviteCode"
+                                Text(inviteLink, color = FlopramPalette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Share this link to invite someone directly to Flopram. New accounts are credited to your invite.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     FlopramSecondaryButton(
-                                        text = "Copy code",
+                                        text = "Copy link",
                                         onClick = {
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            clipboard.setPrimaryClip(ClipData.newPlainText("Flopram invite code", inviteCode))
-                                            Toast.makeText(context, "Invite code copied", Toast.LENGTH_SHORT).show()
+                                            clipboard.setPrimaryClip(ClipData.newPlainText("Flopram invite link", inviteLink))
+                                            Toast.makeText(context, "Invite link copied", Toast.LENGTH_SHORT).show()
                                         },
                                         modifier = Modifier.weight(1f)
                                     )
                                     FlopramPrimaryButton(
-                                        text = "Share",
+                                        text = "Share link",
                                         onClick = {
                                             val share = Intent(Intent.ACTION_SEND).apply {
                                                 type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, "Join me on Flopram! Use my invite code: $inviteCode")
+                                                putExtra(Intent.EXTRA_TEXT, "Join me on Flopram: $inviteLink")
                                             }
-                                            runCatching { context.startActivity(Intent.createChooser(share, "Share invite code")) }
+                                            runCatching { context.startActivity(Intent.createChooser(share, "Share Flopram invite link")) }
                                         },
                                         modifier = Modifier.weight(1f)
                                     )
