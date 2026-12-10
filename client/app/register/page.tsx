@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { authApi, launchApi, quietAuthError } from "@/lib/api";
 import { useDeviceContext } from "@/context/DeviceContext";
-import { version as APP_VERSION } from "../../package.json";
+import packageJson from "../../package.json";
 import Logo from "@/components/Logo";
 import OnboardingWizard from "@/components/onboarding/OnboardingWizard";
 import { isOnboardingComplete } from "@/lib/onboarding";
@@ -272,7 +272,7 @@ export default function RegisterPage() {
           Sign in
         </Link>
       </p>
-      <p className="text-center text-white/20 text-[11px] font-mono mt-5">Flopram v{APP_VERSION}</p>
+      <p className="text-center text-white/20 text-[11px] font-mono mt-5">Flopram v{packageJson.version}</p>
     </AuthShell>
   );
 }
