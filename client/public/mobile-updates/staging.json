@@ -1,9 +1,9 @@
 {
   "channel": "staging",
-  "version": "4.4.6",
-  "versionCode": 50109,
+  "version": "4.4.7",
+  "versionCode": 50110,
   "apkUrl": "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk",
-  "sha256": "6e7107e08f4802447e4259509d0f82afacd1b764e8c3ae702687d6796c5fd096",
-  "notes": "Flopram 4.4.6 adds per-status audience, group status likes/views/mute, the web dock with AI and Explore, and the full Phase 4 communities, profiles and Explore surfaces. Signed with the Flopram production certificate.",
-  "publishedAt": "2026-12-09T04:58:00Z"
+  "sha256": "6dc36d8fc1f49467b7e33c70cd4ea843f5f446cf9d0c607e77619e06736ba7ff",
+  "notes": "Verified native Android test build. Install over an existing Flopram app only when Android confirms the production signing certificate.",
+  "publishedAt": "2026-12-10T13:13:31Z"
 }
