@@ -537,6 +537,16 @@ internal fun FlopramMainShell(
                 // opens; media cannot be sent until a chat exists.
                 shared.text?.let { onMessageDraft(it) }
             },
+            onPickStatus = {
+                AppNavigation.pendingShare.value = null
+                onCreateStatus(
+                    shared.text.orEmpty(),
+                    "#16a34a",
+                    shared.uris,
+                    StatusAudience()
+                )
+                tab = MainTab.UPDATES
+            },
             onDismiss = { AppNavigation.pendingShare.value = null },
         )
     }
