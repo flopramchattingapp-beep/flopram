@@ -73,6 +73,12 @@ export default function LoginPage() {
   const { login, completeTwoFactor } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const safeNextPath = (() => {
+    const requested = searchParams.get("next");
+    return requested && requested.startsWith("/") && !requested.startsWith("//")
+      ? requested
+      : "/chat";
+  })();
 
   useEffect(() => {
     // Welcome flow deep link: /login?mode=link opens the companion panel.
@@ -104,7 +110,7 @@ export default function LoginPage() {
       } else {
         const inviteCode = searchParams.get("invite")?.trim();
         if (inviteCode) await authApi.redeemInvite(inviteCode).catch(() => null);
-        router.replace(searchParams.get("next") || "/chat");
+        router.replace(safeNextPath);
       }
     } catch (err: any) {
       setError(quietAuthError(err, "sign in"));
