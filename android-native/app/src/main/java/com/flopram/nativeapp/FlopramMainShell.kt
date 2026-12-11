@@ -441,11 +441,12 @@ internal fun FlopramMainShell(
                         onUpdatePrivacy = onUpdatePrivacy,
                         onSettingsAction = onSettingsAction,
                         onUploadAvatar = onUploadAvatar,
-                        onOpenGhostMode = { tab = MainTab.GHOST },
-                        onOpenTab = { tab = it }
+                        onOpenGhostMode = { previousTab = tab; tab = MainTab.GHOST },
+                        onOpenTab = { previousTab = tab; tab = it }
                     )
                 }
             }
+            if (selectedChannel == null && tab in setOf(MainTab.HOME, MainTab.CHATS, MainTab.UPDATES, MainTab.CALLS, MainTab.COMMUNITIES, MainTab.YOU)) {
             BottomNavigationBar(
                 tab = tab,
                 profileAvatar = account.avatar,
@@ -460,9 +461,11 @@ internal fun FlopramMainShell(
                 },
                 onSelect = { destination ->
                     if (selectedChannel != null) onCloseChannel()
+                    previousTab = tab
                     if (destination == MainTab.YOU) openSettings() else tab = destination
                 }
             )
+            }
         } else {
             ConversationScreen(
                 account = account,
