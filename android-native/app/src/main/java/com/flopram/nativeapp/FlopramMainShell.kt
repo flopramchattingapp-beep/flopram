@@ -624,6 +624,7 @@ private fun ConversationScreen(
     var wallpaper by remember(chat.id) { mutableStateOf(chat.wallpaper) }
     var viewerUrl by remember(chat.id) { mutableStateOf<String?>(null) }
     var showSearch by remember(chat.id) { mutableStateOf(false) }
+    var showCallMenu by remember(chat.id) { mutableStateOf(false) }
     var searchQuery by remember(chat.id) { mutableStateOf("") }
     var searchResults by remember(chat.id) { mutableStateOf<List<NativeMessage>>(emptyList()) }
     var searching by remember(chat.id) { mutableStateOf(false) }
@@ -1075,11 +1076,31 @@ private fun ConversationScreen(
                     )
                 }
                 if (!chat.isGroup && chat.peerId != null) {
-                    IconButton(onClick = { onStartCall(CallMediaType.VOICE) }) {
-                        Icon(Icons.Filled.Call, contentDescription = "Voice call", tint = FlopramPalette.primary)
-                    }
-                    IconButton(onClick = { onStartCall(CallMediaType.VIDEO) }) {
-                        Icon(Icons.Filled.Videocam, contentDescription = "Video call", tint = FlopramPalette.primary)
+                    Box {
+                        IconButton(onClick = { showCallMenu = true }) {
+                            Icon(Icons.Filled.Call, contentDescription = "Call options", tint = FlopramPalette.primary)
+                        }
+                        DropdownMenu(
+                            expanded = showCallMenu,
+                            onDismissRequest = { showCallMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Voice call") },
+                                leadingIcon = { Icon(Icons.Filled.Call, contentDescription = null) },
+                                onClick = {
+                                    showCallMenu = false
+                                    onStartCall(CallMediaType.VOICE)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Video call") },
+                                leadingIcon = { Icon(Icons.Filled.Videocam, contentDescription = null) },
+                                onClick = {
+                                    showCallMenu = false
+                                    onStartCall(CallMediaType.VIDEO)
+                                }
+                            )
+                        }
                     }
                     Spacer(Modifier.width(4.dp))
                 }
@@ -1119,22 +1140,6 @@ private fun ConversationScreen(
             }
         }
         if (!showSearch) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(FlopramPalette.elevatedSurface)
-                .border(1.dp, FlopramPalette.divider, RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Outlined.LockOpen, contentDescription = null, tint = FlopramPalette.warning, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Not end-to-end encrypted. Messages are protected in transit only.",
-                color = FlopramPalette.textSecondary,
-                fontSize = 11.sp
-            )
-        }
         if (pinnedMessageId != null || !pinnedText.isNullOrBlank()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
