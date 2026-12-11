@@ -180,6 +180,7 @@ internal fun FlopramMainShell(
     LaunchedEffect(Unit) { NativeAppearancePreferences.load(appearanceContext) }
     var tab by remember { mutableStateOf(MainTab.CHATS) }
     var previousTab by remember { mutableStateOf(MainTab.CHATS) }
+    var activeSettingsSection by remember { mutableStateOf<String?>(null) }
     var showExplore by remember { mutableStateOf(false) }
     var updatesInitialSection by remember { mutableStateOf("recent") }
     val onOpenUpdatesGroups: () -> Unit = { updatesInitialSection = "groups"; tab = MainTab.UPDATES }
@@ -240,8 +241,8 @@ internal fun FlopramMainShell(
             FlopramTopBar(
                 account = account,
                 tab = tab,
-                showHomeButton = selectedChannel == null && tab in setOf(MainTab.HOME, MainTab.CHATS, MainTab.UPDATES, MainTab.CALLS, MainTab.COMMUNITIES, MainTab.YOU),
-                onBack = { if (selectedChannel != null) onCloseChannel() else tab = if (previousTab != tab) previousTab else MainTab.HOME },
+                showHomeButton = selectedChannel == null && (tab != MainTab.YOU || activeSettingsSection == null) && tab in setOf(MainTab.HOME, MainTab.CHATS, MainTab.UPDATES, MainTab.CALLS, MainTab.COMMUNITIES, MainTab.YOU),
+                onBack = { if (selectedChannel != null) onCloseChannel() else if (activeSettingsSection != null) activeSettingsSection = null else tab = if (previousTab != tab) previousTab else MainTab.HOME },
                 showExplore = showExplore,
                 onExploreChange = { showExplore = it },
                 onSearch = { showGlobalSearch = true },
@@ -434,6 +435,8 @@ internal fun FlopramMainShell(
                     )
                     MainTab.YOU -> ProfileScreen(
                         account = account,
+                        activeSection = activeSettingsSection,
+                        onActiveSectionChange = { activeSettingsSection = it },
                         statusGroups = statusGroups,
                         myChannels = myChannels,
                         onSignOut = onSignOut,
@@ -446,7 +449,7 @@ internal fun FlopramMainShell(
                     )
                 }
             }
-            if (selectedChannel == null && tab in setOf(MainTab.HOME, MainTab.CHATS, MainTab.UPDATES, MainTab.CALLS, MainTab.COMMUNITIES, MainTab.YOU)) {
+            if (selectedChannel == null && (tab != MainTab.YOU || activeSettingsSection == null) && tab in setOf(MainTab.HOME, MainTab.CHATS, MainTab.UPDATES, MainTab.CALLS, MainTab.COMMUNITIES, MainTab.YOU)) {
             BottomNavigationBar(
                 tab = tab,
                 profileAvatar = account.avatar,
@@ -7168,6 +7171,8 @@ private fun SettingsMenuRow(item: SettingsSectionItem, onClick: () -> Unit) {
 @Composable
 private fun ProfileScreen(
     account: Account,
+    activeSection: String?,
+    onActiveSectionChange: (String?) -> Unit,
     statusGroups: List<NativeStatusGroup>,
     myChannels: List<NativeChannel>,
     onSignOut: () -> Unit,
@@ -7179,7 +7184,6 @@ private fun ProfileScreen(
     onOpenTab: (MainTab) -> Unit
 ) {
     var search by remember { mutableStateOf("") }
-    var activeSection by remember { mutableStateOf<String?>(null) }
     var showPhoto by remember { mutableStateOf(false) }
     var showProfileEditor by remember { mutableStateOf(false) }
     val profileScope = rememberCoroutineScope()
@@ -7302,7 +7306,7 @@ private fun ProfileScreen(
                                     when (item.title) {
                                         "Payments" -> onOpenTab(MainTab.PAYMENTS)
                                         "Starred messages" -> onOpenTab(MainTab.SAVED)
-                                        else -> activeSection = item.title
+                                        else -> onActiveSectionChange(item.title)
                                     }
                                 }
                                 if (index != filtered.lastIndex) {
@@ -7343,7 +7347,7 @@ private fun ProfileScreen(
         }
     } else if (activeSection == "Advanced & Diagnostics") {
         AdvancedDiagnosticsScreen(
-            onBack = { activeSection = null },
+            onBack = { onActiveSectionChange(null) },
             onOpenGhostMode = onOpenGhostMode
         )
     } else if (activeSection != "Notifications") {
@@ -7356,13 +7360,13 @@ private fun ProfileScreen(
             onSettingsAction = onSettingsAction,
             onUploadAvatar = onUploadAvatar,
             onOpenTab = onOpenTab,
-            onSelectSection = { activeSection = it },
+            onSelectSection = { onActiveSectionChange(it) },
             onAccountDeleted = onAccountDeleted
         )
     }
 
     if (activeSection == "Notifications") {
-        NotificationSettingsDialog(onDismiss = { activeSection = null })
+        NotificationSettingsDialog(onDismiss = { onActiveSectionChange(null) })
     }
     if (showPhoto && !account.avatar.isNullOrBlank()) {
         ProfilePhotoViewer(avatarUrl = account.avatar!!, name = account.username, onDismiss = { showPhoto = false })
@@ -7381,7 +7385,7 @@ private fun ProfileScreen(
                     }
                 }
             },
-            onOpenPrivacySettings = { activeSection = "Privacy & Security" },
+            onOpenPrivacySettings = { onActiveSectionChange("Privacy & Security") },
             onDismiss = { showProfileEditor = false }
         )
     }
