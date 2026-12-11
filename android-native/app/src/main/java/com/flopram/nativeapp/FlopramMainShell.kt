@@ -7365,7 +7365,7 @@ private fun ProfileScreen(
             section = activeSection!!,
             account = account,
             cacheUsage = cacheUsage,
-            onBack = { activeSection = null },
+            onBack = { onActiveSectionChange(null) },
             onUpdatePrivacy = onUpdatePrivacy,
             onSettingsAction = onSettingsAction,
             onUploadAvatar = onUploadAvatar,
