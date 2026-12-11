@@ -7370,6 +7370,7 @@ private fun ProfileScreen(
             profileFollowers = profileFollowers,
             profileFollowing = profileFollowing,
             onEditProfile = { showProfileEditor = true },
+            onViewPhoto = { showPhoto = true },
             onBack = { onActiveSectionChange(null) },
             onUpdatePrivacy = onUpdatePrivacy,
             onSettingsAction = onSettingsAction,
@@ -7533,6 +7534,7 @@ private fun SettingsDetailScreen(
     profileFollowers: Int,
     profileFollowing: Int,
     onEditProfile: () -> Unit,
+    onViewPhoto: () -> Unit,
     onBack: () -> Unit,
     onUpdatePrivacy: (JSONObject) -> Unit,
     onSettingsAction: suspend (String, JSONObject) -> JSONObject,
@@ -7687,6 +7689,7 @@ private fun SettingsDetailScreen(
                             Text(account.email, color = FlopramPalette.textSecondary, fontSize = 14.sp)
                             Text(account.phone ?: "No phone number added", color = FlopramPalette.textSecondary, fontSize = 12.sp)
                             TextButton(onClick = onEditProfile) { Text("Edit profile", color = FlopramPalette.accent) }
+                            TextButton(onClick = onViewPhoto, enabled = !account.avatar.isNullOrBlank()) { Text("View photo", color = FlopramPalette.accent) }
                             Spacer(Modifier.height(10.dp))
                             FlopramSecondaryButton(
                                 text = if (accountBusy) "Uploading…" else "Change profile photo",
