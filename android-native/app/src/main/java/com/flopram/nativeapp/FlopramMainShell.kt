@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import coil.compose.AsyncImage
@@ -193,6 +194,15 @@ internal fun FlopramMainShell(
     var query by remember { mutableStateOf("") }
     var chatFilter by remember { mutableStateOf("All") }
     var newChatRequest by remember { mutableIntStateOf(0) }
+    BackHandler(enabled = selectedChat != null || showGlobalSearch || selectedChannel != null || activeSettingsSection != null || tab !in setOf(MainTab.HOME, MainTab.CHATS, MainTab.UPDATES, MainTab.CALLS, MainTab.COMMUNITIES, MainTab.YOU)) {
+        when {
+            selectedChat != null -> onBackFromChat()
+            showGlobalSearch -> showGlobalSearch = false
+            selectedChannel != null -> onCloseChannel()
+            activeSettingsSection != null -> activeSettingsSection = null
+            else -> tab = if (previousTab != tab) previousTab else MainTab.HOME
+        }
+    }
     val visibleChats = remember(chats, query, chatFilter) {
         chats.filter { chat ->
             val matchesQuery = query.isBlank() || chat.title.contains(query, true) || chat.preview.contains(query, true)
