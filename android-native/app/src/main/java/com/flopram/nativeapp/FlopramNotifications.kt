@@ -6,7 +6,13 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
@@ -253,9 +259,14 @@ internal object FlopramNotifications {
                             connectTimeout = 4_000
                             readTimeout = 4_000
                         }
-                        val bitmap = connection.getInputStream().use { BitmapFactory.decodeStream(it) }
-                        if (bitmap != null) {
-                            notificationBuilder.setLargeIcon(bitmap)
+                        val senderBitmap = connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+                        if (senderBitmap != null) {
+                            // Match the familiar chat-notification treatment:
+                            // sender photo as the main avatar, with Flopram's
+                            // brand mark overlaid as a small corner badge.
+                            notificationBuilder.setLargeIcon(
+                                senderNotificationAvatar(context.applicationContext, senderBitmap)
+                            )
                             NotificationManagerCompat.from(context).notify(notificationId, notificationBuilder.build())
                         }
                     }
@@ -470,6 +481,42 @@ internal object FlopramNotifications {
     }
 
     @Synchronized
+    private fun senderNotificationAvatar(context: Context, source: Bitmap): Bitmap {
+        val size = 144
+        val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val circle = Path().apply { addCircle(size / 2f, size / 2f, size / 2f, Path.Direction.CW) }
+        canvas.save()
+        canvas.clipPath(circle)
+        val crop = minOf(source.width, source.height)
+        val left = (source.width - crop) / 2
+        val top = (source.height - crop) / 2
+        canvas.drawBitmap(source, Rect(left, top, left + crop, top + crop), RectF(0f, 0f, size.toFloat(), size.toFloat()), photoPaint)
+        canvas.restore()
+
+        val badgeRadius = 34f
+        val badgeCenterX = size - badgeRadius
+        val badgeCenterY = size - badgeRadius
+        val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        canvas.drawCircle(badgeCenterX, badgeCenterY, badgeRadius, badgePaint)
+
+        val logo = BitmapFactory.decodeResource(context.resources, R.drawable.flopram_logo)
+        if (logo != null) {
+            val inset = 7f
+            val logoBounds = RectF(
+                badgeCenterX - badgeRadius + inset,
+                badgeCenterY - badgeRadius + inset,
+                badgeCenterX + badgeRadius - inset,
+                badgeCenterY + badgeRadius - inset
+            )
+            canvas.drawBitmap(logo, null, logoBounds, photoPaint)
+            if (!logo.isRecycled) logo.recycle()
+        }
+        if (source !== output && !source.isRecycled) source.recycle()
+        return output
+    }
+
     private fun refreshSummary(context: Context) {
         if (messageSnapshots.size < 2) {
             runCatching { NotificationManagerCompat.from(context).cancel(SUMMARY_NOTIFICATION_ID) }
