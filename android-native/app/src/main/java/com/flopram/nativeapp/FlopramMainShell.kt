@@ -7366,6 +7366,9 @@ private fun ProfileScreen(
             section = activeSection!!,
             account = account,
             cacheUsage = cacheUsage,
+            profilePosts = profilePosts,
+            profileFollowers = profileFollowers,
+            profileFollowing = profileFollowing,
             onBack = { onActiveSectionChange(null) },
             onUpdatePrivacy = onUpdatePrivacy,
             onSettingsAction = onSettingsAction,
@@ -7540,6 +7543,9 @@ private fun SettingsDetailScreen(
     section: String,
     account: Account,
     cacheUsage: String,
+    profilePosts: Int,
+    profileFollowers: Int,
+    profileFollowing: Int,
     onBack: () -> Unit,
     onUpdatePrivacy: (JSONObject) -> Unit,
     onSettingsAction: suspend (String, JSONObject) -> JSONObject,
@@ -7715,6 +7721,23 @@ private fun SettingsDetailScreen(
                                 onClick = { avatarPicker.launch("image/*") },
                                 enabled = !accountBusy
                             )
+                        }
+                    }
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf("Posts" to profilePosts, "Followers" to profileFollowers, "Following" to profileFollowing).forEach { (label, count) ->
+                                Column(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0xFF111827)).padding(vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(count.toString(), color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                    Text(label, color = FlopramPalette.textSecondary, fontSize = 10.sp)
+                                }
+                            }
                         }
                     }
                     item {
