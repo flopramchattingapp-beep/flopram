@@ -7224,40 +7224,6 @@ private fun ProfileScreen(
 
     if (activeSection == null) {
         Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF111827))
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.clickable(enabled = !account.avatar.isNullOrBlank()) { showPhoto = true }) {
-                    FlopramAvatar(account.avatar, account.username, size = 58.dp)
-                }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(account.username.ifBlank { "Your profile" }, color = FlopramPalette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text(account.customStatus?.takeIf { it.isNotBlank() } ?: account.email, color = FlopramPalette.textSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                TextButton(onClick = { showProfileEditor = true }) {
-                    Text("Edit", color = FlopramPalette.accent)
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf("Posts" to profilePosts, "Followers" to profileFollowers, "Following" to profileFollowing).forEach { (label, count) ->
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF111827)).padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(count.toString(), color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text(label, color = FlopramPalette.textSecondary, fontSize = 10.sp)
-                    }
-                }
-            }
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
@@ -9510,8 +9476,6 @@ private fun FlopramTopBar(
                 .clickable { onSelect(MainTab.HOME) }
         )
         Spacer(Modifier.width(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.clickable { onSelect(MainTab.HOME) }) {
-            Text("F L O P R A M", color = FlopramPalette.textSecondary, fontSize = 9.sp, letterSpacing = 2.2.sp)
             Text(
                 if (tab == MainTab.CHANNELS) "Updates" else tab.title,
                 color = FlopramPalette.textPrimary,
@@ -9520,7 +9484,6 @@ private fun FlopramTopBar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-        }
         Spacer(Modifier.weight(1f))
         // 4.4.6 — this opens Search Anything (global search across all
         // messages, chats and people). It used to just jump to the Chats
