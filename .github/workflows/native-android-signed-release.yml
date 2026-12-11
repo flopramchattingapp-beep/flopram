@@ -138,7 +138,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          NATIVE_CODE="${{ inputs.versionCode || '50110' }}"
+          NATIVE_CODE="${{ inputs.versionCode || '50111' }}"
           NATIVE_VERSION="${{ inputs.versionName || '4.4.8' }}"
           test -n "$NATIVE_CODE"
           test -n "$NATIVE_VERSION"
