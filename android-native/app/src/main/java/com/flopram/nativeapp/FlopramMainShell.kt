@@ -252,6 +252,7 @@ internal fun FlopramMainShell(
                 account = account,
                 tab = tab,
                 showHomeButton = selectedChannel == null && (tab != MainTab.YOU || activeSettingsSection == null) && tab in setOf(MainTab.HOME, MainTab.CHATS, MainTab.UPDATES, MainTab.CALLS, MainTab.COMMUNITIES, MainTab.YOU),
+                pageTitle = activeSettingsSection ?: if (tab == MainTab.CHANNELS) "Updates" else tab.title,
                 onBack = { if (selectedChannel != null) onCloseChannel() else if (activeSettingsSection != null) activeSettingsSection = null else tab = if (previousTab != tab) previousTab else MainTab.HOME },
                 showExplore = showExplore,
                 onExploreChange = { showExplore = it },
@@ -9478,6 +9479,7 @@ private fun FlopramTopBar(
     account: Account,
     tab: MainTab,
     showHomeButton: Boolean,
+    pageTitle: String,
     onBack: () -> Unit,
     showExplore: Boolean,
     onExploreChange: (Boolean) -> Unit,
@@ -9506,8 +9508,9 @@ private fun FlopramTopBar(
             }
         }
         Spacer(Modifier.width(12.dp))
-            Text(
-                if (tab == MainTab.CHANNELS) "Updates" else tab.title,
+        Text(
+                pageTitle,
+                modifier = Modifier.weight(1f),
                 color = FlopramPalette.textPrimary,
                 fontSize = 23.sp,
                 fontWeight = FontWeight.Bold,
@@ -9515,11 +9518,11 @@ private fun FlopramTopBar(
                 overflow = TextOverflow.Ellipsis
             )
         Spacer(Modifier.weight(1f))
-        // 4.4.6 — this opens Search Anything (global search across all
-        // messages, chats and people). It used to just jump to the Chats
-        // tab, where the field only filters chat titles.
-        IconButton(onClick = onSearch, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.Outlined.Search, contentDescription = "Search all messages", tint = FlopramPalette.textSecondary, modifier = Modifier.size(24.dp))
+        if (showHomeButton) {
+            // Search Anything is available on major pages, not nested detail pages.
+            IconButton(onClick = onSearch, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Outlined.Search, contentDescription = "Search all messages", tint = FlopramPalette.textSecondary, modifier = Modifier.size(24.dp))
+            }
         }
 
     }
