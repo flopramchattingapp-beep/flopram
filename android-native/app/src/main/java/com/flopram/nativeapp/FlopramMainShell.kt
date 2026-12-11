@@ -7443,21 +7443,6 @@ private fun AdvancedDiagnosticsScreen(
 ) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.size(42.dp).clip(CircleShape)
-                    .background(Color(0xFF171C2B))
-                    .border(1.dp, Color(0x2FFFFFFF), CircleShape)
-            ) {
-                Icon(Icons.Filled.ChevronLeft, contentDescription = "Back to Settings", tint = FlopramPalette.textPrimary)
-            }
-            Spacer(Modifier.width(12.dp))
-            Text("Advanced & Diagnostics", color = FlopramPalette.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-        }
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
@@ -7674,21 +7659,6 @@ private fun SettingsDetailScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.size(42.dp).clip(CircleShape)
-                    .background(Color(0xFF171C2B))
-                    .border(1.dp, Color(0x2FFFFFFF), CircleShape)
-            ) {
-                Icon(Icons.Filled.ChevronLeft, contentDescription = "Back to Settings", tint = FlopramPalette.textPrimary)
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(section, color = FlopramPalette.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-        }
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
