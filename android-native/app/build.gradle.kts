@@ -13,8 +13,8 @@ android {
         applicationId = "com.flopram.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = (project.findProperty("nativeVersionCode") as String?)?.toInt() ?: 50110
-        versionName = project.findProperty("nativeVersionName") as String? ?: "4.4.7"
+        versionCode = (project.findProperty("nativeVersionCode") as String?)?.toInt() ?: 50111
+        versionName = project.findProperty("nativeVersionName") as String? ?: "4.4.8"
         // Match the existing Capacitor client's API route: phones use Vercel's
         // same-origin API rewrite to avoid device-side Render DNS failures.
         // 4.4.5 — the REST base points at Render directly. The API server runs
