@@ -16,11 +16,11 @@ on:
       versionName:
         description: "Public version name, for example 4.4.7"
         required: true
-        default: "4.4.7"
+        default: "4.4.8"
       versionCode:
         description: "Monotonic version code greater than the published build"
         required: true
-        default: "50110"
+        default: "50111"
 
 permissions:
   contents: write
@@ -94,7 +94,7 @@ jobs:
       - name: Preflight version code before the expensive APK build
         shell: bash
         env:
-          CANDIDATE_CODE: ${{ inputs.versionCode || '50110' }}
+          CANDIDATE_CODE: ${{ inputs.versionCode || '50111' }}
         run: |
           set -euo pipefail
           STABLE="$RUNNER_TEMP/flopram-current-published.apk"
@@ -139,7 +139,7 @@ jobs:
         run: |
           set -euo pipefail
           NATIVE_CODE="${{ inputs.versionCode || '50110' }}"
-          NATIVE_VERSION="${{ inputs.versionName || '4.4.7' }}"
+          NATIVE_VERSION="${{ inputs.versionName || '4.4.8' }}"
           test -n "$NATIVE_CODE"
           test -n "$NATIVE_VERSION"
           gradle :app:assembleRelease --no-daemon -PnativeVersionCode="$NATIVE_CODE" -PnativeVersionName="$NATIVE_VERSION"
