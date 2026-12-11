@@ -240,6 +240,8 @@ internal fun FlopramMainShell(
             FlopramTopBar(
                 account = account,
                 tab = tab,
+                showHomeButton = selectedChannel == null && tab in setOf(MainTab.HOME, MainTab.CHATS, MainTab.UPDATES, MainTab.CALLS, MainTab.COMMUNITIES, MainTab.YOU),
+                onBack = { if (selectedChannel != null) onCloseChannel() else tab = if (previousTab != tab) previousTab else MainTab.HOME },
                 showExplore = showExplore,
                 onExploreChange = { showExplore = it },
                 onSearch = { showGlobalSearch = true },
@@ -9458,6 +9460,8 @@ private fun DockItem(
 private fun FlopramTopBar(
     account: Account,
     tab: MainTab,
+    showHomeButton: Boolean,
+    onBack: () -> Unit,
     showExplore: Boolean,
     onExploreChange: (Boolean) -> Unit,
     onSearch: () -> Unit = {},
@@ -9468,13 +9472,22 @@ private fun FlopramTopBar(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 18.dp, top = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AsyncImage(
-            model = R.drawable.flopram_logo,
-            contentDescription = "Return to Flopram home",
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
-                .clickable { onSelect(MainTab.HOME) }
-        )
+        if (showHomeButton) {
+            AsyncImage(
+                model = R.drawable.flopram_logo,
+                contentDescription = "Return to Flopram home",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                    .clickable { onSelect(MainTab.HOME) }
+            )
+        } else {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = FlopramPalette.textPrimary)
+            }
+        }
         Spacer(Modifier.width(12.dp))
             Text(
                 if (tab == MainTab.CHANNELS) "Updates" else tab.title,
