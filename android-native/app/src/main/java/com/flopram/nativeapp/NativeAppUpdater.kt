@@ -74,7 +74,7 @@ private suspend fun fetchNativeUpdate(): NativeUpdate? = withContext(Dispatchers
         val apkUrl = Uri.parse(json.optString("apkUrl"))
         val sha = json.optString("sha256").lowercase()
         require(channel == "staging") { "The update feed is not the Flopram staging channel." }
-        require(version.matches(Regex("\\d+\\.\\d+\\.\\d+")) && versionCode > 0) { "The update version is invalid." }
+        require(version.matches(Regex("\\d+\\.\\d+\\.\\d+(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?")) && versionCode > 0) { "The update version is invalid." }
         require(apkUrl.scheme == "https" && apkUrl.host == TRUSTED_HOST &&
             apkUrl.path == "/downloads/native/Flopram-native-Android-preview.apk") { "The update download address is not trusted." }
         require(sha.matches(Regex("[a-f0-9]{64}"))) { "The update checksum is invalid." }
