@@ -1430,6 +1430,10 @@ private fun FlopramNativeApp() {
     var channelsLoading by remember { mutableStateOf(false) }
     var channelsError by remember { mutableStateOf<String?>(null) }
     var selectedChannel by remember { mutableStateOf<NativeChannel?>(null) }
+    var channelMessages by remember { mutableStateOf(listOf<NativeChannelMessage>()) }
+    var channelMessagesLoading by remember { mutableStateOf(false) }
+    var channelDraft by remember { mutableStateOf("") }
+    var channelError by remember { mutableStateOf<String?>(null) }
     // Android system Back walks the in-app view stack and never closes the
     // authenticated app from its root screen.
     BackHandler(enabled = true) {
@@ -1454,10 +1458,6 @@ private fun FlopramNativeApp() {
             // Home is the root of the signed-in app: keep it open.
         }
     }
-    var channelMessages by remember { mutableStateOf(listOf<NativeChannelMessage>()) }
-    var channelMessagesLoading by remember { mutableStateOf(false) }
-    var channelDraft by remember { mutableStateOf("") }
-    var channelError by remember { mutableStateOf<String?>(null) }
     val openChatRequest by AppNavigation.openChat.collectAsState()
 
     LaunchedEffect(Unit) {
