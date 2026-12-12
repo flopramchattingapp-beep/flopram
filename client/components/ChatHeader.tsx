@@ -1,7 +1,7 @@
 "use client";
 
 import { ReactNode } from "react";
-import { ArrowLeft, Lock } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { resolveMediaUrl } from "@/lib/media";
 import SafeImage from "@/components/ui/SafeImage";
 
@@ -26,8 +26,7 @@ interface ChatHeaderProps {
 
 /**
  * Flopram conversation header: back · avatar · name · presence ·
- * subtle security state · voice / video / more.
- * The "End-to-end encrypted" hint stays a quiet pill, never a banner.
+ * presence · contextual actions. Security details live in conversation settings.
  */
 export default function ChatHeader({
   title,
@@ -125,12 +124,8 @@ export default function ChatHeader({
                 <h2 className="text-white font-semibold text-[15px] leading-tight whitespace-normal break-words transition-colors">
                   {title}
                 </h2>
-                <div className="hidden md:flex text-xs mt-0.5 truncate items-center gap-1.5 min-w-0">
+                <div className="hidden md:flex text-xs mt-0.5 truncate min-w-0">
                   <span className="text-white/55 truncate">{status}</span>
-                  <span className="inline-flex items-center gap-1 text-[10px] text-white/35 bg-white/[0.04] border border-white/[0.07] rounded-full px-2 py-px flex-shrink-0">
-                    <Lock className="w-2.5 h-2.5 text-emerald-400/70" aria-hidden />
-                    End-to-end encrypted
-                  </span>
                 </div>
               </button>
             </div>
@@ -146,12 +141,8 @@ export default function ChatHeader({
                 <h2 className="text-white font-semibold text-[15px] leading-tight whitespace-normal break-words transition-colors">
                   {title}
                 </h2>
-                <div className="hidden md:flex text-xs mt-0.5 truncate items-center gap-1.5 min-w-0">
+                <div className="hidden md:flex text-xs mt-0.5 truncate min-w-0">
                   <span className="text-white/55 truncate">{status}</span>
-                  <span className="inline-flex items-center gap-1 text-[10px] text-white/35 bg-white/[0.04] border border-white/[0.07] rounded-full px-2 py-px flex-shrink-0">
-                    <Lock className="w-2.5 h-2.5 text-emerald-400/70" aria-hidden />
-                    End-to-end encrypted
-                  </span>
                 </div>
               </div>
             </button>
