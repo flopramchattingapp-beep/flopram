@@ -509,6 +509,25 @@ private class FlopramApi {
     suspend fun getCallHistory(token: String): JSONArray = getArray(token, "calls")
     suspend fun getUsers(token: String): JSONArray = getArray(token, "chats/users")
 
+    /** POST /api/auth/contacts — phone-number matching only; server returns public account identity fields. */
+    suspend fun syncContacts(token: String, phones: JSONArray): JSONArray = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("phones", phones).toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder()
+            .url(BuildConfig.API_BASE_URL + "auth/contacts")
+            .header("Authorization", "Bearer $token")
+            .header("X-Device-Type", "mobile")
+            .post(body)
+            .build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(raw).optString("error") }.getOrNull()
+                throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "Contacts could not be matched (${response.code}).")
+            }
+            JSONArray(raw)
+        }
+    }
+
     suspend fun getStorage(token: String): JSONObject = getJson(
         token,
         "launch/storage",
@@ -2400,6 +2419,10 @@ private fun FlopramNativeApp() {
                             "chat-delete" -> api.performChatListAction(token, payload.optString("chatId"), "delete")
                             "chat-read" -> api.performChatListAction(token, payload.optString("chatId"), "read")
                             "chat-users" -> JSONObject().put("users", api.getUsers(token))
+                            "sync-contacts" -> JSONObject().put(
+                                "users",
+                                api.syncContacts(token, payload.optJSONArray("phones") ?: JSONArray())
+                            )
                             "saved-messages" -> JSONObject().put(
                                 "messages",
                                 api.getStarredMessages(token, account?.id.orEmpty())
