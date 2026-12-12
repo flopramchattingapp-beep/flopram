@@ -500,7 +500,7 @@ export default function VideoCall({
   const StatusPill = () => (
     <div className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#060b16]/70 backdrop-blur-xl border border-white/10 shadow-lg">
       <Lock className="w-3 h-3 text-cyan-300" />
-      <span className="text-white/80 text-xs font-medium">Encrypted</span>
+      <span className="text-white/80 text-xs font-medium">Transport encrypted</span>
       {callStatus === "connected" && (
         <>
           <span className="w-1 h-1 rounded-full bg-white/25" />
@@ -629,7 +629,7 @@ export default function VideoCall({
 
           <h2 className="text-white text-[28px] landscape:text-[22px] font-bold tracking-tight">{displayName}</h2>
           <p className="text-white/45 text-sm mt-1 flex items-center gap-1.5">
-            <Lock className="w-3 h-3 text-cyan-300/70" /> Flopram · End-to-end encrypted
+            <Lock className="w-3 h-3 text-cyan-300/70" /> Flopram · Encrypted connection
           </p>
         </div>
 
