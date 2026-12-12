@@ -1998,14 +1998,17 @@ private fun FlopramNativeApp() {
                                 replyToId = replyToId,
                                 chatId = currentChat.id
                             )
-                            messages = messages + optimistic
                             messageDraft = ""
                             chatError = null
                             if (!isDeviceOnline(context)) {
                                 offlineStore.queueMessage(currentChat.id, textToSend)
                                 pendingMessages = offlineStore.pendingForChat(currentChat.id)
                                 chatError = "Saved on this device. Waiting for a connection."
-                            } else if (token != null) {
+                            } else if (token.isNullOrBlank()) {
+                                messageDraft = textToSend
+                                chatError = "Your Flopram session expired. Sign in again before sending."
+                            } else {
+                                messages = messages + optimistic
                                 scope.launch {
                                     val serverMessage = try {
                                         parseMessages(JSONArray().put(api.sendMessage(token, currentChat.id, textToSend, replyToId))).firstOrNull()
