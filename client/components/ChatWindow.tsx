@@ -1088,7 +1088,7 @@ export default function ChatWindow({
                   toggleEncryption();
                 }}
                 className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${encryptionOn ? "bg-emerald-500/15 border-emerald-500/20 text-emerald-400" : "bg-white/[0.06] border-white/10 text-white/30 hover:text-white/60"}`}
-                title={encryptionOn ? "Encrypted" : "Enable encryption"}
+                title={encryptionOn ? "Legacy local encryption (not E2EE)" : "Secure E2EE unavailable"}
               >
                 {encryptionOn ? <Lock className="w-4 h-4" /> : <LockOpen className="w-4 h-4" />}
               </button>
