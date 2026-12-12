@@ -82,7 +82,7 @@ internal class FlopramUpdateWorker(
             val version = update.optString("version")
             val code = update.optInt("versionCode", 0)
             if (update.optString("channel") != "staging" || code <= BuildConfig.VERSION_CODE ||
-                !version.matches(Regex("\\d+\\.\\d+\\.\\d+"))) return Result.success()
+                !version.matches(Regex("\\d+\\.\\d+\\.\\d+(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?"))) return Result.success()
 
             val apkUrl = update.optString("apkUrl")
             val sha256 = update.optString("sha256").lowercase()
