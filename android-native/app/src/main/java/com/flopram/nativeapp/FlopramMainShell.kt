@@ -66,6 +66,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.net.Uri
 import android.provider.Settings
+import android.provider.ContactsContract
 import android.widget.MediaController
 import android.widget.VideoView
 import kotlinx.coroutines.Dispatchers
@@ -3221,6 +3222,30 @@ private fun ChatsScreen(
     var groupMode by remember { mutableStateOf(false) }
     var groupName by remember { mutableStateOf("") }
     var selectedUsers by remember { mutableStateOf(setOf<String>()) }
+    val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) {
+            usersError = "Allow contacts access to find people you already know. You can still search Flopram usernames and emails."
+        } else {
+            scope.launch {
+                usersLoading = true
+                usersError = null
+                try {
+                    val phones = readFlopramContactPhoneNumbers(context)
+                    if (phones.isEmpty()) throw IllegalStateException("No phone numbers were found in your contacts.")
+                    val response = onSettingsAction("sync-contacts", JSONObject().put("phones", JSONArray(phones)))
+                    val matches = response.optJSONArray("users") ?: JSONArray()
+                    val matchedUsers = List(matches.length()) { matches.optJSONObject(it) ?: JSONObject() }
+                        .filter { it.optString("id").isNotBlank() }
+                    users = (users + matchedUsers).distinctBy { it.optString("id") }
+                    if (matchedUsers.isEmpty()) usersError = "No Flopram accounts matched your phone contacts yet. Try searching by username or email."
+                } catch (e: Exception) {
+                    usersError = e.message ?: "Contacts could not be synced."
+                } finally {
+                    usersLoading = false
+                }
+            }
+        }
+    }
     fun openNewChat() {
         showNewChat = true
         usersError = null
@@ -3412,7 +3437,7 @@ private fun ChatsScreen(
     if (showNewChat) {
         val normalized = userQuery.trim()
         val visibleUsers = users.filter {
-            normalized.isBlank() || it.optString("username").contains(normalized, true)
+            normalized.isBlank() || it.optString("username").contains(normalized, true) || it.optString("email").contains(normalized, true)
         }
         FlopramSheet(onDismissRequest = {
             if (!usersLoading) {
@@ -3475,6 +3500,19 @@ private fun ChatsScreen(
                     focusedBorderColor = FlopramPalette.primary,
                     unfocusedBorderColor = FlopramPalette.divider
                 )
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { contactsPermission.launch(Manifest.permission.READ_CONTACTS) }, enabled = !usersLoading) {
+                    Icon(Icons.Filled.Sync, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Sync phone contacts")
+                }
+                Text("Optional · permission required", color = FlopramPalette.textSecondary, fontSize = 10.sp)
+            }
+            Text(
+                "Phone numbers are used only to match Flopram accounts; your address book is not saved to your profile.",
+                color = FlopramPalette.textSecondary,
+                fontSize = 10.sp
             )
             if (usersLoading) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp), color = FlopramPalette.accent)
@@ -9636,3 +9674,25 @@ private fun ExploreSheetTile(
         )
     }
 }
+
+/** Reads at most 1,000 phone numbers after the user explicitly chooses contact sync. */
+private fun readFlopramContactPhoneNumbers(context: Context): List<String> {
+    val numbers = linkedSetOf<String>()
+    val projection = arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER)
+    context.contentResolver.query(
+        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+        projection,
+        null,
+        null,
+        null
+    )?.use { cursor ->
+        val index = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+        if (index >= 0) {
+            while (cursor.moveToNext() && numbers.size < 1000) {
+                cursor.getString(index)?.trim()?.takeIf { it.isNotBlank() }?.let(numbers::add)
+            }
+        }
+    }
+    return numbers.toList()
+}
+
