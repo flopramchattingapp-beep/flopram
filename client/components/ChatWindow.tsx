@@ -163,6 +163,7 @@ export default function ChatWindow({
   const [showSearch, setShowSearch] = useState(false);
   const [starredIds, setStarredIds] = useState<Set<string>>(new Set());
   const [encryptionOn, setEncryptionOn] = useState(false);
+  const [showCallOptions, setShowCallOptions] = useState(false);
   const [decryptedTexts, setDecryptedTexts] = useState<Record<string, string>>(
     {},
   );
@@ -1042,26 +1043,34 @@ export default function ChatWindow({
             </button>
           </Tooltip>
           {!chat.isGroup ? (
-            <span className="hidden md:flex items-center gap-1">
-              <Tooltip content="Voice call" side="bottom">
+            <div className="relative hidden md:block">
+              <Tooltip content="Call options" side="bottom">
                 <button
-                  onClick={() => onOpenCall("voice")}
-                  aria-label="Voice call"
-                  className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-all hover:scale-[1.03] active:scale-[0.96]"
+                  onClick={() => setShowCallOptions((open) => !open)}
+                  aria-label="Call options"
+                  aria-expanded={showCallOptions}
+                  className="w-9 h-9 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/65 hover:text-white hover:bg-white/10 transition-all active:scale-[0.96]"
                 >
                   <Phone className="w-4 h-4" />
                 </button>
               </Tooltip>
-              <Tooltip content="Video call" side="bottom">
-                <button
-                  onClick={() => onOpenCall("video")}
-                  aria-label="Video call"
-                  className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/10 text-white/60 flex items-center justify-center hover:text-white hover:bg-white/10 transition-all hover:scale-[1.03] active:scale-[0.96]"
-                >
-                  <Video className="w-4 h-4" />
-                </button>
-              </Tooltip>
-            </span>
+              {showCallOptions && (
+                <div className="absolute right-0 top-full mt-2 w-40 rounded-xl border border-white/10 bg-[#111827]/95 backdrop-blur-xl shadow-2xl p-1.5 z-40">
+                  <button
+                    onClick={() => { setShowCallOptions(false); onOpenCall("voice"); }}
+                    className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-white/80 hover:bg-white/10"
+                  >
+                    <Phone className="w-4 h-4" /> Voice call
+                  </button>
+                  <button
+                    onClick={() => { setShowCallOptions(false); onOpenCall("video"); }}
+                    className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-white/80 hover:bg-white/10"
+                  >
+                    <Video className="w-4 h-4" /> Video call
+                  </button>
+                </div>
+              )}
+            </div>
           ) : (
             <span className="hidden md:block">
               <Tooltip content="Group info" side="bottom">
