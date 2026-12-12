@@ -3209,6 +3209,7 @@ private fun ChatsScreen(
     onCreateGroupChat: (String, List<String>) -> Unit,
     newChatRequest: Int = 0
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var actionChat by remember { mutableStateOf<NativeChat?>(null) }
     var confirmAction by remember { mutableStateOf<String?>(null) }
