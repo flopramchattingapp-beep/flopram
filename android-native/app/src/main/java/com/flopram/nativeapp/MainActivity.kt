@@ -1967,24 +1967,50 @@ private fun FlopramNativeApp() {
                         val token = sessionPrefs.getString("access_token", null)
                         if (currentChat != null && textToSend.isNotBlank()) {
                             FlopramNotificationService.updateTyping(currentChat.id, account?.username.orEmpty(), false)
+                            // Optimistic local echo: show the bubble and clear the
+                            // composer immediately; network delivery runs separately.
+                            val localId = "local-${System.nanoTime()}"
+                            val optimistic = NativeMessage(
+                                id = localId,
+                                text = textToSend,
+                                sender = account?.username?.ifBlank { "You" } ?: "You",
+                                time = android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString(),
+                                senderId = account?.id,
+                                replyToId = replyToId,
+                                chatId = currentChat.id
+                            )
+                            messages = messages + optimistic
+                            messageDraft = ""
+                            chatError = null
                             if (!isDeviceOnline(context)) {
                                 offlineStore.queueMessage(currentChat.id, textToSend)
                                 pendingMessages = offlineStore.pendingForChat(currentChat.id)
-                                messageDraft = ""
-                                chatError = "Saved on this device. It has not been sent yet."
+                                chatError = "Saved on this device. Waiting for a connection."
                             } else if (token != null) {
-                                busy = true
                                 scope.launch {
                                     try {
                                         api.sendMessage(token, currentChat.id, textToSend, replyToId)
-                                        val fresh = api.getMessages(token, currentChat.id)
-                                        offlineStore.cacheMessages(currentChat.id, fresh)
-                                        messages = parseMessages(fresh)
-                                        messageDraft = ""
-                                        chatError = null
                                     } catch (e: Exception) {
-                                        chatError = e.message ?: "Message could not be sent."
-                                    } finally { busy = false }
+                                        if (selectedChat?.id == currentChat.id) {
+                                            chatError = e.message ?: "Delivery is unconfirmed. Check your connection before retrying."
+                                        }
+                                        return@launch
+                                    }
+                                    runCatching { api.getMessages(token, currentChat.id) }
+                                        .onSuccess { fresh ->
+                                            offlineStore.cacheMessages(currentChat.id, fresh)
+                                            val confirmed = parseMessages(fresh)
+                                            if (selectedChat?.id == currentChat.id) {
+                                                messages = if (confirmed.any { it.id == localId }) confirmed
+                                                    else confirmed + optimistic.copy(delivered = true)
+                                                chatError = null
+                                            }
+                                        }
+                                        .onFailure {
+                                            if (selectedChat?.id == currentChat.id) {
+                                                chatError = "Message sent. Waiting for conversation sync."
+                                            }
+                                        }
                                 }
                             }
                         }
