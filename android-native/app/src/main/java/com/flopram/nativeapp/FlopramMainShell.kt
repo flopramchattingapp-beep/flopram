@@ -1756,47 +1756,21 @@ private fun ConversationScreen(
             }
         }
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            listOf("😀", "😂", "🥰", "😍", "😊", "😭", "👍", "❤️", "🔥", "🎉", "🙏", "👏").forEach { emoji ->
-                Text(emoji, fontSize = 23.sp, modifier = Modifier.clickable { onDraft(draft + emoji) })
-            }
-            Text(
-                "More",
-                color = FlopramPalette.accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { showEmojiPicker = true }.padding(horizontal = 6.dp, vertical = 6.dp)
-            )
-            // 4.4.6 Phase 3 — GIF and sticker pickers, next to the emoji picker.
-            Text(
-                "GIF",
-                color = FlopramPalette.accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { showGifPicker = true }.padding(horizontal = 6.dp, vertical = 6.dp)
-            )
-            Text(
-                "Stickers",
-                color = FlopramPalette.accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { showStickerPicker = true }.padding(horizontal = 6.dp, vertical = 6.dp)
-            )
-        }
-        Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { showAttachmentOptions = true }, enabled = !busy && !isRecording) { Icon(Icons.Filled.AttachFile, contentDescription = "Share media", tint = FlopramPalette.textSecondary) }
             // 4.4.6 Phase 3 — camera button (was missing entirely).
             IconButton(onClick = { requestCamera() }, enabled = !busy && !isRecording) { Icon(Icons.Filled.PhotoCamera, contentDescription = "Take a photo", tint = FlopramPalette.textSecondary) }
+            IconButton(onClick = { showEmojiPicker = true }, enabled = !busy && !isRecording) {
+                Icon(Icons.Filled.EmojiEmotions, contentDescription = "Emoji, GIFs and stickers", tint = FlopramPalette.textSecondary)
+            }
             OutlinedTextField(
                 value = draft,
                 onValueChange = onDraft,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).heightIn(max = 120.dp),
+                minLines = 1,
+                maxLines = 4,
                 placeholder = { Text("Message", color = FlopramPalette.textSecondary) },
                 shape = FlopramFieldShape,
                 colors = OutlinedTextFieldDefaults.colors(
@@ -2282,8 +2256,16 @@ private fun ConversationScreen(
                     .background(FlopramPalette.elevatedSurface).padding(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Choose an emoji", color = FlopramPalette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Media", color = FlopramPalette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
+                    TextButton(onClick = {
+                        showEmojiPicker = false
+                        showGifPicker = true
+                    }) { Text("GIFs", color = FlopramPalette.accent) }
+                    TextButton(onClick = {
+                        showEmojiPicker = false
+                        showStickerPicker = true
+                    }) { Text("Stickers", color = FlopramPalette.accent) }
                     IconButton(onClick = { showEmojiPicker = false }) {
                         Icon(Icons.Filled.Close, contentDescription = "Close emoji picker", tint = FlopramPalette.textSecondary)
                     }
