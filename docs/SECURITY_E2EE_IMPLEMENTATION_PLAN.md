@@ -121,3 +121,6 @@ The OpenE2EE Signal Protocol SDK documents browser, Node, Expo/React Native supp
 The existing FCM and Web Push paths now replace message notification title/body with generic values ("Flopram" / "New message") and omit sender/chat names from message-notification data. Call/transaction notification text is preserved. Regression tests were added for both behaviors.
 
 This reduces message-preview leakage to push providers and lock-screen surfaces. It does not encrypt message bodies, attachments, or existing database records, and it does not repair the server-side E2EE endpoints. Those remain blocked for production E2EE claims until the device-side migration is implemented and verified.
+
+
+The chat UI has also been corrected on this branch: the legacy localStorage AES-GCM option is no longer labelled “End-to-end encryption” and no longer uses a lock icon. Users cannot newly enable it; an existing opt-in can still be turned off, and the UI warns that this legacy mode is local-only and not E2EE. This avoids making a false security promise while the real device-based protocol is being built.
