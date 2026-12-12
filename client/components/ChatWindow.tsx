@@ -1090,7 +1090,7 @@ export default function ChatWindow({
                 className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${encryptionOn ? "bg-emerald-500/15 border-emerald-500/20 text-emerald-400" : "bg-white/[0.06] border-white/10 text-white/30 hover:text-white/60"}`}
                 title={encryptionOn ? "Legacy local encryption (not E2EE)" : "Secure E2EE unavailable"}
               >
-                {encryptionOn ? <Lock className="w-4 h-4" /> : <LockOpen className="w-4 h-4" />}
+                {encryptionOn ? <Info className="w-4 h-4" /> : <Info className="w-4 h-4" />}
               </button>
             </Tooltip>
           </span>
@@ -1162,7 +1162,7 @@ export default function ChatWindow({
                   }}
                   className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-white/[0.06] text-sm text-white/80 text-left"
                 >
-                  {encryptionOn ? <Lock className="w-4 h-4 text-emerald-300" /> : <LockOpen className="w-4 h-4" />}
+                  {encryptionOn ? <Info className="w-4 h-4 text-amber-300" /> : <Info className="w-4 h-4" />}
                   End-to-end encryption
                   <span className="ml-auto text-xs text-white/35">{encryptionOn ? "On" : "Off"}</span>
                 </button>
