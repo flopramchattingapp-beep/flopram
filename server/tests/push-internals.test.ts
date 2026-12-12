@@ -27,6 +27,32 @@ jest.mock("web-push", () => ({
 import { __pushInternals } from "../src/routes/push";
 
 describe("web push subscription parsing", () => {
+  test("removes message previews and sender/chat names from push payloads", () => {
+    expect(__pushInternals.privacySafeNotification("Alice", "My secret message", {
+      type: "message",
+      senderName: "Alice",
+      chatName: "Private chat",
+    })).toEqual({
+      title: "Flopram",
+      body: "New message",
+      senderName: "",
+      chatName: "",
+    });
+  });
+
+  test("preserves non-message notification text", () => {
+    expect(__pushInternals.privacySafeNotification("Incoming call", "Video call", {
+      type: "incoming_call",
+      senderName: "Alice",
+      chatName: "Call",
+    })).toEqual({
+      title: "Incoming call",
+      body: "Video call",
+      senderName: "Alice",
+      chatName: "Call",
+    });
+  });
+
   test("normalizes browser base64url keys", () => {
     expect(__pushInternals.normalizeKey("abc+/def==")).toBe("abc-_def");
     expect(__pushInternals.normalizeKey("  shortened_key  ")).toBe("shortened_key");
