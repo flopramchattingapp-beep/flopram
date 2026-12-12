@@ -765,7 +765,7 @@ export default function VideoCall({
               </div>
 
               <h2 className="text-white text-2xl landscape:text-xl font-bold tracking-tight mt-8 landscape:mt-4">{displayName}</h2>
-              <p className="text-white/45 text-sm mt-1">Flopram · End-to-end encrypted</p>
+              <p className="text-white/45 text-sm mt-1">Flopram · Encrypted connection</p>
 
               <div className="mt-6 landscape:mt-3 flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/[0.06] border border-white/10 backdrop-blur-xl">
                 <span className={`w-2 h-2 rounded-full ${callStatus === "connected" ? "bg-emerald-400 animate-pulse" : "bg-amber-300 animate-pulse"}`} />
