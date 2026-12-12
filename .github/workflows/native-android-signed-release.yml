@@ -252,15 +252,39 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p client/public/downloads/native
-          cp ../release-output/Flopram-native-Android.apk client/public/downloads/native/Flopram-native-Android-preview.apk
-          cp ../release-output/build-info.txt client/public/downloads/native/build-info.txt
-          cp ../release-output/SHA256SUMS.txt client/public/downloads/native/SHA256SUMS.txt
-          cp ../release-output/Flopram-native-Android-${candidate_version}.zip client/public/downloads/native/Flopram-native-Android-${candidate_version}.zip
-          mkdir -p client/public/mobile-updates
-          cp ../release-output/staging.json client/public/mobile-updates/staging.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add client/public/downloads/native/ client/public/mobile-updates/staging.json
-          git commit -m "chore(download): publish verified signed native Android test build"
-          git push origin HEAD:master
+
+          # master may advance after checkout while another website or release
+          # workflow publishes. Rebuild the publication commit on the newest
+          # remote master instead of pushing a stale checkout.
+          for attempt in 1 2 3; do
+            echo "Publication attempt $attempt/3: syncing with latest origin/master."
+            git fetch origin master
+            git reset --hard origin/master
+
+            mkdir -p client/public/downloads/native
+            cp ../release-output/Flopram-native-Android.apk client/public/downloads/native/Flopram-native-Android-preview.apk
+            cp ../release-output/build-info.txt client/public/downloads/native/build-info.txt
+            cp ../release-output/SHA256SUMS.txt client/public/downloads/native/SHA256SUMS.txt
+            cp ../release-output/Flopram-native-Android-${candidate_version}.zip client/public/downloads/native/Flopram-native-Android-${candidate_version}.zip
+            mkdir -p client/public/mobile-updates
+            cp ../release-output/staging.json client/public/mobile-updates/staging.json
+
+            git add client/public/downloads/native/ client/public/mobile-updates/staging.json
+            if git diff --cached --quiet; then
+              echo "::error::No publication changes were staged; refusing to report a successful APK publication."
+              exit 1
+            fi
+            git commit -m "chore(download): publish verified signed native Android test build"
+
+            if git push origin HEAD:master; then
+              echo "Verified native APK publication pushed successfully."
+              exit 0
+            fi
+
+            echo "::warning::master advanced or rejected the push on attempt $attempt."
+          done
+
+          echo "::error::Could not publish after three fresh-master retries. The signed APK artifact remains available in this workflow run; inspect branch permissions or concurrent master writers."
+          exit 1
