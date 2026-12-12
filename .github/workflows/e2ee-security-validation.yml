@@ -1,15 +1,6 @@
 name: E2EE security branch validation
 
 on:
-  push:
-    branches:
-      - security/e2e-encryption-foundation
-    paths:
-      - "server/**"
-      - "client/**"
-      - "android-native/**"
-      - "docs/SECURITY_E2EE_*.md"
-      - ".github/workflows/e2ee-security-validation.yml"
   pull_request:
     branches:
       - master
@@ -22,6 +13,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: e2ee-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   server:
