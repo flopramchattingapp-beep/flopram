@@ -1,11 +1,13 @@
 name: Native Android signed compatibility build
 
 on:
-  # One deliberate signed release build when the completed release branch is
-  # pushed. Future ordinary commits should not be made to this release branch.
+  # Build and publish only from the protected release branch or the explicitly
+  # reviewed native implementation branch. The signing and upgrade checks below
+  # remain mandatory before the APK reaches the test download page.
   push:
     branches:
       - release/4.4.7
+      - codex/flopram-native-media-delivery
     paths:
       - "android-native/**"
       - "client/**"
