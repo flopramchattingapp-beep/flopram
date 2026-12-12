@@ -11,6 +11,7 @@ import android.net.ConnectivityManager
 import android.util.Log
 import android.widget.Toast
 import android.net.NetworkCapabilities
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -1429,6 +1430,30 @@ private fun FlopramNativeApp() {
     var channelsLoading by remember { mutableStateOf(false) }
     var channelsError by remember { mutableStateOf<String?>(null) }
     var selectedChannel by remember { mutableStateOf<NativeChannel?>(null) }
+    // Android system Back walks the in-app view stack and never closes the
+    // authenticated app from its root screen.
+    BackHandler(enabled = true) {
+        when {
+            selectedChat != null -> {
+                selectedChat = null
+                messages = emptyList()
+                pendingMessages = emptyList()
+                chatError = null
+            }
+            selectedChannel != null -> {
+                selectedChannel = null
+                channelMessages = emptyList()
+                channelDraft = ""
+                channelError = null
+            }
+            account == null && page != "welcome" -> {
+                page = "welcome"
+                error = null
+                pairError = null
+            }
+            // Home is the root of the signed-in app: keep it open.
+        }
+    }
     var channelMessages by remember { mutableStateOf(listOf<NativeChannelMessage>()) }
     var channelMessagesLoading by remember { mutableStateOf(false) }
     var channelDraft by remember { mutableStateOf("") }
