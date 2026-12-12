@@ -1,0 +1,88 @@
+name: E2EE security branch validation
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - "server/**"
+      - "client/**"
+      - "android-native/**"
+      - "docs/SECURITY_E2EE_*.md"
+      - ".github/workflows/e2ee-security-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2ee-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Install server dependencies
+        working-directory: server
+        run: npm ci
+      - name: Run server regression tests
+        working-directory: server
+        run: npm test -- --runInBand
+      - name: Build server
+        working-directory: server
+        run: npm run build
+
+  client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - name: Install client dependencies
+        working-directory: client
+        run: npm ci
+      - name: Run client regression tests
+        working-directory: client
+        run: npm test
+      - name: Build web client
+        working-directory: client
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
+
+  android-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build native Android debug APK
+        working-directory: android-native
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify APK package identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android-native/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "package: name='com.flopram.app'"
+          sha256sum "$APK"

@@ -62,8 +62,6 @@ import GhostChat from "./GhostChat";
 import MessageBubble from "./MessageBubble";
 import MessageInput from "./MessageInput";
 import {
-  ensureChatKey,
-  encryptMessage,
   decryptMessage,
   isEncryptionEnabled,
   setEncryptionEnabled,
@@ -412,11 +410,20 @@ export default function ChatWindow({
   }, [messages, encryptionOn, chat.id]);
 
   const toggleEncryption = async () => {
-    const next = !encryptionOn;
-    setEncryptionOn(next);
-    setEncryptionEnabled(chat.id, next);
-    if (next) await ensureChatKey(chat.id);
-    if (!next) setDecryptedTexts({});
+    // The existing AES-GCM helper uses a per-browser localStorage key. It is
+    // not shared with recipient devices and therefore is not E2EE. Keep the
+    // legacy opt-in readable so old locally-encrypted messages can be viewed,
+    // but do not let users enable a mode that can strand recipients' messages.
+    if (!encryptionOn) {
+      addToast(
+        "Secure E2EE is not available yet",
+        "The legacy encryption key is stored only on this device and is not shared with recipients. Do not use it for sensitive messages."
+      );
+      return;
+    }
+    setEncryptionOn(false);
+    setEncryptionEnabled(chat.id, false);
+    setDecryptedTexts({});
   };
 
   const [statusQueue, setStatusQueue] = useState<{ groups: StatusGroup[]; start: number } | null>(null);
@@ -501,16 +508,14 @@ export default function ChatWindow({
 
   const handleSendText = useCallback(
     async (text: string, opts?: { viewOnce?: boolean }) => {
-      let sendText = text;
-      if (encryptionOn && text) {
-        try {
-          const key = await ensureChatKey(chat.id);
-          sendText = await encryptMessage(text, key);
-        } catch {
-          addToast("Encryption failed", "Could not encrypt this message. Try again.");
-          return;
-        }
+      if (encryptionOn) {
+        addToast(
+          "Legacy local encryption is active",
+          "Turn it off before sending. Its key is not shared with recipient devices and cannot protect a conversation end to end."
+        );
+        return;
       }
+      const sendText = text;
       const viewOnce = !!opts?.viewOnce;
       const optimisticId = `optimistic-${Date.now()}-${Math.random()}`;
       const optimisticMessage: Message = {
@@ -641,6 +646,10 @@ export default function ChatWindow({
 
   const handleRetryMessage = useCallback(
     async (failed: Message) => {
+      if (encryptionOn) {
+        addToast("Legacy local encryption is active", "Turn it off before retrying messages.");
+        return;
+      }
       const payload = pendingPayloads.current[failed.id];
       const data: any = payload || { chatId: chat.id, text: failed.text || "" };
       delete pendingPayloads.current[failed.id];
@@ -657,7 +666,7 @@ export default function ChatWindow({
         addToast("Message not delivered", res.error || "Failed to send message");
       }
     },
-    [chat.id, sendMessageAck, onAddMessage, onAddOptimisticMessage, onFailOptimisticMessage, onRemoveMessage, addToast],
+    [chat.id, sendMessageAck, onAddMessage, onAddOptimisticMessage, onFailOptimisticMessage, onRemoveMessage, addToast, encryptionOn],
   );
 
   const editingRef = useRef<Message | null>(null);
@@ -667,6 +676,10 @@ export default function ChatWindow({
   }, []);
   const handleSaveEdit = useCallback(
     async (text: string) => {
+      if (encryptionOn) {
+        addToast("Legacy local encryption is active", "Turn it off before editing messages.");
+        return;
+      }
       const msg = editingRef.current;
       if (!msg) return;
       try {
@@ -678,10 +691,14 @@ export default function ChatWindow({
         alert(err?.message || "Failed to edit");
       }
     },
-    [onUpdateMessage],
+    [onUpdateMessage, encryptionOn, addToast],
   );
 
   const handleSendFile = async (file: File, opts?: { viewOnce?: boolean }) => {
+    if (encryptionOn) {
+      addToast("Legacy local encryption is active", "Turn it off before sending files.");
+      return;
+    }
     try {
       const formData = new FormData();
       formData.append("file", file);
@@ -699,6 +716,10 @@ export default function ChatWindow({
     }
   };
   const handleSendVoice = async (blob: Blob) => {
+    if (encryptionOn) {
+      addToast("Legacy local encryption is active", "Turn it off before sending voice notes.");
+      return;
+    }
     try {
       const formData = new FormData();
       formData.append("file", blob, "voice.webm");
@@ -752,6 +773,10 @@ export default function ChatWindow({
     setIsSearching(false);
   };
   const handleSendLocation = () => {
+    if (encryptionOn) {
+      addToast("Legacy local encryption is active", "Turn it off before sharing a location.");
+      return;
+    }
     if (!navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -770,6 +795,10 @@ export default function ChatWindow({
     );
   };
   const handleSendContact = async () => {
+    if (encryptionOn) {
+      addToast("Legacy local encryption is active", "Turn it off before sharing a contact.");
+      return;
+    }
     try {
       const users = await chatsApi.users();
       const contact = users[0];
@@ -1078,7 +1107,9 @@ export default function ChatWindow({
           <span className="hidden md:block">
             <Tooltip
               content={
-                encryptionOn ? "End-to-end encrypted" : "Enable encryption"
+                encryptionOn
+                  ? "Legacy local encryption active — not end-to-end encrypted"
+                  : "Secure end-to-end encryption is not available yet"
               }
               side="bottom"
             >
@@ -1088,9 +1119,9 @@ export default function ChatWindow({
                   toggleEncryption();
                 }}
                 className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${encryptionOn ? "bg-emerald-500/15 border-emerald-500/20 text-emerald-400" : "bg-white/[0.06] border-white/10 text-white/30 hover:text-white/60"}`}
-                title={encryptionOn ? "Encrypted" : "Enable encryption"}
+                title={encryptionOn ? "Legacy local encryption (not E2EE)" : "Secure E2EE unavailable"}
               >
-                {encryptionOn ? <Lock className="w-4 h-4" /> : <LockOpen className="w-4 h-4" />}
+                {encryptionOn ? <Info className="w-4 h-4" /> : <Info className="w-4 h-4" />}
               </button>
             </Tooltip>
           </span>
@@ -1162,9 +1193,9 @@ export default function ChatWindow({
                   }}
                   className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-white/[0.06] text-sm text-white/80 text-left"
                 >
-                  {encryptionOn ? <Lock className="w-4 h-4 text-emerald-300" /> : <LockOpen className="w-4 h-4" />}
-                  End-to-end encryption
-                  <span className="ml-auto text-xs text-white/35">{encryptionOn ? "On" : "Off"}</span>
+                  {encryptionOn ? <Info className="w-4 h-4 text-amber-300" /> : <Info className="w-4 h-4" />}
+                  Legacy local encryption
+                  <span className="ml-auto text-xs text-white/35">{encryptionOn ? "On · not E2EE" : "Unavailable"}</span>
                 </button>
                 <div className="h-px bg-white/[0.06] my-1" />
                 <button
