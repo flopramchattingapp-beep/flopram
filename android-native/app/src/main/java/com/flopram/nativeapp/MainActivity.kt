@@ -2007,21 +2007,27 @@ private fun FlopramNativeApp() {
                                 chatError = "Saved on this device. Waiting for a connection."
                             } else if (token != null) {
                                 scope.launch {
-                                    try {
-                                        api.sendMessage(token, currentChat.id, textToSend, replyToId)
+                                    val serverMessage = try {
+                                        parseMessages(JSONArray().put(api.sendMessage(token, currentChat.id, textToSend, replyToId))).firstOrNull()
                                     } catch (e: Exception) {
                                         if (selectedChat?.id == currentChat.id) {
                                             chatError = e.message ?: "Delivery is unconfirmed. Check your connection before retrying."
                                         }
                                         return@launch
                                     }
+                                    if (selectedChat?.id == currentChat.id && serverMessage != null) {
+                                        messages = messages.map { if (it.id == localId) serverMessage else it }
+                                    }
                                     runCatching { api.getMessages(token, currentChat.id) }
                                         .onSuccess { fresh ->
                                             offlineStore.cacheMessages(currentChat.id, fresh)
                                             val confirmed = parseMessages(fresh)
                                             if (selectedChat?.id == currentChat.id) {
-                                                messages = if (confirmed.any { it.id == localId }) confirmed
-                                                    else confirmed + optimistic.copy(delivered = true)
+                                                // The POST response is authoritative even if the
+                                                // immediate GET races the database/socket fan-out.
+                                                messages = if (serverMessage != null && confirmed.none { it.id == serverMessage.id }) {
+                                                    messages
+                                                } else confirmed
                                                 chatError = null
                                             }
                                         }
