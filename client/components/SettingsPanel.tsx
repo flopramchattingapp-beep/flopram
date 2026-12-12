@@ -1508,6 +1508,10 @@ export default function SettingsPanel({
             </div>
           )}
 
+          <div className="p-4">
+            <ProfileCard user={user} />
+          </div>
+
           <div className="p-4 border-b border-gray-800">
             <h3 className="text-gray-400 text-xs font-medium uppercase tracking-wide mb-3">
               Require password to unlock Flopram
@@ -2726,8 +2730,6 @@ export default function SettingsPanel({
       )}
 
       <div className="relative flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 pb-8">
-        <ProfileCard user={user} />
-
         <p className="text-[11px] font-bold tracking-[0.16em] text-white/30 pt-5 pb-2.5">SECTIONS</p>
         <div className="overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.025]">
           {(
