@@ -101,6 +101,10 @@ jobs:
           set -euo pipefail
           STABLE="$RUNNER_TEMP/flopram-current-published.apk"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          curl -fL --retry 3 "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk" -o "$STABLE"
+          test -s "$STABLE"
+          STABLE_BADGING="$(\"$AAPT\" dump badging "$STABLE")"
+          STABLE_CODE=$(printf '%s\n' "$STABLE_BADGING" | grep -o "versionCode='[0-9]*'" | head -n1 | cut -d"'" -f2)
           if ! [[ "$STABLE_CODE" =~ ^[0-9]+$ ]]; then
             echo "::error::Could not read a valid versionCode from the published stable APK."
             exit 1
