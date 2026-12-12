@@ -510,16 +510,14 @@ export default function ChatWindow({
 
   const handleSendText = useCallback(
     async (text: string, opts?: { viewOnce?: boolean }) => {
-      let sendText = text;
-      if (encryptionOn && text) {
-        try {
-          const key = await ensureChatKey(chat.id);
-          sendText = await encryptMessage(text, key);
-        } catch {
-          addToast("Encryption failed", "Could not encrypt this message. Try again.");
-          return;
-        }
+      if (encryptionOn) {
+        addToast(
+          "Legacy local encryption is active",
+          "Turn it off before sending. Its key is not shared with recipient devices and cannot protect a conversation end to end."
+        );
+        return;
       }
+      const sendText = text;
       const viewOnce = !!opts?.viewOnce;
       const optimisticId = `optimistic-${Date.now()}-${Math.random()}`;
       const optimisticMessage: Message = {
@@ -650,6 +648,10 @@ export default function ChatWindow({
 
   const handleRetryMessage = useCallback(
     async (failed: Message) => {
+      if (encryptionOn) {
+        addToast("Legacy local encryption is active", "Turn it off before retrying messages.");
+        return;
+      }
       const payload = pendingPayloads.current[failed.id];
       const data: any = payload || { chatId: chat.id, text: failed.text || "" };
       delete pendingPayloads.current[failed.id];
@@ -666,7 +668,7 @@ export default function ChatWindow({
         addToast("Message not delivered", res.error || "Failed to send message");
       }
     },
-    [chat.id, sendMessageAck, onAddMessage, onAddOptimisticMessage, onFailOptimisticMessage, onRemoveMessage, addToast],
+    [chat.id, sendMessageAck, onAddMessage, onAddOptimisticMessage, onFailOptimisticMessage, onRemoveMessage, addToast, encryptionOn],
   );
 
   const editingRef = useRef<Message | null>(null);
@@ -676,6 +678,10 @@ export default function ChatWindow({
   }, []);
   const handleSaveEdit = useCallback(
     async (text: string) => {
+      if (encryptionOn) {
+        addToast("Legacy local encryption is active", "Turn it off before editing messages.");
+        return;
+      }
       const msg = editingRef.current;
       if (!msg) return;
       try {
@@ -687,10 +693,14 @@ export default function ChatWindow({
         alert(err?.message || "Failed to edit");
       }
     },
-    [onUpdateMessage],
+    [onUpdateMessage, encryptionOn, addToast],
   );
 
   const handleSendFile = async (file: File, opts?: { viewOnce?: boolean }) => {
+    if (encryptionOn) {
+      addToast("Legacy local encryption is active", "Turn it off before sending files.");
+      return;
+    }
     try {
       const formData = new FormData();
       formData.append("file", file);
@@ -708,6 +718,10 @@ export default function ChatWindow({
     }
   };
   const handleSendVoice = async (blob: Blob) => {
+    if (encryptionOn) {
+      addToast("Legacy local encryption is active", "Turn it off before sending voice notes.");
+      return;
+    }
     try {
       const formData = new FormData();
       formData.append("file", blob, "voice.webm");
@@ -761,6 +775,10 @@ export default function ChatWindow({
     setIsSearching(false);
   };
   const handleSendLocation = () => {
+    if (encryptionOn) {
+      addToast("Legacy local encryption is active", "Turn it off before sharing a location.");
+      return;
+    }
     if (!navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -779,6 +797,10 @@ export default function ChatWindow({
     );
   };
   const handleSendContact = async () => {
+    if (encryptionOn) {
+      addToast("Legacy local encryption is active", "Turn it off before sharing a contact.");
+      return;
+    }
     try {
       const users = await chatsApi.users();
       const contact = users[0];
