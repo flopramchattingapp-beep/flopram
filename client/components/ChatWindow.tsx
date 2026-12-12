@@ -412,11 +412,20 @@ export default function ChatWindow({
   }, [messages, encryptionOn, chat.id]);
 
   const toggleEncryption = async () => {
-    const next = !encryptionOn;
-    setEncryptionOn(next);
-    setEncryptionEnabled(chat.id, next);
-    if (next) await ensureChatKey(chat.id);
-    if (!next) setDecryptedTexts({});
+    // The existing AES-GCM helper uses a per-browser localStorage key. It is
+    // not shared with recipient devices and therefore is not E2EE. Keep the
+    // legacy opt-in readable so old locally-encrypted messages can be viewed,
+    // but do not let users enable a mode that can strand recipients' messages.
+    if (!encryptionOn) {
+      addToast(
+        "Secure E2EE is not available yet",
+        "The legacy encryption key is stored only on this device and is not shared with recipients. Do not use it for sensitive messages."
+      );
+      return;
+    }
+    setEncryptionOn(false);
+    setEncryptionEnabled(chat.id, false);
+    setDecryptedTexts({});
   };
 
   const [statusQueue, setStatusQueue] = useState<{ groups: StatusGroup[]; start: number } | null>(null);
@@ -1078,7 +1087,9 @@ export default function ChatWindow({
           <span className="hidden md:block">
             <Tooltip
               content={
-                encryptionOn ? "End-to-end encrypted" : "Enable encryption"
+                encryptionOn
+                  ? "Legacy local encryption active — not end-to-end encrypted"
+                  : "Secure end-to-end encryption is not available yet"
               }
               side="bottom"
             >
@@ -1163,8 +1174,8 @@ export default function ChatWindow({
                   className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-white/[0.06] text-sm text-white/80 text-left"
                 >
                   {encryptionOn ? <Info className="w-4 h-4 text-amber-300" /> : <Info className="w-4 h-4" />}
-                  End-to-end encryption
-                  <span className="ml-auto text-xs text-white/35">{encryptionOn ? "On" : "Off"}</span>
+                  Legacy local encryption
+                  <span className="ml-auto text-xs text-white/35">{encryptionOn ? "On · not E2EE" : "Unavailable"}</span>
                 </button>
                 <div className="h-px bg-white/[0.06] my-1" />
                 <button
