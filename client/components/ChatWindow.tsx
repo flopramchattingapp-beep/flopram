@@ -62,8 +62,6 @@ import GhostChat from "./GhostChat";
 import MessageBubble from "./MessageBubble";
 import MessageInput from "./MessageInput";
 import {
-  ensureChatKey,
-  encryptMessage,
   decryptMessage,
   isEncryptionEnabled,
   setEncryptionEnabled,
