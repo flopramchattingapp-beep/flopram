@@ -217,6 +217,7 @@ export default function FlopramShell(props: FlopramShellProps) {
   // `_count.messages` per channel, which is a REAL source for "new posts"
   // (compared against locally-remembered counts in lib/badges.ts).
   const [channelsList, setChannelsList] = useState<any[]>([]);
+  const hardwareBackAction = useRef<() => void>(() => {});
 
   useEffect(() => {
     let cancelled = false;
@@ -293,6 +294,16 @@ export default function FlopramShell(props: FlopramShellProps) {
     setGridOpen(false);
   };
 
+  hardwareBackAction.current = () => {
+    if (gridOpen) { setGridOpen(false); return; }
+    if (statusViewerOpen) { setStatusViewerOpen(false); return; }
+    if (secondary) { setSecondary(null); return; }
+    if (showSaved) { props.onSavedBack(); return; }
+    if (activeChat || activeChannel || showAIChat) { props.onBack?.(); return; }
+    if (tab !== "home") { goTab("home"); return; }
+    // Home is the root screen; keep it open instead of exiting Flopram.
+  };
+
   // Owner deep-link (Manage from your own public profile): open settings
   // once per signal. Manual tab/secondary navigation always wins after.
   const lastSignal = useRef(0);
@@ -325,7 +336,9 @@ export default function FlopramShell(props: FlopramShellProps) {
         const { App } = await import("@capacitor/app");
         if (cancelled) return;
         handle = await App.addListener("backButton", () => {
-          if (!popHardwareBackHandler()) void App.exitApp();
+          // Navigate back through the active view stack. Never terminate the
+          // app just because the user pressed Back on a top-level page.
+          if (!popHardwareBackHandler()) hardwareBackAction.current();
         });
       } catch {
         /* non-native shell: no hardware back to handle */
@@ -429,7 +442,7 @@ export default function FlopramShell(props: FlopramShellProps) {
               >
                 <Logo variant="icon" size="sm" />
               </button>
-              <span className="text-sm font-semibold text-ink-primary">Flopram</span>
+              <span className="text-sm font-semibold text-ink-primary">Chats</span>
               <div className="flex-1 min-w-0" />
               <GhostModeButton onOpen={props.onOpenGhost} />
               <GlobalSearch onSelectChat={props.onSelectChat} chats={chats} />
@@ -449,7 +462,7 @@ export default function FlopramShell(props: FlopramShellProps) {
               >
                 <Logo variant="icon" size="sm" />
               </button>
-              <span className="text-sm font-semibold text-ink-primary">Flopram</span>
+              <span className="text-sm font-semibold text-ink-primary">{activeTitle}</span>
               <div className="flex-1 min-w-0" />
               <HeaderActionButton onClick={() => setGridOpen(true)} label="More destinations">
                 <span className="relative">
@@ -490,11 +503,6 @@ export default function FlopramShell(props: FlopramShellProps) {
               </button>
             )}
             <div className="flex-1 min-w-0">
-              {!secondary && (
-                <p className="text-micro text-white/35 font-medium tracking-[0.18em] uppercase leading-none mb-1">
-                  Flopram
-                </p>
-              )}
               <h1 className="text-[24px] font-bold tracking-tight text-ink-primary leading-none truncate">
                 {activeTitle}
               </h1>
