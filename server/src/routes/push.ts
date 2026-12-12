@@ -246,6 +246,28 @@ export interface PushNotificationOptions {
   signalData?: unknown;
 }
 
+/**
+ * Message previews are never sent through APNs/FCM/Web Push. Those providers
+ * and the operating system notification surface are outside the E2EE trust
+ * boundary. Keep message notifications content-free even during migration.
+ * Call and transaction notifications retain their purpose-specific text.
+ */
+function privacySafeNotification(
+  title: string,
+  body: string,
+  options: PushNotificationOptions
+): { title: string; body: string; senderName: string; chatName: string } {
+  if ((options.type || "message") === "message") {
+    return { title: "Flopram", body: "New message", senderName: "", chatName: "" };
+  }
+  return {
+    title,
+    body,
+    senderName: options.senderName || title,
+    chatName: options.chatName || title,
+  };
+}
+
 let fcmAccessToken: { value: string; expiresAt: number } | null = null;
 
 async function getFcmAccessToken(): Promise<{ token: string; projectId: string } | null> {
@@ -304,9 +326,10 @@ async function sendFirebaseNotification(
   }
   const credentials = await getFcmAccessToken();
   if (!credentials) return;
+  const safe = privacySafeNotification(title, body, options);
   const data: Record<string, string> = {
-    title,
-    body,
+    title: safe.title,
+    body: safe.body,
     type: options.type || "message",
     icon: icon || "",
     senderAvatar: icon || "",
@@ -314,11 +337,11 @@ async function sendFirebaseNotification(
     callId: options.callId || "",
     callType: body.toLowerCase().includes("video") ? "video" : "voice",
     callerId: options.callerId || "",
-    callerName: options.callerName || options.senderName || title,
+    callerName: options.callerName || safe.senderName || safe.title,
     signalData: options.signalData ? JSON.stringify(options.signalData) : "",
-    senderName: options.senderName || title,
+    senderName: safe.senderName,
     messageId: options.messageId || "",
-    chatName: options.chatName || title,
+    chatName: safe.chatName,
     isGroup: options.isGroup ? "true" : "false",
     priority: options.priority === "high" ? "high" : "normal",
   };
@@ -401,9 +424,10 @@ export async function sendPushNotification(
     const subs = await prisma.pushSubscription.findMany({ where: { userId } });
     if (subs.length === 0) return;
 
+    const safe = privacySafeNotification(title, body, options);
     const payload = JSON.stringify({
-      title,
-      body,
+      title: safe.title,
+      body: safe.body,
       icon: icon || "/logo.png",
       chatId,
       callId: options.callId,
@@ -435,4 +459,4 @@ export async function sendPushNotification(
 }
 
 /** Exported for focused unit tests without opening a database connection. */
-export const __pushInternals = { normalizeKey, isAllowedPushEndpoint, normalizeSubscription };
+export const __pushInternals = { normalizeKey, isAllowedPushEndpoint, normalizeSubscription, privacySafeNotification };
