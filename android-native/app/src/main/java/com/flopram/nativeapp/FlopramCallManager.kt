@@ -169,6 +169,8 @@ internal object FlopramCallManager {
     @Volatile private var relayCandidateSeen = false
     @Volatile private var localCandidateSeen = false
     @Volatile private var remoteAudioTrackSeen = false
+    @Volatile private var remoteVideoTrackSeen = false
+    @Volatile private var transportConnected = false
     private var iceGatheringComplete = false
     // Managed TURN (Cloudflare) fetched from the server; null = not fetched
     // yet or unavailable, in which case defaultIceServers() is used.
@@ -1240,6 +1242,8 @@ internal object FlopramCallManager {
         relayCandidateSeen = false
         localCandidateSeen = false
         remoteAudioTrackSeen = false
+        remoteVideoTrackSeen = false
+        transportConnected = false
         iceGatheringComplete = false
         iceRecoveryJob?.cancel()
         iceRecoveryJob = null
@@ -1286,7 +1290,10 @@ internal object FlopramCallManager {
             mainHandler.post {
                 when (state) {
                     PeerConnection.IceConnectionState.CONNECTED,
-                    PeerConnection.IceConnectionState.COMPLETED -> markConnected()
+                    PeerConnection.IceConnectionState.COMPLETED -> {
+                        transportConnected = true
+                        markConnected()
+                    }
                     PeerConnection.IceConnectionState.DISCONNECTED -> {
                         // 4.4.5 — a transient DISCONNECTED is normal on
                         // network flips; give it a grace period, then try
@@ -1335,7 +1342,14 @@ internal object FlopramCallManager {
             }
         }
         override fun onIceCandidatesRemoved(candidates: Array<IceCandidate>?) {}
-        override fun onAddStream(stream: MediaStream?) {}
+        override fun onAddStream(stream: MediaStream?) {
+            stream?.audioTracks?.forEach { track ->
+                track.setEnabled(true)
+                remoteAudioTrackSeen = true
+            }
+            stream?.videoTracks?.firstOrNull()?.let { attachRemoteTrack(it) }
+            mainHandler.post { markConnected() }
+        }
         override fun onRemoveStream(stream: MediaStream?) {}
         override fun onDataChannel(channel: org.webrtc.DataChannel?) {}
         override fun onRenegotiationNeeded() {}
@@ -1360,25 +1374,34 @@ internal object FlopramCallManager {
         }
 
         override fun onTrack(transceiver: RtpTransceiver?) {
-            val track = transceiver?.receiver?.track()
-            if (track is VideoTrack) attachRemoteTrack(track)
-            // 4.4.5 — the remote audio track is the real "audio connected"
-            // signal behind the "connecting audio…" label. WebRTC's audio
-            // device module plays it automatically; observing it here only
-            // records arrival for the connect-timeout diagnostic.
-            if (track is AudioTrack) remoteAudioTrackSeen = true
+            when (val track = transceiver?.receiver?.track()) {
+                is VideoTrack -> attachRemoteTrack(track)
+                is AudioTrack -> {
+                    track.setEnabled(true)
+                    remoteAudioTrackSeen = true
+                    mainHandler.post { markConnected() }
+                }
+            }
         }
 
         override fun onAddTrack(receiver: RtpReceiver?, streams: Array<MediaStream>?) {
-            val track = receiver?.track()
-            if (track is VideoTrack) attachRemoteTrack(track)
-            if (track is AudioTrack) remoteAudioTrackSeen = true
+            when (val track = receiver?.track()) {
+                is VideoTrack -> attachRemoteTrack(track)
+                is AudioTrack -> {
+                    track.setEnabled(true)
+                    remoteAudioTrackSeen = true
+                    mainHandler.post { markConnected() }
+                }
+            }
         }
 
         override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
             mainHandler.post {
                 when (newState) {
-                    PeerConnection.PeerConnectionState.CONNECTED -> markConnected()
+                    PeerConnection.PeerConnectionState.CONNECTED -> {
+                        transportConnected = true
+                        markConnected()
+                    }
                     PeerConnection.PeerConnectionState.FAILED -> {
                         if (active) finishLocally("Connection lost", emitEnd = true)
                     }
@@ -1394,7 +1417,10 @@ internal object FlopramCallManager {
                 remoteRenderer?.let { old -> runCatching { remoteVideoTrack?.removeSink(old) } }
             }
             remoteVideoTrack = track
+            remoteVideoTrackSeen = true
+            track.setEnabled(true)
             remoteRenderer?.let { renderer -> runCatching { track.addSink(renderer) } }
+            markConnected()
         }
     }
 
@@ -1402,11 +1428,14 @@ internal object FlopramCallManager {
         val current = _state.value ?: return
         if (!active) return
         if (current.phase == NativeCallPhase.CONNECTED) return
+        // ICE alone is not a successful media call. Wait for the real remote
+        // receive tracks as well, so silent/black calls are never reported live.
+        if (!transportConnected || !remoteAudioTrackSeen) return
+        if (current.media == CallMediaType.VIDEO && !remoteVideoTrackSeen) return
         callTimeoutJob?.cancel()
         iceRecoveryJob?.cancel()
         iceGatheringJob?.cancel()
         Log.d(TAG, "Call connected; remote audio track seen=$remoteAudioTrackSeen")
-        stopRinging()
         stopRinging()
         _state.value = current.copy(
             phase = NativeCallPhase.CONNECTED,
@@ -1607,6 +1636,9 @@ internal object FlopramCallManager {
         remoteRenderer?.let { renderer -> runCatching { remoteVideoTrack?.removeSink(renderer) } }
         localRenderer?.let { renderer -> runCatching { localVideoTrack?.removeSink(renderer) } }
         remoteVideoTrack = null
+        remoteAudioTrackSeen = false
+        remoteVideoTrackSeen = false
+        transportConnected = false
 
         runCatching { peerConnection?.close() }
         runCatching { peerConnection?.dispose() }
