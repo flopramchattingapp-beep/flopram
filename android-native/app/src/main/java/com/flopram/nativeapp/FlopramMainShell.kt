@@ -3329,16 +3329,24 @@ private fun ChatsScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.ChatBubbleOutline, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(42.dp))
                     Spacer(Modifier.height(12.dp))
-                    Text("No conversations found", color = FlopramPalette.textPrimary, fontSize = 18.sp)
+                    Text("No conversations yet", color = FlopramPalette.textPrimary, fontSize = 18.sp)
                     Text(
                         when (filter) {
                             "Archived" -> "Archived conversations will appear here."
                             "Unread" -> "You are all caught up."
-                            else -> "Start a chat to see it here."
+                            else -> "Find someone on Flopram or start a new conversation."
                         },
                         color = FlopramPalette.textSecondary,
                         fontSize = 13.sp
                     )
+                    if (filter != "Archived" && filter != "Unread") {
+                        Spacer(Modifier.height(14.dp))
+                        FlopramPrimaryButton(
+                            text = "Find people · New chat",
+                            onClick = { openNewChat() },
+                            modifier = Modifier.padding(horizontal = 24.dp)
+                        )
+                    }
                 }
             }
         } else {
