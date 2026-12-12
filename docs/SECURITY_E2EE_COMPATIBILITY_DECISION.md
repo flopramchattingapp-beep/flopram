@@ -90,3 +90,14 @@ MLS is a different protocol family from Signal. Adopting it would require a sepa
 Message notification payloads are now content-free by default for the existing FCM and Web Push paths: title becomes “Flopram”, body becomes “New message”, and sender/chat names are omitted from message notification data. Call/transaction notification text is preserved. Regression tests cover both behaviours.
 
 This is a privacy improvement only. It does **not** make message bodies, media or existing server-side E2EE endpoints end-to-end encrypted.
+## Recommended next engineering route
+
+The most defensible next proof of concept is to investigate one shared Rust protocol core rather than ship different protocol families in different clients:
+
+- Android: official Java/JNI binding or a thin, reviewed JNI wrapper over the same Rust core.
+- Desktop: Tauri Rust host binding to that same core.
+- Web: a narrowly scoped WebAssembly build of the same Rust core with an explicit browser storage boundary.
+
+This is a **proof-of-concept direction, not an approved production design**. The official libsignal repository does not publish a supported browser/WASM distribution, says external use is unsupported, and is AGPL-3.0. Before implementation, prove that the protocol crate can compile for the browser target without replacing cryptographic primitives, preserve identical serialized protocol state across bindings, and pass interoperability tests. Obtain a licensing review and an independent cryptographic review. If any of those gates fail, do not ship a forked or hand-rolled substitute; reassess the product protocol choice as a whole.
+
+OpenE2EE can be used as a comparative prototype for the web/Tauri adapter surface, but must not be mixed with libsignal clients because its own documentation states there is no wire compatibility. Its no-independent-audit status makes it unsuitable as the production default under the current security objective.
