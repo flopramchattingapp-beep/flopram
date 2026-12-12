@@ -24,6 +24,12 @@ on:
         required: false
         default: ""
 
+# Keep only the newest candidate build for this branch. Older commits are
+# superseded and must not race to publish over a newer APK.
+concurrency:
+  group: native-android-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
