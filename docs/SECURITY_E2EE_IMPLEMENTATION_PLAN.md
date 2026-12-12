@@ -99,3 +99,25 @@ A release is eligible for the E2EE claim only when:
 - Tampering and identity-key substitution are detected.
 - Web, native Android, and desktop pass interoperability tests.
 - All existing message paths have regression coverage and the builds pass.
+
+
+## Cross-client library compatibility decision (2026-12-12)
+
+A separate decision record is maintained at [SECURITY_E2EE_COMPATIBILITY_DECISION.md](SECURITY_E2EE_COMPATIBILITY_DECISION.md).
+
+The current Flopram clients are not three interchangeable JavaScript runtimes:
+- Web is Next.js/React in the browser.
+- Desktop is a Tauri v1 WebView plus Rust host.
+- Android is a native Kotlin/Jetpack Compose application.
+
+The official Signal libsignal project is the strongest candidate for a reviewed protocol core and publishes Android Java artifacts, but its own README says external use is unsupported, it is AGPL-3.0, its Node package is a native addon rather than a browser build, and there is no supported official Tauri/WebView binding. A custom browser WASM bridge would need a separate engineering and security review.
+
+The OpenE2EE Signal Protocol SDK documents browser, Node, Expo/React Native support and MIT OR Apache-2.0 licensing. However, its own documentation says it has not received an independent security audit, documents JavaScript runtime/memory limitations, and explicitly states it is not wire-compatible with Signal/libsignal. It does not directly integrate into Flopram's existing native Kotlin Android application.
+
+**Decision:** no assessed library is approved as a single production implementation for all current Flopram clients. Do not mix incompatible protocol implementations across clients. Do not deploy a custom cryptographic port. Resolve this blocker with a cross-client proof of concept, licensing review, and independent cryptographic review before production key/message migration.
+
+## Immediate privacy hardening in this branch
+
+The existing FCM and Web Push paths now replace message notification title/body with generic values ("Flopram" / "New message") and omit sender/chat names from message-notification data. Call/transaction notification text is preserved. Regression tests were added for both behaviors.
+
+This reduces message-preview leakage to push providers and lock-screen surfaces. It does not encrypt message bodies, attachments, or existing database records, and it does not repair the server-side E2EE endpoints. Those remain blocked for production E2EE claims until the device-side migration is implemented and verified.
