@@ -1,0 +1,18 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import Logo from "@/components/Logo";
+
+export const metadata: Metadata = {
+  title: "Privacy and Security at Flopram",
+  description: "Read Flopram's public privacy and security overview, including account safety, permissions and responsible use.",
+  alternates: { canonical: "/privacy" },
+  openGraph: { title: "Flopram Privacy and Security", description: "Privacy and security information for Flopram users.", url: "https://flopram.vercel.app/privacy", siteName: "Flopram", type: "website" },
+};
+
+export default function PrivacyPage(){return <main className="min-h-screen bg-[#05060a] text-white"><header className="border-b border-white/10"><div className="mx-auto flex max-w-4xl items-center justify-between px-5 py-4"><Link href="/" className="flex items-center gap-2"><Logo variant="icon" size="sm"/><span className="font-semibold">Flopram</span></Link><Link href="/help" className="text-sm text-white/65 hover:text-white">Help centre</Link></div></header><article className="mx-auto max-w-4xl px-5 py-14"><p className="text-xs font-semibold uppercase tracking-[.2em] text-cyan-300">Trust and safety</p><h1 className="mt-3 text-4xl font-semibold sm:text-5xl">Privacy and security</h1><p className="mt-5 text-lg leading-8 text-white/65">Your conversations and account deserve careful handling. This page is a practical security overview, not a substitute for a complete legal privacy notice.</p><div className="mt-10 space-y-8">
+<section><h2 className="text-xl font-semibold">Account protection</h2><p className="mt-2 leading-7 text-white/60">Use a unique password, protect access to your email account, and never share login credentials, one-time codes or recovery information. Sign out on devices you no longer control.</p></section>
+<section><h2 className="text-xl font-semibold">Device permissions</h2><p className="mt-2 leading-7 text-white/60">Camera, microphone, notifications and other device permissions should be requested when the related feature needs them. You can review and change permissions in your browser or Android system settings.</p></section>
+<section><h2 className="text-xl font-semibold">Encryption and sensitive information</h2><p className="mt-2 leading-7 text-white/60">Do not assume every message, call, backup or feature is end-to-end encrypted. Encryption and privacy capabilities can differ by feature and release. Check the in-app security information for the specific conversation before sharing highly sensitive material.</p></section>
+<section><h2 className="text-xl font-semibold">Your choices</h2><p className="mt-2 leading-7 text-white/60">Use available audience, visibility, blocking, reporting and account controls thoughtfully. Avoid posting personal information in public or community spaces unless you intend it to be visible to their members.</p></section>
+<section><h2 className="text-xl font-semibold">Data practices and legal notices</h2><p className="mt-2 leading-7 text-white/60">This overview does not enumerate every category of information processed, retention period, service provider or legal basis. Those details must be stated in a complete, current privacy policy before being relied on as formal legal disclosure. Do not treat this summary as a guarantee that information is never stored, shared or retained.</p></section>
+</div><p className="mt-12 border-t border-white/10 pt-6 text-sm text-white/55">For product guidance, visit the <Link href="/help" className="text-cyan-300 underline">Help Centre</Link>. For current functionality, see <Link href="/features" className="text-cyan-300 underline">Features</Link>.</p></article></main>}

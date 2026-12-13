@@ -64,6 +64,21 @@ const structuredData = {
       "name": "Flopram",
       "url": "https://flopram.vercel.app/",
       "logo": "https://flopram.vercel.app/logo.png",
+      "description": "Flopram is an independently developed communication and social platform for messaging, voice and video calls, statuses, communities and discovery.",
+      "sameAs": [
+        "https://www.instagram.com/officialflopram/",
+        "https://www.tiktok.com/@flopram",
+        "https://x.com/officialflopram",
+        "https://youtube.com/@officialflopram"
+      ],
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "Flopram",
+      "applicationCategory": "CommunicationApplication",
+      "operatingSystem": "Web, Android",
+      "url": "https://flopram.vercel.app/",
+      "description": "A communication and social platform for messaging, voice and video calls, statuses and communities.",
     },
     {
       "@type": "WebSite",
