@@ -65,7 +65,12 @@ const structuredData = {
       "url": "https://flopram.vercel.app/",
       "logo": "https://flopram.vercel.app/logo.png",
       "description": "Flopram is an independently developed communication and social platform for messaging, voice and video calls, statuses, communities and discovery.",
-      "sameAs": [\n        "https://www.instagram.com/officialflopram/",\n        "https://www.tiktok.com/@flopram",\n        "https://x.com/officialflopram",\n        "https://youtube.com/@officialflopram"\n      ],
+      "sameAs": [
+        "https://www.instagram.com/officialflopram/",
+        "https://www.tiktok.com/@flopram",
+        "https://x.com/officialflopram",
+        "https://youtube.com/@officialflopram"
+      ],
     },
     {
       "@type": "SoftwareApplication",
@@ -75,7 +80,8 @@ const structuredData = {
       "url": "https://flopram.vercel.app/",
       "description": "A communication and social platform for messaging, voice and video calls, statuses and communities.",
     },
-    {\n      "@type": "WebSite",
+    {
+      "@type": "WebSite",
       "name": "Flopram",
       "url": "https://flopram.vercel.app/",
       "description": "Flopram is an African-founded messaging app for private chats, communities, calls and status updates.",
