@@ -69,6 +69,9 @@ function Nav() {
           <Link href="/features" className="text-white/55 transition-colors hover:text-white">
             Features
           </Link>
+          <Link href="/about" className="text-white/55 transition-colors hover:text-white">About</Link>
+          <Link href="/help" className="text-white/55 transition-colors hover:text-white">Help</Link>
+          <Link href="/changelog" className="text-white/55 transition-colors hover:text-white">Updates</Link>
           <Link href="/download" className="text-white/55 transition-colors hover:text-white">
             Download
           </Link>
@@ -412,6 +415,10 @@ export default function Home() {
                 <Link href="/chat" className="transition-colors hover:text-white">
                   Open app
                 </Link>
+                <Link href="/about" className="transition-colors hover:text-white">About</Link>
+                <Link href="/help" className="transition-colors hover:text-white">Help centre</Link>
+                <Link href="/changelog" className="transition-colors hover:text-white">Changelog</Link>
+                <Link href="/privacy" className="transition-colors hover:text-white">Privacy</Link>
               </nav>
               <nav aria-label="Official Flopram social media" className="flex flex-wrap items-center gap-4 text-xs text-white/45">
                 <a href="https://www.instagram.com/officialflopram/" target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-white">Instagram</a>
