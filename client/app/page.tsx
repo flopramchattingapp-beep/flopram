@@ -107,6 +107,8 @@ function Nav() {
               { href: "#explore", label: "Explore Flopram" },
               { href: "/features", label: "Features" },
               { href: "/download", label: "Download" },
+              { href: "/about", label: "About" },
+              { href: "/help", label: "Help centre" },
               { href: "/login", label: "Log in" },
               { href: "/chat", label: "Open web app" },
             ].map((item) => (
