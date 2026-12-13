@@ -25,20 +25,20 @@ const FEATURES: Record<Audience, { title: string; icon: LucideIcon; items: { t: 
     title: "Teams & Businesses",
     icon: Building2,
     items: [
-      { t: "Communities", d: "Organize groups + announcement channels in one place.", icon: Users },
-      { t: "Channels", d: "Broadcast to thousands, followers react, no noise.", icon: Megaphone },
-      { t: "Admin & Invites", d: "Invite links with expiry, max uses, approval queue.", icon: Link2 },
-      { t: "Business profile", d: "Verified badge, hours, catalog, auto-replies.", icon: BadgeCheck },
+      { t: "Communities", d: "Bring people together in group and community spaces where these features are enabled.", icon: Users },
+      { t: "Channels", d: "Follow announcement spaces where available; publishing and reaction controls depend on the channel.", icon: Megaphone },
+      { t: "Admin & Invites", d: "Use the invite links and membership controls provided by the community you are joining.", icon: Link2 },
+      { t: "Business profile", d: "Business profile and catalogue tools may be available in supported account experiences.", icon: BadgeCheck },
     ],
   },
   tech: {
     title: "Tech-Savvy",
     icon: FlaskConical,
     items: [
-      { t: "Dark Chambers", d: "Sealed chambers, expiring messages, alias-only identity.", icon: EyeOff },
+      { t: "Privacy-focused rooms", d: "Explore room privacy options where enabled. Check the current app before relying on anonymity or message expiry.", icon: EyeOff },
       { t: "Privacy & Security", d: "Use available privacy controls and review the security information for each feature. Do not assume every feature is end-to-end encrypted.", icon: ShieldCheck },
-      { t: "Honeypot Labs", d: "Safe CTF: SQLi, XSS, SSRF — learn without touching prod.", icon: Bug },
-      { t: "Ephemeral & Branch", d: "Self-destruct timers, chat branches, tone shifter.", icon: Zap },
+      { t: "Explore and discovery", d: "Discover tools and content surfaced in the current Flopram Explore experience.", icon: Bug },
+      { t: "Evolving chat tools", d: "New conversation controls and experiments may vary by release and account.", icon: Zap },
     ],
   },
 };
