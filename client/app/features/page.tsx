@@ -17,8 +17,8 @@ const FEATURES: Record<Audience, { title: string; icon: LucideIcon; items: { t: 
     items: [
       { t: "Private chats", d: "1:1 and groups, disappearing messages, view-once media.", icon: Lock },
       { t: "Status & Stories", d: "Share moments that expire in 24h, with viewers list.", icon: Camera },
-      { t: "Ghost Mode", d: "Alias-masked rooms — pick a random alias, reveal only if you want.", icon: Ghost },
-      { t: "Voice & Video", d: "Crystal calls, hide-IP relay for extra privacy.", icon: Phone },
+      { t: "Ghost Mode", d: "Privacy-focused room experiences. Availability and controls depend on the current release.", icon: Ghost },
+      { t: "Voice & Video", d: "Connect through voice and video calling where calling is available for your account and device.", icon: Phone },
     ],
   },
   teams: {
@@ -36,7 +36,7 @@ const FEATURES: Record<Audience, { title: string; icon: LucideIcon; items: { t: 
     icon: FlaskConical,
     items: [
       { t: "Dark Chambers", d: "Sealed chambers, expiring messages, alias-only identity.", icon: EyeOff },
-      { t: "Encryption & Integrity", d: "Per-chat encryption plus a hash chain for tamper-evident history.", icon: ShieldCheck },
+      { t: "Privacy & Security", d: "Use available privacy controls and review the security information for each feature. Do not assume every feature is end-to-end encrypted.", icon: ShieldCheck },
       { t: "Honeypot Labs", d: "Safe CTF: SQLi, XSS, SSRF — learn without touching prod.", icon: Bug },
       { t: "Ephemeral & Branch", d: "Self-destruct timers, chat branches, tone shifter.", icon: Zap },
     ],
@@ -102,10 +102,10 @@ export default function FeaturesPage() {
         <div className="mt-8 rounded-2xl bg-gradient-to-br from-violet-600/20 via-indigo-600/15 to-blue-600/20 border border-white/[0.06] backdrop-blur-xl p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div>
             <h3 className="font-semibold">All audiences, one polished app</h3>
-            <p className="text-white/50 text-xs mt-1">Dark base, glassmorphism cards, bento layout — premium, focused, fast.</p>
+            <p className="text-white/50 text-xs mt-1">Explore messaging, calls, statuses, communities and discovery across Flopram.</p>
           </div>
           <div className="flex gap-2">
-            <Link href="/download" className="px-5 py-2 rounded-full bg-white text-black text-sm font-medium hover:bg-white/90">Download v3.2.1</Link>
+            <Link href="/download" className="px-5 py-2 rounded-full bg-white text-black text-sm font-medium hover:bg-white/90">Download Flopram</Link>
             <Link href="/" className="px-5 py-2 rounded-full bg-white/[0.06] border border-white/10 text-white text-sm hover:bg-white/10">Back to Home</Link>
           </div>
         </div>
