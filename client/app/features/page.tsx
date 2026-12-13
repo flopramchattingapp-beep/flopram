@@ -68,6 +68,17 @@ export default function FeaturesPage() {
           <p className="text-white/50 text-sm sm:text-base mt-2">Explore Flopram, an African-founded messaging app with private one-to-one and group chats, 24-hour status updates, voice and video calls, communities, channels and privacy-focused rooms.</p>
         </div>
 
+        <nav aria-label="Feature guides" className="mx-auto mt-7 grid max-w-4xl grid-cols-2 gap-2 sm:grid-cols-3">
+          {[
+            ["Messaging", "/features/messaging"],
+            ["Voice & video calls", "/features/calls"],
+            ["Communities", "/features/communities"],
+            ["Statuses", "/features/statuses"],
+            ["AI & Explore", "/features/ai-explore"],
+            ["Privacy & controls", "/features/privacy"],
+          ].map(([label, href]) => <Link key={href} href={href} className="rounded-xl border border-white/10 bg-white/[.035] px-4 py-3 text-center text-xs text-white/70 transition hover:border-cyan-300/30 hover:text-white">{label}</Link>)}
+        </nav>
+
         <div className="mt-6 flex justify-center gap-2">
           {(Object.keys(FEATURES) as Audience[]).map((k) => {
             const TabIcon = FEATURES[k].icon;
