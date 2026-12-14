@@ -27,6 +27,19 @@ class FlopramFirebaseMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(message)
         val data = message.data
         val type = data["type"].orEmpty()
+        if (type in setOf("update_available", "post", "status_post", "admin_announcement", "admin_communication")) {
+            val fallbackTitle = when (type) {
+                "update_available" -> "Flopram update available"
+                "post", "status_post" -> "New Flopram post"
+                else -> "Flopram announcement"
+            }
+            val title = data["title"].orEmpty().ifBlank { fallbackTitle }
+            val body = data["body"].orEmpty().ifBlank {
+                data["version"]?.let { "Version $it is ready to install." } ?: "Open Flopram to view the latest update."
+            }
+            FlopramNotifications.showSystemNotice(this, title, body, type)
+            return
+        }
         if (type == "incoming_call") {
             val callerName = data["callerName"] ?: data["senderName"] ?: "Someone"
             val payload = JSONObject()

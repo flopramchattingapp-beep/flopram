@@ -4,6 +4,7 @@ import { authenticate } from "../middleware/auth";
 import { AuthRequest } from "../types/express";
 import webpush from "web-push";
 import jwt from "jsonwebtoken";
+import { readFileSync } from "fs";
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -232,7 +233,9 @@ export default router;
 export interface PushNotificationOptions {
   icon?: string;
   priority?: "normal" | "high";
-  type?: "message" | "call" | "incoming_call" | "transaction";
+  type?: "message" | "call" | "incoming_call" | "transaction" | "update_available" | "post" | "status_post" | "admin_announcement" | "admin_communication";
+  /** Optional same-origin destination used when the notification is opened. */
+  url?: string;
   /** Web Push TTL. Call notifications should expire quickly. */
   ttlSeconds?: number;
   /** Lets a tapped call/missed-call notification open the right call. */
@@ -248,10 +251,17 @@ export interface PushNotificationOptions {
 
 let fcmAccessToken: { value: string; expiresAt: number } | null = null;
 
-async function getFcmAccessToken(): Promise<{ token: string; projectId: string } | null> {
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+function readFirebaseServiceAccount(): { project_id?: string; client_email?: string; private_key?: string } | null {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()
+    || process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim();
   if (!raw) return null;
-  const service = JSON.parse(raw) as { project_id?: string; client_email?: string; private_key?: string };
+  const json = raw.startsWith("{") ? raw : readFileSync(raw, "utf8");
+  return JSON.parse(json) as { project_id?: string; client_email?: string; private_key?: string };
+}
+
+async function getFcmAccessToken(): Promise<{ token: string; projectId: string } | null> {
+  const service = readFirebaseServiceAccount();
+  if (!service) return null;
   if (!service.project_id || !service.client_email || !service.private_key) {
     throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON is missing project_id, client_email or private_key");
   }
@@ -298,12 +308,14 @@ async function sendFirebaseNotification(
 ): Promise<void> {
   const devices = await prisma.pushDevice.findMany({ where: { userId } });
   if (!devices.length) return;
-  if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-    console.warn("[push] Native FCM skipped: FIREBASE_SERVICE_ACCOUNT_JSON is not configured.");
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+    console.warn("[push] Native FCM skipped: Firebase service-account credentials are not configured.");
     return;
   }
   const credentials = await getFcmAccessToken();
   if (!credentials) return;
+  const visibleSystemNotice = ["update_available", "post", "status_post", "admin_announcement", "admin_communication"].includes(options.type || "");
+  const highPriority = options.priority === "high" || visibleSystemNotice;
   const data: Record<string, string> = {
     title,
     body,
@@ -311,6 +323,7 @@ async function sendFirebaseNotification(
     icon: icon || "",
     senderAvatar: icon || "",
     chatId: chatId || "",
+    url: options.url || "",
     callId: options.callId || "",
     callType: body.toLowerCase().includes("video") ? "video" : "voice",
     callerId: options.callerId || "",
@@ -320,9 +333,9 @@ async function sendFirebaseNotification(
     messageId: options.messageId || "",
     chatName: options.chatName || title,
     isGroup: options.isGroup ? "true" : "false",
-    priority: options.priority === "high" ? "high" : "normal",
+    priority: highPriority ? "high" : "normal",
   };
-  const ttl = options.ttlSeconds ?? (options.priority === "high" ? 60 : 3600);
+  const ttl = options.ttlSeconds ?? (options.type === "call" || options.type === "incoming_call" ? 60 : 3600);
   for (const device of devices) {
     try {
       const response = await fetch(
@@ -342,7 +355,7 @@ async function sendFirebaseNotification(
               data,
               android: {
                 // User-visible chat/call alerts should wake Doze-mode devices.
-                priority: options.priority === "high" || options.type === "message" || options.type === "call" ? "HIGH" : "NORMAL",
+                priority: highPriority || options.type === "message" || options.type === "call" ? "HIGH" : "NORMAL",
                 ttl: `${ttl}s`,
               },
             },
@@ -409,6 +422,7 @@ export async function sendPushNotification(
       callId: options.callId,
       priority: options.priority || "normal",
       type: options.type || "message",
+      url: options.url || undefined,
     });
     const ttl = options.ttlSeconds ?? (options.priority === "high" ? 60 : 60 * 60);
 

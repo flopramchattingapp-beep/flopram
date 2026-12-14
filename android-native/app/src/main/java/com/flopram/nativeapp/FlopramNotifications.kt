@@ -463,6 +463,27 @@ internal object FlopramNotifications {
         runCatching { NotificationManagerCompat.from(context).notify(TEST_NOTIFICATION_ID, notification) }
     }
 
+    fun showSystemNotice(context: Context, title: String, body: String, noticeType: String) {
+        createChannels(context)
+        if (!areNotificationsEnabled(context)) return
+        val safeTitle = title.take(120).ifBlank { "Flopram" }
+        val safeBody = body.take(1200)
+        val noticeKey = "$noticeType:$safeTitle:$safeBody"
+        val id = 200_000_000 + (noticeKey.hashCode() and 0x0FFFFFFF)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ACCOUNT)
+            .setSmallIcon(R.drawable.ic_flopram_notification)
+            .setContentTitle(safeTitle)
+            .setContentText(safeBody)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(safeBody))
+            .setContentIntent(openAppIntent(context, id))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(id, notification) }
+    }
+
     fun areNotificationsEnabled(context: Context): Boolean =
         NotificationManagerCompat.from(context).areNotificationsEnabled()
 

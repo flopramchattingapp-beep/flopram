@@ -5,6 +5,7 @@ import crypto from "crypto";
 import { authLimiter } from "../middleware/rateLimit";
 import { throttlePin, clearPinAttempts } from "../middleware/bruteForce";
 import { authenticate, AuthRequest } from "../middleware/auth";
+import { sendPushNotification } from "./push";
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -382,6 +383,44 @@ router.get("/messages/:chatId", authenticate, requireAdmin, async (req: AuthRequ
     return res.json(messages);
   } catch {
     return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.post("/announcements", authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
+  try {
+    const title = typeof req.body?.title === "string" ? req.body.title.trim().slice(0, 120) : "";
+    const body = typeof req.body?.body === "string" ? req.body.body.trim().slice(0, 1200) : "";
+    const requestedType = req.body?.type === "update_available" ? "update_available" : "admin_announcement";
+    const rawIds = req.body?.userIds;
+    if (!title || !body) return res.status(400).json({ error: "A title and message body are required." });
+    if (rawIds !== undefined && (!Array.isArray(rawIds) || rawIds.length > 1000 || !rawIds.every((id: unknown) => typeof id === "string" && id.length > 0 && id.length <= 64))) {
+      return res.status(400).json({ error: "userIds must be an array of at most 1,000 valid user ids." });
+    }
+    const recipients = Array.isArray(rawIds)
+      ? await prisma.user.findMany({ where: { id: { in: [...new Set(rawIds as string[])] } }, select: { id: true } })
+      : await prisma.user.findMany({ select: { id: true } });
+    if (Array.isArray(rawIds) && recipients.length !== new Set(rawIds as string[]).size) {
+      return res.status(400).json({ error: "One or more recipients do not exist." });
+    }
+    const delivery = await Promise.allSettled(recipients.map(({ id }) =>
+      sendPushNotification(id, title, body, undefined, undefined, {
+        type: requestedType,
+        priority: "high",
+        url: requestedType === "update_available" ? "/download" : "/",
+      })
+    ));
+    const failed = delivery.filter((result) => result.status === "rejected").length;
+    await prisma.activityLog.create({
+      data: {
+        adminId: req.userId!,
+        action: requestedType === "update_available" ? "UPDATE_NOTICE_SENT" : "ADMIN_ANNOUNCEMENT_SENT",
+        details: `Notification sent to ${recipients.length - failed} of ${recipients.length} recipients`,
+      },
+    }).catch(() => {});
+    return res.status(202).json({ ok: true, recipients: recipients.length, failed });
+  } catch (error) {
+    console.error("Admin announcement failed:", error);
+    return res.status(500).json({ error: "Announcement could not be sent." });
   }
 });
 

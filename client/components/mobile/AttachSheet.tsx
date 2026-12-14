@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { X, Camera, Image as ImageIcon, FileText, Puzzle, Sparkles } from "lucide-react";
 import {
   type AttachmentKind,
   getAttachmentItems,
@@ -19,6 +19,9 @@ export interface AttachSheetProps {
   onSchedule?: () => void;
   onToggleViewOnce?: () => void;
   onVideoNote?: () => void;
+  onCamera?: () => void;
+  onPlugins?: () => void;
+  onThinkHarder?: () => void;
 }
 
 /**
@@ -28,6 +31,7 @@ export interface AttachSheetProps {
 export default function AttachSheet({
   viewOnce, onPick, onClose,
   onDocument, onLocation, onContact, onSchedule, onToggleViewOnce,
+  onCamera, onPlugins, onThinkHarder,
 }: AttachSheetProps) {
   const pick = (kind: AttachmentKind) => {
     if (kind === "file" && onDocument) { onDocument(); return; }
@@ -48,21 +52,30 @@ export default function AttachSheet({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-12 h-1.5 bg-white/15 rounded-full mx-auto mb-4" />
-        <div className="grid grid-cols-3 gap-3">
-          {items.map(({ kind, label, Icon, tint, active }) => (
-            <button
-              key={kind}
-              onClick={() => { pick(kind); }}
-              className={`flex flex-col items-center gap-2 py-3 rounded-2xl border active:scale-95 transition-transform ${
-                active ? "bg-emerald-500/10 border-emerald-500/30" : "bg-surface border-line-subtle"
-              }`}
-            >
-              <span className={`w-11 h-11 rounded-full bg-gradient-to-br ${tint} flex items-center justify-center`}>
-                <Icon className="w-5 h-5 text-white" />
-              </span>
-              <span className={`text-[10px] text-center leading-tight ${active ? "text-emerald-300 font-semibold" : "text-white/70"}`}>{label}</span>
+        <div className="space-y-1">
+          {[
+            { label: "Camera", Icon: Camera, action: onCamera },
+            { label: "Photos", Icon: ImageIcon, action: () => pick("photo") },
+            { label: "Files", Icon: FileText, action: onDocument || (() => pick("file")) },
+            { label: "Plugins", Icon: Puzzle, action: onPlugins },
+            { label: "Think harder", Icon: Sparkles, action: onThinkHarder },
+          ].map(({ label, Icon, action }) => (
+            <button key={label} onClick={action} className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-white/90 hover:bg-white/[0.08] active:bg-white/[0.12]">
+              <span className="w-10 h-10 rounded-full bg-[#34363a] flex items-center justify-center text-white"><Icon className="w-5 h-5" /></span>
+              <span>{label}</span>
             </button>
           ))}
+        </div>
+        <div className="mt-3 border-t border-white/10 pt-3">
+          <p className="px-3 pb-2 text-[10px] uppercase tracking-wider text-white/40">More Flopram actions</p>
+          <div className="grid grid-cols-3 gap-2">
+            {items.filter(({kind}) => kind !== "photo" && kind !== "file").map(({ kind, label, Icon, tint, active }) => (
+              <button key={kind} onClick={() => pick(kind)} className={`flex flex-col items-center gap-2 py-2 rounded-xl border active:scale-95 transition-transform ${active ? "bg-emerald-500/10 border-emerald-500/30" : "bg-surface border-line-subtle"}`}>
+                <span className={`w-9 h-9 rounded-full bg-gradient-to-br ${tint} flex items-center justify-center`}><Icon className="w-4 h-4 text-white" /></span>
+                <span className="text-[10px] text-white/70">{label}</span>
+              </button>
+            ))}
+          </div>
         </div>
         <button
           onClick={onClose}

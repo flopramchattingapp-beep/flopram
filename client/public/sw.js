@@ -17,7 +17,7 @@ self.addEventListener("notificationclick", (event) => {
   if (event.action === "dismiss") return;
 
   const chatId = event.notification.data?.chatId;
-  const targetUrl = getChatUrl(chatId);
+  const targetUrl = event.notification.data?.url || getChatUrl(chatId);
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (clientList) => {
@@ -98,12 +98,14 @@ function showNotification(data) {
       chatId,
       callId,
       type: data.type || "message",
-      url: getChatUrl(chatId),
+      url: typeof data.url === "string" && data.url.startsWith("/") ? data.url : (
+        data.type === "update_available" ? "/download" : getChatUrl(chatId)
+      ),
     },
     // A call alert must not replace a message alert for the same chat (and
     // vice versa), so tag calls by call id and messages by conversation.
-    tag: callId || chatId || "flopram-notification",
-    renotify: Boolean(chatId || callId),
+    tag: callId || chatId || `${data.type || "flopram"}-${String(data.body || data.title || "").slice(0, 80)}`,
+    renotify: Boolean(chatId || callId || data.type === "post" || data.type === "admin_announcement" || data.type === "update_available"),
     requireInteraction: data.priority === "high",
   };
 

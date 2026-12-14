@@ -80,16 +80,9 @@ internal object FlopramPalette {
 internal object NativeLauncherIconPreferences {
     data class Choice(val id: String, val label: String, val component: String, val description: String)
     val choices = listOf(
-        Choice("classic", "Flopram", "com.flopram.nativeapp.LauncherFlopram", "Original Flopram logo"),
-        // 4.4.5 — one logo only: the plain-"F" monogram drawables
-        // (ic_flopram_minimal / ic_flopram_night) were removed and both
-        // aliases now use the blue swirl flopram_logo.png. The ids are kept
-        // so an existing preference still resolves to the same component.
-        Choice("minimal", "Flopram Swirl", "com.flopram.nativeapp.LauncherFlopramMinimal", "Flopram swirl logo"),
-        Choice("night", "Flopram Swirl Dark", "com.flopram.nativeapp.LauncherFlopramNight", "Flopram swirl logo on dark"),
-        Choice("calculator", "Calculator", "com.flopram.nativeapp.LauncherCalculator", "Discreet calculator-style launcher"),
-        Choice("weather", "Weather", "com.flopram.nativeapp.LauncherWeather", "Discreet weather-style launcher"),
-        Choice("notes", "Notes", "com.flopram.nativeapp.LauncherNotes", "Discreet notes-style launcher")
+        Choice("classic", "Flopram Blue", "com.flopram.nativeapp.LauncherFlopram", "Original full Flopram logo"),
+        Choice("minimal", "Flopram Purple", "com.flopram.nativeapp.LauncherFlopramMinimal", "Flopram logo in purple"),
+        Choice("night", "Flopram Orange", "com.flopram.nativeapp.LauncherFlopramNight", "Flopram logo in orange")
     )
     private const val PREFS = "flopram_appearance"
     private const val KEY_ICON = "launcher_icon"
@@ -97,10 +90,21 @@ internal object NativeLauncherIconPreferences {
     fun select(context: Context, id: String) {
         val choice = choices.firstOrNull { it.id == id } ?: return
         val pm = context.packageManager
-        choices.forEach { item ->
-            pm.setComponentEnabledSetting(android.content.ComponentName(context, item.component),
-                if (item.id == choice.id) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                android.content.pm.PackageManager.DONT_KILL_APP)
+        // Enable the selected launcher alias before disabling the old one.
+        // This prevents a brief state where the package has no enabled
+        // LAUNCHER activity, which some OEM launchers interpret as removing
+        // the app icon instead of replacing it.
+        pm.setComponentEnabledSetting(
+            android.content.ComponentName(context, choice.component),
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            android.content.pm.PackageManager.DONT_KILL_APP
+        )
+        choices.filterNot { it.id == choice.id }.forEach { item ->
+            pm.setComponentEnabledSetting(
+                android.content.ComponentName(context, item.component),
+                android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP
+            )
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_ICON, id).apply()
     }

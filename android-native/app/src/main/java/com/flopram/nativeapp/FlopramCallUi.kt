@@ -162,7 +162,7 @@ private fun ActiveCallScreen(call: NativeCallUiState) {
                 Text(
                     when {
                         call.phase == NativeCallPhase.CONNECTED -> formatCallDuration(connectedSeconds)
-                        call.answered -> "Answered · connecting audio…"
+                        call.answered -> if (isVideo) "Connecting audio & video…" else "Connecting audio…"
                         call.phase == NativeCallPhase.OUTGOING -> "Ringing…"
                         call.phase == NativeCallPhase.CONNECTING -> "Connecting…"
                         else -> ""

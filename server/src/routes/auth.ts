@@ -502,14 +502,31 @@ router.delete("/devices/:id", authenticate, async (req: AuthRequest, res: Respon
 
 router.post("/contacts", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { phones } = req.body as { phones: string[] };
-    if (!phones || !Array.isArray(phones)) return res.status(400).json({ error: "Phones array required" });
-    // Bound contact-discovery enumeration: full address-book dumps rejected.
-    if (phones.length > 1000) return res.status(400).json({ error: "At most 1000 numbers per request" });
-    const cleaned = phones.map((p: string) => p.replace(/[^0-9+]/g, ""));
+    const phones = Array.isArray(req.body?.phones) ? req.body.phones : [];
+    const emails = Array.isArray(req.body?.emails) ? req.body.emails : [];
+    if (phones.length === 0 && emails.length === 0) {
+      return res.status(400).json({ error: "At least one phone number or email address is required." });
+    }
+    // Bound contact-discovery enumeration across both address-book fields.
+    if (phones.length > 1000 || emails.length > 1000 || phones.length + emails.length > 1500) {
+      return res.status(400).json({ error: "Contact sync is limited to 1,000 phones and 1,000 emails (1,500 combined)." });
+    }
+    const cleanedPhones = phones
+      .filter((p: unknown): p is string => typeof p === "string")
+      .map((p: string) => p.replace(/[^0-9+]/g, ""))
+      .filter(Boolean);
+    const cleanedEmails = emails
+      .filter((email: unknown): email is string => typeof email === "string")
+      .map((email: string) => email.trim().toLowerCase())
+      .filter((email: string) => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
+    const matchers: any[] = [];
+    if (cleanedPhones.length) matchers.push({ phone: { in: cleanedPhones } });
+    if (cleanedEmails.length) matchers.push({ email: { in: cleanedEmails } });
+    if (!matchers.length) return res.json([]);
     const users = await prisma.user.findMany({
-      where: { phone: { in: cleaned }, isAdmin: false, isBanned: false },
+      where: { OR: matchers, isAdmin: false, isBanned: false, id: { not: req.userId! } },
       select: { id: true, username: true, avatar: true, phone: true },
+      take: 1000,
     });
     return res.json(users);
   } catch {

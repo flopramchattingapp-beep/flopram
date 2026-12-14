@@ -169,6 +169,8 @@ internal object FlopramCallManager {
     @Volatile private var relayCandidateSeen = false
     @Volatile private var localCandidateSeen = false
     @Volatile private var remoteAudioTrackSeen = false
+    @Volatile private var remoteVideoTrackSeen = false
+    @Volatile private var transportConnected = false
     private var iceGatheringComplete = false
     // Managed TURN (Cloudflare) fetched from the server; null = not fetched
     // yet or unavailable, in which case defaultIceServers() is used.
@@ -257,6 +259,15 @@ internal object FlopramCallManager {
         if (!current.incoming || current.phase != NativeCallPhase.INCOMING) return
         appContext = context.applicationContext
         initialize(context)
+        // A previous call may have ended while muted or with video disabled.
+        // Incoming calls must start with fresh media defaults, or the reused
+        // local audio track can stay disabled and video can start without camera.
+        speakerOn = current.media == CallMediaType.VIDEO
+        muted = false
+        videoEnabled = current.media == CallMediaType.VIDEO
+        remoteAudioTrackSeen = false
+        remoteVideoTrackSeen = false
+        transportConnected = false
         if (missingPermissions()) return
         val offer = pendingOffer
         if (offer == null) {
@@ -267,6 +278,9 @@ internal object FlopramCallManager {
         _state.value = current.copy(
             phase = NativeCallPhase.CONNECTING,
             answered = true,
+            muted = false,
+            speakerOn = speakerOn,
+            videoEnabled = videoEnabled,
             needsAudioPermission = false,
             needsCameraPermission = false,
             message = null
@@ -1028,6 +1042,8 @@ internal object FlopramCallManager {
             audioSource = pcFactory.createAudioSource(MediaConstraints())
             localAudioTrack = pcFactory.createAudioTrack("flopram-audio", audioSource)
         }
+        localAudioTrack?.setEnabled(!muted)
+        Log.i(TAG, "Preparing ${media.name.lowercase()} media: local audio track present=${localAudioTrack != null}, muted=$muted")
         if (media == CallMediaType.VIDEO && localVideoTrack == null) {
             val capturer = createCameraCapturer(context)
                 ?: error("No camera is available on this device")
@@ -1043,6 +1059,7 @@ internal object FlopramCallManager {
             localVideoSource = source
             localVideoTrack = pcFactory.createVideoTrack("flopram-video", source)
             localVideoTrack?.setEnabled(videoEnabled)
+            Log.i(TAG, "Video capturer started for ${media.name.lowercase()} call; video enabled=$videoEnabled")
         }
         localAudioTrack?.setEnabled(!muted)
     }
@@ -1240,6 +1257,8 @@ internal object FlopramCallManager {
         relayCandidateSeen = false
         localCandidateSeen = false
         remoteAudioTrackSeen = false
+        remoteVideoTrackSeen = false
+        transportConnected = false
         iceGatheringComplete = false
         iceRecoveryJob?.cancel()
         iceRecoveryJob = null
@@ -1286,7 +1305,10 @@ internal object FlopramCallManager {
             mainHandler.post {
                 when (state) {
                     PeerConnection.IceConnectionState.CONNECTED,
-                    PeerConnection.IceConnectionState.COMPLETED -> markConnected()
+                    PeerConnection.IceConnectionState.COMPLETED -> {
+                        transportConnected = true
+                        markConnected()
+                    }
                     PeerConnection.IceConnectionState.DISCONNECTED -> {
                         // 4.4.5 — a transient DISCONNECTED is normal on
                         // network flips; give it a grace period, then try
@@ -1335,7 +1357,14 @@ internal object FlopramCallManager {
             }
         }
         override fun onIceCandidatesRemoved(candidates: Array<IceCandidate>?) {}
-        override fun onAddStream(stream: MediaStream?) {}
+        override fun onAddStream(stream: MediaStream?) {
+            stream?.audioTracks?.forEach { track ->
+                track.setEnabled(true)
+                remoteAudioTrackSeen = true
+            }
+            stream?.videoTracks?.firstOrNull()?.let { attachRemoteTrack(it) }
+            mainHandler.post { markConnected() }
+        }
         override fun onRemoveStream(stream: MediaStream?) {}
         override fun onDataChannel(channel: org.webrtc.DataChannel?) {}
         override fun onRenegotiationNeeded() {}
@@ -1360,27 +1389,43 @@ internal object FlopramCallManager {
         }
 
         override fun onTrack(transceiver: RtpTransceiver?) {
-            val track = transceiver?.receiver?.track()
-            if (track is VideoTrack) attachRemoteTrack(track)
-            // 4.4.5 — the remote audio track is the real "audio connected"
-            // signal behind the "connecting audio…" label. WebRTC's audio
-            // device module plays it automatically; observing it here only
-            // records arrival for the connect-timeout diagnostic.
-            if (track is AudioTrack) remoteAudioTrackSeen = true
+            when (val track = transceiver?.receiver?.track()) {
+                is VideoTrack -> attachRemoteTrack(track)
+                is AudioTrack -> {
+                    track.setEnabled(true)
+                    remoteAudioTrackSeen = true
+                    Log.i(TAG, "Remote audio receiver track arrived and was enabled")
+                    mainHandler.post { markConnected() }
+                }
+            }
         }
 
         override fun onAddTrack(receiver: RtpReceiver?, streams: Array<MediaStream>?) {
-            val track = receiver?.track()
-            if (track is VideoTrack) attachRemoteTrack(track)
-            if (track is AudioTrack) remoteAudioTrackSeen = true
+            when (val track = receiver?.track()) {
+                is VideoTrack -> attachRemoteTrack(track)
+                is AudioTrack -> {
+                    track.setEnabled(true)
+                    remoteAudioTrackSeen = true
+                    mainHandler.post { markConnected() }
+                }
+            }
         }
 
         override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
             mainHandler.post {
                 when (newState) {
-                    PeerConnection.PeerConnectionState.CONNECTED -> markConnected()
+                    PeerConnection.PeerConnectionState.CONNECTED -> {
+                        transportConnected = true
+                        markConnected()
+                    }
                     PeerConnection.PeerConnectionState.FAILED -> {
-                        if (active) finishLocally("Connection lost", emitEnd = true)
+                        // ICE state is the authoritative transport signal and
+                        // its observer performs the single bounded ICE-restart
+                        // attempt. Ending here races onIceConnectionChange(FAILED)
+                        // and used to tear down the peer connection before that
+                        // recovery could run. Keep the post-answer timeout as a
+                        // backstop if a platform never delivers the ICE callback.
+                        Log.w(TAG, "PeerConnection reported FAILED; awaiting ICE recovery/failure callback")
                     }
                     else -> {}
                 }
@@ -1394,7 +1439,10 @@ internal object FlopramCallManager {
                 remoteRenderer?.let { old -> runCatching { remoteVideoTrack?.removeSink(old) } }
             }
             remoteVideoTrack = track
+            remoteVideoTrackSeen = true
+            track.setEnabled(true)
             remoteRenderer?.let { renderer -> runCatching { track.addSink(renderer) } }
+            markConnected()
         }
     }
 
@@ -1402,11 +1450,14 @@ internal object FlopramCallManager {
         val current = _state.value ?: return
         if (!active) return
         if (current.phase == NativeCallPhase.CONNECTED) return
+        // ICE alone is not a successful media call. Wait for the real remote
+        // receive tracks as well, so silent/black calls are never reported live.
+        if (!transportConnected || !remoteAudioTrackSeen) return
+        if (current.media == CallMediaType.VIDEO && !remoteVideoTrackSeen) return
         callTimeoutJob?.cancel()
         iceRecoveryJob?.cancel()
         iceGatheringJob?.cancel()
         Log.d(TAG, "Call connected; remote audio track seen=$remoteAudioTrackSeen")
-        stopRinging()
         stopRinging()
         _state.value = current.copy(
             phase = NativeCallPhase.CONNECTED,
@@ -1607,6 +1658,9 @@ internal object FlopramCallManager {
         remoteRenderer?.let { renderer -> runCatching { remoteVideoTrack?.removeSink(renderer) } }
         localRenderer?.let { renderer -> runCatching { localVideoTrack?.removeSink(renderer) } }
         remoteVideoTrack = null
+        remoteAudioTrackSeen = false
+        remoteVideoTrackSeen = false
+        transportConnected = false
 
         runCatching { peerConnection?.close() }
         runCatching { peerConnection?.dispose() }
@@ -1680,10 +1734,11 @@ internal object FlopramCallManager {
                 .setAcceptsDelayedFocusGain(false)
                 .setOnAudioFocusChangeListener { }
                 .build()
-            manager.requestAudioFocus(request)
+            val focusResult = manager.requestAudioFocus(request)
             audioFocusRequest = request
             manager.mode = AudioManager.MODE_IN_COMMUNICATION
             routeCommunicationAudio(manager, speakerOn)
+            Log.i(TAG, "Call audio route requested: speaker=$speakerOn, focusGranted=${focusResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED}, mode=${manager.mode}")
         }
     }
 

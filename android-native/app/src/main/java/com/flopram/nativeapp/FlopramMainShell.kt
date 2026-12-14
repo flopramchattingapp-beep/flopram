@@ -66,6 +66,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.net.Uri
 import android.provider.Settings
+import android.provider.ContactsContract
 import android.widget.MediaController
 import android.widget.VideoView
 import kotlinx.coroutines.Dispatchers
@@ -178,7 +179,16 @@ internal fun FlopramMainShell(
     onSignOut: () -> Unit
 ) {
     val appearanceContext = LocalContext.current
-    LaunchedEffect(Unit) { NativeAppearancePreferences.load(appearanceContext) }
+    LaunchedEffect(Unit) {
+        NativeAppearancePreferences.load(appearanceContext)
+        // Register the persistent 12-hour update monitor when the signed-in
+        // shell starts; WorkManager survives process death and device reboot.
+        NativeUpdatePreferences.schedule(appearanceContext)
+    }
+    LaunchedEffect(chats) {
+        NativeShareShortcuts.publish(appearanceContext, chats)
+        FlopramHomeWidget.updateSuggestions(appearanceContext, chats)
+    }
     var tab by remember { mutableStateOf(MainTab.CHATS) }
     var previousTab by remember { mutableStateOf(MainTab.CHATS) }
     var activeSettingsSection by remember { mutableStateOf<String?>(null) }
@@ -523,6 +533,8 @@ internal fun FlopramMainShell(
                 // 4.4.6 — group voice call (audio-only mesh); only offered
                 // for group chats, via the options menu row below.
                 onStartGroupCall = { onStartGroupCall(selectedChat) },
+                onOpenExplore = { onBackFromChat(); tab = MainTab.EXPLORE },
+                onOpenAi = { onBackFromChat(); tab = MainTab.AI },
                 // 4.4.6 Phase 3 — block/unblock reuses the existing
                 // "blocked-users" settings action (PUT /api/auth/profile),
                 // which refreshes the account in MainActivity.
@@ -540,8 +552,30 @@ internal fun FlopramMainShell(
     // selected-chat state settle first). The pending share is cleared
     // once a target is picked or the sheet is dismissed.
     val pendingShare by AppNavigation.pendingShare.collectAsState()
+    val pendingShareChatId by AppNavigation.pendingShareChatId.collectAsState()
     val shareScope = rememberCoroutineScope()
-    pendingShare?.let { shared ->
+    LaunchedEffect(pendingShare, pendingShareChatId, chats) {
+        val shared = pendingShare ?: return@LaunchedEffect
+        val targetId = pendingShareChatId ?: return@LaunchedEffect
+        val target = chats.firstOrNull { it.id == targetId }
+        if (target != null) {
+            AppNavigation.pendingShareChatId.value = null
+            AppNavigation.pendingShare.value = null
+            onOpenChat(target)
+            shared.text?.let(onMessageDraft)
+            if (shared.uris.isNotEmpty()) {
+                shareScope.launch {
+                    delay(400L)
+                    shared.uris.forEach { onSendAttachment(it) }
+                }
+            }
+        } else if (chats.isNotEmpty()) {
+            // The saved shortcut may refer to a chat that has since been
+            // deleted. Fall back to the normal destination picker.
+            AppNavigation.pendingShareChatId.value = null
+        }
+    }
+    if (pendingShareChatId == null) pendingShare?.let { shared ->
         ShareTargetSheet(
             content = shared,
             chats = chats,
@@ -608,6 +642,8 @@ private fun ConversationScreen(
     onStartCall: (CallMediaType) -> Unit,
     // 4.4.6 — group voice call (audio-only mesh). No-op for 1-1 chats.
     onStartGroupCall: () -> Unit = {},
+    onOpenExplore: () -> Unit = {},
+    onOpenAi: () -> Unit = {},
     onBlockUser: suspend (String, Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -697,6 +733,12 @@ private fun ConversationScreen(
                 else -> onSendAttachment(uri)
             }
         }
+    }
+    val ownGifPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onSendAttachment(uri)
+    }
+    val ownStickerPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onSendAttachment(uri)
     }
     var actionStatus by remember(chat.id) { mutableStateOf<String?>(null) }
     val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -1756,47 +1798,108 @@ private fun ConversationScreen(
             }
         }
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            listOf("😀", "😂", "🥰", "😍", "😊", "😭", "👍", "❤️", "🔥", "🎉", "🙏", "👏").forEach { emoji ->
-                Text(emoji, fontSize = 23.sp, modifier = Modifier.clickable { onDraft(draft + emoji) })
-            }
-            Text(
-                "More",
-                color = FlopramPalette.accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { showEmojiPicker = true }.padding(horizontal = 6.dp, vertical = 6.dp)
-            )
-            // 4.4.6 Phase 3 — GIF and sticker pickers, next to the emoji picker.
-            Text(
-                "GIF",
-                color = FlopramPalette.accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { showGifPicker = true }.padding(horizontal = 6.dp, vertical = 6.dp)
-            )
-            Text(
-                "Stickers",
-                color = FlopramPalette.accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { showStickerPicker = true }.padding(horizontal = 6.dp, vertical = 6.dp)
-            )
-        }
-        Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { showAttachmentOptions = true }, enabled = !busy && !isRecording) { Icon(Icons.Filled.AttachFile, contentDescription = "Share media", tint = FlopramPalette.textSecondary) }
-            // 4.4.6 Phase 3 — camera button (was missing entirely).
-            IconButton(onClick = { requestCamera() }, enabled = !busy && !isRecording) { Icon(Icons.Filled.PhotoCamera, contentDescription = "Take a photo", tint = FlopramPalette.textSecondary) }
+            Box {
+                IconButton(onClick = { showAttachmentOptions = true }, enabled = !busy && !isRecording) {
+                    Icon(Icons.Filled.Add, contentDescription = "Open attachments and tools", tint = FlopramPalette.textSecondary)
+                }
+                DropdownMenu(
+                    expanded = showAttachmentOptions,
+                    onDismissRequest = { showAttachmentOptions = false },
+                    modifier = Modifier.width(292.dp).heightIn(max = 480.dp)
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Color(0xFF292A2D))
+                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
+                            .padding(vertical = 8.dp)
+                    ) {
+                        Text(
+                            "Add to Flopram",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
+                        )
+                        ComposerDropdownItem("Camera", Icons.Filled.PhotoCamera, "Take a photo or video") {
+                            showAttachmentOptions = false
+                            requestCamera()
+                        }
+                        ComposerDropdownItem("Photos", Icons.Filled.Image, "Choose from your gallery") {
+                            showAttachmentOptions = false
+                            visualMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
+                        ComposerDropdownItem("Files", Icons.Filled.InsertDriveFile, "Attach a document or file") {
+                            showAttachmentOptions = false
+                            attachmentPicker.launch("*/*")
+                        }
+                        ComposerDropdownItem("Plugins", Icons.Filled.Extension, "Explore Flopram tools") {
+                            showAttachmentOptions = false
+                            onOpenExplore()
+                        }
+                        ComposerDropdownItem("Think harder", Icons.Filled.AutoAwesome, "Continue with Flopram AI") {
+                            showAttachmentOptions = false
+                            onOpenAi()
+                        }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.10f), modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp))
+                        Text(
+                            "More actions",
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 5.dp)
+                        )
+                        ComposerDropdownItem("Video", Icons.Filled.Videocam, "Share a video") {
+                            showAttachmentOptions = false
+                            visualMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                        }
+                        ComposerDropdownItem("Voice note", Icons.Filled.Mic, "Record audio") {
+                            showAttachmentOptions = false
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording()
+                            else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                        ComposerDropdownItem("View once", Icons.Filled.Lock, if (sendViewOnce) "On · next text disappears after viewing" else "Hide the next text until opened") {
+                            showAttachmentOptions = false
+                            sendViewOnce = !sendViewOnce
+                        }
+                        ComposerDropdownItem("Location", Icons.Filled.LocationOn, "Share your current position") {
+                            showAttachmentOptions = false
+                            if (
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                            ) shareCurrentLocation() else locationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                        }
+                        ComposerDropdownItem("Contact", Icons.Filled.Person, "Share a Flopram contact") {
+                            showAttachmentOptions = false
+                            showContactSheet = true
+                        }
+                        ComposerDropdownItem("Poll", Icons.Filled.BarChart, "Ask a question and collect votes") {
+                            showAttachmentOptions = false
+                            showPollSheet = true
+                        }
+                        ComposerDropdownItem("Payment", Icons.Filled.AccountBalanceWallet, "Send money in this conversation") {
+                            showAttachmentOptions = false
+                            showPaymentSheet = true
+                        }
+                        ComposerDropdownItem("Schedule message", Icons.Filled.Schedule, "Write now, deliver later") {
+                            showAttachmentOptions = false
+                            showScheduleSheet = true
+                        }
+                    }
+                }
+            }
+            IconButton(onClick = { showEmojiPicker = true }, enabled = !busy && !isRecording) {
+                Icon(Icons.Filled.EmojiEmotions, contentDescription = "Emoji, GIFs and stickers", tint = FlopramPalette.textSecondary)
+            }
             OutlinedTextField(
                 value = draft,
                 onValueChange = onDraft,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).heightIn(max = 120.dp),
+                minLines = 1,
+                maxLines = 4,
                 placeholder = { Text("Message", color = FlopramPalette.textSecondary) },
                 shape = FlopramFieldShape,
                 colors = OutlinedTextFieldDefaults.colors(
@@ -1855,72 +1958,9 @@ private fun ConversationScreen(
                             replyTo = null
                         }
                     },
-                    enabled = draft.isNotBlank() && !busy && !viewOnceBusy,
-                    loading = busy || viewOnceBusy
+                    enabled = draft.isNotBlank() && !viewOnceBusy,
+                    loading = viewOnceBusy
                 )
-            }
-        }
-        if (showAttachmentOptions) {
-            FlopramSheet(
-                onDismissRequest = { showAttachmentOptions = false },
-                title = "Share with Flopram",
-                subtitle = "Photos are edited before upload. Files go straight to the conversation."
-            ) {
-                // 4.4.6 Phase 3 — camera capture + modern photo picker.
-                FlopramActionRow("Take photo", Icons.Filled.PhotoCamera, {
-                    showAttachmentOptions = false
-                    requestCamera()
-                }, supporting = "Use the camera, then crop before sending")
-                FlopramActionRow("Photo", Icons.Filled.Image, {
-                    showAttachmentOptions = false
-                    visualMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }, supporting = "Crop, rotate or flip before sending")
-                FlopramActionRow("Video", Icons.Filled.Videocam, {
-                    showAttachmentOptions = false
-                    visualMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                })
-                FlopramActionRow("File", Icons.Filled.InsertDriveFile, {
-                    showAttachmentOptions = false
-                    attachmentPicker.launch("*/*")
-                })
-                FlopramActionRow("Voice note", Icons.Filled.Mic, {
-                    showAttachmentOptions = false
-                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording()
-                    else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                })
-                FlopramActionRow(
-                    "View-once",
-                    Icons.Filled.Lock,
-                    {
-                        showAttachmentOptions = false
-                        sendViewOnce = !sendViewOnce
-                    },
-                    supporting = if (sendViewOnce) "On · your next text is hidden until opened" else "Hide your next text until it is opened"
-                )
-                FlopramActionRow("Location", Icons.Filled.LocationOn, {
-                    showAttachmentOptions = false
-                    if (
-                        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                    ) shareCurrentLocation()
-                    else locationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-                }, supporting = "Share your current position")
-                FlopramActionRow("Contact", Icons.Filled.Person, {
-                    showAttachmentOptions = false
-                    showContactSheet = true
-                }, supporting = "Send a Flopram contact card")
-                FlopramActionRow("Poll", Icons.Filled.BarChart, {
-                    showAttachmentOptions = false
-                    showPollSheet = true
-                }, supporting = "Ask a question and see live votes")
-                FlopramActionRow("Payment", Icons.Filled.AccountBalanceWallet, {
-                    showAttachmentOptions = false
-                    showPaymentSheet = true
-                }, supporting = "Send money in this conversation")
-                FlopramActionRow("Schedule message", Icons.Filled.Schedule, {
-                    showAttachmentOptions = false
-                    showScheduleSheet = true
-                }, supporting = "Write now, deliver later")
             }
         }
         if (showPaymentSheet) {
@@ -2018,6 +2058,10 @@ private fun ConversationScreen(
                 onPick = { gif ->
                     showGifPicker = false
                     sendRemoteImage(gif.url, "flopram-gif-${gif.id}.gif")
+                },
+                onPickFromDevice = {
+                    showGifPicker = false
+                    ownGifPicker.launch("image/gif")
                 }
             )
         }
@@ -2028,6 +2072,10 @@ private fun ConversationScreen(
                     showStickerPicker = false
                     val fileName = sticker.imageUrl.substringAfterLast('/').takeIf { it.isNotBlank() } ?: "sticker.png"
                     sendRemoteImage(sticker.imageUrl, fileName)
+                },
+                onCreateFromPhoto = {
+                    showStickerPicker = false
+                    ownStickerPicker.launch("image/*")
                 }
             )
         }
@@ -2282,8 +2330,16 @@ private fun ConversationScreen(
                     .background(FlopramPalette.elevatedSurface).padding(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Choose an emoji", color = FlopramPalette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Media", color = FlopramPalette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
+                    TextButton(onClick = {
+                        showEmojiPicker = false
+                        showGifPicker = true
+                    }) { Text("GIFs", color = FlopramPalette.accent) }
+                    TextButton(onClick = {
+                        showEmojiPicker = false
+                        showStickerPicker = true
+                    }) { Text("Stickers", color = FlopramPalette.accent) }
                     IconButton(onClick = { showEmojiPicker = false }) {
                         Icon(Icons.Filled.Close, contentDescription = "Close emoji picker", tint = FlopramPalette.textSecondary)
                     }
@@ -2308,6 +2364,33 @@ private fun ConversationScreen(
         }
     }
 
+}
+
+@Composable
+private fun ComposerDropdownItem(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    supporting: String,
+    onClick: () -> Unit
+) {
+    DropdownMenuItem(
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(supporting, color = Color(0xFFB8B8BC), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        leadingIcon = {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF34363A)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+        },
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = 6.dp)
+    )
 }
 
 private fun startNativeAttachmentDownload(context: Context, url: String, fileName: String) {
@@ -3226,6 +3309,7 @@ private fun ChatsScreen(
     onCreateGroupChat: (String, List<String>) -> Unit,
     newChatRequest: Int = 0
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var actionChat by remember { mutableStateOf<NativeChat?>(null) }
     var confirmAction by remember { mutableStateOf<String?>(null) }
@@ -3239,6 +3323,34 @@ private fun ChatsScreen(
     var groupMode by remember { mutableStateOf(false) }
     var groupName by remember { mutableStateOf("") }
     var selectedUsers by remember { mutableStateOf(setOf<String>()) }
+    val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) {
+            usersError = "Allow contacts access to find people you already know. You can still search Flopram usernames and emails."
+        } else {
+            scope.launch {
+                usersLoading = true
+                usersError = null
+                try {
+                    val phones = readFlopramContactPhoneNumbers(context)
+                    val emails = readFlopramContactEmails(context)
+                    if (phones.isEmpty() && emails.isEmpty()) throw IllegalStateException("No phone numbers or email addresses were found in your contacts.")
+                    val response = onSettingsAction(
+                        "sync-contacts",
+                        JSONObject().put("phones", JSONArray(phones)).put("emails", JSONArray(emails))
+                    )
+                    val matches = response.optJSONArray("users") ?: JSONArray()
+                    val matchedUsers = List(matches.length()) { matches.optJSONObject(it) ?: JSONObject() }
+                        .filter { it.optString("id").isNotBlank() }
+                    users = (users + matchedUsers).distinctBy { it.optString("id") }
+                    if (matchedUsers.isEmpty()) usersError = "No Flopram accounts matched your saved phone numbers or email addresses yet. Try searching by username or email."
+                } catch (e: Exception) {
+                    usersError = e.message ?: "Contacts could not be synced."
+                } finally {
+                    usersLoading = false
+                }
+            }
+        }
+    }
     fun openNewChat() {
         showNewChat = true
         usersError = null
@@ -3347,16 +3459,24 @@ private fun ChatsScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.ChatBubbleOutline, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(42.dp))
                     Spacer(Modifier.height(12.dp))
-                    Text("No conversations found", color = FlopramPalette.textPrimary, fontSize = 18.sp)
+                    Text("No conversations yet", color = FlopramPalette.textPrimary, fontSize = 18.sp)
                     Text(
                         when (filter) {
                             "Archived" -> "Archived conversations will appear here."
                             "Unread" -> "You are all caught up."
-                            else -> "Start a chat to see it here."
+                            else -> "Find someone on Flopram or start a new conversation."
                         },
                         color = FlopramPalette.textSecondary,
                         fontSize = 13.sp
                     )
+                    if (filter != "Archived" && filter != "Unread") {
+                        Spacer(Modifier.height(14.dp))
+                        FlopramPrimaryButton(
+                            text = "Find people · New chat",
+                            onClick = { openNewChat() },
+                            modifier = Modifier.padding(horizontal = 24.dp)
+                        )
+                    }
                 }
             }
         } else {
@@ -3422,7 +3542,7 @@ private fun ChatsScreen(
     if (showNewChat) {
         val normalized = userQuery.trim()
         val visibleUsers = users.filter {
-            normalized.isBlank() || it.optString("username").contains(normalized, true)
+            normalized.isBlank() || it.optString("username").contains(normalized, true) || it.optString("email").contains(normalized, true)
         }
         FlopramSheet(onDismissRequest = {
             if (!usersLoading) {
@@ -3485,6 +3605,19 @@ private fun ChatsScreen(
                     focusedBorderColor = FlopramPalette.primary,
                     unfocusedBorderColor = FlopramPalette.divider
                 )
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { contactsPermission.launch(Manifest.permission.READ_CONTACTS) }, enabled = !usersLoading) {
+                    Icon(Icons.Filled.Sync, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Sync contacts")
+                }
+                Text("Optional · permission required", color = FlopramPalette.textSecondary, fontSize = 10.sp)
+            }
+            Text(
+                "Phone numbers and email addresses are used only to match Flopram accounts; your address book is not saved to your profile.",
+                color = FlopramPalette.textSecondary,
+                fontSize = 10.sp
             )
             if (usersLoading) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp), color = FlopramPalette.accent)
@@ -7581,6 +7714,10 @@ private fun SettingsDetailScreen(
     var storageInfo by remember(account.id) { mutableStateOf<JSONObject?>(null) }
     var storageBusy by remember { mutableStateOf(false) }
     var storageError by remember { mutableStateOf<String?>(null) }
+    var subscriptionInfo by remember(account.id) { mutableStateOf<JSONObject?>(null) }
+    var subscriptionBusy by remember { mutableStateOf(false) }
+    var subscriptionUpdating by remember { mutableStateOf(false) }
+    var subscriptionError by remember { mutableStateOf<String?>(null) }
     var callNotifications by remember(context) { mutableStateOf(NotificationPreferences.callsEnabled(context)) }
     var callRingtone by remember(context) { mutableStateOf(NotificationPreferences.ringtoneEnabled(context)) }
     var callVibration by remember(context) { mutableStateOf(NotificationPreferences.vibrationEnabled(context)) }
@@ -7600,6 +7737,17 @@ private fun SettingsDetailScreen(
                 storageError = e.message ?: "Storage usage could not be loaded."
             } finally {
                 storageBusy = false
+            }
+        }
+        if (section == "Subscription") {
+            subscriptionBusy = true
+            subscriptionError = null
+            try {
+                subscriptionInfo = onSettingsAction("subscription", JSONObject())
+            } catch (e: Exception) {
+                subscriptionError = e.message ?: "Subscription could not be loaded."
+            } finally {
+                subscriptionBusy = false
             }
         }
         if (section == "Payments") {
@@ -7946,6 +8094,7 @@ private fun SettingsDetailScreen(
                     var selectedAccent by remember { mutableStateOf(NativeAppearancePreferences.selectedAccent(context)) }
                     var selectedThemeMode by remember { mutableStateOf(NativeThemePreferences.selectedMode(context)) }
                     var selectedLauncherIcon by remember { mutableStateOf(NativeLauncherIconPreferences.selected(context)) }
+                    var launcherIconError by remember { mutableStateOf<String?>(null) }
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
                             .background(Color(0xFF111827)).padding(16.dp),
@@ -7998,24 +8147,24 @@ private fun SettingsDetailScreen(
                                     .background(if (selectedLauncherIcon == choice.id) Color(0x332F7BFF) else Color(0x22101827))
                                     .clickable {
                                         runCatching { NativeLauncherIconPreferences.select(context, choice.id) }
-                                            .onSuccess { selectedLauncherIcon = choice.id }
+                                            .onSuccess { selectedLauncherIcon = choice.id; launcherIconError = null }
+                                            .onFailure { launcherIconError = it.message ?: "Android could not apply this app icon." }
                                     }.padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(Color(0xFF071426)), contentAlignment = Alignment.Center) {
-                                    when (choice.id) {
-                                        "calculator" -> Icon(Icons.Filled.Calculate, contentDescription = null, tint = FlopramPalette.accent)
-                                        "weather" -> Icon(Icons.Filled.Cloud, contentDescription = null, tint = FlopramPalette.accent)
-                                        "notes" -> Icon(Icons.Filled.Description, contentDescription = null, tint = FlopramPalette.accent)
-                                        // 4.4.5 — one logo only: the plain-"F"
-                                        // preview is gone; every Flopram-branded
-                                        // choice shows the blue swirl logo.
-                                        else -> Image(
-                                            painter = painterResource(R.drawable.flopram_logo),
-                                            contentDescription = "Flopram logo",
-                                            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))
+                                    Image(
+                                        painter = painterResource(R.drawable.flopram_logo),
+                                        contentDescription = "Flopram logo",
+                                        modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
+                                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                                            when (choice.id) {
+                                                "minimal" -> Color(0xFFC084FC)
+                                                "night" -> Color(0xFFFB923C)
+                                                else -> Color(0xFF60A5FA)
+                                            }
                                         )
-                                    }
+                                    )
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
@@ -8024,10 +8173,12 @@ private fun SettingsDetailScreen(
                                 }
                                 RadioButton(selected = selectedLauncherIcon == choice.id, onClick = {
                                     runCatching { NativeLauncherIconPreferences.select(context, choice.id) }
-                                        .onSuccess { selectedLauncherIcon = choice.id }
+                                        .onSuccess { selectedLauncherIcon = choice.id; launcherIconError = null }
+                                        .onFailure { launcherIconError = it.message ?: "Android could not apply this app icon." }
                                 })
                             }
                         }
+                        launcherIconError?.let { Text(it, color = FlopramPalette.danger, fontSize = 11.sp) }
                     }
                     // 4.4.6 Phase 4 — real theme switch. Lands together
                     // with the NativeExperience.kt palette patch: without it
@@ -8359,22 +8510,60 @@ private fun SettingsDetailScreen(
                 }
                 "Subscription" -> {
                     item {
-                        if (storageBusy) {
-                            LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
-                        } else if (storageInfo != null) {
-                            SettingsValueRow(
-                                "Current plan",
-                                storageInfo?.optString("tier", "free")?.replaceFirstChar { it.uppercase() }.orEmpty()
-                            )
-                        } else {
-                            SettingsInfoCard("Subscription", "Your plan could not be loaded.")
-                        }
-                    }
-                    item {
-                        SettingsInfoCard(
-                            "Manage your plan",
-                            "Upgrading or managing your subscription is not available inside this native build yet. Manage your plan from the Flopram web app."
+                        val subscriptionScope = rememberCoroutineScope()
+                        val currentTier = subscriptionInfo?.optString("effectiveTier")?.takeIf { it.isNotBlank() }
+                            ?: subscriptionInfo?.optString("tier", "free").orEmpty().ifBlank { "free" }
+                        val plans = listOf(
+                            listOf("free", "Free", "", "Basic messaging · 1 GB storage · Basic stickers"),
+                            listOf("premium", "Premium", "$4.99/mo", "Unlimited storage · All stickers · Advanced filters · Translation · Priority support · No ads"),
+                            listOf("business", "Business", "$14.99/mo", "All Premium features · Verified badge · Business profile · Analytics · API access · Custom branding")
                         )
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF111827)).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text("Your Flopram plan", color = FlopramPalette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("Choose your plan. Cancel anytime.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                            if (subscriptionBusy || storageBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
+                            subscriptionError?.let { Text(it, color = FlopramPalette.danger, fontSize = 12.sp) }
+                            Text("Current plan: ${currentTier.replaceFirstChar { it.uppercase() }}", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                            val used = subscriptionInfo?.optLong("storageUsed", 0L)?.coerceAtLeast(0L) ?: 0L
+                            val defaultLimit = if (currentTier.equals("free", true)) 1_073_741_824L else 0L
+                            val limitValue = subscriptionInfo?.opt("storageLimit")
+                            val limit = if (limitValue == null || limitValue == JSONObject.NULL) defaultLimit
+                                else subscriptionInfo?.optLong("storageLimit", defaultLimit) ?: defaultLimit
+                            Text("Storage used: ${used / (1024 * 1024)} MB" + if (limit > 0L) " of ${limit / (1024 * 1024)} MB" else " · unlimited", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                            if (limit > 0L) {
+                                val progress = (used.toDouble() / limit.toDouble()).toFloat().coerceIn(0f, 1f)
+                                LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth().height(6.dp), color = if (progress >= 0.9f) FlopramPalette.danger else FlopramPalette.success, trackColor = Color(0xFF273449))
+                            }
+                            subscriptionInfo?.optString("endDate")?.takeIf { it.isNotBlank() && currentTier != "free" }?.let {
+                                Text("Renews $it", color = FlopramPalette.textTertiary, fontSize = 10.sp)
+                            }
+                            plans.forEach { plan ->
+                                val id = plan[0]
+                                val active = currentTier.equals(id, true)
+                                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).border(1.dp, if (active) FlopramPalette.accent else FlopramPalette.divider, RoundedCornerShape(15.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text(plan[1], color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(plan[2], color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                                    }
+                                    Text(plan[3], color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                                    TextButton(enabled = !active && !subscriptionUpdating && !subscriptionBusy, onClick = {
+                                        subscriptionScope.launch {
+                                            subscriptionUpdating = true
+                                            subscriptionError = null
+                                            try { subscriptionInfo = onSettingsAction("subscription-set", JSONObject().put("tier", id)) }
+                                            catch (e: Exception) { subscriptionError = e.message ?: "Subscription could not be updated." }
+                                            finally { subscriptionUpdating = false }
+                                        }
+                                    }) {
+                                        Text(when { active -> "Current"; subscriptionUpdating -> "Updating…"; id == "free" -> "Downgrade"; else -> "Subscribe" }, color = if (active) FlopramPalette.success else FlopramPalette.accent)
+                                    }
+                                }
+                            }
+                            Text("Test billing: selecting a paid tier activates it for 30 days without charging a card. Connect a payment provider before taking real payments.", color = FlopramPalette.textTertiary, fontSize = 10.sp)
+                        }
                     }
                 }
                 "Business" -> {
@@ -9646,3 +9835,46 @@ private fun ExploreSheetTile(
         )
     }
 }
+
+/** Reads at most 1,000 phone numbers after the user explicitly chooses contact sync. */
+private fun readFlopramContactPhoneNumbers(context: Context): List<String> {
+    val numbers = linkedSetOf<String>()
+    val projection = arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER)
+    context.contentResolver.query(
+        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+        projection,
+        null,
+        null,
+        null
+    )?.use { cursor ->
+        val index = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+        if (index >= 0) {
+            while (cursor.moveToNext() && numbers.size < 1000) {
+                cursor.getString(index)?.trim()?.takeIf { it.isNotBlank() }?.let(numbers::add)
+            }
+        }
+    }
+    return numbers.toList()
+}
+
+/** Reads at most 1,000 email addresses after the user explicitly chooses contact sync. */
+private fun readFlopramContactEmails(context: Context): List<String> {
+    val emails = linkedSetOf<String>()
+    val projection = arrayOf(ContactsContract.CommonDataKinds.Email.ADDRESS)
+    context.contentResolver.query(
+        ContactsContract.CommonDataKinds.Email.CONTENT_URI,
+        projection,
+        null,
+        null,
+        null
+    )?.use { cursor ->
+        val index = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Email.ADDRESS)
+        if (index >= 0) {
+            while (cursor.moveToNext() && emails.size < 1000) {
+                cursor.getString(index)?.trim()?.lowercase()?.takeIf { it.contains("@") }?.let(emails::add)
+            }
+        }
+    }
+    return emails.toList()
+}
+

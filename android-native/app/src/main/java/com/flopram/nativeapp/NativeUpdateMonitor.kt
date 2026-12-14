@@ -11,7 +11,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -46,10 +48,23 @@ internal object NativeUpdatePreferences {
         val manager = WorkManager.getInstance(context)
         if (!enabled) {
             manager.cancelUniqueWork(FlopramUpdateWorker.WORK_NAME)
+            manager.cancelUniqueWork(FlopramUpdateWorker.INITIAL_WORK_NAME)
             return
         }
+        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        // Check once as soon as connectivity permits, then retain the 12-hour
+        // background cadence. KEEP prevents shell recompositions from queuing
+        // duplicate immediate checks.
+        val initial = OneTimeWorkRequestBuilder<FlopramUpdateWorker>()
+            .setConstraints(constraints)
+            .build()
+        manager.enqueueUniqueWork(
+            FlopramUpdateWorker.INITIAL_WORK_NAME,
+            ExistingWorkPolicy.KEEP,
+            initial
+        )
         val request = PeriodicWorkRequestBuilder<FlopramUpdateWorker>(12, TimeUnit.HOURS)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setConstraints(constraints)
             .build()
         manager.enqueueUniquePeriodicWork(
             FlopramUpdateWorker.WORK_NAME,
@@ -159,5 +174,6 @@ internal class FlopramUpdateWorker(
 
     companion object {
         const val WORK_NAME = "flopram_periodic_update_check"
+        const val INITIAL_WORK_NAME = "flopram_initial_update_check"
     }
 }

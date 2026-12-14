@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Send, Mic, X, Pencil, Paperclip, Smile, Eye, Sparkles, BarChart3, CircleDollarSign } from "lucide-react";
+import { Send, Mic, X, Pencil, Plus, Paperclip, Smile, Eye, Sparkles, BarChart3, CircleDollarSign } from "lucide-react";
 import AttachmentMenu from "./AttachmentMenu";
 import type { AttachmentKind } from "./attachments";
 import { BUSINESS_INQUIRIES, applyInquiryDraft } from "@/lib/business";
@@ -10,6 +10,7 @@ import { messagesApi, paymentsApi } from "@/lib/api";
 import MemberPicker from "./MemberPicker";
 import ToneShifter from "./ToneShifter";
 import StickerPicker from "./StickerPicker";
+import GifPicker from "./GifPicker";
 import SchedulePicker from "./SchedulePicker";
 import AttachSheet from "./mobile/AttachSheet";
 import { pushHardwareBackHandler } from "@/lib/hardwareBack";
@@ -65,7 +66,7 @@ export default function MessageInput({
     if (!editing) setText("");
   }, [editing]);
   const [showEmoji, setShowEmoji] = useState(false);
-  const [emojiTab, setEmojiTab] = useState<"emoji" | "stickers">("emoji");
+  const [emojiTab, setEmojiTab] = useState<"emoji" | "gifs" | "stickers">("emoji");
   const [showAttach, setShowAttach] = useState(false);
   const [showSheet, setShowSheet] = useState(false);
   const { isMobile } = useDeviceContext();
@@ -75,6 +76,7 @@ export default function MessageInput({
   const [recordError, setRecordError] = useState<string | null>(null);
   const typingTimeout = useRef<NodeJS.Timeout | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const [fileAccept, setFileAccept] = useState("image/*,video/*,audio/*,.pdf,.zip,.txt");
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const emojiRef = useRef<HTMLDivElement>(null);
@@ -177,6 +179,7 @@ export default function MessageInput({
     }
     e.target.value = "";
     setShowAttach(false);
+    setShowSheet(false);
   };
 
   const openPicker = (accept: string) => {
@@ -460,7 +463,7 @@ export default function MessageInput({
           className="absolute bottom-full left-3 mb-2 bg-[#0d1324]/95 border border-white/10 rounded-3xl p-3 shadow-2xl backdrop-blur-2xl z-50 w-80 max-w-[calc(100vw-2rem)] animate-pop-in"
         >
           <div className="flex items-center gap-1 mb-2 p-1 rounded-full bg-white/[0.04] border border-white/[0.06]">
-            {(["emoji", "stickers"] as const).map((t) => (
+            {(["emoji", "gifs", "stickers"] as const).map((t) => (
               <button
                 key={t}
                 onClick={() => setEmojiTab(t)}
@@ -494,6 +497,23 @@ export default function MessageInput({
                 </button>
               ))}
             </div>
+          ) : emojiTab === "gifs" ? (
+            <GifPicker onSelect={(url) => {
+              (async () => {
+                try {
+                  const res = await fetch(url);
+                  const blob = await res.blob();
+                  const ext = (blob.type.split("/")[1] || "gif").split(";")[0];
+                  onSendFile(new File([blob], `flopram-gif.${ext}`, { type: blob.type || "image/gif" }), viewOnce ? { viewOnce: true } : undefined);
+                  if (viewOnce) setViewOnce(false);
+                } catch {
+                  addToast("GIF failed", "Could not send that GIF.");
+                } finally {
+                  if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+                  setShowEmoji(false);
+                }
+              })();
+            }} onClose={() => setShowEmoji(false)} />
           ) : (
             <StickerPicker onSelect={(url) => {
               (async () => {
@@ -501,11 +521,12 @@ export default function MessageInput({
                   const res = await fetch(url);
                   const blob = await res.blob();
                   const ext = (blob.type.split("/")[1] || "webp").split(";")[0];
-                  onSendFile(new File([blob], `sticker.${ext}`, { type: blob.type || "image/webp" }), viewOnce ? { viewOnce: true } : undefined);
+                  onSendFile(new File([blob], `flopram-sticker.${ext}`, { type: blob.type || "image/webp" }), viewOnce ? { viewOnce: true } : undefined);
                   if (viewOnce) setViewOnce(false);
                 } catch {
                   addToast("Sticker failed", "Could not send that sticker.");
                 } finally {
+                  if (url.startsWith("blob:")) URL.revokeObjectURL(url);
                   setShowEmoji(false);
                 }
               })();
@@ -522,6 +543,9 @@ export default function MessageInput({
           onDocument={() => { openPicker("image/*,video/*,audio/*,.pdf,.zip,.txt"); setShowAttach(false); }}
           onLocation={onSendLocation ? () => { onSendLocation(); setShowAttach(false); } : undefined}
           onContact={onSendContact ? () => { onSendContact(); setShowAttach(false); } : undefined}
+          onCamera={() => { cameraInputRef.current?.click(); setShowAttach(false); }}
+          onPlugins={() => { addToast("Plugins", "Flopram plugin connections are not available in this build yet."); setShowAttach(false); }}
+          onThinkHarder={() => { setShowAttach(false); if (hasText) setShowTone(true); else addToast("Think harder", "Write a message first, then ask Flopram AI to improve it."); }}
         />
       )}
 
@@ -637,6 +661,9 @@ export default function MessageInput({
           onContact={onSendContact ? () => { onSendContact(); setShowSheet(false); } : undefined}
           onSchedule={chatId ? () => { setShowSchedule(true); setShowSheet(false); } : undefined}
           onToggleViewOnce={() => { setViewOnce((v) => !v); }}
+          onCamera={() => { cameraInputRef.current?.click(); setShowSheet(false); }}
+          onPlugins={() => { addToast("Plugins", "Flopram plugin connections are not available in this build yet."); setShowSheet(false); }}
+          onThinkHarder={() => { setShowSheet(false); if (hasText) setShowTone(true); else addToast("Think harder", "Write a message first, then ask Flopram AI to improve it."); }}
         />
       )}
 
@@ -691,7 +718,7 @@ export default function MessageInput({
           aria-label="Attachments, emoji and more"
           className={`w-10 h-10 rounded-full flex items-center justify-center transition-all active:scale-[0.96] flex-shrink-0 ${showAttach || showSheet ? "bg-white text-black" : "text-white/55 hover:text-white hover:bg-white/[0.07]"}`}
         >
-          <Paperclip className="w-5 h-5" />
+          <Plus className="w-5 h-5" />
         </button>
 
         <input
@@ -700,6 +727,14 @@ export default function MessageInput({
           onChange={handleFileChange}
           className="hidden"
           accept={fileAccept}
+        />
+        <input
+          type="file"
+          ref={cameraInputRef}
+          onChange={handleFileChange}
+          className="hidden"
+          accept="image/*"
+          capture="environment"
         />
 
         <textarea

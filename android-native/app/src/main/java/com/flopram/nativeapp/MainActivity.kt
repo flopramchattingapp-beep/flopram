@@ -131,6 +131,13 @@ class MainActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
             val shared = ShareInHandler.parse(intent)
             if (shared != null) {
+                // A dynamic conversation shortcut includes EXTRA_CHAT_ID. In
+                // that case route the shared content straight to that chat;
+                // ordinary app-share launches still show the target picker.
+                val directChatId = intent.getStringExtra(FlopramNotifications.EXTRA_CHAT_ID)
+                if (!directChatId.isNullOrBlank()) {
+                    AppNavigation.pendingShareChatId.value = directChatId
+                }
                 AppNavigation.pendingShare.value = shared
                 intent.removeExtra(Intent.EXTRA_TEXT)
                 intent.removeExtra(Intent.EXTRA_SUBJECT)
@@ -509,10 +516,42 @@ private class FlopramApi {
     suspend fun getCallHistory(token: String): JSONArray = getArray(token, "calls")
     suspend fun getUsers(token: String): JSONArray = getArray(token, "chats/users")
 
+    /** POST /api/auth/contacts — matches phone numbers and email addresses after explicit user consent. */
+    suspend fun syncContacts(token: String, phones: JSONArray, emails: JSONArray): JSONArray = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("phones", phones).put("emails", emails).toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder()
+            .url(BuildConfig.API_BASE_URL + "auth/contacts")
+            .header("Authorization", "Bearer $token")
+            .header("X-Device-Type", "mobile")
+            .post(body)
+            .build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(raw).optString("error") }.getOrNull()
+                throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "Contacts could not be matched (${response.code}).")
+            }
+            JSONArray(raw)
+        }
+    }
+
     suspend fun getStorage(token: String): JSONObject = getJson(
         token,
         "launch/storage",
         "Storage usage could not be loaded."
+    )
+
+    suspend fun getSubscription(token: String): JSONObject = getJson(
+        token,
+        "launch/subscription",
+        "Subscription could not be loaded."
+    )
+
+    suspend fun setSubscription(token: String, tier: String): JSONObject = postJson(
+        token,
+        "launch/subscription",
+        JSONObject().put("tier", tier),
+        "Subscription could not be updated."
     )
 
     suspend fun createGhostRoom(token: String, name: String, expiryMinutes: Int): JSONObject =
@@ -1967,24 +2006,59 @@ private fun FlopramNativeApp() {
                         val token = sessionPrefs.getString("access_token", null)
                         if (currentChat != null && textToSend.isNotBlank()) {
                             FlopramNotificationService.updateTyping(currentChat.id, account?.username.orEmpty(), false)
+                            // Optimistic local echo: show the bubble and clear the
+                            // composer immediately; network delivery runs separately.
+                            val localId = "local-${System.nanoTime()}"
+                            val optimistic = NativeMessage(
+                                id = localId,
+                                text = textToSend,
+                                sender = account?.username?.ifBlank { "You" } ?: "You",
+                                time = android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString(),
+                                senderId = account?.id,
+                                replyToId = replyToId,
+                                chatId = currentChat.id
+                            )
+                            messageDraft = ""
+                            chatError = null
                             if (!isDeviceOnline(context)) {
                                 offlineStore.queueMessage(currentChat.id, textToSend)
                                 pendingMessages = offlineStore.pendingForChat(currentChat.id)
-                                messageDraft = ""
-                                chatError = "Saved on this device. It has not been sent yet."
-                            } else if (token != null) {
-                                busy = true
+                                chatError = "Saved on this device. Waiting for a connection."
+                            } else if (token.isNullOrBlank()) {
+                                messageDraft = textToSend
+                                chatError = "Your Flopram session expired. Sign in again before sending."
+                            } else {
+                                messages = messages + optimistic
                                 scope.launch {
-                                    try {
-                                        api.sendMessage(token, currentChat.id, textToSend, replyToId)
-                                        val fresh = api.getMessages(token, currentChat.id)
-                                        offlineStore.cacheMessages(currentChat.id, fresh)
-                                        messages = parseMessages(fresh)
-                                        messageDraft = ""
-                                        chatError = null
+                                    val serverMessage = try {
+                                        parseMessages(JSONArray().put(api.sendMessage(token, currentChat.id, textToSend, replyToId))).firstOrNull()
                                     } catch (e: Exception) {
-                                        chatError = e.message ?: "Message could not be sent."
-                                    } finally { busy = false }
+                                        if (selectedChat?.id == currentChat.id) {
+                                            chatError = e.message ?: "Delivery is unconfirmed. Check your connection before retrying."
+                                        }
+                                        return@launch
+                                    }
+                                    if (selectedChat?.id == currentChat.id && serverMessage != null) {
+                                        messages = messages.map { if (it.id == localId) serverMessage else it }
+                                    }
+                                    runCatching { api.getMessages(token, currentChat.id) }
+                                        .onSuccess { fresh ->
+                                            offlineStore.cacheMessages(currentChat.id, fresh)
+                                            val confirmed = parseMessages(fresh)
+                                            if (selectedChat?.id == currentChat.id) {
+                                                // The POST response is authoritative even if the
+                                                // immediate GET races the database/socket fan-out.
+                                                messages = if (serverMessage != null && confirmed.none { it.id == serverMessage.id }) {
+                                                    messages
+                                                } else confirmed
+                                                chatError = null
+                                            }
+                                        }
+                                        .onFailure {
+                                            if (selectedChat?.id == currentChat.id) {
+                                                chatError = "Message sent. Waiting for conversation sync."
+                                            }
+                                        }
                                 }
                             }
                         }
@@ -2374,6 +2448,14 @@ private fun FlopramNativeApp() {
                             "chat-delete" -> api.performChatListAction(token, payload.optString("chatId"), "delete")
                             "chat-read" -> api.performChatListAction(token, payload.optString("chatId"), "read")
                             "chat-users" -> JSONObject().put("users", api.getUsers(token))
+                            "sync-contacts" -> JSONObject().put(
+                                "users",
+                                api.syncContacts(
+                                    token,
+                                    payload.optJSONArray("phones") ?: JSONArray(),
+                                    payload.optJSONArray("emails") ?: JSONArray()
+                                )
+                            )
                             "saved-messages" -> JSONObject().put(
                                 "messages",
                                 api.getStarredMessages(token, account?.id.orEmpty())
@@ -2449,6 +2531,8 @@ private fun FlopramNativeApp() {
                             "link-device-deny" -> api.denyDeviceLink(token, payload.optString("code"))
                             "users" -> JSONObject().put("users", api.getUsers(token))
                             "storage" -> api.getStorage(token)
+                            "subscription" -> api.getSubscription(token)
+                            "subscription-set" -> api.setSubscription(token, payload.optString("tier"))
                             "ghost-create" -> api.createGhostRoom(
                                 token,
                                 payload.optString("name", "My Ghost Room"),

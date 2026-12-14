@@ -2,21 +2,32 @@ name: Client build with icon generation
 
 on:
   push:
+    branches:
+      - master
+      - release/4.4.7
     paths:
       - 'client/**'
   pull_request:
     paths:
       - 'client/**'
 
+# One validation run per source branch; new commits supersede stale builds.
+concurrency:
+  group: client-build-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-client:
+    # The signed native release workflow already validates the client. Avoid
+    # spending a second Actions run for this release candidate branch.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'codex/flopram-native-media-delivery' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Use Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '20'
       - name: Install client deps
         working-directory: client
         run: npm ci
