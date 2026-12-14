@@ -180,6 +180,10 @@ internal fun FlopramMainShell(
 ) {
     val appearanceContext = LocalContext.current
     LaunchedEffect(Unit) { NativeAppearancePreferences.load(appearanceContext) }
+    LaunchedEffect(chats) {
+        NativeShareShortcuts.publish(appearanceContext, chats)
+        FlopramHomeWidget.updateSuggestions(appearanceContext, chats)
+    }
     var tab by remember { mutableStateOf(MainTab.CHATS) }
     var previousTab by remember { mutableStateOf(MainTab.CHATS) }
     var activeSettingsSection by remember { mutableStateOf<String?>(null) }
