@@ -465,9 +465,11 @@ internal object FlopramNotifications {
 
     fun showSystemNotice(context: Context, title: String, body: String, noticeType: String) {
         createChannels(context)
+        if (!areNotificationsEnabled(context)) return
         val safeTitle = title.take(120).ifBlank { "Flopram" }
         val safeBody = body.take(1200)
-        val id = 200_000_000 + (noticeType.hashCode() and 0x0FFFFFFF)
+        val noticeKey = "$noticeType:$safeTitle:$safeBody"
+        val id = 200_000_000 + (noticeKey.hashCode() and 0x0FFFFFFF)
         val notification = NotificationCompat.Builder(context, CHANNEL_ACCOUNT)
             .setSmallIcon(R.drawable.ic_flopram_notification)
             .setContentTitle(safeTitle)
