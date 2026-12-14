@@ -3252,8 +3252,12 @@ private fun ChatsScreen(
                 usersError = null
                 try {
                     val phones = readFlopramContactPhoneNumbers(context)
-                    if (phones.isEmpty()) throw IllegalStateException("No phone numbers were found in your contacts.")
-                    val response = onSettingsAction("sync-contacts", JSONObject().put("phones", JSONArray(phones)))
+                    val emails = readFlopramContactEmails(context)
+                    if (phones.isEmpty() && emails.isEmpty()) throw IllegalStateException("No phone numbers or email addresses were found in your contacts.")
+                    val response = onSettingsAction(
+                        "sync-contacts",
+                        JSONObject().put("phones", JSONArray(phones)).put("emails", JSONArray(emails))
+                    )
                     val matches = response.optJSONArray("users") ?: JSONArray()
                     val matchedUsers = List(matches.length()) { matches.optJSONObject(it) ?: JSONObject() }
                         .filter { it.optString("id").isNotBlank() }
@@ -9767,5 +9771,26 @@ private fun readFlopramContactPhoneNumbers(context: Context): List<String> {
         }
     }
     return numbers.toList()
+}
+
+/** Reads at most 1,000 email addresses after the user explicitly chooses contact sync. */
+private fun readFlopramContactEmails(context: Context): List<String> {
+    val emails = linkedSetOf<String>()
+    val projection = arrayOf(ContactsContract.CommonDataKinds.Email.ADDRESS)
+    context.contentResolver.query(
+        ContactsContract.CommonDataKinds.Email.CONTENT_URI,
+        projection,
+        null,
+        null,
+        null
+    )?.use { cursor ->
+        val index = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Email.ADDRESS)
+        if (index >= 0) {
+            while (cursor.moveToNext() && emails.size < 1000) {
+                cursor.getString(index)?.trim()?.lowercase()?.takeIf { it.contains("@") }?.let(emails::add)
+            }
+        }
+    }
+    return emails.toList()
 }
 
