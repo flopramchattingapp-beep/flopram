@@ -232,7 +232,9 @@ export default router;
 export interface PushNotificationOptions {
   icon?: string;
   priority?: "normal" | "high";
-  type?: "message" | "call" | "incoming_call" | "transaction";
+  type?: "message" | "call" | "incoming_call" | "transaction" | "update_available" | "post" | "status_post" | "admin_announcement" | "admin_communication";
+  /** Optional same-origin destination used when the notification is opened. */
+  url?: string;
   /** Web Push TTL. Call notifications should expire quickly. */
   ttlSeconds?: number;
   /** Lets a tapped call/missed-call notification open the right call. */
@@ -311,6 +313,7 @@ async function sendFirebaseNotification(
     icon: icon || "",
     senderAvatar: icon || "",
     chatId: chatId || "",
+    url: options.url || "",
     callId: options.callId || "",
     callType: body.toLowerCase().includes("video") ? "video" : "voice",
     callerId: options.callerId || "",
@@ -409,6 +412,7 @@ export async function sendPushNotification(
       callId: options.callId,
       priority: options.priority || "normal",
       type: options.type || "message",
+      url: options.url || undefined,
     });
     const ttl = options.ttlSeconds ?? (options.priority === "high" ? 60 : 60 * 60);
 
