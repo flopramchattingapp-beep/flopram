@@ -259,6 +259,15 @@ internal object FlopramCallManager {
         if (!current.incoming || current.phase != NativeCallPhase.INCOMING) return
         appContext = context.applicationContext
         initialize(context)
+        // A previous call may have ended while muted or with video disabled.
+        // Incoming calls must start with fresh media defaults, or the reused
+        // local audio track can stay disabled and video can start without camera.
+        speakerOn = current.media == CallMediaType.VIDEO
+        muted = false
+        videoEnabled = current.media == CallMediaType.VIDEO
+        remoteAudioTrackSeen = false
+        remoteVideoTrackSeen = false
+        transportConnected = false
         if (missingPermissions()) return
         val offer = pendingOffer
         if (offer == null) {
@@ -269,6 +278,9 @@ internal object FlopramCallManager {
         _state.value = current.copy(
             phase = NativeCallPhase.CONNECTING,
             answered = true,
+            muted = false,
+            speakerOn = speakerOn,
+            videoEnabled = videoEnabled,
             needsAudioPermission = false,
             needsCameraPermission = false,
             message = null
@@ -1030,6 +1042,8 @@ internal object FlopramCallManager {
             audioSource = pcFactory.createAudioSource(MediaConstraints())
             localAudioTrack = pcFactory.createAudioTrack("flopram-audio", audioSource)
         }
+        localAudioTrack?.setEnabled(!muted)
+        Log.i(TAG, "Preparing ${media.name.lowercase()} media: local audio enabled=${localAudioTrack?.enabled}, muted=$muted")
         if (media == CallMediaType.VIDEO && localVideoTrack == null) {
             val capturer = createCameraCapturer(context)
                 ?: error("No camera is available on this device")
@@ -1045,6 +1059,7 @@ internal object FlopramCallManager {
             localVideoSource = source
             localVideoTrack = pcFactory.createVideoTrack("flopram-video", source)
             localVideoTrack?.setEnabled(videoEnabled)
+            Log.i(TAG, "Video capturer started for ${media.name.lowercase()} call; video enabled=$videoEnabled")
         }
         localAudioTrack?.setEnabled(!muted)
     }
@@ -1379,6 +1394,7 @@ internal object FlopramCallManager {
                 is AudioTrack -> {
                     track.setEnabled(true)
                     remoteAudioTrackSeen = true
+                    Log.i(TAG, "Remote audio receiver track arrived and was enabled")
                     mainHandler.post { markConnected() }
                 }
             }
@@ -1712,10 +1728,11 @@ internal object FlopramCallManager {
                 .setAcceptsDelayedFocusGain(false)
                 .setOnAudioFocusChangeListener { }
                 .build()
-            manager.requestAudioFocus(request)
+            val focusResult = manager.requestAudioFocus(request)
             audioFocusRequest = request
             manager.mode = AudioManager.MODE_IN_COMMUNICATION
             routeCommunicationAudio(manager, speakerOn)
+            Log.i(TAG, "Call audio route requested: speaker=$speakerOn, focusGranted=${focusResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED}, mode=${manager.mode}")
         }
     }
 
