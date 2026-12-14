@@ -8426,21 +8426,30 @@ private fun SettingsDetailScreen(
                         val currentTier = subscriptionInfo?.optString("effectiveTier")?.takeIf { it.isNotBlank() }
                             ?: subscriptionInfo?.optString("tier", "free").orEmpty().ifBlank { "free" }
                         val plans = listOf(
-                            listOf("free", "Free", "$0", "Basic messaging · 1 GB storage · Basic stickers"),
-                            listOf("premium", "Premium", "$4.99/month", "Unlimited storage · All stickers · Advanced filters · Translation · Priority support · No ads"),
-                            listOf("business", "Business", "$14.99/month", "Premium features · Verified badge · Business profile · Analytics · API access · Custom branding")
+                            listOf("free", "Free", "", "Basic messaging · 1 GB storage · Basic stickers"),
+                            listOf("premium", "Premium", "$4.99/mo", "Unlimited storage · All stickers · Advanced filters · Translation · Priority support · No ads"),
+                            listOf("business", "Business", "$14.99/mo", "All Premium features · Verified badge · Business profile · Analytics · API access · Custom branding")
                         )
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF111827)).padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text("Your Flopram plan", color = FlopramPalette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("Choose your plan. Cancel anytime.", color = FlopramPalette.textSecondary, fontSize = 12.sp)
                             if (subscriptionBusy || storageBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
                             subscriptionError?.let { Text(it, color = FlopramPalette.danger, fontSize = 12.sp) }
                             Text("Current plan: ${currentTier.replaceFirstChar { it.uppercase() }}", color = FlopramPalette.textSecondary, fontSize = 13.sp)
-                            val used = subscriptionInfo?.optLong("storageUsed", 0L) ?: 0L
-                            val limit = subscriptionInfo?.optLong("storageLimit", 0L) ?: 0L
+                            val used = subscriptionInfo?.optLong("storageUsed", 0L)?.coerceAtLeast(0L) ?: 0L
+                            val defaultLimit = if (currentTier.equals("free", true)) 1_073_741_824L else 0L
+                            val limit = subscriptionInfo?.optLong("storageLimit", defaultLimit) ?: defaultLimit
                             Text("Storage used: ${used / (1024 * 1024)} MB" + if (limit > 0L) " of ${limit / (1024 * 1024)} MB" else " · unlimited", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                            if (limit > 0L) {
+                                val progress = (used.toDouble() / limit.toDouble()).toFloat().coerceIn(0f, 1f)
+                                LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth().height(6.dp), color = if (progress >= 0.9f) FlopramPalette.danger else FlopramPalette.success, trackColor = Color(0xFF273449))
+                            }
+                            subscriptionInfo?.optString("endDate")?.takeIf { it.isNotBlank() && currentTier != "free" }?.let {
+                                Text("Renews $it", color = FlopramPalette.textTertiary, fontSize = 10.sp)
+                            }
                             plans.forEach { plan ->
                                 val id = plan[0]
                                 val active = currentTier.equals(id, true)
@@ -8459,7 +8468,7 @@ private fun SettingsDetailScreen(
                                             finally { subscriptionUpdating = false }
                                         }
                                     }) {
-                                        Text(when { active -> "Current plan"; subscriptionUpdating -> "Updating…"; id == "free" -> "Downgrade"; else -> "Subscribe" }, color = if (active) FlopramPalette.success else FlopramPalette.accent)
+                                        Text(when { active -> "Current"; subscriptionUpdating -> "Updating…"; id == "free" -> "Downgrade"; else -> "Subscribe" }, color = if (active) FlopramPalette.success else FlopramPalette.accent)
                                     }
                                 }
                             }
