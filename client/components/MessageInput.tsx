@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Send, Mic, X, Pencil, Plus, Smile, Eye, Sparkles, BarChart3, CircleDollarSign } from "lucide-react";
+import { Send, Mic, X, Pencil, Plus, Paperclip, Smile, Eye, Sparkles, BarChart3, CircleDollarSign } from "lucide-react";
 import AttachmentMenu from "./AttachmentMenu";
 import type { AttachmentKind } from "./attachments";
 import { BUSINESS_INQUIRIES, applyInquiryDraft } from "@/lib/business";
