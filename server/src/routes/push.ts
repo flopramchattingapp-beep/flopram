@@ -4,6 +4,7 @@ import { authenticate } from "../middleware/auth";
 import { AuthRequest } from "../types/express";
 import webpush from "web-push";
 import jwt from "jsonwebtoken";
+import { readFileSync } from "fs";
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -250,10 +251,17 @@ export interface PushNotificationOptions {
 
 let fcmAccessToken: { value: string; expiresAt: number } | null = null;
 
-async function getFcmAccessToken(): Promise<{ token: string; projectId: string } | null> {
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+function readFirebaseServiceAccount(): { project_id?: string; client_email?: string; private_key?: string } | null {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()
+    || process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim();
   if (!raw) return null;
-  const service = JSON.parse(raw) as { project_id?: string; client_email?: string; private_key?: string };
+  const json = raw.startsWith("{") ? raw : readFileSync(raw, "utf8");
+  return JSON.parse(json) as { project_id?: string; client_email?: string; private_key?: string };
+}
+
+async function getFcmAccessToken(): Promise<{ token: string; projectId: string } | null> {
+  const service = readFirebaseServiceAccount();
+  if (!service) return null;
   if (!service.project_id || !service.client_email || !service.private_key) {
     throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON is missing project_id, client_email or private_key");
   }
@@ -300,8 +308,8 @@ async function sendFirebaseNotification(
 ): Promise<void> {
   const devices = await prisma.pushDevice.findMany({ where: { userId } });
   if (!devices.length) return;
-  if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-    console.warn("[push] Native FCM skipped: FIREBASE_SERVICE_ACCOUNT_JSON is not configured.");
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+    console.warn("[push] Native FCM skipped: Firebase service-account credentials are not configured.");
     return;
   }
   const credentials = await getFcmAccessToken();
