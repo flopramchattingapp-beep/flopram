@@ -10,6 +10,7 @@ import { messagesApi, paymentsApi } from "@/lib/api";
 import MemberPicker from "./MemberPicker";
 import ToneShifter from "./ToneShifter";
 import StickerPicker from "./StickerPicker";
+import GifPicker from "./GifPicker";
 import SchedulePicker from "./SchedulePicker";
 import AttachSheet from "./mobile/AttachSheet";
 import { pushHardwareBackHandler } from "@/lib/hardwareBack";
@@ -65,7 +66,7 @@ export default function MessageInput({
     if (!editing) setText("");
   }, [editing]);
   const [showEmoji, setShowEmoji] = useState(false);
-  const [emojiTab, setEmojiTab] = useState<"emoji" | "stickers">("emoji");
+  const [emojiTab, setEmojiTab] = useState<"emoji" | "gifs" | "stickers">("emoji");
   const [showAttach, setShowAttach] = useState(false);
   const [showSheet, setShowSheet] = useState(false);
   const { isMobile } = useDeviceContext();
@@ -462,7 +463,7 @@ export default function MessageInput({
           className="absolute bottom-full left-3 mb-2 bg-[#0d1324]/95 border border-white/10 rounded-3xl p-3 shadow-2xl backdrop-blur-2xl z-50 w-80 max-w-[calc(100vw-2rem)] animate-pop-in"
         >
           <div className="flex items-center gap-1 mb-2 p-1 rounded-full bg-white/[0.04] border border-white/[0.06]">
-            {(["emoji", "stickers"] as const).map((t) => (
+            {(["emoji", "gifs", "stickers"] as const).map((t) => (
               <button
                 key={t}
                 onClick={() => setEmojiTab(t)}
@@ -496,6 +497,23 @@ export default function MessageInput({
                 </button>
               ))}
             </div>
+          ) : emojiTab === "gifs" ? (
+            <GifPicker onSelect={(url) => {
+              (async () => {
+                try {
+                  const res = await fetch(url);
+                  const blob = await res.blob();
+                  const ext = (blob.type.split("/")[1] || "gif").split(";")[0];
+                  onSendFile(new File([blob], `flopram-gif.${ext}`, { type: blob.type || "image/gif" }), viewOnce ? { viewOnce: true } : undefined);
+                  if (viewOnce) setViewOnce(false);
+                } catch {
+                  addToast("GIF failed", "Could not send that GIF.");
+                } finally {
+                  if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+                  setShowEmoji(false);
+                }
+              })();
+            }} onClose={() => setShowEmoji(false)} />
           ) : (
             <StickerPicker onSelect={(url) => {
               (async () => {
@@ -503,11 +521,12 @@ export default function MessageInput({
                   const res = await fetch(url);
                   const blob = await res.blob();
                   const ext = (blob.type.split("/")[1] || "webp").split(";")[0];
-                  onSendFile(new File([blob], `sticker.${ext}`, { type: blob.type || "image/webp" }), viewOnce ? { viewOnce: true } : undefined);
+                  onSendFile(new File([blob], `flopram-sticker.${ext}`, { type: blob.type || "image/webp" }), viewOnce ? { viewOnce: true } : undefined);
                   if (viewOnce) setViewOnce(false);
                 } catch {
                   addToast("Sticker failed", "Could not send that sticker.");
                 } finally {
+                  if (url.startsWith("blob:")) URL.revokeObjectURL(url);
                   setShowEmoji(false);
                 }
               })();
