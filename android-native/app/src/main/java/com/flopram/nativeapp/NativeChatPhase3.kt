@@ -497,7 +497,8 @@ internal fun SwipeToReplyBox(onReply: () -> Unit, content: @Composable () -> Uni
 @Composable
 internal fun GifPickerSheet(
     onDismiss: () -> Unit,
-    onPick: (NativeGif) -> Unit
+    onPick: (NativeGif) -> Unit,
+    onPickFromDevice: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -541,6 +542,9 @@ internal fun GifPickerSheet(
             Modifier.heightIn(max = 560.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            TextButton(onClick = onPickFromDevice) {
+                Text("Use a GIF from your device", color = FlopramPalette.accent)
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it.take(200) },
@@ -611,7 +615,8 @@ internal fun GifPickerSheet(
 @Composable
 internal fun StickerPickerSheet(
     onDismiss: () -> Unit,
-    onPick: (NativeSticker) -> Unit
+    onPick: (NativeSticker) -> Unit,
+    onCreateFromPhoto: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var packs by remember { mutableStateOf<List<NativeStickerPack>?>(null) }
@@ -642,6 +647,9 @@ internal fun StickerPickerSheet(
             Modifier.heightIn(max = 560.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            TextButton(onClick = onCreateFromPhoto) {
+                Text("Create a sticker from a photo", color = FlopramPalette.accent)
+            }
             when {
                 loading -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
