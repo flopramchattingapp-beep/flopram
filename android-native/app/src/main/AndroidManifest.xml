@@ -55,6 +55,9 @@
                 <data android:mimeType="image/*" />
                 <data android:mimeType="video/*" />
             </intent-filter>
+            <meta-data
+                android:name="androidx.sharetarget"
+                android:resource="@xml/share_targets" />
         </activity>
 
         <activity-alias android:name=".LauncherFlopram" android:targetActivity=".MainActivity" android:enabled="true" android:exported="true" android:icon="@mipmap/ic_launcher" android:label="Flopram">
