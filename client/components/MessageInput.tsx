@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Send, Mic, X, Pencil, Paperclip, Smile, Eye, Sparkles, BarChart3, CircleDollarSign } from "lucide-react";
+import { Send, Mic, X, Pencil, Plus, Smile, Eye, Sparkles, BarChart3, CircleDollarSign } from "lucide-react";
 import AttachmentMenu from "./AttachmentMenu";
 import type { AttachmentKind } from "./attachments";
 import { BUSINESS_INQUIRIES, applyInquiryDraft } from "@/lib/business";
@@ -75,6 +75,7 @@ export default function MessageInput({
   const [recordError, setRecordError] = useState<string | null>(null);
   const typingTimeout = useRef<NodeJS.Timeout | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const [fileAccept, setFileAccept] = useState("image/*,video/*,audio/*,.pdf,.zip,.txt");
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const emojiRef = useRef<HTMLDivElement>(null);
@@ -177,6 +178,7 @@ export default function MessageInput({
     }
     e.target.value = "";
     setShowAttach(false);
+    setShowSheet(false);
   };
 
   const openPicker = (accept: string) => {
@@ -522,6 +524,9 @@ export default function MessageInput({
           onDocument={() => { openPicker("image/*,video/*,audio/*,.pdf,.zip,.txt"); setShowAttach(false); }}
           onLocation={onSendLocation ? () => { onSendLocation(); setShowAttach(false); } : undefined}
           onContact={onSendContact ? () => { onSendContact(); setShowAttach(false); } : undefined}
+          onCamera={() => { cameraInputRef.current?.click(); setShowAttach(false); }}
+          onPlugins={() => { addToast("Plugins", "Flopram plugin connections are not available in this build yet."); setShowAttach(false); }}
+          onThinkHarder={() => { setShowAttach(false); if (hasText) setShowTone(true); else addToast("Think harder", "Write a message first, then ask Flopram AI to improve it."); }}
         />
       )}
 
@@ -637,6 +642,9 @@ export default function MessageInput({
           onContact={onSendContact ? () => { onSendContact(); setShowSheet(false); } : undefined}
           onSchedule={chatId ? () => { setShowSchedule(true); setShowSheet(false); } : undefined}
           onToggleViewOnce={() => { setViewOnce((v) => !v); }}
+          onCamera={() => { cameraInputRef.current?.click(); setShowSheet(false); }}
+          onPlugins={() => { addToast("Plugins", "Flopram plugin connections are not available in this build yet."); setShowSheet(false); }}
+          onThinkHarder={() => { setShowSheet(false); if (hasText) setShowTone(true); else addToast("Think harder", "Write a message first, then ask Flopram AI to improve it."); }}
         />
       )}
 
@@ -691,7 +699,7 @@ export default function MessageInput({
           aria-label="Attachments, emoji and more"
           className={`w-10 h-10 rounded-full flex items-center justify-center transition-all active:scale-[0.96] flex-shrink-0 ${showAttach || showSheet ? "bg-white text-black" : "text-white/55 hover:text-white hover:bg-white/[0.07]"}`}
         >
-          <Paperclip className="w-5 h-5" />
+          <Plus className="w-5 h-5" />
         </button>
 
         <input
@@ -700,6 +708,14 @@ export default function MessageInput({
           onChange={handleFileChange}
           className="hidden"
           accept={fileAccept}
+        />
+        <input
+          type="file"
+          ref={cameraInputRef}
+          onChange={handleFileChange}
+          className="hidden"
+          accept="image/*"
+          capture="environment"
         />
 
         <textarea
