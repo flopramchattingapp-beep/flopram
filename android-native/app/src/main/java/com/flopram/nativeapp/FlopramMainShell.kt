@@ -7621,6 +7621,10 @@ private fun SettingsDetailScreen(
     var storageInfo by remember(account.id) { mutableStateOf<JSONObject?>(null) }
     var storageBusy by remember { mutableStateOf(false) }
     var storageError by remember { mutableStateOf<String?>(null) }
+    var subscriptionInfo by remember(account.id) { mutableStateOf<JSONObject?>(null) }
+    var subscriptionBusy by remember { mutableStateOf(false) }
+    var subscriptionUpdating by remember { mutableStateOf(false) }
+    var subscriptionError by remember { mutableStateOf<String?>(null) }
     var callNotifications by remember(context) { mutableStateOf(NotificationPreferences.callsEnabled(context)) }
     var callRingtone by remember(context) { mutableStateOf(NotificationPreferences.ringtoneEnabled(context)) }
     var callVibration by remember(context) { mutableStateOf(NotificationPreferences.vibrationEnabled(context)) }
@@ -7640,6 +7644,17 @@ private fun SettingsDetailScreen(
                 storageError = e.message ?: "Storage usage could not be loaded."
             } finally {
                 storageBusy = false
+            }
+        }
+        if (section == "Subscription") {
+            subscriptionBusy = true
+            subscriptionError = null
+            try {
+                subscriptionInfo = onSettingsAction("subscription", JSONObject())
+            } catch (e: Exception) {
+                subscriptionError = e.message ?: "Subscription could not be loaded."
+            } finally {
+                subscriptionBusy = false
             }
         }
         if (section == "Payments") {
@@ -8043,19 +8058,18 @@ private fun SettingsDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(Color(0xFF071426)), contentAlignment = Alignment.Center) {
-                                    when (choice.id) {
-                                        "calculator" -> Icon(Icons.Filled.Calculate, contentDescription = null, tint = FlopramPalette.accent)
-                                        "weather" -> Icon(Icons.Filled.Cloud, contentDescription = null, tint = FlopramPalette.accent)
-                                        "notes" -> Icon(Icons.Filled.Description, contentDescription = null, tint = FlopramPalette.accent)
-                                        // 4.4.5 — one logo only: the plain-"F"
-                                        // preview is gone; every Flopram-branded
-                                        // choice shows the blue swirl logo.
-                                        else -> Image(
-                                            painter = painterResource(R.drawable.flopram_logo),
-                                            contentDescription = "Flopram logo",
-                                            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))
+                                    Image(
+                                        painter = painterResource(R.drawable.flopram_logo),
+                                        contentDescription = "Flopram logo",
+                                        modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
+                                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                                            when (choice.id) {
+                                                "minimal" -> Color(0xFFC084FC)
+                                                "night" -> Color(0xFFFB923C)
+                                                else -> Color(0xFF60A5FA)
+                                            }
                                         )
-                                    }
+                                    )
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
@@ -8399,22 +8413,49 @@ private fun SettingsDetailScreen(
                 }
                 "Subscription" -> {
                     item {
-                        if (storageBusy) {
-                            LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
-                        } else if (storageInfo != null) {
-                            SettingsValueRow(
-                                "Current plan",
-                                storageInfo?.optString("tier", "free")?.replaceFirstChar { it.uppercase() }.orEmpty()
-                            )
-                        } else {
-                            SettingsInfoCard("Subscription", "Your plan could not be loaded.")
-                        }
-                    }
-                    item {
-                        SettingsInfoCard(
-                            "Manage your plan",
-                            "Upgrading or managing your subscription is not available inside this native build yet. Manage your plan from the Flopram web app."
+                        val subscriptionScope = rememberCoroutineScope()
+                        val currentTier = subscriptionInfo?.optString("effectiveTier")?.takeIf { it.isNotBlank() }
+                            ?: subscriptionInfo?.optString("tier", "free").orEmpty().ifBlank { "free" }
+                        val plans = listOf(
+                            listOf("free", "Free", "$0", "Basic messaging · 1 GB storage · Basic stickers"),
+                            listOf("premium", "Premium", "$4.99/month", "Unlimited storage · All stickers · Advanced filters · Translation · Priority support · No ads"),
+                            listOf("business", "Business", "$14.99/month", "Premium features · Verified badge · Business profile · Analytics · API access · Custom branding")
                         )
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF111827)).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text("Your Flopram plan", color = FlopramPalette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            if (subscriptionBusy || storageBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
+                            subscriptionError?.let { Text(it, color = FlopramPalette.danger, fontSize = 12.sp) }
+                            Text("Current plan: ${currentTier.replaceFirstChar { it.uppercase() }}", color = FlopramPalette.textSecondary, fontSize = 13.sp)
+                            val used = subscriptionInfo?.optLong("storageUsed", 0L) ?: 0L
+                            val limit = subscriptionInfo?.optLong("storageLimit", 0L) ?: 0L
+                            Text("Storage used: ${used / (1024 * 1024)} MB" + if (limit > 0L) " of ${limit / (1024 * 1024)} MB" else " · unlimited", color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                            plans.forEach { plan ->
+                                val id = plan[0]
+                                val active = currentTier.equals(id, true)
+                                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).border(1.dp, if (active) FlopramPalette.accent else FlopramPalette.divider, RoundedCornerShape(15.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text(plan[1], color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(plan[2], color = FlopramPalette.textSecondary, fontSize = 12.sp)
+                                    }
+                                    Text(plan[3], color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                                    TextButton(enabled = !active && !subscriptionUpdating && !subscriptionBusy, onClick = {
+                                        subscriptionScope.launch {
+                                            subscriptionUpdating = true
+                                            subscriptionError = null
+                                            try { subscriptionInfo = onSettingsAction("subscription-set", JSONObject().put("tier", id)) }
+                                            catch (e: Exception) { subscriptionError = e.message ?: "Subscription could not be updated." }
+                                            finally { subscriptionUpdating = false }
+                                        }
+                                    }) {
+                                        Text(when { active -> "Current plan"; subscriptionUpdating -> "Updating…"; id == "free" -> "Downgrade"; else -> "Subscribe" }, color = if (active) FlopramPalette.success else FlopramPalette.accent)
+                                    }
+                                }
+                            }
+                            Text("Test billing: selecting a paid tier activates it for 30 days without charging a card. Connect a payment provider before taking real payments.", color = FlopramPalette.textTertiary, fontSize = 10.sp)
+                        }
                     }
                 }
                 "Business" -> {
