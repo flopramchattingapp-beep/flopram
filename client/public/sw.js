@@ -104,8 +104,8 @@ function showNotification(data) {
     },
     // A call alert must not replace a message alert for the same chat (and
     // vice versa), so tag calls by call id and messages by conversation.
-    tag: callId || chatId || "flopram-notification",
-    renotify: Boolean(chatId || callId),
+    tag: callId || chatId || `${data.type || "flopram"}-${String(data.body || data.title || "").slice(0, 80)}`,
+    renotify: Boolean(chatId || callId || data.type === "post" || data.type === "admin_announcement" || data.type === "update_available"),
     requireInteraction: data.priority === "high",
   };
 
