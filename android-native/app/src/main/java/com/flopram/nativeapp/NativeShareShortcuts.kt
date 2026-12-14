@@ -35,7 +35,7 @@ internal object NativeShareShortcuts {
                     .setIntent(intent)
                     .setPerson(person)
                     .setLongLived(true)
-                    .setCategories(setOf(ShortcutInfoCompat.SHORTCUT_CATEGORY_CONVERSATION))
+                    .setCategories(setOf("android.shortcut.conversation"))
                     .build()
             }
             .toList()

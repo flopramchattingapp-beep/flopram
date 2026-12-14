@@ -18,6 +18,9 @@ concurrency:
 
 jobs:
   build-client:
+    # The signed native release workflow already validates the client. Avoid
+    # spending a second Actions run for this release candidate branch.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'codex/flopram-native-media-delivery' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

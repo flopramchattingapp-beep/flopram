@@ -59,7 +59,7 @@ class FlopramHomeWidget : AppWidgetProvider() {
         private const val PREFS = "flopram_home_widget"
         private const val KEY_SUGGESTIONS = "chat_suggestions"
 
-        fun updateSuggestions(context: Context, chats: List<NativeChat>) {
+        internal fun updateSuggestions(context: Context, chats: List<NativeChat>) {
             val json = JSONArray()
             chats.asSequence().filter { !it.isArchived }.take(3).forEach { chat ->
                 json.put(JSONObject().put("id", chat.id).put("title", chat.title.take(48)))
