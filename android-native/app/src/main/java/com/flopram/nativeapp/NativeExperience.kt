@@ -90,10 +90,21 @@ internal object NativeLauncherIconPreferences {
     fun select(context: Context, id: String) {
         val choice = choices.firstOrNull { it.id == id } ?: return
         val pm = context.packageManager
-        choices.forEach { item ->
-            pm.setComponentEnabledSetting(android.content.ComponentName(context, item.component),
-                if (item.id == choice.id) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                android.content.pm.PackageManager.DONT_KILL_APP)
+        // Enable the selected launcher alias before disabling the old one.
+        // This prevents a brief state where the package has no enabled
+        // LAUNCHER activity, which some OEM launchers interpret as removing
+        // the app icon instead of replacing it.
+        pm.setComponentEnabledSetting(
+            android.content.ComponentName(context, choice.component),
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            android.content.pm.PackageManager.DONT_KILL_APP
+        )
+        choices.filterNot { it.id == choice.id }.forEach { item ->
+            pm.setComponentEnabledSetting(
+                android.content.ComponentName(context, item.component),
+                android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP
+            )
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_ICON, id).apply()
     }

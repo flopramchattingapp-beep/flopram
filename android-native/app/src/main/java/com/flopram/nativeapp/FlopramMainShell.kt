@@ -1801,8 +1801,95 @@ private fun ConversationScreen(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { showAttachmentOptions = true }, enabled = !busy && !isRecording) {
-                Icon(Icons.Filled.Add, contentDescription = "More options", tint = FlopramPalette.textSecondary)
+            Box {
+                IconButton(onClick = { showAttachmentOptions = true }, enabled = !busy && !isRecording) {
+                    Icon(Icons.Filled.Add, contentDescription = "Open attachments and tools", tint = FlopramPalette.textSecondary)
+                }
+                DropdownMenu(
+                    expanded = showAttachmentOptions,
+                    onDismissRequest = { showAttachmentOptions = false },
+                    modifier = Modifier.width(292.dp).heightIn(max = 480.dp)
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Color(0xFF292A2D))
+                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
+                            .padding(vertical = 8.dp)
+                    ) {
+                        Text(
+                            "Add to Flopram",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
+                        )
+                        ComposerDropdownItem("Camera", Icons.Filled.PhotoCamera, "Take a photo or video") {
+                            showAttachmentOptions = false
+                            requestCamera()
+                        }
+                        ComposerDropdownItem("Photos", Icons.Filled.Image, "Choose from your gallery") {
+                            showAttachmentOptions = false
+                            visualMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
+                        ComposerDropdownItem("Files", Icons.Filled.InsertDriveFile, "Attach a document or file") {
+                            showAttachmentOptions = false
+                            attachmentPicker.launch("*/*")
+                        }
+                        ComposerDropdownItem("Plugins", Icons.Filled.Extension, "Explore Flopram tools") {
+                            showAttachmentOptions = false
+                            onOpenExplore()
+                        }
+                        ComposerDropdownItem("Think harder", Icons.Filled.AutoAwesome, "Continue with Flopram AI") {
+                            showAttachmentOptions = false
+                            onOpenAi()
+                        }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.10f), modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp))
+                        Text(
+                            "More actions",
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 5.dp)
+                        )
+                        ComposerDropdownItem("Video", Icons.Filled.Videocam, "Share a video") {
+                            showAttachmentOptions = false
+                            visualMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                        }
+                        ComposerDropdownItem("Voice note", Icons.Filled.Mic, "Record audio") {
+                            showAttachmentOptions = false
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording()
+                            else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                        ComposerDropdownItem("View once", Icons.Filled.Lock, if (sendViewOnce) "On · next text disappears after viewing" else "Hide the next text until opened") {
+                            showAttachmentOptions = false
+                            sendViewOnce = !sendViewOnce
+                        }
+                        ComposerDropdownItem("Location", Icons.Filled.LocationOn, "Share your current position") {
+                            showAttachmentOptions = false
+                            if (
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                            ) shareCurrentLocation() else locationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                        }
+                        ComposerDropdownItem("Contact", Icons.Filled.Person, "Share a Flopram contact") {
+                            showAttachmentOptions = false
+                            showContactSheet = true
+                        }
+                        ComposerDropdownItem("Poll", Icons.Filled.BarChart, "Ask a question and collect votes") {
+                            showAttachmentOptions = false
+                            showPollSheet = true
+                        }
+                        ComposerDropdownItem("Payment", Icons.Filled.AccountBalanceWallet, "Send money in this conversation") {
+                            showAttachmentOptions = false
+                            showPaymentSheet = true
+                        }
+                        ComposerDropdownItem("Schedule message", Icons.Filled.Schedule, "Write now, deliver later") {
+                            showAttachmentOptions = false
+                            showScheduleSheet = true
+                        }
+                    }
+                }
             }
             IconButton(onClick = { showEmojiPicker = true }, enabled = !busy && !isRecording) {
                 Icon(Icons.Filled.EmojiEmotions, contentDescription = "Emoji, GIFs and stickers", tint = FlopramPalette.textSecondary)
@@ -1874,76 +1961,6 @@ private fun ConversationScreen(
                     enabled = draft.isNotBlank() && !viewOnceBusy,
                     loading = viewOnceBusy
                 )
-            }
-        }
-        if (showAttachmentOptions) {
-            FlopramSheet(
-                onDismissRequest = { showAttachmentOptions = false },
-                title = "What would you like to add?",
-                subtitle = "Choose an action. Nothing is shared until you select it."
-            ) {
-                FlopramActionRow("Camera", Icons.Filled.PhotoCamera, {
-                    showAttachmentOptions = false
-                    requestCamera()
-                }, supporting = "Use the camera, then crop before sending")
-                FlopramActionRow("Photos", Icons.Filled.Image, {
-                    showAttachmentOptions = false
-                    visualMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }, supporting = "Crop, rotate or flip before sending")
-                FlopramActionRow("Plugins", Icons.Filled.Extension, {
-                    showAttachmentOptions = false
-                    onOpenExplore()
-                }, supporting = "Explore Flopram tools and features")
-                FlopramActionRow("Think harder", Icons.Filled.AutoAwesome, {
-                    showAttachmentOptions = false
-                    onOpenAi()
-                }, supporting = "Continue with Flopram AI")
-                FlopramActionRow("Video", Icons.Filled.Videocam, {
-                    showAttachmentOptions = false
-                    visualMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                })
-                FlopramActionRow("Files", Icons.Filled.InsertDriveFile, {
-                    showAttachmentOptions = false
-                    attachmentPicker.launch("*/*")
-                })
-                FlopramActionRow("Voice note", Icons.Filled.Mic, {
-                    showAttachmentOptions = false
-                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording()
-                    else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                })
-                FlopramActionRow(
-                    "View-once",
-                    Icons.Filled.Lock,
-                    {
-                        showAttachmentOptions = false
-                        sendViewOnce = !sendViewOnce
-                    },
-                    supporting = if (sendViewOnce) "On · your next text is hidden until opened" else "Hide your next text until it is opened"
-                )
-                FlopramActionRow("Location", Icons.Filled.LocationOn, {
-                    showAttachmentOptions = false
-                    if (
-                        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                    ) shareCurrentLocation()
-                    else locationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-                }, supporting = "Share your current position")
-                FlopramActionRow("Contact", Icons.Filled.Person, {
-                    showAttachmentOptions = false
-                    showContactSheet = true
-                }, supporting = "Send a Flopram contact card")
-                FlopramActionRow("Poll", Icons.Filled.BarChart, {
-                    showAttachmentOptions = false
-                    showPollSheet = true
-                }, supporting = "Ask a question and see live votes")
-                FlopramActionRow("Payment", Icons.Filled.AccountBalanceWallet, {
-                    showAttachmentOptions = false
-                    showPaymentSheet = true
-                }, supporting = "Send money in this conversation")
-                FlopramActionRow("Schedule message", Icons.Filled.Schedule, {
-                    showAttachmentOptions = false
-                    showScheduleSheet = true
-                }, supporting = "Write now, deliver later")
             }
         }
         if (showPaymentSheet) {
@@ -2347,6 +2364,33 @@ private fun ConversationScreen(
         }
     }
 
+}
+
+@Composable
+private fun ComposerDropdownItem(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    supporting: String,
+    onClick: () -> Unit
+) {
+    DropdownMenuItem(
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(supporting, color = Color(0xFFB8B8BC), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        leadingIcon = {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF34363A)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+        },
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = 6.dp)
+    )
 }
 
 private fun startNativeAttachmentDownload(context: Context, url: String, fileName: String) {
@@ -8050,6 +8094,7 @@ private fun SettingsDetailScreen(
                     var selectedAccent by remember { mutableStateOf(NativeAppearancePreferences.selectedAccent(context)) }
                     var selectedThemeMode by remember { mutableStateOf(NativeThemePreferences.selectedMode(context)) }
                     var selectedLauncherIcon by remember { mutableStateOf(NativeLauncherIconPreferences.selected(context)) }
+                    var launcherIconError by remember { mutableStateOf<String?>(null) }
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
                             .background(Color(0xFF111827)).padding(16.dp),
@@ -8102,7 +8147,8 @@ private fun SettingsDetailScreen(
                                     .background(if (selectedLauncherIcon == choice.id) Color(0x332F7BFF) else Color(0x22101827))
                                     .clickable {
                                         runCatching { NativeLauncherIconPreferences.select(context, choice.id) }
-                                            .onSuccess { selectedLauncherIcon = choice.id }
+                                            .onSuccess { selectedLauncherIcon = choice.id; launcherIconError = null }
+                                            .onFailure { launcherIconError = it.message ?: "Android could not apply this app icon." }
                                     }.padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -8127,10 +8173,12 @@ private fun SettingsDetailScreen(
                                 }
                                 RadioButton(selected = selectedLauncherIcon == choice.id, onClick = {
                                     runCatching { NativeLauncherIconPreferences.select(context, choice.id) }
-                                        .onSuccess { selectedLauncherIcon = choice.id }
+                                        .onSuccess { selectedLauncherIcon = choice.id; launcherIconError = null }
+                                        .onFailure { launcherIconError = it.message ?: "Android could not apply this app icon." }
                                 })
                             }
                         }
+                        launcherIconError?.let { Text(it, color = FlopramPalette.danger, fontSize = 11.sp) }
                     }
                     // 4.4.6 Phase 4 — real theme switch. Lands together
                     // with the NativeExperience.kt palette patch: without it
