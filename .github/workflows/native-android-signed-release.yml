@@ -240,7 +240,10 @@ jobs:
           path: release-output/
           retention-days: 30
 
+      # Development branches produce validation results and artifacts only.
+      # Publication is restricted to the designated release branch after review.
       - name: Checkout website master for the private testing page
+        if: ${{ github.ref_name == 'release/4.4.7' }}
         uses: actions/checkout@v4
         with:
           ref: master
@@ -248,6 +251,7 @@ jobs:
           persist-credentials: true
 
       - name: Publish only the verified signed native APK
+        if: ${{ github.ref_name == 'release/4.4.7' }}
         working-directory: website
         shell: bash
         run: |
