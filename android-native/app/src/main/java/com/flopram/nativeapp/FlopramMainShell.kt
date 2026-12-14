@@ -552,8 +552,30 @@ internal fun FlopramMainShell(
     // selected-chat state settle first). The pending share is cleared
     // once a target is picked or the sheet is dismissed.
     val pendingShare by AppNavigation.pendingShare.collectAsState()
+    val pendingShareChatId by AppNavigation.pendingShareChatId.collectAsState()
     val shareScope = rememberCoroutineScope()
-    pendingShare?.let { shared ->
+    LaunchedEffect(pendingShare, pendingShareChatId, chats) {
+        val shared = pendingShare ?: return@LaunchedEffect
+        val targetId = pendingShareChatId ?: return@LaunchedEffect
+        val target = chats.firstOrNull { it.id == targetId }
+        if (target != null) {
+            AppNavigation.pendingShareChatId.value = null
+            AppNavigation.pendingShare.value = null
+            onOpenChat(target)
+            shared.text?.let(onMessageDraft)
+            if (shared.uris.isNotEmpty()) {
+                shareScope.launch {
+                    delay(400L)
+                    shared.uris.forEach { onSendAttachment(it) }
+                }
+            }
+        } else if (chats.isNotEmpty()) {
+            // The saved shortcut may refer to a chat that has since been
+            // deleted. Fall back to the normal destination picker.
+            AppNavigation.pendingShareChatId.value = null
+        }
+    }
+    if (pendingShareChatId == null) pendingShare?.let { shared ->
         ShareTargetSheet(
             content = shared,
             chats = chats,

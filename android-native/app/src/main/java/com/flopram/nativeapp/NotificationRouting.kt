@@ -50,6 +50,8 @@ internal object AppNavigation {
      * picks a target or dismisses it, so a share that arrives before
      * sign-in is not lost. */
     val pendingShare = MutableStateFlow<SharedContent?>(null)
+    /** Destination supplied by an Android Sharesheet conversation shortcut. */
+    val pendingShareChatId = MutableStateFlow<String?>(null)
 }
 
 internal enum class NotificationPreviewMode(val label: String) {

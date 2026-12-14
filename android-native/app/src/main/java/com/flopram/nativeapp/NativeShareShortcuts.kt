@@ -18,7 +18,8 @@ internal object NativeShareShortcuts {
             .take(6)
             .map { chat ->
                 val intent = Intent(context, MainActivity::class.java).apply {
-                    action = Intent.ACTION_VIEW
+                    action = Intent.ACTION_SEND
+                    type = "*/*"
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                     putExtra(FlopramNotifications.EXTRA_CHAT_ID, chat.id)

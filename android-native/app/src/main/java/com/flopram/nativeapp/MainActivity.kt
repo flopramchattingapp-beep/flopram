@@ -131,6 +131,13 @@ class MainActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
             val shared = ShareInHandler.parse(intent)
             if (shared != null) {
+                // A dynamic conversation shortcut includes EXTRA_CHAT_ID. In
+                // that case route the shared content straight to that chat;
+                // ordinary app-share launches still show the target picker.
+                val directChatId = intent.getStringExtra(FlopramNotifications.EXTRA_CHAT_ID)
+                if (!directChatId.isNullOrBlank()) {
+                    AppNavigation.pendingShareChatId.value = directChatId
+                }
                 AppNavigation.pendingShare.value = shared
                 intent.removeExtra(Intent.EXTRA_TEXT)
                 intent.removeExtra(Intent.EXTRA_SUBJECT)
