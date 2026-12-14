@@ -509,9 +509,9 @@ private class FlopramApi {
     suspend fun getCallHistory(token: String): JSONArray = getArray(token, "calls")
     suspend fun getUsers(token: String): JSONArray = getArray(token, "chats/users")
 
-    /** POST /api/auth/contacts — phone-number matching only; server returns public account identity fields. */
-    suspend fun syncContacts(token: String, phones: JSONArray): JSONArray = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("phones", phones).toString().toRequestBody("application/json".toMediaType())
+    /** POST /api/auth/contacts — matches phone numbers and email addresses after explicit user consent. */
+    suspend fun syncContacts(token: String, phones: JSONArray, emails: JSONArray): JSONArray = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("phones", phones).put("emails", emails).toString().toRequestBody("application/json".toMediaType())
         val request = Request.Builder()
             .url(BuildConfig.API_BASE_URL + "auth/contacts")
             .header("Authorization", "Bearer $token")
@@ -2443,7 +2443,11 @@ private fun FlopramNativeApp() {
                             "chat-users" -> JSONObject().put("users", api.getUsers(token))
                             "sync-contacts" -> JSONObject().put(
                                 "users",
-                                api.syncContacts(token, payload.optJSONArray("phones") ?: JSONArray())
+                                api.syncContacts(
+                                    token,
+                                    payload.optJSONArray("phones") ?: JSONArray(),
+                                    payload.optJSONArray("emails") ?: JSONArray()
+                                )
                             )
                             "saved-messages" -> JSONObject().put(
                                 "messages",
