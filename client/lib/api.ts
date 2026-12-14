@@ -731,6 +731,7 @@ export const launchApi = {
   getJoinRequests: (chatId: string) => fetchApi(`/launch/join-requests/${chatId}`),
   approveJoinRequest: (id: string, status: string) => fetchApi(`/launch/join-requests/${id}`, { method: "PUT", body: JSON.stringify({ status }) }),
   getStickerPacks: () => fetchApi("/launch/sticker-packs"),
+  searchGifs: (q: string, limit = 24) => fetchApi(`/gif/search?q=${encodeURIComponent(q)}&limit=${limit}`),
   createStickerPack: (name: string, stickers: any[]) => fetchApi("/launch/sticker-packs", { method: "POST", body: JSON.stringify({ name, stickers }) }),
   getSubscription: () => fetchApi("/launch/subscription"),
   setSubscription: (tier: string) => fetchApi("/launch/subscription", { method: "POST", body: JSON.stringify({ tier }) }),
