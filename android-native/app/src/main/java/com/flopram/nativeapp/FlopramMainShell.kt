@@ -179,7 +179,12 @@ internal fun FlopramMainShell(
     onSignOut: () -> Unit
 ) {
     val appearanceContext = LocalContext.current
-    LaunchedEffect(Unit) { NativeAppearancePreferences.load(appearanceContext) }
+    LaunchedEffect(Unit) {
+        NativeAppearancePreferences.load(appearanceContext)
+        // Register the persistent 12-hour update monitor when the signed-in
+        // shell starts; WorkManager survives process death and device reboot.
+        NativeUpdatePreferences.schedule(appearanceContext)
+    }
     LaunchedEffect(chats) {
         NativeShareShortcuts.publish(appearanceContext, chats)
         FlopramHomeWidget.updateSuggestions(appearanceContext, chats)
