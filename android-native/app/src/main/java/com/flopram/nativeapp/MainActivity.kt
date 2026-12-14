@@ -534,6 +534,19 @@ private class FlopramApi {
         "Storage usage could not be loaded."
     )
 
+    suspend fun getSubscription(token: String): JSONObject = getJson(
+        token,
+        "launch/subscription",
+        "Subscription could not be loaded."
+    )
+
+    suspend fun setSubscription(token: String, tier: String): JSONObject = postJson(
+        token,
+        "launch/subscription",
+        JSONObject().put("tier", tier),
+        "Subscription could not be updated."
+    )
+
     suspend fun createGhostRoom(token: String, name: String, expiryMinutes: Int): JSONObject =
         postJson(
             token,
@@ -2507,6 +2520,8 @@ private fun FlopramNativeApp() {
                             "link-device-deny" -> api.denyDeviceLink(token, payload.optString("code"))
                             "users" -> JSONObject().put("users", api.getUsers(token))
                             "storage" -> api.getStorage(token)
+                            "subscription" -> api.getSubscription(token)
+                            "subscription-set" -> api.setSubscription(token, payload.optString("tier"))
                             "ghost-create" -> api.createGhostRoom(
                                 token,
                                 payload.optString("name", "My Ghost Room"),
