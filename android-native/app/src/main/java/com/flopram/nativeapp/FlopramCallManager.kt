@@ -1419,7 +1419,13 @@ internal object FlopramCallManager {
                         markConnected()
                     }
                     PeerConnection.PeerConnectionState.FAILED -> {
-                        if (active) finishLocally("Connection lost", emitEnd = true)
+                        // ICE state is the authoritative transport signal and
+                        // its observer performs the single bounded ICE-restart
+                        // attempt. Ending here races onIceConnectionChange(FAILED)
+                        // and used to tear down the peer connection before that
+                        // recovery could run. Keep the post-answer timeout as a
+                        // backstop if a platform never delivers the ICE callback.
+                        Log.w(TAG, "PeerConnection reported FAILED; awaiting ICE recovery/failure callback")
                     }
                     else -> {}
                 }
