@@ -2,6 +2,7 @@ import { Router } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authenticate, AuthRequest } from "../middleware/auth";
 import { getUploadedFileUrl, upload } from "../middleware/upload";
+import { sendPushNotification } from "./push";
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -313,6 +314,26 @@ router.post("/:id/messages", authenticate, upload.single("file"), async (req: Au
         channelId: req.params.id,
       },
     });
+    const [followers, creator] = await Promise.all([
+      prisma.channelFollower.findMany({
+        where: { channelId: req.params.id, userId: { not: req.userId! } },
+        select: { userId: true },
+      }),
+      prisma.user.findUnique({ where: { id: req.userId! }, select: { username: true, avatar: true } }),
+    ]);
+    const preview = (typeof text === "string" && text.trim())
+      ? text.trim().slice(0, 180)
+      : req.file ? (type === "video" ? "Shared a video" : "Shared a file") : "New channel post";
+    void Promise.allSettled(followers.map(({ userId }) =>
+      sendPushNotification(
+        userId,
+        channel.name || "Flopram channel",
+        `${creator?.username || "A channel"}: ${preview}`,
+        undefined,
+        creator?.avatar || channel.avatar || undefined,
+        { type: "post", senderName: creator?.username || "Channel", url: "/" }
+      )
+    ));
     res.status(201).json(message);
   } catch (err) {
     console.error("Failed to post message:", err);
