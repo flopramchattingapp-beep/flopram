@@ -69,7 +69,7 @@ export default function AttachSheet({
         <div className="mt-3 border-t border-white/10 pt-3">
           <p className="px-3 pb-2 text-[10px] uppercase tracking-wider text-white/40">More Flopram actions</p>
           <div className="grid grid-cols-3 gap-2">
-            {items.filter(({kind}) => !["photo","file"].includes(kind)).map(({ kind, label, Icon, tint, active }) => (
+            {items.filter(({kind}) => kind !== "photo" && kind !== "file").map(({ kind, label, Icon, tint, active }) => (
               <button key={kind} onClick={() => pick(kind)} className={`flex flex-col items-center gap-2 py-2 rounded-xl border active:scale-95 transition-transform ${active ? "bg-emerald-500/10 border-emerald-500/30" : "bg-surface border-line-subtle"}`}>
                 <span className={`w-9 h-9 rounded-full bg-gradient-to-br ${tint} flex items-center justify-center`}><Icon className="w-4 h-4 text-white" /></span>
                 <span className="text-[10px] text-white/70">{label}</span>
