@@ -712,6 +712,12 @@ private fun ConversationScreen(
             }
         }
     }
+    val ownGifPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onSendAttachment(uri)
+    }
+    val ownStickerPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onSendAttachment(uri)
+    }
     var actionStatus by remember(chat.id) { mutableStateOf<String?>(null) }
     val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val pending = pendingDownload
@@ -2013,6 +2019,10 @@ private fun ConversationScreen(
                 onPick = { gif ->
                     showGifPicker = false
                     sendRemoteImage(gif.url, "flopram-gif-${gif.id}.gif")
+                },
+                onPickFromDevice = {
+                    showGifPicker = false
+                    ownGifPicker.launch("image/gif")
                 }
             )
         }
@@ -2023,6 +2033,10 @@ private fun ConversationScreen(
                     showStickerPicker = false
                     val fileName = sticker.imageUrl.substringAfterLast('/').takeIf { it.isNotBlank() } ?: "sticker.png"
                     sendRemoteImage(sticker.imageUrl, fileName)
+                },
+                onCreateFromPhoto = {
+                    showStickerPicker = false
+                    ownStickerPicker.launch("image/*")
                 }
             )
         }
