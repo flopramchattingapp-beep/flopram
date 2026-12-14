@@ -335,7 +335,7 @@ async function sendFirebaseNotification(
     isGroup: options.isGroup ? "true" : "false",
     priority: highPriority ? "high" : "normal",
   };
-  const ttl = options.ttlSeconds ?? (highPriority ? 3600 : 3600);
+  const ttl = options.ttlSeconds ?? (options.type === "call" || options.type === "incoming_call" ? 60 : 3600);
   for (const device of devices) {
     try {
       const response = await fetch(
