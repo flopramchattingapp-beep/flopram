@@ -1043,7 +1043,7 @@ internal object FlopramCallManager {
             localAudioTrack = pcFactory.createAudioTrack("flopram-audio", audioSource)
         }
         localAudioTrack?.setEnabled(!muted)
-        Log.i(TAG, "Preparing ${media.name.lowercase()} media: local audio enabled=${localAudioTrack?.enabled}, muted=$muted")
+        Log.i(TAG, "Preparing ${media.name.lowercase()} media: local audio track present=${localAudioTrack != null}, muted=$muted")
         if (media == CallMediaType.VIDEO && localVideoTrack == null) {
             val capturer = createCameraCapturer(context)
                 ?: error("No camera is available on this device")
