@@ -405,7 +405,7 @@ router.post("/announcements", authenticate, requireAdmin, async (req: AuthReques
     const delivery = await Promise.allSettled(recipients.map(({ id }) =>
       sendPushNotification(id, title, body, undefined, undefined, {
         type: requestedType,
-        priority: "normal",
+        priority: "high",
         url: requestedType === "update_available" ? "/download" : "/",
       })
     ));
