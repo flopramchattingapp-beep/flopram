@@ -314,6 +314,8 @@ async function sendFirebaseNotification(
   }
   const credentials = await getFcmAccessToken();
   if (!credentials) return;
+  const visibleSystemNotice = ["update_available", "post", "status_post", "admin_announcement", "admin_communication"].includes(options.type || "");
+  const highPriority = options.priority === "high" || visibleSystemNotice;
   const data: Record<string, string> = {
     title,
     body,
@@ -331,9 +333,9 @@ async function sendFirebaseNotification(
     messageId: options.messageId || "",
     chatName: options.chatName || title,
     isGroup: options.isGroup ? "true" : "false",
-    priority: options.priority === "high" ? "high" : "normal",
+    priority: highPriority ? "high" : "normal",
   };
-  const ttl = options.ttlSeconds ?? (options.priority === "high" ? 60 : 3600);
+  const ttl = options.ttlSeconds ?? (highPriority ? 3600 : 3600);
   for (const device of devices) {
     try {
       const response = await fetch(
@@ -353,7 +355,7 @@ async function sendFirebaseNotification(
               data,
               android: {
                 // User-visible chat/call alerts should wake Doze-mode devices.
-                priority: options.priority === "high" || options.type === "message" || options.type === "call" ? "HIGH" : "NORMAL",
+                priority: highPriority || options.type === "message" || options.type === "call" ? "HIGH" : "NORMAL",
                 ttl: `${ttl}s`,
               },
             },
