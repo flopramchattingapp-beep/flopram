@@ -3544,7 +3544,7 @@ private fun ChatsScreen(
                 TextButton(onClick = { contactsPermission.launch(Manifest.permission.READ_CONTACTS) }, enabled = !usersLoading) {
                     Icon(Icons.Filled.Sync, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Sync phone contacts")
+                    Text("Sync contacts")
                 }
                 Text("Optional · permission required", color = FlopramPalette.textSecondary, fontSize = 10.sp)
             }
