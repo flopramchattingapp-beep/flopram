@@ -8441,7 +8441,9 @@ private fun SettingsDetailScreen(
                             Text("Current plan: ${currentTier.replaceFirstChar { it.uppercase() }}", color = FlopramPalette.textSecondary, fontSize = 13.sp)
                             val used = subscriptionInfo?.optLong("storageUsed", 0L)?.coerceAtLeast(0L) ?: 0L
                             val defaultLimit = if (currentTier.equals("free", true)) 1_073_741_824L else 0L
-                            val limit = subscriptionInfo?.optLong("storageLimit", defaultLimit) ?: defaultLimit
+                            val limitValue = subscriptionInfo?.opt("storageLimit")
+                            val limit = if (limitValue == null || limitValue == JSONObject.NULL) defaultLimit
+                                else subscriptionInfo?.optLong("storageLimit", defaultLimit) ?: defaultLimit
                             Text("Storage used: ${used / (1024 * 1024)} MB" + if (limit > 0L) " of ${limit / (1024 * 1024)} MB" else " · unlimited", color = FlopramPalette.textSecondary, fontSize = 11.sp)
                             if (limit > 0L) {
                                 val progress = (used.toDouble() / limit.toDouble()).toFloat().coerceIn(0f, 1f)
