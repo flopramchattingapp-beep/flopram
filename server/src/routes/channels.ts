@@ -334,7 +334,7 @@ router.post("/:id/messages", authenticate, upload.single("file"), async (req: Au
           `${creator?.username || "A channel"}: ${preview}`,
           undefined,
           creator?.avatar || channel.avatar || undefined,
-          { type: "post", senderName: creator?.username || "Channel", url: "/" }
+          { type: "post", senderName: creator?.username || "Channel", priority: "high", url: "/" }
         )
       ));
     } catch (pushError) {
