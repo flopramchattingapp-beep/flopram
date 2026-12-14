@@ -29,7 +29,7 @@ class FlopramHomeWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.flopram_widget_root, pending)
             views.setOnClickPendingIntent(R.id.flopram_widget_open, pending)
             val suggestions = runCatching {
-                JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_SUGGESTIONS, "[]"))
+                JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_SUGGESTIONS, "[]").orEmpty())
             }.getOrDefault(JSONArray())
             val suggestionIds = intArrayOf(R.id.flopram_widget_chat_1, R.id.flopram_widget_chat_2, R.id.flopram_widget_chat_3)
             suggestionIds.forEachIndexed { index, viewId ->
