@@ -7,7 +7,6 @@ on:
   push:
     branches:
       - release/4.4.7
-      - codex/flopram-native-media-delivery
     paths:
       - "android-native/**"
       - "client/**"
