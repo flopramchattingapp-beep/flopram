@@ -524,6 +524,8 @@ internal fun FlopramMainShell(
                 // 4.4.6 — group voice call (audio-only mesh); only offered
                 // for group chats, via the options menu row below.
                 onStartGroupCall = { onStartGroupCall(selectedChat) },
+                onOpenExplore = { onBackFromChat(); tab = MainTab.EXPLORE },
+                onOpenAi = { onBackFromChat(); tab = MainTab.AI },
                 // 4.4.6 Phase 3 — block/unblock reuses the existing
                 // "blocked-users" settings action (PUT /api/auth/profile),
                 // which refreshes the account in MainActivity.
@@ -609,6 +611,8 @@ private fun ConversationScreen(
     onStartCall: (CallMediaType) -> Unit,
     // 4.4.6 — group voice call (audio-only mesh). No-op for 1-1 chats.
     onStartGroupCall: () -> Unit = {},
+    onOpenExplore: () -> Unit = {},
+    onOpenAi: () -> Unit = {},
     onBlockUser: suspend (String, Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -1760,9 +1764,9 @@ private fun ConversationScreen(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { showAttachmentOptions = true }, enabled = !busy && !isRecording) { Icon(Icons.Filled.AttachFile, contentDescription = "Share media", tint = FlopramPalette.textSecondary) }
-            // 4.4.6 Phase 3 — camera button (was missing entirely).
-            IconButton(onClick = { requestCamera() }, enabled = !busy && !isRecording) { Icon(Icons.Filled.PhotoCamera, contentDescription = "Take a photo", tint = FlopramPalette.textSecondary) }
+            IconButton(onClick = { showAttachmentOptions = true }, enabled = !busy && !isRecording) {
+                Icon(Icons.Filled.Add, contentDescription = "More options", tint = FlopramPalette.textSecondary)
+            }
             IconButton(onClick = { showEmojiPicker = true }, enabled = !busy && !isRecording) {
                 Icon(Icons.Filled.EmojiEmotions, contentDescription = "Emoji, GIFs and stickers", tint = FlopramPalette.textSecondary)
             }
@@ -1830,31 +1834,38 @@ private fun ConversationScreen(
                             replyTo = null
                         }
                     },
-                    enabled = draft.isNotBlank() && !busy && !viewOnceBusy,
-                    loading = busy || viewOnceBusy
+                    enabled = draft.isNotBlank() && !viewOnceBusy,
+                    loading = viewOnceBusy
                 )
             }
         }
         if (showAttachmentOptions) {
             FlopramSheet(
                 onDismissRequest = { showAttachmentOptions = false },
-                title = "Share with Flopram",
-                subtitle = "Photos are edited before upload. Files go straight to the conversation."
+                title = "What would you like to add?",
+                subtitle = "Choose an action. Nothing is shared until you select it."
             ) {
-                // 4.4.6 Phase 3 — camera capture + modern photo picker.
-                FlopramActionRow("Take photo", Icons.Filled.PhotoCamera, {
+                FlopramActionRow("Camera", Icons.Filled.PhotoCamera, {
                     showAttachmentOptions = false
                     requestCamera()
                 }, supporting = "Use the camera, then crop before sending")
-                FlopramActionRow("Photo", Icons.Filled.Image, {
+                FlopramActionRow("Photos", Icons.Filled.Image, {
                     showAttachmentOptions = false
                     visualMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }, supporting = "Crop, rotate or flip before sending")
+                FlopramActionRow("Plugins", Icons.Filled.Extension, {
+                    showAttachmentOptions = false
+                    onOpenExplore()
+                }, supporting = "Explore Flopram tools and features")
+                FlopramActionRow("Think harder", Icons.Filled.AutoAwesome, {
+                    showAttachmentOptions = false
+                    onOpenAi()
+                }, supporting = "Continue with Flopram AI")
                 FlopramActionRow("Video", Icons.Filled.Videocam, {
                     showAttachmentOptions = false
                     visualMediaPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                 })
-                FlopramActionRow("File", Icons.Filled.InsertDriveFile, {
+                FlopramActionRow("Files", Icons.Filled.InsertDriveFile, {
                     showAttachmentOptions = false
                     attachmentPicker.launch("*/*")
                 })
