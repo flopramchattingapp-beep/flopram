@@ -3276,7 +3276,7 @@ private fun ChatsScreen(
                     val matchedUsers = List(matches.length()) { matches.optJSONObject(it) ?: JSONObject() }
                         .filter { it.optString("id").isNotBlank() }
                     users = (users + matchedUsers).distinctBy { it.optString("id") }
-                    if (matchedUsers.isEmpty()) usersError = "No Flopram accounts matched your phone contacts yet. Try searching by username or email."
+                    if (matchedUsers.isEmpty()) usersError = "No Flopram accounts matched your saved phone numbers or email addresses yet. Try searching by username or email."
                 } catch (e: Exception) {
                     usersError = e.message ?: "Contacts could not be synced."
                 } finally {
@@ -3549,7 +3549,7 @@ private fun ChatsScreen(
                 Text("Optional · permission required", color = FlopramPalette.textSecondary, fontSize = 10.sp)
             }
             Text(
-                "Phone numbers are used only to match Flopram accounts; your address book is not saved to your profile.",
+                "Phone numbers and email addresses are used only to match Flopram accounts; your address book is not saved to your profile.",
                 color = FlopramPalette.textSecondary,
                 fontSize = 10.sp
             )
