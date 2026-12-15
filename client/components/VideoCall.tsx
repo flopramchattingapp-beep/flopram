@@ -5,6 +5,7 @@ import { useSocket } from "@/hooks/useSocket";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ToastProvider";
 import { resolveMediaUrl } from "@/lib/media";
+import { callsApi } from "@/lib/api";
 import { MIC_CONSTRAINTS, FRONT_CAMERA_CONSTRAINTS, playRemoteLoud, stopRemoteLoud, stopRemoteLoudKey, resumeRemoteLoud, unlockCallAudio, isCallAudioRunning } from "@/lib/callAudio";
 import { enterCallKeepAlive, exitCallKeepAlive, enterImmersive, exitImmersive } from "@/lib/keepAlive";
 import {
@@ -84,6 +85,19 @@ export default function VideoCall({
   const [moreOpen, setMoreOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [localStreamReady, setLocalStreamReady] = useState<MediaStream | null>(null);
+  const [managedIceServers, setManagedIceServers] = useState<RTCIceServer[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    callsApi.turn().then((result: any) => {
+      const entries = Array.isArray(result?.iceServers) ? result.iceServers : [];
+      const usable = entries.filter((entry: any) => entry?.urls && entry?.username && entry?.credential) as RTCIceServer[];
+      if (!cancelled && usable.length > 0) setManagedIceServers(usable);
+    }).catch((error) => {
+      console.warn("Managed TURN credentials unavailable; using the public relay fallback.", error);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   const { callUser, acceptCall, sendIceCandidate, endCall } = useSocket({
     onCallAccepted: (data) => {
@@ -123,25 +137,27 @@ export default function VideoCall({
       iceServers: [
         { urls: "stun:stun.l.google.com:19302" },
         { urls: "stun:stun1.l.google.com:19302" },
-        { urls: "stun:stun.relay.metered.ca:80" },
-        {
-          urls: "turn:openrelay.metered.ca:80",
-          username: "openrelayproject",
-          credential: "openrelayproject",
-        },
-        {
-          urls: "turn:openrelay.metered.ca:443",
-          username: "openrelayproject",
-          credential: "openrelayproject",
-        },
-        {
-          urls: "turn:openrelay.metered.ca:443?transport=tcp",
-          username: "openrelayproject",
-          credential: "openrelayproject",
-        },
+        ...(managedIceServers.length > 0 ? managedIceServers : [
+          { urls: "stun:stun.relay.metered.ca:80" },
+          {
+            urls: "turn:openrelay.metered.ca:80",
+            username: "openrelayproject",
+            credential: "openrelayproject",
+          },
+          {
+            urls: "turn:openrelay.metered.ca:443",
+            username: "openrelayproject",
+            credential: "openrelayproject",
+          },
+          {
+            urls: "turn:openrelay.metered.ca:443?transport=tcp",
+            username: "openrelayproject",
+            credential: "openrelayproject",
+          },
+        ]),
       ],
     }),
-    []
+    [managedIceServers]
   );
 
   const cleanup = useCallback(() => {
