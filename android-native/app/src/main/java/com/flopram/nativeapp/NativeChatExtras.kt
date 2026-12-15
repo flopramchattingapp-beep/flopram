@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -823,7 +824,7 @@ private fun PollCard(
 }
 
 @Composable
-internal fun FullScreenImageViewer(url: String, onDismiss: () -> Unit) {
+internal fun FullScreenImageViewer(url: String, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
     var scale by remember(url) { mutableStateOf(1f) }
     var offset by remember(url) { mutableStateOf(Offset.Zero) }
     val transformState = rememberTransformableState { zoomChange, panChange, _ ->
@@ -856,6 +857,17 @@ internal fun FullScreenImageViewer(url: String, onDismiss: () -> Unit) {
                         )
                     }
             )
+            IconButton(
+                onClick = {
+                    val name = url.substringAfterLast('/').substringBefore('?')
+                        .takeIf { it.contains('.') && it.length <= 120 } ?: "Flopram-image.jpg"
+                    onSave(url, name)
+                },
+                modifier = Modifier.align(Alignment.TopStart).padding(14.dp)
+                    .size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
+            ) {
+                Icon(Icons.Filled.Download, contentDescription = "Save image to device", tint = Color.White)
+            }
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier.align(Alignment.TopEnd).padding(14.dp)
