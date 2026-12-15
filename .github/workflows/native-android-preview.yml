@@ -14,6 +14,7 @@ on:
       - ".github/workflows/native-android-preview.yml"
   pull_request:
     branches:
+      - "master"
       - "feat/native-flopram-experience-20261122"
       - "flopram-android-complete"
     paths:
