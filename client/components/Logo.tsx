@@ -18,7 +18,7 @@ export default function Logo({ variant = "full", size = "md", className = "" }: 
   if (variant === "icon") {
     return (
       <img src="/logo.png" alt="Flopram" width={s.icon} height={s.icon}
-        className="rounded-lg object-cover" />
+        className="rounded-full object-cover bg-white p-0.5 ring-1 ring-white/25 shadow-[0_0_18px_-8px_rgba(47,123,255,0.8)]" />
     );
   }
 
