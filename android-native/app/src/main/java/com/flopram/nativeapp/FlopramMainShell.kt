@@ -1476,11 +1476,26 @@ private fun ConversationScreen(
                                     )
                                 }
                                 mediaUrl != null -> {
-                                    Row(
-                                        Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33101827))
-                                            .clickable {
-                                                val downloadUrl = absoluteMediaUrl(message.fileUrl!!)
-                                                val fileName = message.fileName ?: "flopram-file"
+                                    val downloadUrl = absoluteMediaUrl(message.fileUrl!!)
+                                    val fileName = message.fileName ?: "flopram-file"
+                                    Column(
+                                        Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33101827)).padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Filled.AttachFile, contentDescription = null, tint = FlopramPalette.accent)
+                                            Spacer(Modifier.width(8.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text(fileName, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(message.fileSize?.let { "${it / 1024} KB" } ?: "Shared file",
+                                                    color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                                            }
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TextButton(onClick = { openNativeAttachment(context, downloadUrl, fileName) }) {
+                                                Text("Open")
+                                            }
+                                            TextButton(onClick = {
                                                 if (Build.VERSION.SDK_INT <= 28 &&
                                                     ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
                                                 ) {
@@ -1490,15 +1505,9 @@ private fun ConversationScreen(
                                                     startNativeAttachmentDownload(context, downloadUrl, fileName)
                                                     actionStatus = "Download started. Find the file in Downloads or in your notification shade."
                                                 }
-                                            }.padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Filled.AttachFile, contentDescription = null, tint = FlopramPalette.accent)
-                                        Spacer(Modifier.width(8.dp))
-                                        Column {
-                                            Text(message.fileName ?: "Shared file", color = Color.White, fontSize = 14.sp)
-                                            Text(message.fileSize?.let { "${it / 1024} KB · Tap to open" } ?: "Tap to open",
-                                                color = FlopramPalette.textSecondary, fontSize = 11.sp)
+                                            }) {
+                                                Text("Save to device")
+                                            }
                                         }
                                     }
                                 }
@@ -2265,6 +2274,42 @@ private fun ConversationScreen(
         }
     }
 
+}
+
+private fun openNativeAttachment(context: Context, url: String, fileName: String) {
+    val extension = fileName.substringAfterLast('.', "").lowercase()
+    val knownMime = mapOf(
+        "pdf" to "application/pdf",
+        "txt" to "text/plain",
+        "csv" to "text/csv",
+        "json" to "application/json",
+        "html" to "text/html",
+        "doc" to "application/msword",
+        "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xls" to "application/vnd.ms-excel",
+        "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "ppt" to "application/vnd.ms-powerpoint",
+        "pptx" to "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "jpg" to "image/jpeg",
+        "jpeg" to "image/jpeg",
+        "png" to "image/png",
+        "gif" to "image/gif",
+        "mp3" to "audio/mpeg",
+        "m4a" to "audio/mp4",
+        "mp4" to "video/mp4"
+    )
+    val mime = knownMime[extension]
+        ?: java.net.URLConnection.guessContentTypeFromName(fileName)
+        ?: "application/octet-stream"
+    runCatching {
+        val view = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse(url), mime)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(view, "Open $fileName").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.onFailure {
+        Toast.makeText(context, "No compatible app could open this file. Save it to your device instead.", Toast.LENGTH_LONG).show()
+    }
 }
 
 private fun startNativeAttachmentDownload(context: Context, url: String, fileName: String) {
