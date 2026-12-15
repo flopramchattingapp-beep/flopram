@@ -73,6 +73,7 @@ export default function MessageInput({
   const { addToast } = useToast();
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
+  const [waveformHeights, setWaveformHeights] = useState<number[]>(() => Array(28).fill(12));
   const [recordError, setRecordError] = useState<string | null>(null);
   const typingTimeout = useRef<NodeJS.Timeout | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -85,6 +86,12 @@ export default function MessageInput({
   const recordingInterval = useRef<NodeJS.Timeout | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const recordingCancelledRef = useRef(false);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const waveformFrameRef = useRef<number | null>(null);
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdTriggeredRef = useRef(false);
+  const releaseAfterStartRef = useRef(false);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [showMentions, setShowMentions] = useState(false);
   const [showTone, setShowTone] = useState(false);
@@ -282,6 +289,27 @@ export default function MessageInput({
         return;
       }
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      try {
+        const AudioContextConstructor = window.AudioContext || (window as any).webkitAudioContext;
+        if (AudioContextConstructor) {
+          const audioContext: AudioContext = new AudioContextConstructor();
+          const analyser = audioContext.createAnalyser();
+          analyser.fftSize = 64;
+          audioContext.createMediaStreamSource(stream).connect(analyser);
+          audioContextRef.current = audioContext;
+          analyserRef.current = analyser;
+          const bins = new Uint8Array(analyser.frequencyBinCount);
+          const sampleWaveform = () => {
+            analyser.getByteFrequencyData(bins);
+            setWaveformHeights(Array.from({ length: 28 }, (_, index) => {
+              const value = bins[Math.min(bins.length - 1, Math.floor(index * bins.length / 28))] || 0;
+              return Math.max(8, Math.min(96, 10 + Math.round((value / 255) * 86)));
+            }));
+            waveformFrameRef.current = requestAnimationFrame(sampleWaveform);
+          };
+          sampleWaveform();
+        }
+      } catch { /* Recording still works if waveform analysis is unavailable. */ }
       const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
         ? "audio/webm;codecs=opus"
         : MediaRecorder.isTypeSupported("audio/webm")
@@ -299,6 +327,12 @@ export default function MessageInput({
         if (!recordingCancelledRef.current && blob.size > 0) onSendVoice?.(blob);
         chunksRef.current = [];
         stream.getTracks().forEach((t) => t.stop());
+        if (waveformFrameRef.current !== null) cancelAnimationFrame(waveformFrameRef.current);
+        waveformFrameRef.current = null;
+        analyserRef.current = null;
+        void audioContextRef.current?.close().catch(() => {});
+        audioContextRef.current = null;
+        setWaveformHeights(Array(28).fill(12));
       };
       mr.start();
       mediaRecorderRef.current = mr;
@@ -330,6 +364,12 @@ export default function MessageInput({
   const cancelRecording = () => {
     recordingCancelledRef.current = true;
     try { mediaRecorderRef.current?.stop(); } catch {}
+    if (waveformFrameRef.current !== null) cancelAnimationFrame(waveformFrameRef.current);
+    waveformFrameRef.current = null;
+    analyserRef.current = null;
+    void audioContextRef.current?.close().catch(() => {});
+    audioContextRef.current = null;
+    setWaveformHeights(Array(28).fill(12));
     setIsRecording(false);
     chunksRef.current = [];
     if (recordingInterval.current) clearInterval(recordingInterval.current);
@@ -338,6 +378,9 @@ export default function MessageInput({
   useEffect(() => {
     return () => {
       if (recordingInterval.current) clearInterval(recordingInterval.current);
+      if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+      if (waveformFrameRef.current !== null) cancelAnimationFrame(waveformFrameRef.current);
+      void audioContextRef.current?.close().catch(() => {});
     };
   }, []);
 
@@ -369,7 +412,7 @@ export default function MessageInput({
           <div className="flex-1 flex items-center gap-2 min-w-0">
             <div className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse flex-shrink-0" />
             <div className="flex-1 h-7 flex items-center gap-0.5 overflow-hidden" aria-label="Recording waveform">
-              {Array.from({ length: 28 }, (_, index) => <i key={index} className="w-1 rounded-full bg-red-400/80 animate-pulse" style={{ height: `${20 + ((index * 19) % 70)}%`, animationDelay: `${(index % 7) * 90}ms` }} />)}
+              {waveformHeights.map((height, index) => <i key={index} className="w-1 rounded-full bg-red-400/90 transition-[height] duration-75" style={{ height: `${height}%` }} />)}
             </div>
             <span className="text-white/70 text-xs font-mono tabular-nums flex-shrink-0">{formatTime(recordingTime)}</span>
           </div>
@@ -768,9 +811,39 @@ export default function MessageInput({
         ) : (
           <button
             type="button"
-            onClick={startRecording}
-            aria-label="Record voice note"
-            className="w-10 h-10 bg-gradient-to-br from-[#3b86ff] to-[#1e4fc4] text-white rounded-full hover:brightness-110 active:scale-[0.96] transition-all flex items-center justify-center shadow-[0_8px_20px_-8px_rgba(47,123,255,0.7)] flex-shrink-0"
+            onPointerDown={(event) => {
+              if (event.pointerType === "mouse" && event.button !== 0) return;
+              holdTriggeredRef.current = false;
+              releaseAfterStartRef.current = false;
+              if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+              holdTimerRef.current = setTimeout(() => {
+                holdTriggeredRef.current = true;
+                void startRecording().then(() => {
+                  if (releaseAfterStartRef.current) stopRecording();
+                });
+              }, 450);
+            }}
+            onPointerUp={() => {
+              if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+              holdTimerRef.current = null;
+              if (holdTriggeredRef.current) {
+                releaseAfterStartRef.current = true;
+                if (isRecording) stopRecording();
+              } else {
+                void startRecording();
+              }
+            }}
+            onPointerCancel={() => {
+              if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+              holdTimerRef.current = null;
+              if (holdTriggeredRef.current) {
+                releaseAfterStartRef.current = true;
+                if (isRecording) stopRecording();
+              }
+            }}
+            onClick={(event) => event.preventDefault()}
+            aria-label="Tap to start recording; tap again to send, or hold and release to send"
+            className="w-10 h-10 bg-gradient-to-br from-[#3b86ff] to-[#1e4fc4] text-white rounded-full hover:brightness-110 active:scale-[0.96] transition-all flex items-center justify-center shadow-[0_8px_20px_-8px_rgba(47,123,255,0.7)] flex-shrink-0 touch-none"
           >
             <Mic className="w-[18px] h-[18px]" />
           </button>
