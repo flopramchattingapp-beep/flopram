@@ -1460,7 +1460,11 @@ private fun ConversationScreen(
                                     }
                                 }
                                 message.fileUrl != null && message.type.equals("video", true) -> {
-                                    InlineMessageVideo(absoluteMediaUrl(message.fileUrl))
+                                    InlineMessageVideo(
+                                        url = absoluteMediaUrl(message.fileUrl),
+                                        fileName = message.fileName ?: "Flopram-video",
+                                        onSave = { url, name -> startNativeAttachmentDownload(context, url, name) }
+                                    )
                                     if (message.text.isNotBlank() && message.text != "[Attachment]") {
                                         Text(message.text, color = Color.White, fontSize = 14.sp)
                                     }
@@ -2337,20 +2341,12 @@ private fun createNativeMediaRecorder(context: Context): MediaRecorder =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else MediaRecorder()
 
 @Composable
-private fun InlineMessageVideo(url: String) {
-    val context = LocalContext.current
-    val player = remember(url) {
-        ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(url))
-            prepare()
-        }
-    }
-    DisposableEffect(player) { onDispose { player.release() } }
-    AndroidView(
-        modifier = Modifier.widthIn(max = 280.dp).height(210.dp).clip(RoundedCornerShape(12.dp)),
-        factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
-        update = { view -> if (view.player !== player) view.player = player }
-    )
+private fun InlineMessageVideo(
+    url: String,
+    fileName: String,
+    onSave: (String, String) -> Unit
+) {
+    NativeMediaVideoPlayer(url = url, fileName = fileName, onSave = onSave)
 }
 
 @Composable
