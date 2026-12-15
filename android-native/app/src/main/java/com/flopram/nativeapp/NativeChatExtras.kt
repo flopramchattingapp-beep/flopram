@@ -463,7 +463,8 @@ internal fun WallpaperBackdrop(wallpaper: String?, isLight: Boolean = false) {
 
 private fun encodeDeviceWallpaper(context: Context, uri: Uri): String? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+    val boundsStream = context.contentResolver.openInputStream(uri) ?: return null
+    boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
     var sample = 1
