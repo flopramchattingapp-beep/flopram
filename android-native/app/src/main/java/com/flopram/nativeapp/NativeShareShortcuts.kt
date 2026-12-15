@@ -28,6 +28,8 @@ internal object NativeShareShortcuts {
                 .take(6)
                 .map { chat ->
                     val avatar = chat.avatar
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let(::absoluteMediaUrl)
                         ?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
                         ?.let { url ->
                             runCatching {
