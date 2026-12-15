@@ -1324,13 +1324,21 @@ internal object FlopramCallManager {
             // signal behind the "connecting audio…" label. WebRTC's audio
             // device module plays it automatically; observing it here only
             // records arrival for the connect-timeout diagnostic.
-            if (track is AudioTrack) remoteAudioTrackSeen = true
+            if (track is AudioTrack) {
+                remoteAudioTrackSeen = true
+                Log.i(TAG, "Remote audio track received via onTrack")
+                mainHandler.post { markConnected() }
+            }
         }
 
         override fun onAddTrack(receiver: RtpReceiver?, streams: Array<MediaStream>?) {
             val track = receiver?.track()
             if (track is VideoTrack) attachRemoteTrack(track)
-            if (track is AudioTrack) remoteAudioTrackSeen = true
+            if (track is AudioTrack) {
+                remoteAudioTrackSeen = true
+                Log.i(TAG, "Remote audio track received via onAddTrack")
+                mainHandler.post { markConnected() }
+            }
         }
 
         override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
@@ -1360,6 +1368,21 @@ internal object FlopramCallManager {
         val current = _state.value ?: return
         if (!active) return
         if (current.phase == NativeCallPhase.CONNECTED) return
+        val pc = peerConnection
+        val iceReady = pc?.iceConnectionState() == PeerConnection.IceConnectionState.CONNECTED ||
+            pc?.iceConnectionState() == PeerConnection.IceConnectionState.COMPLETED
+        val transportReady = pc?.connectionState() == PeerConnection.PeerConnectionState.CONNECTED
+        // ICE/DTLS can be established while the remote microphone track was
+        // never negotiated. Do not report a successful call until both the
+        // transport and remote audio track exist; onTrack/onAddTrack retries
+        // this check when the audio receiver appears.
+        if (!remoteAudioTrackSeen || (!iceReady && !transportReady)) {
+            Log.i(
+                TAG,
+                "Call not media-connected yet: iceReady=$iceReady transportReady=$transportReady remoteAudioTrackSeen=$remoteAudioTrackSeen"
+            )
+            return
+        }
         callTimeoutJob?.cancel()
         iceRecoveryJob?.cancel()
         iceGatheringJob?.cancel()
