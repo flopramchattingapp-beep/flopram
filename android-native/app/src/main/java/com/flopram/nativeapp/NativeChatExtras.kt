@@ -505,13 +505,15 @@ internal fun ChatWallpaperSheet(
             when {
                 current.isNullOrBlank() || current == "none" -> "none"
                 current.startsWith("flopram:") -> current
+                current.startsWith("data:image/") -> "device"
                 else -> "custom"
             }
         )
     }
     var customUrl by remember(current) {
-        mutableStateOf(current?.takeIf { it.isNotBlank() && !it.startsWith("flopram:") && it != "none" }.orEmpty())
+        mutableStateOf(current?.takeIf { it.isNotBlank() && !it.startsWith("flopram:") && !it.startsWith("data:image/") && it != "none" }.orEmpty())
     }
+    var deviceWallpaper by remember(current) { mutableStateOf(current?.takeIf { it.startsWith("data:image/") }) }
     var saving by remember { mutableStateOf(false) }
     var processingImage by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -525,8 +527,9 @@ internal fun ChatWallpaperSheet(
                 if (encoded == null) {
                     error = "This image is too large or could not be read. Choose another photo."
                 } else {
-                    customUrl = encoded
-                    selected = "custom"
+                    deviceWallpaper = encoded
+                    customUrl = ""
+                    selected = "device"
                 }
             }
         }
@@ -599,7 +602,10 @@ internal fun ChatWallpaperSheet(
                 onValueChange = { value ->
                     if (value.length <= 500) {
                         customUrl = value
-                        if (value.isNotBlank()) selected = "custom"
+                        if (value.isNotBlank()) {
+                            deviceWallpaper = null
+                            selected = "custom"
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -615,9 +621,14 @@ internal fun ChatWallpaperSheet(
                     Text("Cancel")
                 }
                 Button(
-                    enabled = !saving && (selected != "custom" || customUrl.startsWith("http") || customUrl.startsWith("data:image/")),
+                    enabled = !saving && !processingImage && when (selected) {
+                        "custom" -> customUrl.startsWith("http")
+                        "device" -> !deviceWallpaper.isNullOrBlank()
+                        else -> true
+                    },
                     onClick = {
                         val value = when {
+                            selected == "device" -> deviceWallpaper
                             selected == "custom" -> customUrl.trim()
                             selected == "none" -> null
                             else -> selected
