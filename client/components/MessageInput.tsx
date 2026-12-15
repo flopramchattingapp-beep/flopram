@@ -86,7 +86,7 @@ export default function MessageInput({
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const waveformFrameRef = useRef<number | null>(null);
-  const waveformDataRef = useRef<Uint8Array | null>(null);
+  const waveformDataRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const waveformTickRef = useRef(0);
   const pointerStartedAtRef = useRef<number | null>(null);
   const pendingLongReleaseRef = useRef(false);
