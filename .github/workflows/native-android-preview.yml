@@ -8,6 +8,7 @@ on:
       - "fix/native-stability-and-signing-20261125"
       - "fix/native-ui-media-status-settings-20261126"
       - "work/native-android-checklist-20261206"
+      - "codex/flopram-consolidated-reliability-20261215"
     paths:
       - "android-native/**"
       - ".github/workflows/native-android-preview.yml"
@@ -15,10 +16,15 @@ on:
     branches:
       - "feat/native-flopram-experience-20261122"
       - "flopram-android-complete"
+      - "master"
     paths:
       - "android-native/**"
       - ".github/workflows/native-android-preview.yml"
   workflow_dispatch:
+
+concurrency:
+  group: native-android-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
