@@ -24,7 +24,54 @@ permissions:
   contents: write
 
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK tools for cheap release preflight
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Check published version code and signing secrets before any full build
+        shell: bash
+        env:
+          CANDIDATE_CODE: ${{ inputs.versionCode || '50119' }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$CANDIDATE_CODE" =~ ^[0-9]+$ ]]; then
+            echo "::error::versionCode must contain digits only."
+            exit 1
+          fi
+          STABLE="$RUNNER_TEMP/flopram-current-published.apk"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          curl -fL --retry 3 "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk" -o "$STABLE"
+          test -s "$STABLE"
+          STABLE_BADGING="$("$AAPT" dump badging "$STABLE")"
+          STABLE_CODE=$(printf '%s\n' "$STABLE_BADGING" | grep -o "versionCode='[0-9]*'" | head -n1 | cut -d"'" -f2)
+          test -n "$STABLE_CODE"
+          if [ "$CANDIDATE_CODE" -le "$STABLE_CODE" ]; then
+            echo "::error::Refusing release before build: candidate versionCode ($CANDIDATE_CODE) must exceed published stable ($STABLE_CODE)."
+            exit 1
+          fi
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::ANDROID_KEYSTORE_BASE64 is not configured"; exit 1; }
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "::error::ANDROID_KEYSTORE_PASSWORD is not configured"; exit 1; }
+          test -n "$ANDROID_KEY_ALIAS" || { echo "::error::ANDROID_KEY_ALIAS is not configured"; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo "::error::ANDROID_KEY_PASSWORD is not configured"; exit 1; }
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/flopram-release-preflight.jks"
+          test -s "$RUNNER_TEMP/flopram-release-preflight.jks"
+          keytool -list -keystore "$RUNNER_TEMP/flopram-release-preflight.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "Release preflight passed: versionCode $CANDIDATE_CODE > stable $STABLE_CODE and signing keystore/alias are present."
+
   validate-client:
+    needs: preflight
     runs-on: ubuntu-latest
     steps:
       - name: Checkout release source
@@ -46,6 +93,7 @@ jobs:
         run: npm run build
 
   validate-server:
+    needs: preflight
     runs-on: ubuntu-latest
     steps:
       - name: Checkout release source
@@ -65,7 +113,7 @@ jobs:
         run: npm run build
 
   build-and-verify:
-    needs: [validate-client, validate-server]
+    needs: [preflight, validate-client, validate-server]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout the exact native source branch
@@ -89,28 +137,8 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Preflight version code before the expensive APK build
-        shell: bash
-        env:
-          CANDIDATE_CODE: ${{ inputs.versionCode || '50119' }}
-        run: |
-          set -euo pipefail
-          STABLE="$RUNNER_TEMP/flopram-current-published.apk"
-          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
-          if ! [[ "$CANDIDATE_CODE" =~ ^[0-9]+$ ]]; then
-            echo "::error::versionCode must contain digits only."
-            exit 1
-          fi
-          curl -fL --retry 3 "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk" -o "$STABLE"
-          test -s "$STABLE"
-          STABLE_BADGING="$("$AAPT" dump badging "$STABLE")"
-          STABLE_CODE=$(printf '%s\n' "$STABLE_BADGING" | grep -o "versionCode='[0-9]*'" | head -n1 | cut -d"'" -f2)
-          test -n "$STABLE_CODE"
-          if [ "$CANDIDATE_CODE" -le "$STABLE_CODE" ]; then
-            echo "::error::Refusing to build: candidate versionCode ($CANDIDATE_CODE) must be greater than published stable ($STABLE_CODE). Increase the workflow input first."
-            exit 1
-          fi
-          echo "Version preflight passed: candidate $CANDIDATE_CODE > published stable $STABLE_CODE."
+      - name: Download current published APK for post-build signer comparison
+        run: curl -fL --retry 3 "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk" -o "$RUNNER_TEMP/flopram-current-published.apk"
 
       - name: Validate signing secrets and decode keystore
         env:
