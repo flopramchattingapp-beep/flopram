@@ -1,9 +1,6 @@
 name: Client build with icon generation
 
 on:
-  push:
-    paths:
-      - 'client/**'
   pull_request:
     paths:
       - 'client/**'
