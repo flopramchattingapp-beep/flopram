@@ -267,7 +267,10 @@ export default function FlopramShell(props: FlopramShellProps) {
 
   const inConversation = !!(activeChat || activeChannel || showAIChat);
   const totalUnread = chats.reduce((n, c) => n + (c.unreadCount || 0), 0);
-  const hasUnviewedStatus = statusGroups.some((g) => !g.allViewed);
+  const unviewedStatusCount = new Set(statusGroups.filter((g) => !g.allViewed).map((g) => g.userId)).size;
+  const statusBadge = unviewedStatusCount > 0
+    ? (unviewedStatusCount > 99 ? "99+" : `${unviewedStatusCount}`)
+    : null;
 
   // Dock badges — every one backed by real data (see lib/badges.ts):
   // missed calls, channels with new posts, unseen order/payment events,
@@ -454,8 +457,10 @@ export default function FlopramShell(props: FlopramShellProps) {
               <HeaderActionButton onClick={() => setGridOpen(true)} label="More destinations">
                 <span className="relative">
                   <LayoutGrid className="w-5 h-5" />
-                  {hasUnviewedStatus && (
-                    <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-ink-950" />
+                  {statusBadge && (
+                    <span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-full bg-emerald-500 border-2 border-ink-950 text-[9px] leading-4 text-white font-bold text-center tabular-nums">
+                      {statusBadge}
+                    </span>
                   )}
                 </span>
               </HeaderActionButton>
@@ -503,9 +508,11 @@ export default function FlopramShell(props: FlopramShellProps) {
             <HeaderActionButton onClick={() => setGridOpen(true)} label="More destinations">
               <span className="relative">
                 <LayoutGrid className="w-5 h-5" />
-                {hasUnviewedStatus && (
-                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-ink-950" />
-                )}
+                {statusBadge && (
+                    <span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-full bg-emerald-500 border-2 border-ink-950 text-[9px] leading-4 text-white font-bold text-center tabular-nums">
+                      {statusBadge}
+                    </span>
+                  )}
               </span>
             </HeaderActionButton>
             <button
@@ -654,7 +661,7 @@ export default function FlopramShell(props: FlopramShellProps) {
                 Icon: MessageCircle,
                 badge: totalUnread > 0 ? (totalUnread > 99 ? "99+" : `${totalUnread}`) : null,
               },
-              { id: "updates", label: "Updates", Icon: CircleDot, dot: hasUnviewedStatus },
+              { id: "updates", label: "Updates", Icon: CircleDot, badge: statusBadge },
               {
                 id: "channels",
                 label: "Channels",
