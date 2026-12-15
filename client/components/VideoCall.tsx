@@ -214,6 +214,9 @@ export default function VideoCall({
 
   const createPeerConnection = useCallback(
     async (stream: MediaStream) => {
+      if (recoveryTimerRef.current) clearTimeout(recoveryTimerRef.current);
+      recoveryTimerRef.current = null;
+      remoteAudioReadyRef.current = false;
       const pc = new RTCPeerConnection(servers);
       peerConnection.current = pc;
 
