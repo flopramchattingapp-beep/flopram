@@ -474,6 +474,7 @@ export const aiApi = {
 export const callsApi = {
   list: () => fetchApi("/calls"),
   clear: () => fetchApi("/calls", { method: "DELETE" }),
+  turn: () => fetchApi("/calls/turn"),
 };
 
 export const communityApi = {
