@@ -109,10 +109,9 @@ internal object FlopramCallManager {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .build()
+    // Share DNS-over-HTTPS with the signalling socket and TURN fetch so
+    // carrier resolver failures do not strand calls before WebRTC starts.
+    private val httpClient = createFlopramHttpClient(20, 20)
 
     private val _state = MutableStateFlow<NativeCallUiState?>(null)
     val state: StateFlow<NativeCallUiState?> = _state.asStateFlow()
@@ -588,6 +587,10 @@ internal object FlopramCallManager {
                 "client" to "android",
                 "calls" to "true"
             )
+            // Socket.IO's polling and WebSocket transports must use the same
+            // resilient resolver as the REST client.
+            callFactory = httpClient
+            webSocketFactory = httpClient
         }
         val newSocket = try {
             IO.socket(BuildConfig.SOCKET_BASE_URL, options)
