@@ -59,7 +59,7 @@ class FlopramWidgetQuickReplyActivity : ComponentActivity() {
                     chatName = chatName,
                     onDismiss = { finish() },
                     onSend = { message ->
-                        sendWidgetMessage(chatId, message)
+                        sendWidgetMessage(chatId, chatName, message)
                     },
                     onSent = { finish() }
                 )
@@ -67,7 +67,7 @@ class FlopramWidgetQuickReplyActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun sendWidgetMessage(chatId: String, message: String) = withContext(Dispatchers.IO) {
+    private suspend fun sendWidgetMessage(chatId: String, chatName: String, message: String) = withContext(Dispatchers.IO) {
         val token = secureSessionPreferences(this@FlopramWidgetQuickReplyActivity)
             .getString("access_token", null)
             ?.takeIf { it.isNotBlank() }
@@ -90,6 +90,16 @@ class FlopramWidgetQuickReplyActivity : ComponentActivity() {
                 throw IllegalStateException(error?.takeIf { it.isNotBlank() } ?: "Message could not be sent.")
             }
         }
+        FlopramPersonalChatWidget.recordMessage(
+            applicationContext,
+            JSONObject()
+                .put("chatId", chatId)
+                .put("chatName", chatName)
+                .put("message", JSONObject()
+                    .put("text", message)
+                    .put("type", "text")
+                    .put("sender", JSONObject().put("username", "You")))
+        )
     }
 }
 
