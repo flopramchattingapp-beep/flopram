@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { X } from "lucide-react";
+import EnhancedVideoPlayer from "./EnhancedVideoPlayer";
 
 interface MediaViewerProps {
   src: string;
@@ -36,15 +37,9 @@ export default function MediaViewer({ src, type, alt = "Shared media", onClose }
         <X className="h-5 w-5" />
       </button>
       {type === "video" ? (
-        <video
-          src={src}
-          aria-label={alt}
-          controls
-          autoPlay
-          playsInline
-          className="max-h-full max-w-full rounded-lg"
-          onClick={(event) => event.stopPropagation()}
-        />
+        <div className="w-full max-w-5xl" onClick={(event) => event.stopPropagation()}>
+          <EnhancedVideoPlayer src={src} alt={alt} autoPlay downloadName="Flopram-video" />
+        </div>
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
         <img
