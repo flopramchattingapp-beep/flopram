@@ -83,6 +83,14 @@ export default function MessageInput({
   const recordingInterval = useRef<NodeJS.Timeout | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const recordingCancelledRef = useRef(false);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const waveformFrameRef = useRef<number | null>(null);
+  const waveformDataRef = useRef<Uint8Array | null>(null);
+  const waveformTickRef = useRef(0);
+  const pointerStartedAtRef = useRef<number | null>(null);
+  const pendingLongReleaseRef = useRef(false);
+  const [waveformBars, setWaveformBars] = useState<number[]>(Array(32).fill(5));
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [showMentions, setShowMentions] = useState(false);
   const [showTone, setShowTone] = useState(false);
@@ -265,6 +273,50 @@ export default function MessageInput({
     }
   };
 
+  const stopWaveform = () => {
+    if (waveformFrameRef.current !== null) cancelAnimationFrame(waveformFrameRef.current);
+    waveformFrameRef.current = null;
+    analyserRef.current = null;
+    waveformDataRef.current = null;
+    const context = audioContextRef.current;
+    audioContextRef.current = null;
+    if (context && context.state !== "closed") void context.close().catch(() => {});
+  };
+
+  const startWaveform = (stream: MediaStream) => {
+    try {
+      const context = new AudioContext();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.72;
+      context.createMediaStreamSource(stream).connect(analyser);
+      const data = new Uint8Array(analyser.fftSize);
+      audioContextRef.current = context;
+      analyserRef.current = analyser;
+      waveformDataRef.current = data;
+      waveformTickRef.current = 0;
+      const draw = (time: number) => {
+        const activeAnalyser = analyserRef.current;
+        const activeData = waveformDataRef.current;
+        if (!activeAnalyser || !activeData) return;
+        waveformFrameRef.current = requestAnimationFrame(draw);
+        if (time - waveformTickRef.current < 75) return;
+        waveformTickRef.current = time;
+        activeAnalyser.getByteTimeDomainData(activeData);
+        const bars = Array.from({ length: 32 }, (_, index) => {
+          const sample = activeData[Math.floor(index * activeData.length / 32)] ?? 128;
+          const amplitude = Math.abs(sample - 128) / 128;
+          return Math.max(5, Math.min(28, 5 + amplitude * 46));
+        });
+        setWaveformBars(bars);
+      };
+      waveformFrameRef.current = requestAnimationFrame(draw);
+      if (context.state === "suspended") void context.resume().catch(() => {});
+    } catch {
+      // Recording remains available if a browser does not expose Web Audio.
+    }
+  };
+
   const startRecording = async () => {
     setRecordError(null);
     try {
@@ -295,13 +347,19 @@ export default function MessageInput({
         const blob = new Blob(chunksRef.current, { type: mimeType || "audio/webm" });
         if (!recordingCancelledRef.current && blob.size > 0) onSendVoice?.(blob);
         chunksRef.current = [];
+        stopWaveform();
+        setWaveformBars(Array(32).fill(5));
         stream.getTracks().forEach((t) => t.stop());
       };
       mr.start();
       mediaRecorderRef.current = mr;
+      startWaveform(stream);
       setIsRecording(true);
       setRecordingTime(0);
       recordingInterval.current = setInterval(() => setRecordingTime((t) => t + 1), 1000);
+      // A long press can be released while the browser permission prompt is
+      // still resolving. Honour that release as soon as recording starts.
+      if (pendingLongReleaseRef.current) stopRecording();
     } catch (err: any) {
       console.error("Failed to start recording:", err);
       if (err?.name === "NotAllowedError" || err?.name === "NotFoundError") {
@@ -319,14 +377,17 @@ export default function MessageInput({
   };
 
   const stopRecording = () => {
-    mediaRecorderRef.current?.stop();
+    if (mediaRecorderRef.current?.state === "recording") mediaRecorderRef.current.stop();
     setIsRecording(false);
     if (recordingInterval.current) clearInterval(recordingInterval.current);
+    recordingInterval.current = null;
   };
 
   const cancelRecording = () => {
     recordingCancelledRef.current = true;
+    pendingLongReleaseRef.current = false;
     try { mediaRecorderRef.current?.stop(); } catch {}
+    stopWaveform();
     setIsRecording(false);
     chunksRef.current = [];
     if (recordingInterval.current) clearInterval(recordingInterval.current);
@@ -366,7 +427,7 @@ export default function MessageInput({
           <div className="flex-1 flex items-center gap-2 min-w-0">
             <div className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse flex-shrink-0" />
             <div className="flex-1 h-7 flex items-center gap-0.5 overflow-hidden" aria-label="Recording waveform">
-              {Array.from({ length: 28 }, (_, index) => <i key={index} className="w-1 rounded-full bg-red-400/80 animate-pulse" style={{ height: `${20 + ((index * 19) % 70)}%`, animationDelay: `${(index % 7) * 90}ms` }} />)}
+              {waveformBars.map((height, index) => <i key={index} className="w-1 rounded-full bg-red-400/90 transition-[height] duration-75" style={{ height: `${height}px` }} />)}
             </div>
             <span className="text-white/70 text-xs font-mono tabular-nums flex-shrink-0">{formatTime(recordingTime)}</span>
           </div>
@@ -733,8 +794,23 @@ export default function MessageInput({
         ) : (
           <button
             type="button"
-            onClick={startRecording}
-            aria-label="Record voice note"
+            onPointerDown={(event) => {
+              if (disabled) return;
+              pointerStartedAtRef.current = Date.now();
+              pendingLongReleaseRef.current = false;
+              event.currentTarget.setPointerCapture?.(event.pointerId);
+              void startRecording();
+            }}
+            onPointerUp={() => {
+              const startedAt = pointerStartedAtRef.current;
+              pointerStartedAtRef.current = null;
+              if (startedAt !== null && Date.now() - startedAt >= 350) {
+                pendingLongReleaseRef.current = true;
+                if (mediaRecorderRef.current?.state === "recording") stopRecording();
+              }
+            }}
+            onPointerCancel={cancelRecording}
+            aria-label="Hold to record and release to send, or tap twice to record and send"
             className="w-10 h-10 bg-gradient-to-br from-[#3b86ff] to-[#1e4fc4] text-white rounded-full hover:brightness-110 active:scale-[0.96] transition-all flex items-center justify-center shadow-[0_8px_20px_-8px_rgba(47,123,255,0.7)] flex-shrink-0"
           >
             <Mic className="w-[18px] h-[18px]" />
