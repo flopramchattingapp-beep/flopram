@@ -13,7 +13,8 @@
         android:layout_width="38dp"
         android:layout_height="38dp"
         android:scaleType="centerCrop"
-        android:background="@drawable/flopram_widget_button"
+        android:background="@drawable/flopram_widget_avatar_circle"
+        android:clipToOutline="true"
         android:contentDescription="Chat profile picture" />
 
     <LinearLayout
