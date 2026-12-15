@@ -18,7 +18,7 @@ export default function Logo({ variant = "full", size = "md", className = "" }: 
   if (variant === "icon") {
     return (
       <img src="/logo.png" alt="Flopram" width={s.icon} height={s.icon}
-        className="rounded-lg object-cover" />
+        className="rounded-full object-cover" />
     );
   }
 
@@ -26,7 +26,7 @@ export default function Logo({ variant = "full", size = "md", className = "" }: 
     <div className={`flex items-center gap-2.5 ${className}`}>
       {variant !== "wordmark" && (
         <img src="/logo.png" alt="" width={s.icon} height={s.icon}
-          className="rounded-lg object-cover" />
+          className="rounded-full object-cover" />
       )}
       <span className={`font-bold tracking-tight text-white ${s.word}`}>Flopram</span>
     </div>
