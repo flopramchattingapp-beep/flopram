@@ -1767,7 +1767,7 @@ private fun ConversationScreen(
                             .background(FlopramPalette.primary)
                             .pointerInput(Unit) {
                                 detectTapGestures(
-                                    onPress = {
+                                    onPress = { _ ->
                                         val pressedAt = System.currentTimeMillis()
                                         currentStartRecording()
                                         val released = tryAwaitRelease()
