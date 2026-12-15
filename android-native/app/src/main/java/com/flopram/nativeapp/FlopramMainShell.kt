@@ -443,7 +443,7 @@ internal fun FlopramMainShell(
             BottomNavigationBar(
                 tab = tab,
                 unreadMessages = chats.sumOf { it.unreadCount },
-                hasUnviewedStatus = statusGroups.any { !it.isMine && !it.allViewed && !it.muted },
+                unviewedStatusCount = statusGroups.count { !it.isMine && !it.allViewed && !it.muted },
                 missedCalls = callHistory.count { !it.outgoing && it.status.equals("missed", true) },
                 exploreActive = showExplore,
                 onExplore = {
@@ -9254,7 +9254,7 @@ private fun chatTimestamp(value: String): String {
 private fun BottomNavigationBar(
     tab: MainTab,
     unreadMessages: Int,
-    hasUnviewedStatus: Boolean,
+    unviewedStatusCount: Int,
     missedCalls: Int,
     exploreActive: Boolean,
     onExplore: () -> Unit,
@@ -9298,7 +9298,7 @@ private fun BottomNavigationBar(
                     MainTab.CALLS -> missedCalls.takeIf { it > 0 }?.let { if (it > 9) "9+" else it.toString() }
                     else -> null
                 },
-                dot = destination == MainTab.UPDATES && hasUnviewedStatus,
+                badge = unviewedStatusCount.takeIf { destination == MainTab.UPDATES && it > 0 }?.let { if (it > 99) "99+" else it.toString() },
                 onClick = { onSelect(destination) }
             )
         }
