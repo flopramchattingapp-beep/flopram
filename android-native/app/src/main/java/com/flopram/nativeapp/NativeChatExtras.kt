@@ -1,7 +1,12 @@
 package com.flopram.nativeapp
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,6 +80,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 
 internal data class NativePollVote(
@@ -472,14 +478,57 @@ internal fun ChatWallpaperSheet(
         )
     }
     var customUrl by remember(current) {
-        mutableStateOf(current?.takeIf { it.isNotBlank() && !it.startsWith("flopram:") && it != "none" }.orEmpty())
+        mutableStateOf(current?.takeIf { it.isNotBlank() && !it.startsWith("flopram:") && !it.startsWith("data:image/") && it != "none" }.orEmpty())
     }
+    var deviceDataUrl by remember(current) { mutableStateOf(current?.takeIf { it.startsWith("data:image/") }) }
+    var deviceImageName by remember { mutableStateOf("") }
+    var imageProcessing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    val deviceImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            imageProcessing = true
+            scope.launch {
+                try {
+                    val dataUrl = withContext(Dispatchers.IO) {
+                        val original = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                            ?: throw IllegalStateException("The selected photo could not be opened.")
+                        fun encode(source: Bitmap, maxSide: Int, quality: Int): ByteArray {
+                            val scale = minOf(1f, maxSide.toFloat() / maxOf(source.width, source.height))
+                            val scaled = if (scale < 1f) Bitmap.createScaledBitmap(
+                                source,
+                                (source.width * scale).toInt().coerceAtLeast(1),
+                                (source.height * scale).toInt().coerceAtLeast(1),
+                                true
+                            ) else source
+                            val output = ByteArrayOutputStream()
+                            scaled.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                            if (scaled !== source) scaled.recycle()
+                            return output.toByteArray()
+                        }
+                        var bytes = encode(original, 1280, 72)
+                        if (bytes.size > 675_000) bytes = encode(original, 800, 60)
+                        original.recycle()
+                        if (bytes.size > 675_000) throw IllegalStateException("That photo is too large. Choose a smaller image.")
+                        "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+                    }
+                    deviceDataUrl = dataUrl
+                    deviceImageName = uri.lastPathSegment?.substringAfterLast('/') ?: "Device photo"
+                    selected = "device"
+                    customUrl = ""
+                    error = null
+                } catch (e: Exception) {
+                    error = e.message ?: "The selected photo could not be prepared."
+                } finally {
+                    imageProcessing = false
+                }
+            }
+        }
+    }
     var error by remember { mutableStateOf<String?>(null) }
 
     FlopramSheet(
         title = "Chat wallpaper",
-        subtitle = "Choose a Flopram preset or paste an image URL.",
+        subtitle = "Choose a Flopram preset, use a photo from this device, or paste an image URL.",
         onDismissRequest = { if (!saving) onDismiss() }
     ) {
         Column(
@@ -502,6 +551,8 @@ internal fun ChatWallpaperSheet(
                                 .clickable(enabled = !saving) {
                                     selected = id
                                     customUrl = ""
+                                    deviceDataUrl = null
+                                    deviceImageName = ""
                                 }
                                 .padding(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -534,7 +585,11 @@ internal fun ChatWallpaperSheet(
                 onValueChange = { value ->
                     if (value.length <= 500) {
                         customUrl = value
-                        if (value.isNotBlank()) selected = "custom"
+                        if (value.isNotBlank()) {
+                            selected = "custom"
+                            deviceDataUrl = null
+                            deviceImageName = ""
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -544,15 +599,37 @@ internal fun ChatWallpaperSheet(
                 placeholder = { Text("https://…", color = FlopramPalette.textTertiary) },
                 leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null, tint = FlopramPalette.textSecondary) }
             )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = { deviceImagePicker.launch(arrayOf("image/*")) },
+                    enabled = !saving && !imageProcessing,
+                    shape = FlopramPillShape
+                ) {
+                    if (imageProcessing) CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (imageProcessing) "Preparing photo…" else "Choose from device")
+                }
+                if (!deviceDataUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = deviceDataUrl,
+                        contentDescription = "Selected wallpaper preview",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp))
+                    )
+                    Text(deviceImageName.ifBlank { "Photo ready" }, color = FlopramPalette.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             error?.let { Text(it, color = FlopramPalette.danger, fontSize = 12.sp) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.weight(1f), shape = FlopramPillShape) {
                     Text("Cancel")
                 }
                 Button(
-                    enabled = !saving && (selected != "custom" || customUrl.startsWith("http")),
+                    enabled = !saving && !imageProcessing && (selected == "device" && !deviceDataUrl.isNullOrBlank() || selected != "custom" && selected != "device" || selected == "custom" && customUrl.startsWith("http")),
                     onClick = {
                         val value = when {
+                            selected == "device" -> deviceDataUrl
                             selected == "custom" -> customUrl.trim()
                             selected == "none" -> null
                             else -> selected
