@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - release/4.5.0
-      - fix/no-offline-banner-and-network-copy-20261216
     paths:
       - "android-native/**"
       - "client/**"
