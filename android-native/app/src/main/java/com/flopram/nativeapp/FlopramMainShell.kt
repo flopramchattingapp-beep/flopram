@@ -9301,9 +9301,9 @@ private fun BottomNavigationBar(
                 badge = when (destination) {
                     MainTab.CHATS -> unreadMessages.takeIf { it > 0 }?.let { if (it > 99) "99+" else it.toString() }
                     MainTab.CALLS -> missedCalls.takeIf { it > 0 }?.let { if (it > 9) "9+" else it.toString() }
+                    MainTab.UPDATES -> unviewedStatusCount.takeIf { it > 0 }?.let { if (it > 99) "99+" else it.toString() }
                     else -> null
                 },
-                badge = unviewedStatusCount.takeIf { destination == MainTab.UPDATES && it > 0 }?.let { if (it > 99) "99+" else it.toString() },
                 onClick = { onSelect(destination) }
             )
         }
