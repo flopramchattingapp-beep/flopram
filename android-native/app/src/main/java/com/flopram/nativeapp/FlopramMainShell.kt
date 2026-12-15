@@ -1091,7 +1091,7 @@ private fun ConversationScreen(
         }
     }
     Box(Modifier.fillMaxSize()) {
-        WallpaperBackdrop(wallpaper, isLight = NativeThemePreferences.isLightMode(context))
+        WallpaperBackdrop(wallpaper)
         Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)
