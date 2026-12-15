@@ -135,8 +135,8 @@ router.get("/turn", authenticate, async (req: AuthRequest, res) => {
   // server-side from Cloudflare Realtime TURN and are short-lived (1h);
   // nothing TURN-related is hard-coded here.
   //
-  // Required Render env (both must be set; neither is in render.yaml yet —
-  // the deploy owner adds them in the Render dashboard):
+  // Required Render env (declared as dashboard-managed values in render.yaml;
+  // the deploy owner must provide both values in the Render dashboard):
   //   CLOUDFLARE_TURN_KEY_ID     — Cloudflare Realtime TURN key id
   //   CLOUDFLARE_TURN_API_TOKEN  — Cloudflare API token with Realtime:Edit
   // Without them the route returns 503 { error: "TURN not configured" }
