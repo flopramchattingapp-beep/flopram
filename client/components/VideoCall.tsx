@@ -66,6 +66,8 @@ export default function VideoCall({
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const localStream = useRef<MediaStream | null>(null);
   const screenStream = useRef<MediaStream | null>(null);
+  const disconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onlineHandler = useRef<(() => void) | null>(null);
 
   const [callStatus, setCallStatus] = useState<CallStatus>(incoming ? "ringing" : "ringing");
   const [duration, setDuration] = useState(0);
@@ -143,6 +145,10 @@ export default function VideoCall({
   );
 
   const cleanup = useCallback(() => {
+    if (disconnectTimer.current) clearTimeout(disconnectTimer.current);
+    disconnectTimer.current = null;
+    if (onlineHandler.current) window.removeEventListener("online", onlineHandler.current);
+    onlineHandler.current = null;
     stopRemoteLoud();
     localStream.current?.getTracks().forEach((t) => t.stop());
     screenStream.current?.getTracks().forEach((t) => t.stop());
@@ -268,24 +274,37 @@ export default function VideoCall({
       };
 
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
-          // Attempt ICE restart on failure
-          if (pc.connectionState === "failed") {
-            try { pc.restartIce(); } catch {}
-          } else {
-            setCallStatus("ended");
-            cleanup();
+        if (pc.connectionState === "connected") {
+          if (disconnectTimer.current) clearTimeout(disconnectTimer.current);
+          disconnectTimer.current = null;
+        } else if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
+          // A temporary ICE disconnect is common during mobile handovers.
+          // Keep the call alive while recovery is attempted instead of
+          // immediately tearing down both media streams.
+          setCallStatus("connecting");
+          try { pc.restartIce(); } catch {}
+          if (!disconnectTimer.current) {
+            disconnectTimer.current = setTimeout(() => {
+              if (peerConnection.current === pc &&
+                  (pc.connectionState === "disconnected" || pc.connectionState === "failed")) {
+                setCallStatus("ended");
+                cleanup();
+              }
+              disconnectTimer.current = null;
+            }, 15000);
           }
         }
         syncMediaConnectionState();
       };
 
-      // Handle network changes for ICE restart
+      // Retry ICE after the device regains network connectivity. The handler
+      // is removed by cleanup so reconnecting calls do not leak listeners.
       const handleOnline = () => {
         if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
           try { pc.restartIce(); } catch {}
         }
       };
+      onlineHandler.current = handleOnline;
       window.addEventListener("online", handleOnline);
 
       return pc;
