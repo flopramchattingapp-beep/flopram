@@ -1118,24 +1118,15 @@ internal object FlopramCallManager {
     }
 
     /**
-     * 4.4.5 — managed TURN hook (PR #2, "Flopram calling reliability, video
-     * redesign and managed TURN"). The intended design is short-lived
-     * Cloudflare Realtime TURN credentials minted by a server endpoint
-     * (GET /api/calls/turn, auth) backed by the Render env vars
-     * CLOUDFLARE_TURN_KEY_ID and CLOUDFLARE_TURN_API_TOKEN — neither is in
-     * render.yaml and the endpoint does not exist yet, so this fetch 404s
-     * today and the client falls back to the public openrelay TURN servers
-     * below. No new TURN credentials are hard-coded here. TODO once the
-     * endpoint exists: verify it returns short-lived credentials, then the
-     * public openrelay fallback can be removed.
+     * Managed TURN (Cloudflare) credentials are fetched from the authenticated
+     * GET /api/calls/turn endpoint. The server route is implemented; it needs
+     * CLOUDFLARE_TURN_KEY_ID and CLOUDFLARE_TURN_API_TOKEN in Render. If those
+     * secrets are absent or Cloudflare is unavailable, the client retains the
+     * STUN/public TURN fallback rather than embedding private credentials.
      *
-     * What is still needed for managed TURN:
-     *   1. A Cloudflare account + Realtime TURN key id / API token.
-     *   2. Render env CLOUDFLARE_TURN_KEY_ID + CLOUDFLARE_TURN_API_TOKEN.
-     *   3. A server endpoint (GET /api/calls/turn, auth) minting short-lived
-     *      credentials (the 4.4.5 server change does not add it yet).
-     *   4. An on-device two-network test (Wi-Fi vs mobile data) to confirm
-     *      calls connect through it.
+     * No Cloudflare secret is shipped in the APK. The deployment owner must
+     * add the two Render environment variables before relay-only privacy mode
+     * can rely on managed TURN.
      */
     private fun iceServersForCall(): List<PeerConnection.IceServer> {
         val managed = managedTurnServers
