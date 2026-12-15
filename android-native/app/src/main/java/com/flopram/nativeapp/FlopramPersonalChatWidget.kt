@@ -39,7 +39,7 @@ class FlopramPersonalChatWidget : AppWidgetProvider() {
             val chatName = payload.optString("chatName")
                 .takeIf { it.isNotBlank() && it != "Chat" }
                 ?: sender.optString("username").ifBlank { "Flopram chat" }
-            val avatar = payload.optString("chatAvatar")
+            val incomingAvatar = payload.optString("chatAvatar")
                 .takeIf { it.isNotBlank() && it != "null" }
                 ?: sender.optString("avatar").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
             val preview = message.optString("text").takeIf { it.isNotBlank() }
@@ -53,6 +53,12 @@ class FlopramPersonalChatWidget : AppWidgetProvider() {
 
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val previous = runCatching { JSONArray(prefs.getString(KEY_CHATS, "[]")) }.getOrDefault(JSONArray())
+            val existingAvatar = (0 until previous.length())
+                .mapNotNull { previous.optJSONObject(it) }
+                .firstOrNull { it.optString("chatId") == chatId }
+                ?.optString("avatar")
+                .orEmpty()
+            val avatar = incomingAvatar.ifBlank { existingAvatar }
             val next = JSONArray()
             for (index in 0 until previous.length()) {
                 val item = previous.optJSONObject(index) ?: continue
