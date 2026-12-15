@@ -6681,7 +6681,7 @@ private fun CommunitiesScreen(
                     CircularProgressIndicator(color = FlopramPalette.primary)
                 }
             } else if (filtered.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.TopCenter) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Filled.Groups, contentDescription = null, tint = FlopramPalette.textSecondary, modifier = Modifier.size(42.dp))
                         Spacer(Modifier.height(12.dp))
