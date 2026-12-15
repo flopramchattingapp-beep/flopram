@@ -1592,6 +1592,21 @@ private fun ConversationScreen(
                                             .clip(RoundedCornerShape(12.dp))
                                             .clickable { viewerUrl = absoluteMediaUrl(mediaUrl) }
                                     )
+                                    TextButton(onClick = {
+                                        val downloadUrl = absoluteMediaUrl(mediaUrl)
+                                        val fileName = message.fileName ?: "flopram-image.jpg"
+                                        if (Build.VERSION.SDK_INT <= 28 &&
+                                            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                                        ) {
+                                            pendingDownload = downloadUrl to fileName
+                                            storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                        } else {
+                                            startNativeAttachmentDownload(context, downloadUrl, fileName)
+                                            actionStatus = "Image saving to Downloads."
+                                        }
+                                    }) {
+                                        Text("Save image", color = FlopramPalette.accent, fontSize = 11.sp)
+                                    }
                                     if (message.text.isNotBlank() && message.text != "[Attachment]") {
                                         Text(message.text, color = Color.White, fontSize = 14.sp)
                                     }
@@ -2460,6 +2475,9 @@ private fun createNativeMediaRecorder(context: Context): MediaRecorder =
 @Composable
 private fun InlineMessageVideo(url: String) {
     val context = LocalContext.current
+    val rates = listOf(1f, 1.25f, 1.5f, 2f, 0.5f)
+    var rateIndex by remember(url) { mutableIntStateOf(0) }
+    var fullscreen by remember(url) { mutableStateOf(false) }
     val player = remember(url) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(url))
@@ -2467,11 +2485,61 @@ private fun InlineMessageVideo(url: String) {
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }
-    AndroidView(
-        modifier = Modifier.widthIn(max = 280.dp).height(210.dp).clip(RoundedCornerShape(12.dp)),
-        factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
-        update = { view -> if (view.player !== player) view.player = player }
-    )
+    val controls: @Composable (Boolean) -> Unit = { expanded ->
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L)) }) {
+                Text("−10s", color = FlopramPalette.textPrimary, fontSize = 11.sp)
+            }
+            TextButton(onClick = {
+                rateIndex = (rateIndex + 1) % rates.size
+                player.setPlaybackSpeed(rates[rateIndex])
+            }) {
+                Text("${rates[rateIndex]}×", color = FlopramPalette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+            TextButton(onClick = {
+                val duration = player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+                player.seekTo((player.currentPosition + 10_000L).coerceAtMost(duration))
+            }) {
+                Text("+10s", color = FlopramPalette.textPrimary, fontSize = 11.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { fullscreen = !fullscreen }) {
+                Text(if (expanded) "Close full screen" else "Full screen", color = FlopramPalette.textPrimary, fontSize = 11.sp)
+            }
+            TextButton(onClick = {
+                startNativeAttachmentDownload(context, url, "flopram-video-${System.currentTimeMillis()}.mp4")
+                Toast.makeText(context, "Video saved to Downloads.", Toast.LENGTH_SHORT).show()
+            }) {
+                Text("Save", color = FlopramPalette.accent, fontSize = 11.sp)
+            }
+        }
+    }
+    Column(Modifier.widthIn(max = 300.dp)) {
+        AndroidView(
+            modifier = Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(12.dp)),
+            factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
+            update = { view -> if (view.player !== player) view.player = player }
+        )
+        controls(false)
+    }
+    if (fullscreen) {
+        Dialog(onDismissRequest = { fullscreen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize(), color = Color.Black) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
+                        update = { view -> if (view.player !== player) view.player = player }
+                    )
+                    controls(true)
+                }
+            }
+        }
+    }
 }
 
 @Composable
