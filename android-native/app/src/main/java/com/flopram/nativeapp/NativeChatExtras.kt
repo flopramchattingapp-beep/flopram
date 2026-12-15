@@ -473,6 +473,7 @@ internal fun ChatWallpaperSheet(
             when {
                 current.isNullOrBlank() || current == "none" -> "none"
                 current.startsWith("flopram:") -> current
+                current.startsWith("data:image/") -> "device"
                 else -> "custom"
             }
         )
@@ -484,6 +485,7 @@ internal fun ChatWallpaperSheet(
     var deviceImageName by remember { mutableStateOf("") }
     var imageProcessing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     val deviceImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             imageProcessing = true
@@ -524,7 +526,6 @@ internal fun ChatWallpaperSheet(
             }
         }
     }
-    var error by remember { mutableStateOf<String?>(null) }
 
     FlopramSheet(
         title = "Chat wallpaper",
