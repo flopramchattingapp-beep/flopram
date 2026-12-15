@@ -93,7 +93,16 @@ private fun String.isTechnicalConnectivityError(): Boolean =
         contains("No address associated with hostname", ignoreCase = true) ||
         contains("UnknownHostException", ignoreCase = true) ||
         contains("Failed to connect to", ignoreCase = true) ||
-        contains("Unable to connect to", ignoreCase = true)
+        contains("Unable to connect to", ignoreCase = true) ||
+        contains("Offline mode", ignoreCase = true) ||
+        contains("Showing saved conversations", ignoreCase = true) ||
+        contains("Connect to the internet", ignoreCase = true) ||
+        contains("Saved on this device", ignoreCase = true) ||
+        contains("Waiting for a connection", ignoreCase = true) ||
+        contains("Waiting for conversation sync", ignoreCase = true) ||
+        contains("Could not reach Flopram", ignoreCase = true) ||
+        contains("Check your connection", ignoreCase = true) ||
+        contains("Saved chats remain available", ignoreCase = true)
 
 private enum class MainTab(val title: String) {
     HOME("Home"),
