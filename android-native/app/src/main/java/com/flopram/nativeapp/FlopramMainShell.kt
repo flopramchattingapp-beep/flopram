@@ -6041,7 +6041,7 @@ private fun GhostModeScreen(
                 item {
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF111827)).padding(16.dp),
+                            .background(FlopramPalette.surface).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text("Create a Ghost room", color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -6087,7 +6087,7 @@ private fun GhostModeScreen(
                 item {
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF111827)).padding(16.dp),
+                            .background(FlopramPalette.surface).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text("Join a Ghost room", color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -6124,7 +6124,7 @@ private fun GhostModeScreen(
             ) {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFF111827)).padding(14.dp),
+                        .background(FlopramPalette.surface).padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -6143,7 +6143,7 @@ private fun GhostModeScreen(
                     if (identities.isNotEmpty()) {
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFF111827)).padding(12.dp),
+                                .background(FlopramPalette.surface).padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             identities.forEach { Text(it, color = FlopramPalette.textPrimary, fontSize = 12.sp) }
@@ -6350,7 +6350,7 @@ private fun AiToolsScreen(
         item {
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFF111827)).padding(16.dp),
+                    .background(FlopramPalette.surface).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
@@ -6427,7 +6427,7 @@ private fun AiToolsScreen(
             items(suggestions) { suggestion ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF111827)).padding(14.dp),
+                        .background(FlopramPalette.surface).padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(suggestion, color = FlopramPalette.textPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
@@ -6444,7 +6444,7 @@ private fun AiToolsScreen(
             item {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFF111827)).padding(16.dp),
+                        .background(FlopramPalette.surface).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Text("MESSAGE INSIGHTS", color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
@@ -6466,7 +6466,7 @@ private fun AiToolsScreen(
             item {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFF111827)).padding(16.dp),
+                        .background(FlopramPalette.surface).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text("TRANSLATION · " + language.uppercase(), color = FlopramPalette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
@@ -6934,7 +6934,7 @@ private fun CommunitiesScreen(
                             val nativeChat = chats.firstOrNull { it.id == chatId }
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
-                                    .background(Color(0xFF111827))
+                                    .background(FlopramPalette.surface)
                                     .then(if (nativeChat != null) Modifier.clickable { onOpenChat(nativeChat) } else Modifier)
                                     .padding(13.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -7001,7 +7001,7 @@ private fun CommunitiesScreen(
                             val canModerateThis = isAdmin && memberUserId.isNotBlank() && memberUserId != data.optString("creatorId") && memberUserId != accountId
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0xFF111827))
+                                    .background(FlopramPalette.surface)
                                     .then(if (canModerateThis) Modifier.clickable { moderatedMember = member } else Modifier)
                                     .padding(horizontal = 13.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -7737,7 +7737,7 @@ private fun AdvancedDiagnosticsScreen(
             item {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFF111827))
+                        .background(FlopramPalette.surface)
                         .clickable(onClick = onOpenGhostMode)
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -7780,7 +7780,7 @@ private fun AdvancedDiagnosticsScreen(
             item {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFF111827)).padding(16.dp),
+                        .background(FlopramPalette.surface).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     DiagnosticRow("App version", BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")")
@@ -7977,7 +7977,7 @@ private fun SettingsDetailScreen(
                     item {
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                                .background(Color(0xFF111827)).padding(20.dp),
+                                .background(FlopramPalette.surface).padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             StatusAvatar(account.avatar, account.username, viewed = true, size = 88)
@@ -8004,7 +8004,7 @@ private fun SettingsDetailScreen(
                             listOf("Posts" to profilePosts, "Followers" to profileFollowers, "Following" to profileFollowing).forEach { (label, count) ->
                                 Column(
                                     Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                                        .background(Color(0xFF111827)).padding(vertical = 10.dp),
+                                        .background(FlopramPalette.surface).padding(vertical = 10.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Text(count.toString(), color = FlopramPalette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -8016,7 +8016,7 @@ private fun SettingsDetailScreen(
                     item {
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                .background(Color(0xFF111827)).padding(16.dp),
+                                .background(FlopramPalette.surface).padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text("Custom status", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -8070,7 +8070,7 @@ private fun SettingsDetailScreen(
                     item {
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                .background(Color(0xFF111827)).padding(16.dp),
+                                .background(FlopramPalette.surface).padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text("Two-step verification", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -8144,7 +8144,7 @@ private fun SettingsDetailScreen(
                     item {
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                .background(Color(0xFF111827)).padding(16.dp),
+                                .background(FlopramPalette.surface).padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text("Phone number", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -8179,7 +8179,7 @@ private fun SettingsDetailScreen(
                     item {
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                .background(Color(0xFF111827)).padding(16.dp),
+                                .background(FlopramPalette.surface).padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text("Request account information", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -8211,7 +8211,7 @@ private fun SettingsDetailScreen(
                     item {
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                .background(Color(0xFF111827)).padding(16.dp),
+                                .background(FlopramPalette.surface).padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text("Delete account", color = FlopramPalette.danger, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -8246,7 +8246,7 @@ private fun SettingsDetailScreen(
                     var launcherIconError by remember { mutableStateOf<String?>(null) }
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF111827)).padding(16.dp),
+                            .background(FlopramPalette.surface).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text("Chat theme colour", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -8357,7 +8357,7 @@ private fun SettingsDetailScreen(
                     item {
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                .background(Color(0xFF111827)).padding(16.dp),
+                                .background(FlopramPalette.surface).padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -8543,7 +8543,7 @@ private fun SettingsDetailScreen(
                             val itemCount = paymentsInfo!!.optJSONArray("items")?.length() ?: 0
                             Column(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                    .background(Color(0xFF111827)).padding(16.dp),
+                                    .background(FlopramPalette.surface).padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text("Balance", color = FlopramPalette.textSecondary, fontSize = 12.sp)
@@ -8586,7 +8586,7 @@ private fun SettingsDetailScreen(
                     item {
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                .background(Color(0xFF111827)).padding(16.dp),
+                                .background(FlopramPalette.surface).padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text("Report a problem", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -8668,7 +8668,7 @@ private fun SettingsDetailScreen(
                             listOf("business", "Business", "$14.99/mo", "All Premium features · Verified badge · Business profile · Analytics · API access · Custom branding")
                         )
                         Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF111827)).padding(16.dp),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(FlopramPalette.surface).padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text("Your Flopram plan", color = FlopramPalette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -8719,7 +8719,7 @@ private fun SettingsDetailScreen(
                     item {
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                .background(Color(0xFF111827)).padding(16.dp),
+                                .background(FlopramPalette.surface).padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text("Business profile", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -8785,7 +8785,7 @@ private fun SettingsDetailScreen(
                     item {
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                .background(Color(0xFF111827)).padding(16.dp),
+                                .background(FlopramPalette.surface).padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text("Invite a friend", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -8831,7 +8831,7 @@ private fun SettingsDetailScreen(
                             val counts = activityInfo!!.optJSONObject("counts") ?: JSONObject()
                             Column(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                    .background(Color(0xFF111827)).padding(16.dp),
+                                    .background(FlopramPalette.surface).padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text("Activity", color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -8863,7 +8863,7 @@ private fun SettingsDetailScreen(
                                 .ifBlank { entry.optString("createdAt") }
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                                    .background(Color(0xFF111827)).padding(14.dp),
+                                    .background(FlopramPalette.surface).padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
@@ -8996,7 +8996,7 @@ private fun PrivacySecuritySettingsContent(
         ).forEach { rule ->
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF111827)).padding(14.dp),
+                    .background(FlopramPalette.surface).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Text(rule.label, color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -9026,7 +9026,7 @@ private fun PrivacySecuritySettingsContent(
 
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF111827)).padding(14.dp),
+                .background(FlopramPalette.surface).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text("Who can add me to groups", color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -9046,7 +9046,7 @@ private fun PrivacySecuritySettingsContent(
 
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF111827)).padding(14.dp),
+                .background(FlopramPalette.surface).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text("Default disappearing messages", color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -9147,7 +9147,7 @@ private fun PrivacySecuritySettingsContent(
 
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF111827)).padding(14.dp),
+                .background(FlopramPalette.surface).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Text("App lock", color = FlopramPalette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -9364,7 +9364,7 @@ private fun PrivacySecuritySettingsContent(
 private fun SettingsValueRow(title: String, value: String) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF111827)).padding(16.dp),
+            .background(FlopramPalette.surface).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(title, color = FlopramPalette.textSecondary, fontSize = 12.sp)
@@ -9376,7 +9376,7 @@ private fun SettingsValueRow(title: String, value: String) {
 private fun SettingsInfoCard(title: String, body: String) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF111827)).padding(17.dp),
+            .background(FlopramPalette.surface).padding(17.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(title, color = FlopramPalette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -9393,7 +9393,7 @@ private fun SettingsSwitchRow(
 ) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF111827)).clickable { onCheckedChange(!checked) }
+            .background(FlopramPalette.surface).clickable { onCheckedChange(!checked) }
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
