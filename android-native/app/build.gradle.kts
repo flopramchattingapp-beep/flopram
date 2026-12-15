@@ -24,7 +24,7 @@ android {
         // region — MTN Rwanda reports list 216.198.79.131, the exact IP in
         // the login "Failed to connect" error, with TCP/443 timing out
         // before TLS. Uploads and the socket already used Render.
-        buildConfigField("String", "API_BASE_URL", "\"https://flopram.onrender.com/api/\"")
+        buildConfigField("String", "API_BASE_URL", "\"https://flopram.vercel.app/api/\"")
         // Multipart uploads above 4 MiB bypass Vercel's proxy body limit.
         buildConfigField("String", "UPLOAD_API_BASE_URL", "\"https://flopram.onrender.com/api/\"")
         // Socket.IO stays direct: the Vercel socket rewrite has a known 308 upgrade issue.
