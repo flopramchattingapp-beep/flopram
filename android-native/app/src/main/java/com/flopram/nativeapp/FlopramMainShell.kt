@@ -2049,7 +2049,14 @@ private fun ConversationScreen(
             )
         }
         viewerUrl?.let { url ->
-            FullScreenImageViewer(url = url, onDismiss = { viewerUrl = null })
+            FullScreenImageViewer(
+                url = url,
+                onDismiss = { viewerUrl = null },
+                onSave = { mediaUrl, fileName ->
+                    startNativeAttachmentDownload(context, mediaUrl, fileName)
+                    actionStatus = "Download started. Find the image in Downloads."
+                }
+            )
         }
         if (showScheduleSheet) {
             ScheduleMessageSheet(
