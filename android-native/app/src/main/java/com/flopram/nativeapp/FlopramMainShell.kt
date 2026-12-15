@@ -3,6 +3,11 @@
 package com.flopram.nativeapp
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,6 +16,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,9 +33,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -687,6 +697,7 @@ private fun ConversationScreen(
     var sendViewOnce by remember(chat.id) { mutableStateOf(false) }
     var viewOnceBusy by remember(chat.id) { mutableStateOf(false) }
     var isRecording by remember { mutableStateOf(false) }
+    var recordingAmplitude by remember { mutableFloatStateOf(0f) }
     var pendingDownload by remember { mutableStateOf<Pair<String, String>?>(null) }
     var recordStartedAt by remember { mutableLongStateOf(0L) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
@@ -809,7 +820,8 @@ private fun ConversationScreen(
     LaunchedEffect(isRecording, recordStartedAt) {
         while (isRecording) {
             recordingElapsedSeconds = ((System.currentTimeMillis() - recordStartedAt) / 1000L).toInt()
-            delay(500)
+            recordingAmplitude = (runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0) / 32767f).coerceIn(0.04f, 1f)
+            delay(90)
         }
     }
 
@@ -1082,7 +1094,11 @@ private fun ConversationScreen(
         WallpaperBackdrop(wallpaper, isLight = NativeThemePreferences.isLightMode(context))
         Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)
+                .clip(RoundedCornerShape(30.dp))
+                .background(FlopramPalette.elevatedSurface)
+                .border(1.dp, FlopramPalette.divider, RoundedCornerShape(30.dp))
+                .padding(horizontal = 6.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
@@ -1901,14 +1917,19 @@ private fun ConversationScreen(
                 minLines = 1,
                 maxLines = 4,
                 placeholder = { Text("Message", color = FlopramPalette.textSecondary) },
-                shape = FlopramFieldShape,
+                shape = RoundedCornerShape(20.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                    focusedBorderColor = FlopramPalette.primary, unfocusedBorderColor = FlopramPalette.divider
+                    focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent
                 )
             )
             Spacer(Modifier.width(8.dp))
             if (isRecording) {
+                VoiceRecordingWaveform(
+                    amplitude = recordingAmplitude,
+                    modifier = Modifier.weight(1f).height(34.dp)
+                )
                 Text(
                     "%d:%02d".format(recordingElapsedSeconds / 60, recordingElapsedSeconds % 60),
                     color = FlopramPalette.textSecondary,
@@ -1920,15 +1941,38 @@ private fun ConversationScreen(
                 }
                 FlopramRoundButton(icon = Icons.Filled.Stop, contentDescription = "Stop and send voice note", onClick = { finishVoiceRecording() }, enabled = !busy, containerColor = FlopramPalette.danger)
             } else if (draft.isBlank()) {
-                FlopramRoundButton(
-                    icon = Icons.Filled.Mic,
-                    contentDescription = "Record voice note",
-                    onClick = {
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording()
-                        else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                    },
-                    enabled = !busy
-                )
+                Box(
+                    Modifier.size(48.dp)
+                        .clip(CircleShape)
+                        .background(FlopramPalette.primary)
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val longPress = awaitLongPressOrCancellation(down.id)
+                                if (longPress != null) {
+                                    if (!busy && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                        beginVoiceRecording()
+                                    } else if (!busy) {
+                                        microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                    waitForUpOrCancellation()
+                                    if (isRecording) finishVoiceRecording()
+                                } else {
+                                    if (busy) return@awaitEachGesture
+                                    if (isRecording) {
+                                        finishVoiceRecording()
+                                    } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                        beginVoiceRecording()
+                                    } else {
+                                        microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Mic, contentDescription = "Hold to record and release to send; tap to start, tap again to send", tint = Color.White)
+                }
             } else {
                 FlopramRoundButton(
                     icon = Icons.Filled.Send,
@@ -3295,6 +3339,27 @@ private fun BusinessDiscoveryScreen(
     }
 }
 @Composable
+private fun VoiceRecordingWaveform(amplitude: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val bars = 24
+        val gap = 2.dp.toPx()
+        val barWidth = ((size.width - gap * (bars - 1)) / bars).coerceAtLeast(1f)
+        repeat(bars) { index ->
+            val rhythm = 0.22f + ((index * 7) % 13) / 16f
+            val level = (0.12f + amplitude * rhythm).coerceIn(0.08f, 0.95f)
+            val barHeight = (size.height * level).coerceAtLeast(3.dp.toPx())
+            val x = index * (barWidth + gap)
+            drawRoundRect(
+                color = FlopramPalette.accent.copy(alpha = 0.72f + (index % 3) * 0.09f),
+                topLeft = Offset(x, (size.height - barHeight) / 2f),
+                size = Size(barWidth, barHeight),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+            )
+        }
+    }
+}
+
+@Composable
 private fun ChatsScreen(
     chats: List<NativeChat>,
     query: String,
@@ -3396,10 +3461,13 @@ private fun ChatsScreen(
         }
     }
     val filters = listOf("All", "Unread", "Groups", "Archived", "Contacts")
+    val chatListState = rememberLazyListState()
+    val collapseSearchHeader by remember { derivedStateOf { chatListState.firstVisibleItemIndex > 0 || chatListState.firstVisibleItemScrollOffset > 96 } }
     LaunchedEffect(newChatRequest) {
         if (newChatRequest > 0) openNewChat()
     }
     Column(Modifier.fillMaxSize()) {
+        if (!collapseSearchHeader) {
         Row(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = query, onValueChange = onQuery, modifier = Modifier.weight(1f),
@@ -3420,6 +3488,7 @@ private fun ChatsScreen(
                 onClick = { openNewChat() },
                 size = 42.dp
             )
+        }
         }
         val filterScroll = rememberScrollState()
         Box(Modifier.fillMaxWidth()) {
@@ -3449,7 +3518,12 @@ private fun ChatsScreen(
                 )
             }
         }
-        chatError?.let {
+        chatError?.takeUnless { message ->
+            message.contains("Unable to resolve host", ignoreCase = true) ||
+                message.contains("No address associated with hostname", ignoreCase = true) ||
+                message.contains("UnknownHostException", ignoreCase = true) ||
+                message.contains("Failed to connect to", ignoreCase = true)
+        }?.let {
             Text(it, color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
         }
         val activeChats = chats.filter { it.unreadCount > 0 && !it.isMuted }
@@ -3480,7 +3554,7 @@ private fun ChatsScreen(
                 }
             }
         } else {
-            LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(state = chatListState, contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (activeChats.isNotEmpty()) {
                     item { FlopramSectionLabel("Active now", Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) }
                     items(activeChats, key = { it.id }) { chat ->
