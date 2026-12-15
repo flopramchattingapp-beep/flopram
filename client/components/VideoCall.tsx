@@ -235,6 +235,19 @@ export default function VideoCall({
         }
       };
 
+      // Do not report a call as connected until the remote microphone is
+      // actually delivering media; signalling and ICE alone are insufficient.
+      const syncMediaConnectionState = () => {
+        const remoteAudioReady = !!remoteStreamRef.current?.getAudioTracks().some(
+          (track) => track.readyState === "live" && !track.muted
+        );
+        if (pc.connectionState === "connected" && remoteAudioReady) {
+          setCallStatus("connected");
+        } else if (pc.connectionState !== "closed" && pc.connectionState !== "failed") {
+          setCallStatus("connecting");
+        }
+      };
+
       pc.ontrack = (event) => {
         const s = event.streams[0] || remoteStreamRef.current || new MediaStream();
         if (!event.streams[0] && !s.getTracks().includes(event.track)) s.addTrack(event.track);
@@ -247,7 +260,11 @@ export default function VideoCall({
         setRemoteAudioBoosted(loud);
         event.track.addEventListener("unmute", () => {
           if (event.track.kind === "video") setHasRemoteVideo(true);
-        }, { once: true });
+          syncMediaConnectionState();
+        });
+        event.track.addEventListener("mute", syncMediaConnectionState);
+        event.track.addEventListener("ended", syncMediaConnectionState);
+        syncMediaConnectionState();
       };
 
       pc.onconnectionstatechange = () => {
@@ -260,7 +277,7 @@ export default function VideoCall({
             cleanup();
           }
         }
-        if (pc.connectionState === "connected") setCallStatus("connected");
+        syncMediaConnectionState();
       };
 
       // Handle network changes for ICE restart
@@ -320,7 +337,7 @@ export default function VideoCall({
   const handleRemoteAnswer = useCallback(async (answer: RTCSessionDescriptionInit) => {
     if (peerConnection.current) {
       await peerConnection.current.setRemoteDescription(new RTCSessionDescription(answer));
-      setCallStatus("connected");
+      // Wait for live remote audio media before marking the call connected.
     }
   }, []);
 
@@ -347,7 +364,7 @@ export default function VideoCall({
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       if (callerId) acceptCall({ chatId, callerId, signalData: answer });
-      setCallStatus("connected");
+      // Signalling accepted the answer; remote media readiness is confirmed separately.
       // Tell the parent so the incoming ringtone stops now.
       onAnswered?.();
     } catch (err: any) {

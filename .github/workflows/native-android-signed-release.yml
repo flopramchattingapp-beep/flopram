@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - release/4.4.7
+      - release/4.4.9
       - codex/flopram-native-media-delivery
     paths:
       - "android-native/**"
@@ -18,7 +19,7 @@ on:
       versionName:
         description: "Public version name, for example 4.4.7"
         required: true
-        default: "4.4.8"
+        default: "4.4.9"
       versionCode:
         description: "Monotonic version code greater than the published build"
         required: false
@@ -157,7 +158,7 @@ jobs:
         run: |
           set -euo pipefail
           NATIVE_CODE="$NATIVE_VERSION_CODE"
-          NATIVE_VERSION="${{ inputs.versionName || '4.4.8' }}"
+          NATIVE_VERSION="${{ inputs.versionName || '4.4.9' }}"
           test -n "$NATIVE_CODE"
           test -n "$NATIVE_VERSION"
           gradle :app:assembleRelease --no-daemon -PnativeVersionCode="$NATIVE_CODE" -PnativeVersionName="$NATIVE_VERSION"
@@ -243,7 +244,7 @@ jobs:
       # Development branches produce validation results and artifacts only.
       # Publication is restricted to the designated release branch after review.
       - name: Checkout website master for the private testing page
-        if: ${{ github.ref_name == 'release/4.4.7' }}
+        if: ${{ github.ref_name == 'release/4.4.9' }}
         uses: actions/checkout@v4
         with:
           ref: master
@@ -251,7 +252,7 @@ jobs:
           persist-credentials: true
 
       - name: Publish only the verified signed native APK
-        if: ${{ github.ref_name == 'release/4.4.7' }}
+        if: ${{ github.ref_name == 'release/4.4.9' }}
         working-directory: website
         shell: bash
         run: |
