@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GifBox
 import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Link
@@ -724,6 +725,7 @@ internal fun ChatMediaSheet(
     var loading by remember(chatId) { mutableStateOf(true) }
     var error by remember(chatId) { mutableStateOf<String?>(null) }
     var reload by remember(chatId) { mutableIntStateOf(0) }
+    var selectedVideo by remember(chatId) { mutableStateOf<NativeMessage?>(null) }
 
     LaunchedEffect(chatId, reload) {
         loading = true
@@ -747,6 +749,15 @@ internal fun ChatMediaSheet(
             Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            selectedVideo?.let { selected ->
+                selected.fileUrl?.let { videoUrl ->
+                    NativeMediaVideoPlayer(
+                        url = absoluteMediaUrl(videoUrl),
+                        fileName = selected.fileName ?: "Flopram-video",
+                        onSave = onDownload
+                    )
+                }
+            }
             when {
                 loading -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -768,8 +779,11 @@ internal fun ChatMediaSheet(
                             .background(FlopramPalette.surface)
                             .clickable(enabled = url != null) {
                                 if (url == null) return@clickable
-                                if (message.type.equals("image", true)) onViewImage(url)
-                                else onDownload(url, message.fileName ?: "flopram-file")
+                                when {
+                                    message.type.equals("image", true) -> onViewImage(url)
+                                    message.type.equals("video", true) -> selectedVideo = message
+                                    else -> onDownload(url, message.fileName ?: "flopram-file")
+                                }
                             }
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -815,6 +829,11 @@ internal fun ChatMediaSheet(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+                        if (url != null) {
+                            IconButton(onClick = { onDownload(url, message.fileName ?: "flopram-media") }) {
+                                Icon(Icons.Filled.Download, contentDescription = "Save media to device", tint = FlopramPalette.accent)
+                            }
                         }
                     }
                 }

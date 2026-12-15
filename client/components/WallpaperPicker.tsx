@@ -175,7 +175,7 @@ export default function WallpaperPicker({ value, onSelect, onClose, saving = fal
                 aria-pressed={selected}
               >
                 {w.id === "none" ? (
-                  <span className="absolute inset-0 bg-[#04060d] flex items-center justify-center">
+                  <span data-preserve-wallpaper-preview className="absolute inset-0 bg-[#04060d] flex items-center justify-center">
                     <span className="w-8 h-8 rounded-full border-2 border-dashed border-white/25" />
                   </span>
                 ) : (

@@ -82,6 +82,8 @@ export default function VideoCall({
   const [moreOpen, setMoreOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [localStreamReady, setLocalStreamReady] = useState<MediaStream | null>(null);
+  const remoteAudioReadyRef = useRef(false);
+  const recoveryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { callUser, acceptCall, sendIceCandidate, endCall } = useSocket({
     onCallAccepted: (data) => {
@@ -143,6 +145,9 @@ export default function VideoCall({
   );
 
   const cleanup = useCallback(() => {
+    if (recoveryTimerRef.current) clearTimeout(recoveryTimerRef.current);
+    recoveryTimerRef.current = null;
+    remoteAudioReadyRef.current = false;
     stopRemoteLoud();
     localStream.current?.getTracks().forEach((t) => t.stop());
     screenStream.current?.getTracks().forEach((t) => t.stop());
@@ -209,6 +214,9 @@ export default function VideoCall({
 
   const createPeerConnection = useCallback(
     async (stream: MediaStream) => {
+      if (recoveryTimerRef.current) clearTimeout(recoveryTimerRef.current);
+      recoveryTimerRef.current = null;
+      remoteAudioReadyRef.current = false;
       const pc = new RTCPeerConnection(servers);
       peerConnection.current = pc;
 
@@ -243,24 +251,55 @@ export default function VideoCall({
         setRemoteMediaRevision((revision) => revision + 1);
         const hasVideo = s.getVideoTracks().some((track) => track.readyState === "live" && track.enabled && !track.muted);
         setHasRemoteVideo(hasVideo);
+        const markRemoteAudioReady = () => {
+          remoteAudioReadyRef.current = true;
+          if (peerConnection.current === pc && pc.connectionState === "connected") {
+            setCallStatus("connected");
+          }
+        };
+        // A remote audio receiver can exist before packets arrive. Wait for
+        // the browser's unmute signal instead of treating track creation as
+        // proof that the caller can actually hear the other side.
+        if (event.track.kind === "audio" && !event.track.muted) markRemoteAudioReady();
         const loud = playRemoteLoud(s, s.id);
         setRemoteAudioBoosted(loud);
         event.track.addEventListener("unmute", () => {
           if (event.track.kind === "video") setHasRemoteVideo(true);
+          if (event.track.kind === "audio") markRemoteAudioReady();
         }, { once: true });
       };
 
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
-          // Attempt ICE restart on failure
-          if (pc.connectionState === "failed") {
-            try { pc.restartIce(); } catch {}
-          } else {
-            setCallStatus("ended");
-            cleanup();
-          }
+        if (pc.connectionState === "connected") {
+          if (recoveryTimerRef.current) clearTimeout(recoveryTimerRef.current);
+          recoveryTimerRef.current = null;
+          // ICE/DTLS may connect before the remote audio receiver exists.
+          // Keep the call in Connecting until an audio track is actually
+          // delivered, otherwise the UI reports a silent call as connected.
+          if (remoteAudioReadyRef.current) setCallStatus("connected");
+          return;
         }
-        if (pc.connectionState === "connected") setCallStatus("connected");
+
+        if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
+          setCallStatus("connecting");
+          if (recoveryTimerRef.current) clearTimeout(recoveryTimerRef.current);
+          recoveryTimerRef.current = setTimeout(() => {
+            recoveryTimerRef.current = null;
+            if (peerConnection.current !== pc || pc.connectionState === "connected") return;
+            if (pc.connectionState === "failed") {
+              try { pc.restartIce(); } catch {}
+            }
+            // Do not tear down the media immediately on a transient radio
+            // handoff. Give the browser a bounded recovery window first.
+            recoveryTimerRef.current = setTimeout(() => {
+              recoveryTimerRef.current = null;
+              if (peerConnection.current === pc && pc.connectionState !== "connected") {
+                setCallStatus("ended");
+                cleanup();
+              }
+            }, 10_000);
+          }, 8_000);
+        }
       };
 
       // Handle network changes for ICE restart
@@ -320,7 +359,8 @@ export default function VideoCall({
   const handleRemoteAnswer = useCallback(async (answer: RTCSessionDescriptionInit) => {
     if (peerConnection.current) {
       await peerConnection.current.setRemoteDescription(new RTCSessionDescription(answer));
-      setCallStatus("connected");
+      // Connection status is promoted by the peer/audio-track callbacks,
+      // not merely by receiving an SDP answer.
     }
   }, []);
 
@@ -347,7 +387,7 @@ export default function VideoCall({
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       if (callerId) acceptCall({ chatId, callerId, signalData: answer });
-      setCallStatus("connected");
+      // Keep showing Connecting until ICE and the remote audio track arrive.
       // Tell the parent so the incoming ringtone stops now.
       onAnswered?.();
     } catch (err: any) {

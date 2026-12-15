@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import VoiceMessageBubble from "./VoiceMessageBubble";
 import SafeImage from "./ui/SafeImage";
+import EnhancedVideoPlayer from "./EnhancedVideoPlayer";
 
 interface MediaMessageProps {
   message: Message;
@@ -121,9 +122,12 @@ export default function MediaMessage({ message, onImageClick, onVideoClick }: Me
           {/* preload="auto": Android WebView does not paint a first frame for
               preload="metadata", so video bubbles looked like black boxes
               until the user pressed play. */}
-          <video controls playsInline preload="auto" className="w-full max-w-full max-h-64 object-contain">
-            <source src={resolveMediaUrl(message.fileUrl)} />
-          </video>
+          <EnhancedVideoPlayer
+            src={resolveMediaUrl(message.fileUrl)}
+            alt={message.fileName || "Shared video"}
+            compact
+            downloadName={message.fileName || "Flopram-video"}
+          />
           {onVideoClick && (
             <button
               type="button"

@@ -5,12 +5,14 @@ package com.flopram.nativeapp
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +33,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -441,7 +444,7 @@ internal fun FlopramMainShell(
             BottomNavigationBar(
                 tab = tab,
                 unreadMessages = chats.sumOf { it.unreadCount },
-                hasUnviewedStatus = statusGroups.any { !it.isMine && !it.allViewed && !it.muted },
+                unviewedStatusCount = statusGroups.count { !it.isMine && !it.allViewed && !it.muted },
                 missedCalls = callHistory.count { !it.outgoing && it.status.equals("missed", true) },
                 exploreActive = showExplore,
                 onExplore = {
@@ -618,6 +621,7 @@ private fun ConversationScreen(
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordFile by remember { mutableStateOf<java.io.File?>(null) }
     var recordError by remember { mutableStateOf<String?>(null) }
+    var recordingWaveform by remember { mutableStateOf(List(28) { 4 }) }
     var editorUri by remember(chat.id) { mutableStateOf<Uri?>(null) }
     var videoEditorUri by remember(chat.id) { mutableStateOf<Uri?>(null) }
     fun beginVoiceRecording() {
@@ -634,6 +638,7 @@ private fun ConversationScreen(
             recordFile = file
             recordStartedAt = System.currentTimeMillis()
             recordError = null
+            recordingWaveform = List(28) { 4 }
             isRecording = true
             onRecordingState(true)
         } catch (e: Exception) { runCatching { activeRecorder.release() }; file.delete(); recordError = e.message ?: "Voice recording could not start." }
@@ -710,6 +715,7 @@ private fun ConversationScreen(
         val stopped = runCatching { recorder?.stop() }.isSuccess
         runCatching { recorder?.release() }
         recorder = null; recordFile = null; isRecording = false
+        recordingWaveform = List(28) { 4 }
         onRecordingState(false)
         if (stopped && file != null && file.exists() && file.length() > 0L) onSendVoiceNote(file, duration)
         else { file?.delete(); recordError = "The voice note was too short. Record it again." }
@@ -721,6 +727,7 @@ private fun ConversationScreen(
         recorder = null
         recordFile = null
         isRecording = false
+        recordingWaveform = List(28) { 4 }
         onRecordingState(false)
         file?.delete()
         recordError = null
@@ -729,7 +736,10 @@ private fun ConversationScreen(
     LaunchedEffect(isRecording, recordStartedAt) {
         while (isRecording) {
             recordingElapsedSeconds = ((System.currentTimeMillis() - recordStartedAt) / 1000L).toInt()
-            delay(500)
+            val amplitude = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
+            val level = (4 + (amplitude / 32767f * 24f).toInt()).coerceIn(4, 28)
+            recordingWaveform = (recordingWaveform.drop(1) + level).takeLast(28)
+            delay(100)
         }
     }
 
@@ -1666,109 +1676,145 @@ private fun ConversationScreen(
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            listOf("😀", "😂", "🥰", "😍", "😊", "😭", "👍", "❤️", "🔥", "🎉", "🙏", "👏").forEach { emoji ->
-                Text(emoji, fontSize = 23.sp, modifier = Modifier.clickable { onDraft(draft + emoji) })
-            }
-            Text(
-                "More",
-                color = FlopramPalette.accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { showEmojiPicker = true }.padding(horizontal = 6.dp, vertical = 6.dp)
-            )
-            // 4.4.6 Phase 3 — GIF and sticker pickers, next to the emoji picker.
-            Text(
-                "GIF",
-                color = FlopramPalette.accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { showGifPicker = true }.padding(horizontal = 6.dp, vertical = 6.dp)
-            )
-            Text(
-                "Stickers",
-                color = FlopramPalette.accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { showStickerPicker = true }.padding(horizontal = 6.dp, vertical = 6.dp)
-            )
+        val currentIsRecording by rememberUpdatedState(isRecording)
+        val currentStartRecording by rememberUpdatedState {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording()
+            else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
         }
+        val currentFinishRecording by rememberUpdatedState { finishVoiceRecording() }
+
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(FlopramPalette.surface)
+                .border(1.dp, FlopramPalette.divider, RoundedCornerShape(28.dp))
+                .padding(horizontal = 4.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { showAttachmentOptions = true }, enabled = !busy && !isRecording) { Icon(Icons.Filled.AttachFile, contentDescription = "Share media", tint = FlopramPalette.textSecondary) }
-            // 4.4.6 Phase 3 — camera button (was missing entirely).
-            IconButton(onClick = { requestCamera() }, enabled = !busy && !isRecording) { Icon(Icons.Filled.PhotoCamera, contentDescription = "Take a photo", tint = FlopramPalette.textSecondary) }
-            OutlinedTextField(
-                value = draft,
-                onValueChange = onDraft,
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Message", color = FlopramPalette.textSecondary) },
-                shape = FlopramFieldShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                    focusedBorderColor = FlopramPalette.primary, unfocusedBorderColor = FlopramPalette.divider
-                )
-            )
-            Spacer(Modifier.width(8.dp))
             if (isRecording) {
+                Row(
+                    modifier = Modifier.weight(1f).padding(start = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    recordingWaveform.forEachIndexed { index, height ->
+                        Box(
+                            Modifier.width(3.dp).height(height.dp)
+                                .clip(CircleShape)
+                                .background(if (index > 23) FlopramPalette.accent else FlopramPalette.primary)
+                        )
+                    }
+                }
                 Text(
                     "%d:%02d".format(recordingElapsedSeconds / 60, recordingElapsedSeconds % 60),
                     color = FlopramPalette.textSecondary,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     modifier = Modifier.padding(horizontal = 5.dp)
                 )
                 TextButton(onClick = { cancelVoiceRecording() }, enabled = !busy) {
-                    Text("Cancel", color = FlopramPalette.danger, fontSize = 12.sp)
+                    Text("Cancel", color = FlopramPalette.danger, fontSize = 11.sp)
                 }
-                FlopramRoundButton(icon = Icons.Filled.Stop, contentDescription = "Stop and send voice note", onClick = { finishVoiceRecording() }, enabled = !busy, containerColor = FlopramPalette.danger)
-            } else if (draft.isBlank()) {
                 FlopramRoundButton(
-                    icon = Icons.Filled.Mic,
-                    contentDescription = "Record voice note",
-                    onClick = {
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginVoiceRecording()
-                        else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                    },
-                    enabled = !busy
+                    icon = Icons.Filled.Stop,
+                    contentDescription = "Stop and send voice note",
+                    onClick = { finishVoiceRecording() },
+                    enabled = !busy,
+                    containerColor = FlopramPalette.danger,
+                    size = 44.dp
                 )
             } else {
-                FlopramRoundButton(
-                    icon = Icons.Filled.Send,
-                    contentDescription = "Send message",
-                    onClick = {
-                        if (sendViewOnce) {
-                            val text = draft.trim()
-                            if (text.isBlank() || viewOnceBusy) return@FlopramRoundButton
-                            val replyId = replyTo?.id
-                            actionScope.launch {
-                                viewOnceBusy = true
-                                try {
-                                    RichMessagesApi.sendText(context, chat.id, text, replyId, viewOnce = true)
-                                    onDraft("")
-                                    replyTo = null
-                                    sendViewOnce = false
-                                    actionStatus = null
-                                    onReloadMessages()
-                                } catch (e: Exception) {
-                                    actionStatus = e.message ?: "The view-once message could not be sent."
-                                } finally {
-                                    viewOnceBusy = false
-                                }
-                            }
-                        } else {
-                            onSend(replyTo?.id)
-                            replyTo = null
-                        }
-                    },
-                    enabled = draft.isNotBlank() && !busy && !viewOnceBusy,
-                    loading = busy || viewOnceBusy
+                IconButton(
+                    onClick = { showAttachmentOptions = true },
+                    enabled = !busy,
+                    modifier = Modifier.size(34.dp)
+                ) { Icon(Icons.Filled.AttachFile, contentDescription = "Attach media", tint = FlopramPalette.textSecondary, modifier = Modifier.size(19.dp)) }
+                IconButton(
+                    onClick = { showEmojiPicker = true },
+                    enabled = !busy,
+                    modifier = Modifier.size(32.dp)
+                ) { Text("☺", color = FlopramPalette.textSecondary, fontSize = 20.sp) }
+                IconButton(
+                    onClick = { showGifPicker = true },
+                    enabled = !busy,
+                    modifier = Modifier.size(30.dp)
+                ) { Text("GIF", color = FlopramPalette.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+                IconButton(
+                    onClick = { showStickerPicker = true },
+                    enabled = !busy,
+                    modifier = Modifier.size(32.dp)
+                ) { Icon(Icons.Filled.StickyNote2, contentDescription = "Stickers", tint = FlopramPalette.textSecondary, modifier = Modifier.size(18.dp)) }
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = onDraft,
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp, max = 104.dp),
+                    placeholder = { Text("Message", color = FlopramPalette.textSecondary, fontSize = 13.sp) },
+                    shape = RoundedCornerShape(22.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        cursorColor = FlopramPalette.accent
+                    )
                 )
+                if (draft.isBlank()) {
+                    Box(
+                        Modifier.size(44.dp)
+                            .clip(CircleShape)
+                            .background(FlopramPalette.primary)
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onPress = { _ ->
+                                        val pressedAt = System.currentTimeMillis()
+                                        currentStartRecording()
+                                        val released = tryAwaitRelease()
+                                        if (released && System.currentTimeMillis() - pressedAt >= 350L && currentIsRecording) {
+                                            currentFinishRecording()
+                                        }
+                                    }
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.Mic, contentDescription = "Hold to record; tap again to send", tint = Color.White, modifier = Modifier.size(23.dp))
+                    }
+                } else {
+                    FlopramRoundButton(
+                        icon = Icons.Filled.Send,
+                        contentDescription = "Send message",
+                        onClick = {
+                            if (sendViewOnce) {
+                                val text = draft.trim()
+                                if (text.isBlank() || viewOnceBusy) return@FlopramRoundButton
+                                val replyId = replyTo?.id
+                                actionScope.launch {
+                                    viewOnceBusy = true
+                                    try {
+                                        RichMessagesApi.sendText(context, chat.id, text, replyId, viewOnce = true)
+                                        onDraft("")
+                                        replyTo = null
+                                        sendViewOnce = false
+                                        actionStatus = null
+                                        onReloadMessages()
+                                    } catch (e: Exception) {
+                                        actionStatus = e.message ?: "The view-once message could not be sent."
+                                    } finally {
+                                        viewOnceBusy = false
+                                    }
+                                }
+                            } else {
+                                onSend(replyTo?.id)
+                                replyTo = null
+                            }
+                        },
+                        enabled = draft.isNotBlank() && !busy && !viewOnceBusy,
+                        loading = busy || viewOnceBusy,
+                        size = 44.dp
+                    )
+                }
             }
         }
         if (showAttachmentOptions) {
@@ -3195,30 +3241,34 @@ private fun ChatsScreen(
         }
     }
     val filters = listOf("All", "Unread", "Groups", "Archived", "Contacts")
+    val chatListState = rememberLazyListState()
+    val showChatSearchHeader = (chatListState.firstVisibleItemIndex == 0 && chatListState.firstVisibleItemScrollOffset < 48) || query.isNotBlank()
     LaunchedEffect(newChatRequest) {
         if (newChatRequest > 0) openNewChat()
     }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = query, onValueChange = onQuery, modifier = Modifier.weight(1f),
-                // 4.4.6 — this field filters the chat list only. Global
-                // message search lives in the header (Search Anything).
-                placeholder = { Text("Search chats…", color = FlopramPalette.textSecondary) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) },
-                singleLine = true, shape = FlopramFieldShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                    focusedBorderColor = FlopramPalette.primary, unfocusedBorderColor = FlopramPalette.divider,
-                    cursorColor = FlopramPalette.accent
+        if (showChatSearchHeader) {
+            Row(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = query, onValueChange = onQuery, modifier = Modifier.weight(1f),
+                    // 4.4.6 — this field filters the chat list only. Global
+                    // message search lives in the header (Search Anything).
+                    placeholder = { Text("Search chats…", color = FlopramPalette.textSecondary) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) },
+                    singleLine = true, shape = FlopramFieldShape,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = FlopramPalette.primary, unfocusedBorderColor = FlopramPalette.divider,
+                        cursorColor = FlopramPalette.accent
+                    )
                 )
-            )
-            FlopramRoundButton(
-                icon = Icons.Filled.Edit,
-                contentDescription = "New chat",
-                onClick = { openNewChat() },
-                size = 42.dp
-            )
+                FlopramRoundButton(
+                    icon = Icons.Filled.Edit,
+                    contentDescription = "New chat",
+                    onClick = { openNewChat() },
+                    size = 42.dp
+                )
+            }
         }
         val filterScroll = rememberScrollState()
         Box(Modifier.fillMaxWidth()) {
@@ -3271,7 +3321,7 @@ private fun ChatsScreen(
                 }
             }
         } else {
-            LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(state = chatListState, contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (activeChats.isNotEmpty()) {
                     item { FlopramSectionLabel("Active now", Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) }
                     items(activeChats, key = { it.id }) { chat ->
@@ -9209,7 +9259,7 @@ private fun chatTimestamp(value: String): String {
 private fun BottomNavigationBar(
     tab: MainTab,
     unreadMessages: Int,
-    hasUnviewedStatus: Boolean,
+    unviewedStatusCount: Int,
     missedCalls: Int,
     exploreActive: Boolean,
     onExplore: () -> Unit,
@@ -9251,9 +9301,9 @@ private fun BottomNavigationBar(
                 badge = when (destination) {
                     MainTab.CHATS -> unreadMessages.takeIf { it > 0 }?.let { if (it > 99) "99+" else it.toString() }
                     MainTab.CALLS -> missedCalls.takeIf { it > 0 }?.let { if (it > 9) "9+" else it.toString() }
+                    MainTab.UPDATES -> unviewedStatusCount.takeIf { it > 0 }?.let { if (it > 99) "99+" else it.toString() }
                     else -> null
                 },
-                dot = destination == MainTab.UPDATES && hasUnviewedStatus,
                 onClick = { onSelect(destination) }
             )
         }

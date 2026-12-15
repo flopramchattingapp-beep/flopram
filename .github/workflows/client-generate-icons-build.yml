@@ -1,12 +1,13 @@
 name: Client build with icon generation
 
 on:
-  push:
-    paths:
-      - 'client/**'
   pull_request:
     paths:
       - 'client/**'
+
+concurrency:
+  group: client-build-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-client:

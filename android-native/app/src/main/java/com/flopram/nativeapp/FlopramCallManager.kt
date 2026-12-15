@@ -109,10 +109,9 @@ internal object FlopramCallManager {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .build()
+    // Share DNS-over-HTTPS with the signalling socket and TURN fetch so
+    // carrier resolver failures do not strand calls before WebRTC starts.
+    private val httpClient = createFlopramHttpClient(20, 20)
 
     private val _state = MutableStateFlow<NativeCallUiState?>(null)
     val state: StateFlow<NativeCallUiState?> = _state.asStateFlow()
@@ -170,6 +169,9 @@ internal object FlopramCallManager {
     @Volatile private var localCandidateSeen = false
     @Volatile private var remoteAudioTrackSeen = false
     private var iceGatheringComplete = false
+    // ICE transport and remote audio are separate milestones. Do not present
+    // an answered call as connected until both have arrived.
+    @Volatile private var iceTransportConnected = false
     // Managed TURN (Cloudflare) fetched from the server; null = not fetched
     // yet or unavailable, in which case defaultIceServers() is used.
     private var managedTurnServers: List<PeerConnection.IceServer>? = null
@@ -585,6 +587,10 @@ internal object FlopramCallManager {
                 "client" to "android",
                 "calls" to "true"
             )
+            // Socket.IO's polling and WebSocket transports must use the same
+            // resilient resolver as the REST client.
+            callFactory = httpClient
+            webSocketFactory = httpClient
         }
         val newSocket = try {
             IO.socket(BuildConfig.SOCKET_BASE_URL, options)
@@ -1112,24 +1118,15 @@ internal object FlopramCallManager {
     }
 
     /**
-     * 4.4.5 — managed TURN hook (PR #2, "Flopram calling reliability, video
-     * redesign and managed TURN"). The intended design is short-lived
-     * Cloudflare Realtime TURN credentials minted by a server endpoint
-     * (GET /api/calls/turn, auth) backed by the Render env vars
-     * CLOUDFLARE_TURN_KEY_ID and CLOUDFLARE_TURN_API_TOKEN — neither is in
-     * render.yaml and the endpoint does not exist yet, so this fetch 404s
-     * today and the client falls back to the public openrelay TURN servers
-     * below. No new TURN credentials are hard-coded here. TODO once the
-     * endpoint exists: verify it returns short-lived credentials, then the
-     * public openrelay fallback can be removed.
+     * Managed TURN (Cloudflare) credentials are fetched from the authenticated
+     * GET /api/calls/turn endpoint. The server route is implemented; it needs
+     * CLOUDFLARE_TURN_KEY_ID and CLOUDFLARE_TURN_API_TOKEN in Render. If those
+     * secrets are absent or Cloudflare is unavailable, the client retains the
+     * STUN/public TURN fallback rather than embedding private credentials.
      *
-     * What is still needed for managed TURN:
-     *   1. A Cloudflare account + Realtime TURN key id / API token.
-     *   2. Render env CLOUDFLARE_TURN_KEY_ID + CLOUDFLARE_TURN_API_TOKEN.
-     *   3. A server endpoint (GET /api/calls/turn, auth) minting short-lived
-     *      credentials (the 4.4.5 server change does not add it yet).
-     *   4. An on-device two-network test (Wi-Fi vs mobile data) to confirm
-     *      calls connect through it.
+     * No Cloudflare secret is shipped in the APK. The deployment owner must
+     * add the two Render environment variables before relay-only privacy mode
+     * can rely on managed TURN.
      */
     private fun iceServersForCall(): List<PeerConnection.IceServer> {
         val managed = managedTurnServers
@@ -1199,6 +1196,7 @@ internal object FlopramCallManager {
         localCandidateSeen = false
         remoteAudioTrackSeen = false
         iceGatheringComplete = false
+        iceTransportConnected = false
         iceRecoveryJob?.cancel()
         iceRecoveryJob = null
         iceGatheringJob?.cancel()
@@ -1244,33 +1242,16 @@ internal object FlopramCallManager {
             mainHandler.post {
                 when (state) {
                     PeerConnection.IceConnectionState.CONNECTED,
-                    PeerConnection.IceConnectionState.COMPLETED -> markConnected()
-                    PeerConnection.IceConnectionState.DISCONNECTED -> {
-                        // 4.4.5 — a transient DISCONNECTED is normal on
-                        // network flips; give it a grace period, then try
-                        // an ICE restart (post-answer only) before failing.
-                        if (!active) return@post
-                        val current = _state.value ?: return@post
-                        if (current.phase == NativeCallPhase.CONNECTED) return@post
-                        if (!current.answered) {
-                            fail("Connection failed — check your network")
-                            return@post
-                        }
-                        iceRecoveryJob?.cancel()
-                        iceRecoveryJob = scope.launch {
-                            delay(ICE_DISCONNECTED_GRACE_MS)
-                            if (!active || _state.value?.phase == NativeCallPhase.CONNECTED) return@launch
-                            if (!attemptIceRestart()) {
-                                fail("Connection failed — check your network")
-                            }
-                        }
+                    PeerConnection.IceConnectionState.COMPLETED -> {
+                        iceTransportConnected = true
+                        markConnected()
                     }
+                    PeerConnection.IceConnectionState.DISCONNECTED,
                     PeerConnection.IceConnectionState.FAILED -> {
-                        if (!active) return@post
-                        // 4.4.5 — one ICE-restart attempt before giving up.
-                        if (!attemptIceRestart()) {
-                            finishLocally("Connection lost", emitEnd = true)
-                        }
+                        // A brief transport drop is common while Android
+                        // switches Wi-Fi/mobile networks. Keep media and the
+                        // call service alive while one ICE restart is tried.
+                        scheduleIceRecovery()
                     }
                     else -> {}
                 }
@@ -1324,22 +1305,32 @@ internal object FlopramCallManager {
             // signal behind the "connecting audio…" label. WebRTC's audio
             // device module plays it automatically; observing it here only
             // records arrival for the connect-timeout diagnostic.
-            if (track is AudioTrack) remoteAudioTrackSeen = true
+            if (track is AudioTrack) {
+                track.setEnabled(true)
+                noteRemoteAudioTrack()
+            }
         }
 
         override fun onAddTrack(receiver: RtpReceiver?, streams: Array<MediaStream>?) {
             val track = receiver?.track()
             if (track is VideoTrack) attachRemoteTrack(track)
-            if (track is AudioTrack) remoteAudioTrackSeen = true
+            if (track is AudioTrack) {
+                track.setEnabled(true)
+                noteRemoteAudioTrack()
+            }
         }
 
         override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
             mainHandler.post {
                 when (newState) {
-                    PeerConnection.PeerConnectionState.CONNECTED -> markConnected()
-                    PeerConnection.PeerConnectionState.FAILED -> {
-                        if (active) finishLocally("Connection lost", emitEnd = true)
+                    PeerConnection.PeerConnectionState.CONNECTED -> {
+                        iceTransportConnected = true
+                        markConnected()
                     }
+                    // ICE state callbacks own recovery. Ending immediately
+                    // here races onIceConnectionChange(FAILED) and used to
+                    // close the peer connection before its restart could run.
+                    PeerConnection.PeerConnectionState.FAILED -> scheduleIceRecovery()
                     else -> {}
                 }
             }
@@ -1356,20 +1347,53 @@ internal object FlopramCallManager {
         }
     }
 
+    private fun noteRemoteAudioTrack() {
+        remoteAudioTrackSeen = true
+        mainHandler.post {
+            if (iceTransportConnected) markConnected()
+        }
+    }
+
+    private fun scheduleIceRecovery() {
+        val current = _state.value ?: return
+        if (!active) return
+        if (!current.answered) {
+            fail("Connection failed — check your network")
+            return
+        }
+        if (current.phase == NativeCallPhase.CONNECTED) {
+            _state.value = current.copy(
+                phase = NativeCallPhase.CONNECTING,
+                message = "Reconnecting audio…"
+            )
+        }
+        startConnectTimeout()
+        iceRecoveryJob?.cancel()
+        iceRecoveryJob = scope.launch {
+            delay(ICE_DISCONNECTED_GRACE_MS)
+            if (!active || _state.value?.phase == NativeCallPhase.CONNECTED) return@launch
+            if (!attemptIceRestart()) {
+                fail("Connection lost. Check your network and try again.")
+            }
+        }
+    }
+
     private fun markConnected() {
         val current = _state.value ?: return
         if (!active) return
+        // ICE alone does not mean the user can hear the other person. Keep
+        // the UI in Connecting audio until the remote audio receiver exists.
+        if (!iceTransportConnected || !remoteAudioTrackSeen) return
         if (current.phase == NativeCallPhase.CONNECTED) return
         callTimeoutJob?.cancel()
         iceRecoveryJob?.cancel()
         iceGatheringJob?.cancel()
         Log.d(TAG, "Call connected; remote audio track seen=$remoteAudioTrackSeen")
         stopRinging()
-        stopRinging()
         _state.value = current.copy(
             phase = NativeCallPhase.CONNECTED,
             answered = true,
-            connectedAtMillis = System.currentTimeMillis(),
+            connectedAtMillis = current.connectedAtMillis ?: System.currentTimeMillis(),
             message = null
         )
         startCallService()
@@ -1598,6 +1622,7 @@ internal object FlopramCallManager {
         localCandidateSeen = false
         remoteAudioTrackSeen = false
         iceGatheringComplete = false
+        iceTransportConnected = false
     }
 
     private fun missingPermissions(): Boolean {

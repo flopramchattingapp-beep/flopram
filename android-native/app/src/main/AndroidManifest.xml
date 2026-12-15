@@ -57,6 +57,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".FlopramWidgetQuickReplyActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/FlopramQuickReplyTheme"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity-alias android:name=".LauncherFlopram" android:targetActivity=".MainActivity" android:enabled="true" android:exported="true" android:icon="@drawable/flopram_logo" android:label="Flopram">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -117,6 +124,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/flopram_home_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".FlopramPersonalChatWidget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/flopram_personal_chat_widget_info" />
         </receiver>
 
         <service
