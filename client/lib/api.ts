@@ -40,7 +40,7 @@ export function requestErrorMessage(err: unknown, fallback: string): string {
       message,
     )
   ) {
-    return "Could not reach Flopram. Check your connection and try again.";
+    return "";
   }
   return message || fallback;
 }

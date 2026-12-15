@@ -3602,12 +3602,7 @@ private fun ChatsScreen(
                 )
             }
         }
-        chatError?.takeUnless { message ->
-            message.contains("Unable to resolve host", ignoreCase = true) ||
-                message.contains("No address associated with hostname", ignoreCase = true) ||
-                message.contains("UnknownHostException", ignoreCase = true) ||
-                message.contains("Failed to connect to", ignoreCase = true)
-        }?.let {
+        chatError?.takeUnless { it.isTechnicalConnectivityError() }?.let {
             Text(it, color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
         }
         val activeChats = chats.filter { it.unreadCount > 0 && !it.isMuted }

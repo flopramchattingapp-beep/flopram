@@ -454,7 +454,7 @@ export default function FlopramShell(props: FlopramShellProps) {
               <HeaderActionButton onClick={() => setGridOpen(true)} label="More destinations">
                 <span className="relative">
                   <LayoutGrid className="w-5 h-5" />
-                  {hasUnviewedStatus && (
+                  {newStatusUsers > 0 && (
                     <span className="absolute -top-2 -right-2 min-w-4 h-4 rounded-full bg-emerald-400 border-2 border-ink-950 px-1 flex items-center justify-center text-[9px] leading-none font-bold text-ink-950">{newStatusUsers > 99 ? "99+" : newStatusUsers}</span>
                   )}
                 </span>

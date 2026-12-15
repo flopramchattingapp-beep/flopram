@@ -492,8 +492,17 @@ internal fun ChatWallpaperSheet(
             scope.launch {
                 try {
                     val dataUrl = withContext(Dispatchers.IO) {
-                        val original = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                            ?: throw IllegalStateException("The selected photo could not be opened.")
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                        var sampleSize = 1
+                        while (bounds.outWidth / sampleSize > 2048 || bounds.outHeight / sampleSize > 2048) sampleSize *= 2
+                        val decodeOptions = BitmapFactory.Options().apply {
+                            inSampleSize = sampleSize
+                            inPreferredConfig = Bitmap.Config.RGB_565
+                        }
+                        val original = context.contentResolver.openInputStream(uri)?.use {
+                            BitmapFactory.decodeStream(it, null, decodeOptions)
+                        } ?: throw IllegalStateException("The selected photo could not be opened.")
                         fun encode(source: Bitmap, maxSide: Int, quality: Int): ByteArray {
                             val scale = minOf(1f, maxSide.toFloat() / maxOf(source.width, source.height))
                             val scaled = if (scale < 1f) Bitmap.createScaledBitmap(

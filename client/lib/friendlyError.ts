@@ -20,10 +20,7 @@ export function friendlyError(err: unknown, fallback = "Something went wrong. Tr
   const anyErr = err as any;
   const raw = String(anyErr?.message || anyErr?.name || err || "");
   if (isNetworkError(anyErr)) {
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      return "You're offline — try again once you're connected.";
-    }
-    return "Can't reach Flopram right now. Check your connection and retry.";
+    return "Please try again.";
   }
   return raw || fallback;
 }
