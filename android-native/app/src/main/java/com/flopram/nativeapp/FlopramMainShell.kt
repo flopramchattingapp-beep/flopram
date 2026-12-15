@@ -12,6 +12,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -3240,30 +3241,34 @@ private fun ChatsScreen(
         }
     }
     val filters = listOf("All", "Unread", "Groups", "Archived", "Contacts")
+    val chatListState = rememberLazyListState()
+    val showChatSearchHeader = (chatListState.firstVisibleItemIndex == 0 && chatListState.firstVisibleItemScrollOffset < 48) || query.isNotBlank()
     LaunchedEffect(newChatRequest) {
         if (newChatRequest > 0) openNewChat()
     }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = query, onValueChange = onQuery, modifier = Modifier.weight(1f),
-                // 4.4.6 — this field filters the chat list only. Global
-                // message search lives in the header (Search Anything).
-                placeholder = { Text("Search chats…", color = FlopramPalette.textSecondary) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) },
-                singleLine = true, shape = FlopramFieldShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                    focusedBorderColor = FlopramPalette.primary, unfocusedBorderColor = FlopramPalette.divider,
-                    cursorColor = FlopramPalette.accent
+        if (showChatSearchHeader) {
+            Row(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = query, onValueChange = onQuery, modifier = Modifier.weight(1f),
+                    // 4.4.6 — this field filters the chat list only. Global
+                    // message search lives in the header (Search Anything).
+                    placeholder = { Text("Search chats…", color = FlopramPalette.textSecondary) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = FlopramPalette.textSecondary) },
+                    singleLine = true, shape = FlopramFieldShape,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = FlopramPalette.primary, unfocusedBorderColor = FlopramPalette.divider,
+                        cursorColor = FlopramPalette.accent
+                    )
                 )
-            )
-            FlopramRoundButton(
-                icon = Icons.Filled.Edit,
-                contentDescription = "New chat",
-                onClick = { openNewChat() },
-                size = 42.dp
-            )
+                FlopramRoundButton(
+                    icon = Icons.Filled.Edit,
+                    contentDescription = "New chat",
+                    onClick = { openNewChat() },
+                    size = 42.dp
+                )
+            }
         }
         val filterScroll = rememberScrollState()
         Box(Modifier.fillMaxWidth()) {
@@ -3316,7 +3321,7 @@ private fun ChatsScreen(
                 }
             }
         } else {
-            LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(state = chatListState, contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (activeChats.isNotEmpty()) {
                     item { FlopramSectionLabel("Active now", Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) }
                     items(activeChats, key = { it.id }) { chat ->
