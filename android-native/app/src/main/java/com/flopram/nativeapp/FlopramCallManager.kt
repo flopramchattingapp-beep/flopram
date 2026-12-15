@@ -170,6 +170,9 @@ internal object FlopramCallManager {
     @Volatile private var localCandidateSeen = false
     @Volatile private var remoteAudioTrackSeen = false
     private var iceGatheringComplete = false
+    // ICE transport and remote audio are separate milestones. Do not present
+    // an answered call as connected until both have arrived.
+    @Volatile private var iceTransportConnected = false
     // Managed TURN (Cloudflare) fetched from the server; null = not fetched
     // yet or unavailable, in which case defaultIceServers() is used.
     private var managedTurnServers: List<PeerConnection.IceServer>? = null
@@ -1199,6 +1202,7 @@ internal object FlopramCallManager {
         localCandidateSeen = false
         remoteAudioTrackSeen = false
         iceGatheringComplete = false
+        iceTransportConnected = false
         iceRecoveryJob?.cancel()
         iceRecoveryJob = null
         iceGatheringJob?.cancel()
@@ -1244,33 +1248,16 @@ internal object FlopramCallManager {
             mainHandler.post {
                 when (state) {
                     PeerConnection.IceConnectionState.CONNECTED,
-                    PeerConnection.IceConnectionState.COMPLETED -> markConnected()
-                    PeerConnection.IceConnectionState.DISCONNECTED -> {
-                        // 4.4.5 — a transient DISCONNECTED is normal on
-                        // network flips; give it a grace period, then try
-                        // an ICE restart (post-answer only) before failing.
-                        if (!active) return@post
-                        val current = _state.value ?: return@post
-                        if (current.phase == NativeCallPhase.CONNECTED) return@post
-                        if (!current.answered) {
-                            fail("Connection failed — check your network")
-                            return@post
-                        }
-                        iceRecoveryJob?.cancel()
-                        iceRecoveryJob = scope.launch {
-                            delay(ICE_DISCONNECTED_GRACE_MS)
-                            if (!active || _state.value?.phase == NativeCallPhase.CONNECTED) return@launch
-                            if (!attemptIceRestart()) {
-                                fail("Connection failed — check your network")
-                            }
-                        }
+                    PeerConnection.IceConnectionState.COMPLETED -> {
+                        iceTransportConnected = true
+                        markConnected()
                     }
+                    PeerConnection.IceConnectionState.DISCONNECTED,
                     PeerConnection.IceConnectionState.FAILED -> {
-                        if (!active) return@post
-                        // 4.4.5 — one ICE-restart attempt before giving up.
-                        if (!attemptIceRestart()) {
-                            finishLocally("Connection lost", emitEnd = true)
-                        }
+                        // A brief transport drop is common while Android
+                        // switches Wi-Fi/mobile networks. Keep media and the
+                        // call service alive while one ICE restart is tried.
+                        scheduleIceRecovery()
                     }
                     else -> {}
                 }
@@ -1324,7 +1311,7 @@ internal object FlopramCallManager {
             // signal behind the "connecting audio…" label. WebRTC's audio
             // device module plays it automatically; observing it here only
             // records arrival for the connect-timeout diagnostic.
-            if (track is AudioTrack) remoteAudioTrackSeen = true
+            if (track is AudioTrack) noteRemoteAudioTrack()
         }
 
         override fun onAddTrack(receiver: RtpReceiver?, streams: Array<MediaStream>?) {
@@ -1336,10 +1323,14 @@ internal object FlopramCallManager {
         override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
             mainHandler.post {
                 when (newState) {
-                    PeerConnection.PeerConnectionState.CONNECTED -> markConnected()
-                    PeerConnection.PeerConnectionState.FAILED -> {
-                        if (active) finishLocally("Connection lost", emitEnd = true)
+                    PeerConnection.PeerConnectionState.CONNECTED -> {
+                        iceTransportConnected = true
+                        markConnected()
                     }
+                    // ICE state callbacks own recovery. Ending immediately
+                    // here races onIceConnectionChange(FAILED) and used to
+                    // close the peer connection before its restart could run.
+                    PeerConnection.PeerConnectionState.FAILED -> scheduleIceRecovery()
                     else -> {}
                 }
             }
@@ -1356,20 +1347,53 @@ internal object FlopramCallManager {
         }
     }
 
+    private fun noteRemoteAudioTrack() {
+        remoteAudioTrackSeen = true
+        mainHandler.post {
+            if (iceTransportConnected) markConnected()
+        }
+    }
+
+    private fun scheduleIceRecovery() {
+        val current = _state.value ?: return
+        if (!active) return
+        if (!current.answered) {
+            fail("Connection failed — check your network")
+            return
+        }
+        if (current.phase == NativeCallPhase.CONNECTED) {
+            _state.value = current.copy(
+                phase = NativeCallPhase.CONNECTING,
+                message = "Reconnecting audio…"
+            )
+        }
+        startConnectTimeout()
+        iceRecoveryJob?.cancel()
+        iceRecoveryJob = scope.launch {
+            delay(ICE_DISCONNECTED_GRACE_MS)
+            if (!active || _state.value?.phase == NativeCallPhase.CONNECTED) return@launch
+            if (!attemptIceRestart()) {
+                fail("Connection lost. Check your network and try again.")
+            }
+        }
+    }
+
     private fun markConnected() {
         val current = _state.value ?: return
         if (!active) return
+        // ICE alone does not mean the user can hear the other person. Keep
+        // the UI in Connecting audio until the remote audio receiver exists.
+        if (!iceTransportConnected || !remoteAudioTrackSeen) return
         if (current.phase == NativeCallPhase.CONNECTED) return
         callTimeoutJob?.cancel()
         iceRecoveryJob?.cancel()
         iceGatheringJob?.cancel()
         Log.d(TAG, "Call connected; remote audio track seen=$remoteAudioTrackSeen")
         stopRinging()
-        stopRinging()
         _state.value = current.copy(
             phase = NativeCallPhase.CONNECTED,
             answered = true,
-            connectedAtMillis = System.currentTimeMillis(),
+            connectedAtMillis = current.connectedAtMillis ?: System.currentTimeMillis(),
             message = null
         )
         startCallService()
@@ -1598,6 +1622,7 @@ internal object FlopramCallManager {
         localCandidateSeen = false
         remoteAudioTrackSeen = false
         iceGatheringComplete = false
+        iceTransportConnected = false
     }
 
     private fun missingPermissions(): Boolean {
