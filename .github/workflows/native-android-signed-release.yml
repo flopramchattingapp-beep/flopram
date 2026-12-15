@@ -272,6 +272,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Re-check the website's current APK immediately before publishing.
+          # Several release candidates can finish in a different order; an
+          # older run must never overwrite a newer version already published.
+          LATEST_APK="client/public/downloads/native/Flopram-native-Android-preview.apk"
+          if [ -s "$LATEST_APK" ]; then
+            AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+            APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+            LATEST_BADGING="$("$AAPT" dump badging "$LATEST_APK")"
+            LATEST_CODE=$(echo "$LATEST_BADGING" | sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n1)
+            test -n "$LATEST_CODE"
+            if [ "$candidate_code" -le "$LATEST_CODE" ]; then
+              echo "::error::Refusing stale release $candidate_code; website already has versionCode $LATEST_CODE."
+              exit 1
+            fi
+            "$APKSIGNER" verify --print-certs "$LATEST_APK" > "$RUNNER_TEMP/latest-published-cert.txt"
+            "$APKSIGNER" verify --print-certs ../release-output/Flopram-native-Android.apk > "$RUNNER_TEMP/candidate-published-cert.txt"
+            LATEST_CERT=$(grep -m1 'Signer #1 certificate SHA-256 digest' "$RUNNER_TEMP/latest-published-cert.txt" | awk '{print $NF}')
+            CANDIDATE_CERT=$(grep -m1 'Signer #1 certificate SHA-256 digest' "$RUNNER_TEMP/candidate-published-cert.txt" | awk '{print $NF}')
+            test -n "$LATEST_CERT" && test "$LATEST_CERT" = "$CANDIDATE_CERT"
+          fi
           mkdir -p client/public/downloads/native
           cp ../release-output/Flopram-native-Android.apk client/public/downloads/native/Flopram-native-Android-preview.apk
           cp ../release-output/build-info.txt client/public/downloads/native/build-info.txt
