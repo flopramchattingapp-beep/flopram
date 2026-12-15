@@ -1777,10 +1777,14 @@ private fun ConversationScreen(
                             .pointerInput(Unit) {
                                 detectTapGestures(
                                     onPress = { _ ->
+                                        val wasAlreadyRecording = currentIsRecording
                                         val pressedAt = System.currentTimeMillis()
-                                        currentStartRecording()
+                                        if (!wasAlreadyRecording) currentStartRecording()
                                         val released = tryAwaitRelease()
-                                        if (released && System.currentTimeMillis() - pressedAt >= 350L && currentIsRecording) {
+                                        val heldLongEnough = System.currentTimeMillis() - pressedAt >= 350L
+                                        // Long press: release sends. Tap mode: first tap
+                                        // starts recording and a second tap sends it.
+                                        if (released && currentIsRecording && (wasAlreadyRecording || heldLongEnough)) {
                                             currentFinishRecording()
                                         }
                                     }
