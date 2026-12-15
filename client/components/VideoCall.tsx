@@ -248,16 +248,21 @@ export default function VideoCall({
         setRemoteMediaRevision((revision) => revision + 1);
         const hasVideo = s.getVideoTracks().some((track) => track.readyState === "live" && track.enabled && !track.muted);
         setHasRemoteVideo(hasVideo);
-        if (event.track.kind === "audio") {
+        const markRemoteAudioReady = () => {
           remoteAudioReadyRef.current = true;
-          if (peerConnection.current?.connectionState === "connected") {
+          if (peerConnection.current === pc && pc.connectionState === "connected") {
             setCallStatus("connected");
           }
-        }
+        };
+        // A remote audio receiver can exist before packets arrive. Wait for
+        // the browser's unmute signal instead of treating track creation as
+        // proof that the caller can actually hear the other side.
+        if (event.track.kind === "audio" && !event.track.muted) markRemoteAudioReady();
         const loud = playRemoteLoud(s, s.id);
         setRemoteAudioBoosted(loud);
         event.track.addEventListener("unmute", () => {
           if (event.track.kind === "video") setHasRemoteVideo(true);
+          if (event.track.kind === "audio") markRemoteAudioReady();
         }, { once: true });
       };
 
