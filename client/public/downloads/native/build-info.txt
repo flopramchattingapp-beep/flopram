@@ -1,9 +1,9 @@
 package=com.flopram.app
-version=4.4.8
-versionCode=50117
+version=4.4.9
+versionCode=50118
 buildType=release-signed
-sourceBranch=codex/flopram-native-media-delivery
-sourceCommit=011a4ace9270a50a8065f2fff04a500c3e0e9f75
-sha256=f88752a7afc167b3374e2c84256766944b7f339858a98bd76e7fbb189dc1295b
-builtAt=2026-12-14T12:14:38Z
+sourceBranch=release/4.4.9
+sourceCommit=0e5706562660cb4e1e1136e995c3694b3313381c
+sha256=189627af442c5767ea5300ddddb6a0ce5836d1d782743474fb4d032ad9679497
+builtAt=2026-12-15T11:27:20Z
 signer=verified-against-current-published-native
