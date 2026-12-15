@@ -72,6 +72,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import org.json.JSONArray
 import java.io.File
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
 private val Navy = Color(0xFF04060D)
@@ -283,9 +284,30 @@ private class FlopramApi {
     // Keep margin for multipart boundaries and form fields.
     private val maxVercelUploadBytes = 4L * 1024L * 1024L
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(25, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
+    private val client = createFlopramHttpClient(25, 25).newBuilder()
+        // The Vercel API rewrite is a secondary route for networks where
+        // carrier DNS cannot resolve Render. Retry only on DNS failure so
+        // non-idempotent requests are never replayed after a server response.
+        .addInterceptor { chain ->
+            val request = chain.request()
+            try {
+                chain.proceed(request)
+            } catch (error: UnknownHostException) {
+                val alternateHost = when (request.url.host) {
+                    "flopram.onrender.com" -> "flopram.vercel.app"
+                    "flopram.vercel.app" -> "flopram.onrender.com"
+                    else -> throw error
+                }
+                val bodyLength = request.body?.contentLength() ?: -1L
+                if (alternateHost == "flopram.vercel.app" && bodyLength > 4L * 1024L * 1024L) {
+                    throw error
+                }
+                val alternate = request.newBuilder()
+                    .url(request.url.newBuilder().host(alternateHost).build())
+                    .build()
+                chain.proceed(alternate)
+            }
+        }
         .build()
 
     suspend fun authenticate(path: String, payload: JSONObject): Pair<String, Account> =
