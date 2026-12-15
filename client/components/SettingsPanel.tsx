@@ -54,7 +54,6 @@ import { User } from "@/lib/types";
 import SubscriptionPanel from "./SubscriptionPanel";
 import QRScanner from "./QRScanner";
 import { version as APP_VERSION } from "../../package.json";
-import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { getSocket } from "@/lib/socket";
 import MobileAppUpdater from "./MobileAppUpdater";
 
@@ -123,7 +122,6 @@ function shellKind(): string {
 
 /** Self-test card: tells the user (and support) exactly what is reachable. */
 function ConnectionDiagnostics() {
-  const online = useOnlineStatus();
   const { token } = useAuth();
   const [apiMs, setApiMs] = useState<number | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -147,8 +145,8 @@ function ConnectionDiagnostics() {
     } catch (err: any) {
       const msg = String(err?.message || "");
       setApiError(
-        /failed to fetch|networkerror|resolve host|no address|timeout|load failed/i.test(msg) || !online
-          ? "Unreachable — no usable connection to Flopram servers"
+        /failed to fetch|networkerror|resolve host|no address|timeout|load failed/i.test(msg)
+          ? "Temporarily unavailable — try again shortly"
           : msg || "Check failed"
       );
     } finally {
@@ -231,9 +229,6 @@ function ConnectionDiagnostics() {
           <Dot ok={true} /> <span>App v{APP_VERSION} · {shellKind()}</span>
         </div>
         <div className="flex items-center gap-2 text-white/80">
-          <Dot ok={online} /> <span>Device network: {online ? "online" : "OFFLINE"}</span>
-        </div>
-        <div className="flex items-center gap-2 text-white/80">
           <Dot ok={apiError ? false : apiMs != null ? true : null} />
           <span>
             Flopram servers:{" "}
@@ -250,7 +245,7 @@ function ConnectionDiagnostics() {
               ? "connected"
               : socketState === "checking"
                 ? "connecting…"
-                : socketError || "unreachable"}
+                : socketError || "Temporarily unavailable"}
           </span>
         </div>
       </div>

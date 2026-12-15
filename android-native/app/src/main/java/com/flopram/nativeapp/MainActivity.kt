@@ -74,6 +74,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import org.json.JSONArray
 import java.io.File
+import java.io.IOException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
@@ -298,16 +299,24 @@ private class FlopramApi {
                 val alternateHost = when (request.url.host) {
                     "flopram.onrender.com" -> "flopram.vercel.app"
                     "flopram.vercel.app" -> "flopram.onrender.com"
-                    else -> throw error
+                    else -> null
                 }
                 val bodyLength = request.body?.contentLength() ?: -1L
-                if (alternateHost == "flopram.vercel.app" && bodyLength > 4L * 1024L * 1024L) {
-                    throw error
+                if (alternateHost == null ||
+                    (alternateHost == "flopram.vercel.app" && bodyLength > 4L * 1024L * 1024L)
+                ) {
+                    throw IOException("Temporarily unavailable. Please try again.", error)
                 }
                 val alternate = request.newBuilder()
                     .url(request.url.newBuilder().host(alternateHost).build())
                     .build()
-                chain.proceed(alternate)
+                try {
+                    chain.proceed(alternate)
+                } catch (fallbackError: UnknownHostException) {
+                    // Never leak Android's raw hostname/DNS diagnostic into a
+                    // chat bubble or page-level error label.
+                    throw IOException("Temporarily unavailable. Please try again.", fallbackError)
+                }
             }
         }
         .build()
