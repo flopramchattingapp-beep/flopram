@@ -150,6 +150,9 @@ internal object FlopramNotifications {
      */
     @Synchronized
     fun showMessage(context: Context, payload: JSONObject): Boolean {
+        // Keep personal home-screen chat widgets current even when message
+        // notifications are muted or the app is currently in the foreground.
+        runCatching { FlopramPersonalChatWidget.recordMessage(context, payload) }
         if (!NotificationPreferences.messagesEnabled(context)) return false
         // 4.4.5 — Groups toggle (web parity): group messages can be silenced
         // while 1-1 messages still notify.
