@@ -88,6 +88,13 @@ import org.json.JSONObject
 import java.io.File
 import java.net.URL
 
+private fun String.isTechnicalConnectivityError(): Boolean =
+    contains("Unable to resolve host", ignoreCase = true) ||
+        contains("No address associated with hostname", ignoreCase = true) ||
+        contains("UnknownHostException", ignoreCase = true) ||
+        contains("Failed to connect to", ignoreCase = true) ||
+        contains("Unable to connect to", ignoreCase = true)
+
 private enum class MainTab(val title: String) {
     HOME("Home"),
     BUSINESSES("Discover businesses"),
@@ -1454,7 +1461,7 @@ private fun ConversationScreen(
                 })
             }
         }
-        error?.let { Text(it, color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
+        error?.takeUnless { it.isTechnicalConnectivityError() }?.let { Text(it, color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
         actionStatus?.let { Text(it, color = FlopramPalette.warning, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
         val visibleMessages = if (searchQuery.isNotBlank()) searchResults else messages
         LazyColumn(
@@ -3079,7 +3086,7 @@ private fun GlobalSearchScreen(
         if (loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp), color = FlopramPalette.accent)
         }
-        error?.let { message ->
+        error?.takeUnless { it.isTechnicalConnectivityError() }?.let { message ->
             Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(message, color = FlopramPalette.danger, fontSize = 13.sp)
                 if (message.contains("Premium", ignoreCase = true)) {
@@ -3309,7 +3316,7 @@ private fun BusinessDiscoveryScreen(
             }
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
-        error?.let { Text(it, color = FlopramPalette.danger, modifier = Modifier.padding(16.dp)) }
+        error?.takeUnless { it.isTechnicalConnectivityError() }?.let { Text(it, color = FlopramPalette.danger, modifier = Modifier.padding(16.dp)) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // 4.4.5 — a proper empty state instead of a blank list (and never
             // the red "Provide a search query or category" string, which was
@@ -3940,7 +3947,7 @@ private fun SavedMessagesScreen(
         // shows "Saved".
         Text("Messages you starred, across every conversation.", color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = FlopramPalette.accent)
-        error?.let {
+        error?.takeUnless { it.isTechnicalConnectivityError() }?.let {
             Text(it, color = FlopramPalette.danger, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
             TextButton(onClick = { reloadToken++ }) { Text("Try again", color = FlopramPalette.primary) }
         }
@@ -5203,7 +5210,7 @@ private fun ChannelsScreen(
                 trackColor = FlopramPalette.surface
             )
         }
-        error?.let {
+        error?.takeUnless { it.isTechnicalConnectivityError() }?.let {
             Text(
                 it,
                 color = FlopramPalette.textSecondary,
@@ -5419,7 +5426,7 @@ private fun ChannelDetailScreen(
                 trackColor = FlopramPalette.surface
             )
         }
-        error?.let {
+        error?.takeUnless { it.isTechnicalConnectivityError() }?.let {
             Text(it, color = FlopramPalette.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         }
         if (messages.isEmpty() && !loading) {
@@ -5661,7 +5668,7 @@ private fun ChannelEditorSheet(
             label = { Text("Description") },
             shape = RoundedCornerShape(14.dp)
         )
-        error?.let { Text(it, color = FlopramPalette.danger, fontSize = 12.sp) }
+        error?.takeUnless { it.isTechnicalConnectivityError() }?.let { Text(it, color = FlopramPalette.danger, fontSize = 12.sp) }
         Row(Modifier.fillMaxWidth().imePadding(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
                 onClick = onDismiss,
@@ -6226,7 +6233,7 @@ private fun GhostModeScreen(
             }
         }
 
-        error?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp) }
+        error?.takeUnless { it.isTechnicalConnectivityError() }?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp) }
         info?.let { Text(it, color = FlopramPalette.success, fontSize = 12.sp) }
     }
 
@@ -6408,7 +6415,7 @@ private fun AiToolsScreen(
                 }
             }
         }
-        error?.let { messageText ->
+        error?.takeUnless { it.isTechnicalConnectivityError() }?.let { messageText ->
             item {
                 Text(messageText, color = Color(0xFFFF9C9C), fontSize = 12.sp)
             }
@@ -6673,7 +6680,7 @@ private fun CommunitiesScreen(
                     Text("Create")
                 }
             }
-            error?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+            error?.takeUnless { it.isTechnicalConnectivityError() }?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
             info?.let { Text(it, color = FlopramPalette.success, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
 
             if (loading && filtered.isEmpty()) {
@@ -6773,7 +6780,7 @@ private fun CommunitiesScreen(
                     Icon(Icons.Filled.Share, contentDescription = "Share community invite", tint = FlopramPalette.textSecondary)
                 }
             }
-            error?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp) }
+            error?.takeUnless { it.isTechnicalConnectivityError() }?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp) }
             if (detail == null && loading) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = FlopramPalette.primary)
@@ -9206,7 +9213,7 @@ private fun PrivacySecuritySettingsContent(
             }
             appLockMessage?.let { Text(it, color = FlopramPalette.textSecondary, fontSize = 11.sp) }
         }
-        error?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp) }
+        error?.takeUnless { it.isTechnicalConnectivityError() }?.let { Text(it, color = Color(0xFFFF9C9C), fontSize = 12.sp) }
     }
 
     if (showBlocked) {
