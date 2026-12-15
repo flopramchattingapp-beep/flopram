@@ -1314,13 +1314,19 @@ internal object FlopramCallManager {
             // signal behind the "connecting audio…" label. WebRTC's audio
             // device module plays it automatically; observing it here only
             // records arrival for the connect-timeout diagnostic.
-            if (track is AudioTrack) noteRemoteAudioTrack()
+            if (track is AudioTrack) {
+                track.setEnabled(true)
+                noteRemoteAudioTrack()
+            }
         }
 
         override fun onAddTrack(receiver: RtpReceiver?, streams: Array<MediaStream>?) {
             val track = receiver?.track()
             if (track is VideoTrack) attachRemoteTrack(track)
-            if (track is AudioTrack) remoteAudioTrackSeen = true
+            if (track is AudioTrack) {
+                track.setEnabled(true)
+                noteRemoteAudioTrack()
+            }
         }
 
         override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
