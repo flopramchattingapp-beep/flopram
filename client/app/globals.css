@@ -691,6 +691,27 @@ input, button, textarea {
   --border-strong: #d1d5db;
 }
 
+/* Complete light-surface adaptation for legacy components that still use
+   literal dark Tailwind colors. Wallpaper layers use inline background images
+   and are deliberately not targeted by these surface-only selectors. */
+.light #app-root [class*="bg-[#"]:not([data-preserve-wallpaper-preview]) {
+  background-color: var(--surface-elevated) !important;
+}
+.light #app-root [class*="text-white/"]:not([class*="bg-gradient"]) {
+  color: rgba(17, 24, 39, 0.72) !important;
+}
+.light #app-root [class*="border-white/"] {
+  border-color: rgba(17, 24, 39, 0.12) !important;
+}
+.light #app-root {
+  color: var(--text-primary);
+}
+.light #app-root input,
+.light #app-root textarea,
+.light #app-root select {
+  color: var(--text-primary);
+}
+
 /* Dark theme green → accent */
 .bg-green-600 { background-color: var(--accent) !important; }
 .bg-green-700 { background-color: color-mix(in srgb, var(--accent), black 20%) !important; }
