@@ -27,11 +27,13 @@ internal fun createFlopramHttpClient(
             )
         )
         .build()
-    val resilientDns = Dns { hostname ->
-        try {
-            doh.lookup(hostname)
-        } catch (_: Exception) {
-            Dns.SYSTEM.lookup(hostname)
+    val resilientDns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            return try {
+                doh.lookup(hostname)
+            } catch (_: Exception) {
+                Dns.SYSTEM.lookup(hostname)
+            }
         }
     }
     return OkHttpClient.Builder()
