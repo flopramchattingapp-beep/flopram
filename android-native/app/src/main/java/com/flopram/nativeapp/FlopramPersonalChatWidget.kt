@@ -10,6 +10,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.widget.RemoteViews
 import org.json.JSONArray
@@ -156,7 +157,7 @@ class FlopramPersonalChatWidget : AppWidgetProvider() {
                     .setRank(index)
                     .build()
             }
-            runCatching { manager.dynamicShortcuts = shortcuts }
+            runCatching { manager.setDynamicShortcuts(shortcuts) }
         }
 
         private fun downloadAvatar(value: String) = runCatching {
@@ -165,7 +166,11 @@ class FlopramPersonalChatWidget : AppWidgetProvider() {
                 connectTimeout = 3500
                 readTimeout = 3500
             }
-            connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+            connection.getInputStream().use { input ->
+                val decoded = BitmapFactory.decodeStream(input) ?: return@use null
+                if (decoded.width == 96 && decoded.height == 96) decoded
+                else Bitmap.createScaledBitmap(decoded, 96, 96, true).also { decoded.recycle() }
+            }
         }.getOrNull()
     }
 }
