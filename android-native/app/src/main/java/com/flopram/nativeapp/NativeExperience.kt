@@ -138,6 +138,8 @@ internal object NativeAppearancePreferences {
             stored.equals("#1D63FF", ignoreCase = true) ||
             stored.equals("#2F7BFF", ignoreCase = true)
         apply(if (legacyDefault) DEFAULT_ACCENT else stored)
+        // Apply the persisted theme to the shared palette before the rest of the native UI settles.
+        FlopramPalette.applyTheme(NativeThemePreferences.isLightMode(context))
     }
 
     fun setAccent(context: Context, hex: String) {
