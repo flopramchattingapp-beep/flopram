@@ -5,8 +5,8 @@
  *
  * Browser network errors leak raw jargon ("Failed to fetch") into the UI —
  * which is exactly what the Android screenshots showed inside buttons.
- * Network-level failures get an offline-aware message; everything else
- * falls back to the server's error or a neutral default.
+ * Network-level failures use neutral retry copy; raw DNS/host details and
+ * misleading global offline states are never exposed in the interface.
  */
 
 const NETWORK_RE = /failed to fetch|networkerror|network request failed|unable to resolve host|no address associated|name or service not known|load failed|timeout|timed out|abort/i;
@@ -20,10 +20,7 @@ export function friendlyError(err: unknown, fallback = "Something went wrong. Tr
   const anyErr = err as any;
   const raw = String(anyErr?.message || anyErr?.name || err || "");
   if (isNetworkError(anyErr)) {
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      return "You're offline — try again once you're connected.";
-    }
-    return "Can't reach Flopram right now. Check your connection and retry.";
+    return "Couldn't complete that action. Please try again.";
   }
   return raw || fallback;
 }
