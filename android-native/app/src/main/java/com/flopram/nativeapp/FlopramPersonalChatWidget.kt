@@ -1,6 +1,10 @@
 package com.flopram.nativeapp
 
 import android.app.PendingIntent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
+import android.os.Build
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
@@ -66,6 +70,7 @@ class FlopramPersonalChatWidget : AppWidgetProvider() {
                 limited.put(next.getJSONObject(index))
             }
             prefs.edit().putString(KEY_CHATS, limited.toString()).apply()
+            publishLauncherShortcuts(context, limited)
             refresh(context)
         }
 
@@ -120,6 +125,38 @@ class FlopramPersonalChatWidget : AppWidgetProvider() {
                 }
                 manager.updateAppWidget(widgetId, views)
             }.start()
+        }
+
+        private fun publishLauncherShortcuts(context: Context, chats: JSONArray) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return
+            val manager = context.getSystemService(ShortcutManager::class.java) ?: return
+            val shortcuts = ArrayList<ShortcutInfo>()
+            for (index in 0 until chats.length().coerceAtMost(4)) {
+                val item = chats.optJSONObject(index) ?: continue
+                val chatId = item.optString("chatId")
+                if (chatId.isBlank()) continue
+                val name = item.optString("chatName").ifBlank { "Flopram chat" }
+                val avatar = downloadAvatar(item.optString("avatar"))
+                val icon = if (avatar != null) {
+                    Icon.createWithBitmap(avatar)
+                } else {
+                    Icon.createWithResource(context, R.drawable.flopram_logo)
+                }
+                val openChat = Intent(context, MainActivity::class.java).apply {
+                    action = Intent.ACTION_VIEW
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(FlopramNotifications.EXTRA_CHAT_ID, chatId)
+                    putExtra(FlopramNotifications.EXTRA_CHAT_TITLE, name)
+                }
+                shortcuts += ShortcutInfo.Builder(context, "flopram-chat-$chatId")
+                    .setShortLabel(name.take(25))
+                    .setLongLabel("Chat with $name")
+                    .setIcon(icon)
+                    .setIntent(openChat)
+                    .setRank(index)
+                    .build()
+            }
+            runCatching { manager.dynamicShortcuts = shortcuts }
         }
 
         private fun downloadAvatar(value: String) = runCatching {
