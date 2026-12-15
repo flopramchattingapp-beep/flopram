@@ -486,7 +486,7 @@ internal fun FlopramMainShell(
                 profileAvatar = account.avatar,
                 profileName = account.username,
                 unreadMessages = chats.sumOf { it.unreadCount },
-                hasUnviewedStatus = statusGroups.any { !it.isMine && !it.allViewed && !it.muted },
+                newStatusUsers = statusGroups.count { !it.isMine && !it.allViewed && !it.muted },
                 missedCalls = callHistory.count { !it.outgoing && it.status.equals("missed", true) },
                 exploreActive = showExplore,
                 onExplore = {
@@ -9669,7 +9669,7 @@ private fun BottomNavigationBar(
     profileAvatar: String?,
     profileName: String,
     unreadMessages: Int,
-    hasUnviewedStatus: Boolean,
+    newStatusUsers: Int,
     missedCalls: Int,
     exploreActive: Boolean,
     onExplore: () -> Unit,
@@ -9695,7 +9695,7 @@ private fun BottomNavigationBar(
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(26.dp))
-            .background(Color(0xF20A0A0C))
+            .background(FlopramPalette.surface)
             .border(1.dp, FlopramPalette.divider, RoundedCornerShape(26.dp))
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 8.dp, vertical = 7.dp),
@@ -9710,9 +9710,9 @@ private fun BottomNavigationBar(
                 badge = when (destination) {
                     MainTab.CHATS -> unreadMessages.takeIf { it > 0 }?.let { if (it > 99) "99+" else it.toString() }
                     MainTab.CALLS -> missedCalls.takeIf { it > 0 }?.let { if (it > 9) "9+" else it.toString() }
+                    MainTab.UPDATES -> newStatusUsers.takeIf { it > 0 }?.let { if (it > 99) "99+" else it.toString() }
                     else -> null
                 },
-                dot = destination == MainTab.UPDATES && hasUnviewedStatus,
                 onClick = { onSelect(destination) }
             )
         }
@@ -9826,7 +9826,8 @@ private fun FlopramTopBar(
                 model = R.drawable.flopram_logo,
                 contentDescription = "Return to Flopram home",
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                modifier = Modifier.size(44.dp).clip(CircleShape)
+                    .border(1.dp, FlopramPalette.divider, CircleShape)
                     .clickable { onSelect(MainTab.HOME) }
             )
         } else {
