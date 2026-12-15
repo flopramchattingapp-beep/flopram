@@ -15,15 +15,9 @@ android {
         targetSdk = 35
         versionCode = (project.findProperty("nativeVersionCode") as String?)?.toInt() ?: 50118
         versionName = project.findProperty("nativeVersionName") as String? ?: "4.4.9"
-        // Match the existing Capacitor client's API route: phones use Vercel's
-        // same-origin API rewrite to avoid device-side Render DNS failures.
-        // 4.4.5 — the REST base points at Render directly. The API server runs
-        // on Render; flopram.vercel.app only proxies /api to it (see
-        // client/next.config.mjs rewrites), and Vercel's new edge ranges
-        // (216.198.79.0/24, 64.29.17.0/24) are unreachable from the user's
-        // region — MTN Rwanda reports list 216.198.79.131, the exact IP in
-        // the login "Failed to connect" error, with TCP/443 timing out
-        // before TLS. Uploads and the socket already used Render.
+        // Match the web/Capacitor clients: REST requests use Vercel's /api
+        // rewrite, while large multipart uploads and Socket.IO use Render
+        // directly. NativeNetwork applies DNS-over-HTTPS to the direct paths.
         buildConfigField("String", "API_BASE_URL", "\"https://flopram.vercel.app/api/\"")
         // Multipart uploads above 4 MiB bypass Vercel's proxy body limit.
         buildConfigField("String", "UPLOAD_API_BASE_URL", "\"https://flopram.onrender.com/api/\"")
