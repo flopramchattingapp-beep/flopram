@@ -109,7 +109,7 @@ internal object FlopramCallManager {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val httpClient = OkHttpClient.Builder()
+    private val httpClient = NativeNetwork.clientBuilder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
@@ -596,7 +596,10 @@ internal object FlopramCallManager {
         if (socketConnecting) return
         socketConnecting = true
 
+        val socketClient = NativeNetwork.clientBuilder().build()
         val options = IO.Options().apply {
+            callFactory = socketClient
+            webSocketFactory = socketClient
             reconnection = true
             reconnectionDelay = 1_000
             reconnectionDelayMax = 5_000

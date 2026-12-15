@@ -95,7 +95,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             secureSessionPreferences(context).getString("access_token", null)
         }.getOrNull() ?: return false
 
-        val client = OkHttpClient.Builder()
+        val client = NativeNetwork.clientBuilder()
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)
             .build()

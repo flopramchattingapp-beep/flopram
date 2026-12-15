@@ -118,7 +118,7 @@ internal data class LinkPreview(
 }
 
 internal object ChatPhase3Api {
-    private val client = OkHttpClient.Builder()
+    private val client = NativeNetwork.clientBuilder()
         .connectTimeout(25, TimeUnit.SECONDS)
         .writeTimeout(90, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)

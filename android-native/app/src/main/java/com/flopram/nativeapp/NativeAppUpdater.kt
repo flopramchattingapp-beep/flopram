@@ -51,7 +51,7 @@ private data class NativeUpdate(
 )
 
 private val updateHttp by lazy {
-    OkHttpClient.Builder()
+    NativeNetwork.clientBuilder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
         .followRedirects(true)

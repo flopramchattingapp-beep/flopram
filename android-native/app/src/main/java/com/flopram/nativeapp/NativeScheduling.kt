@@ -55,7 +55,7 @@ internal data class NativeScheduledMessage(
 )
 
 internal object ScheduledMessagesApi {
-    private val client = OkHttpClient.Builder()
+    private val client = NativeNetwork.clientBuilder()
         .connectTimeout(25, TimeUnit.SECONDS)
         .writeTimeout(45, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
