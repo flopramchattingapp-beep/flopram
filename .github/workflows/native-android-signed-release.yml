@@ -55,6 +55,7 @@ jobs:
           curl -fL --retry 3 "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk" -o "$STABLE"
           test -s "$STABLE"
           STABLE_BADGING="$("$AAPT" dump badging "$STABLE")"
+          echo "$STABLE_BADGING" | grep -q "package: name='com.flopram.app'"
           STABLE_CODE=$(printf '%s\n' "$STABLE_BADGING" | grep -o "versionCode='[0-9]*'" | head -n1 | cut -d"'" -f2)
           test -n "$STABLE_CODE"
           if [ "$CANDIDATE_CODE" -le "$STABLE_CODE" ]; then
@@ -68,7 +69,17 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/flopram-release-preflight.jks"
           test -s "$RUNNER_TEMP/flopram-release-preflight.jks"
           keytool -list -keystore "$RUNNER_TEMP/flopram-release-preflight.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
-          echo "Release preflight passed: versionCode $CANDIDATE_CODE > stable $STABLE_CODE and signing keystore/alias are present."
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --print-certs "$STABLE" > "$RUNNER_TEMP/stable-cert-preflight.txt"
+          keytool -exportcert -alias "$ANDROID_KEY_ALIAS" -keystore "$RUNNER_TEMP/flopram-release-preflight.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -file "$RUNNER_TEMP/candidate-cert-preflight.der"
+          STABLE_CERT=$(grep -m1 'Signer #1 certificate SHA-256 digest' "$RUNNER_TEMP/stable-cert-preflight.txt" | awk '{print $NF}' | tr '[:upper:]' '[:lower:]')
+          CANDIDATE_CERT=$(sha256sum "$RUNNER_TEMP/candidate-cert-preflight.der" | awk '{print $1}' | tr '[:upper:]' '[:lower:]')
+          test -n "$STABLE_CERT" && test -n "$CANDIDATE_CERT"
+          if [ "$STABLE_CERT" != "$CANDIDATE_CERT" ]; then
+            echo "::error::Release preflight stopped before full builds: configured signing certificate does not match the currently published APK."
+            exit 1
+          fi
+          echo "Release preflight passed: versionCode $CANDIDATE_CODE > stable $STABLE_CODE; keystore, alias and production signer all match."
 
   validate-client:
     needs: preflight
