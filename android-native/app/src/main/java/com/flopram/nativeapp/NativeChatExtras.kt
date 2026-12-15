@@ -1,6 +1,10 @@
 package com.flopram.nativeapp
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -33,6 +37,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Image
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -69,6 +75,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -454,6 +461,35 @@ internal fun WallpaperBackdrop(wallpaper: String?, isLight: Boolean = false) {
     }
 }
 
+private fun encodeDeviceWallpaper(context: Context, uri: Uri): String? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1280) sample *= 2
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = Bitmap.Config.RGB_565
+    }
+    val bitmap = context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, options)
+    } ?: return null
+
+    return try {
+        val output = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 74, output)
+        if (output.size() > 650_000) {
+            output.reset()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 54, output)
+        }
+        val encoded = "data:image/jpeg;base64," + Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+        encoded.takeIf { it.length <= 900_000 }
+    } finally {
+        bitmap.recycle()
+    }
+}
+
 @Composable
 internal fun ChatWallpaperSheet(
     chatId: String,
@@ -476,11 +512,28 @@ internal fun ChatWallpaperSheet(
         mutableStateOf(current?.takeIf { it.isNotBlank() && !it.startsWith("flopram:") && it != "none" }.orEmpty())
     }
     var saving by remember { mutableStateOf(false) }
+    var processingImage by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            processingImage = true
+            error = null
+            scope.launch {
+                val encoded = withContext(Dispatchers.IO) { encodeDeviceWallpaper(context, uri) }
+                processingImage = false
+                if (encoded == null) {
+                    error = "This image is too large or could not be read. Choose another photo."
+                } else {
+                    customUrl = encoded
+                    selected = "custom"
+                }
+            }
+        }
+    }
 
     FlopramSheet(
         title = "Chat wallpaper",
-        subtitle = "Choose a Flopram preset or paste an image URL.",
+        subtitle = "Choose a Flopram preset, a photo from your device or an image URL.",
         onDismissRequest = { if (!saving) onDismiss() }
     ) {
         Column(
@@ -530,6 +583,16 @@ internal fun ChatWallpaperSheet(
                     }
                 }
             }
+            OutlinedButton(
+                onClick = { imagePicker.launch("image/*") },
+                enabled = !saving && !processingImage,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (processingImage) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Filled.Image, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (processingImage) "Preparing photo…" else "Choose photo from device")
+            }
             OutlinedTextField(
                 value = customUrl,
                 onValueChange = { value ->
@@ -541,7 +604,7 @@ internal fun ChatWallpaperSheet(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
-                label = { Text("Custom image URL") },
+                label = { Text("Custom image URL or selected device photo") },
                 placeholder = { Text("https://…", color = FlopramPalette.textTertiary) },
                 leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null, tint = FlopramPalette.textSecondary) }
             )
@@ -551,7 +614,7 @@ internal fun ChatWallpaperSheet(
                     Text("Cancel")
                 }
                 Button(
-                    enabled = !saving && (selected != "custom" || customUrl.startsWith("http")),
+                    enabled = !saving && (selected != "custom" || customUrl.startsWith("http") || customUrl.startsWith("data:image/")),
                     onClick = {
                         val value = when {
                             selected == "custom" -> customUrl.trim()
