@@ -267,7 +267,7 @@ export default function FlopramShell(props: FlopramShellProps) {
 
   const inConversation = !!(activeChat || activeChannel || showAIChat);
   const totalUnread = chats.reduce((n, c) => n + (c.unreadCount || 0), 0);
-  const hasUnviewedStatus = statusGroups.some((g) => !g.allViewed);
+  const newStatusUsers = statusGroups.filter((g) => !g.allViewed).length;
 
   // Dock badges — every one backed by real data (see lib/badges.ts):
   // missed calls, channels with new posts, unseen order/payment events,
@@ -455,7 +455,7 @@ export default function FlopramShell(props: FlopramShellProps) {
                 <span className="relative">
                   <LayoutGrid className="w-5 h-5" />
                   {hasUnviewedStatus && (
-                    <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-ink-950" />
+                    <span className="absolute -top-2 -right-2 min-w-4 h-4 rounded-full bg-emerald-400 border-2 border-ink-950 px-1 flex items-center justify-center text-[9px] leading-none font-bold text-ink-950">{newStatusUsers > 99 ? "99+" : newStatusUsers}</span>
                   )}
                 </span>
               </HeaderActionButton>
@@ -504,7 +504,7 @@ export default function FlopramShell(props: FlopramShellProps) {
               <span className="relative">
                 <LayoutGrid className="w-5 h-5" />
                 {hasUnviewedStatus && (
-                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-ink-950" />
+                  <span className="absolute -top-2 -right-2 min-w-4 h-4 rounded-full bg-emerald-400 border-2 border-ink-950 px-1 flex items-center justify-center text-[9px] leading-none font-bold text-ink-950">{newStatusUsers > 99 ? "99+" : newStatusUsers}</span>
                 )}
               </span>
             </HeaderActionButton>
@@ -654,7 +654,7 @@ export default function FlopramShell(props: FlopramShellProps) {
                 Icon: MessageCircle,
                 badge: totalUnread > 0 ? (totalUnread > 99 ? "99+" : `${totalUnread}`) : null,
               },
-              { id: "updates", label: "Updates", Icon: CircleDot, dot: hasUnviewedStatus },
+              { id: "updates", label: "Updates", Icon: CircleDot, badge: newStatusUsers > 0 ? (newStatusUsers > 99 ? "99+" : `${newStatusUsers}`) : null },
               {
                 id: "channels",
                 label: "Channels",
