@@ -1,9 +1,9 @@
 package=com.flopram.app
-version=4.5.0
-versionCode=50125
+version=4.4.9
+versionCode=50126
 buildType=release-signed
-sourceBranch=fix/flopram-responsive-dock-20261216
-sourceCommit=4521a4bbe3f9521adcdcaac6b0bbab01cf2fc673
-sha256=cdf7aced00ca591321f0765ebb9d33359257b485c74919780b6a6227e8a58abf
-builtAt=2026-12-16T16:45:20Z
+sourceBranch=restore/flopram-4.4.9
+sourceCommit=02d3047996d600073ae727e4a6beb7188ae6be7f
+sha256=7eb93b946db5bd842010ce7264015ae7ecfde49ac0d9481a84d5a0bd39ccc25a
+builtAt=2026-12-16T18:52:11Z
 signer=verified-against-current-published-native
