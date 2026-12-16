@@ -3701,69 +3701,45 @@ private fun ChatsScreen(
 @Composable
 private fun ChatListRow(chat: NativeChat, onClick: () -> Unit, onLongClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-            .background(FlopramPalette.elevatedSurface)
-            .border(1.dp, FlopramPalette.divider, RoundedCornerShape(20.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(contentAlignment = Alignment.BottomEnd) {
-            FlopramAvatar(chat.avatar, chat.title, 48.dp)
+            FlopramAvatar(chat.avatar, chat.title, 58.dp)
             if (chat.isGroup) {
-                Box(
-                    Modifier.size(18.dp).clip(CircleShape).background(FlopramPalette.primary)
-                        .border(2.dp, FlopramPalette.elevatedSurface, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.Groups, contentDescription = "Group", tint = Color.White, modifier = Modifier.size(10.dp))
+                Box(Modifier.size(19.dp).clip(CircleShape).background(FlopramPalette.primary)
+                    .border(2.dp, FlopramPalette.background, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Groups, contentDescription = "Group", tint = Color.White, modifier = Modifier.size(11.dp))
                 }
             }
         }
-        Spacer(Modifier.width(13.dp))
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (chat.pinnedMessageId != null) {
-                    Icon(Icons.Filled.PushPin, contentDescription = "Pinned", tint = FlopramPalette.textSecondary, modifier = Modifier.size(12.dp))
+                    Icon(Icons.Filled.PushPin, contentDescription = "Pinned", tint = FlopramPalette.textSecondary, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(4.dp))
                 }
-                Text(
-                    chat.title,
-                    color = FlopramPalette.textPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    chatTimestamp(chat.updatedAt),
-                    color = if (chat.unreadCount > 0) FlopramPalette.primary else FlopramPalette.textSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = if (chat.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal
-                )
+                Text(chat.title, color = FlopramPalette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(chatTimestamp(chat.updatedAt),
+                    color = if (chat.unreadCount > 0) FlopramPalette.success else FlopramPalette.textSecondary,
+                    fontSize = 12.sp, fontWeight = if (chat.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal)
             }
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(5.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (chat.isMuted) {
-                    Icon(Icons.Filled.NotificationsOff, contentDescription = "Muted", tint = FlopramPalette.textSecondary, modifier = Modifier.size(13.dp))
+                    Icon(Icons.Filled.NotificationsOff, contentDescription = "Muted", tint = FlopramPalette.textSecondary, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
                 }
-                Text(
-                    chat.preview.ifBlank { "No messages yet" },
-                    color = if (chat.unreadCount > 0) FlopramPalette.textPrimary else FlopramPalette.textSecondary,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Text(chat.preview.ifBlank { "No messages yet" }, color = FlopramPalette.textSecondary, fontSize = 14.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (chat.unreadCount > 0) {
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        Modifier.size(20.dp).clip(CircleShape).background(FlopramPalette.primary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(if (chat.unreadCount > 9) "9+" else chat.unreadCount.toString(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(9.dp))
+                    Box(Modifier.size(23.dp).clip(CircleShape).background(FlopramPalette.success), contentAlignment = Alignment.Center) {
+                        Text(if (chat.unreadCount > 99) "99+" else chat.unreadCount.toString(),
+                            color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -9551,13 +9527,12 @@ private fun BottomNavigationBar(
         Triple(MainTab.COMMUNITIES, "Communities", Icons.Filled.Groups)
     )
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(26.dp))
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(28.dp))
             .background(Color(0xF20A0A0C))
-            .border(1.dp, FlopramPalette.divider, RoundedCornerShape(26.dp))
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+            .border(1.dp, FlopramPalette.divider, RoundedCornerShape(28.dp))
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
         destinations.forEach { (destination, label, icon) ->
@@ -9603,62 +9578,49 @@ private fun DockItem(
     onClick: () -> Unit
 ) {
     Column(
-        Modifier.width(50.dp).clip(RoundedCornerShape(16.dp))
+        Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp, horizontal = 1.dp),
+            .padding(horizontal = 1.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(contentAlignment = Alignment.TopEnd) {
-            if (label == "You" && !avatarUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = absoluteMediaUrl(avatarUrl),
-                    contentDescription = "$avatarName profile",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(25.dp).clip(CircleShape)
-                        .then(if (selected) Modifier.border(2.dp, FlopramPalette.primary, CircleShape) else Modifier)
-                )
-            } else {
-                Icon(
-                    icon,
-                    contentDescription = label,
-                    tint = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
-                    modifier = Modifier.size(23.dp)
-                )
-            }
-            if (badge != null) {
-                Text(
-                    badge,
-                    color = Color(0xFF020409),
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.offset(x = 9.dp, y = (-6).dp)
-                        .clip(CircleShape)
-                        .background(FlopramPalette.primary)
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                )
-            } else if (dot) {
-                Box(
-                    Modifier.offset(x = 3.dp, y = (-2).dp).size(8.dp).clip(CircleShape)
-                        .background(FlopramPalette.success)
-                        .border(1.5.dp, Color(0xF20A0A0C), CircleShape)
-                )
+        Box(
+            Modifier.clip(RoundedCornerShape(999.dp))
+                .background(if (selected) FlopramPalette.primary.copy(alpha = 0.18f) else Color.Transparent)
+                .then(if (selected) Modifier.border(1.dp, FlopramPalette.primary.copy(alpha = 0.22f), RoundedCornerShape(999.dp)) else Modifier)
+                .padding(horizontal = if (selected) 18.dp else 12.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(contentAlignment = Alignment.TopEnd) {
+                if (label == "You" && !avatarUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = absoluteMediaUrl(avatarUrl),
+                        contentDescription = "$avatarName profile",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(25.dp).clip(CircleShape)
+                            .then(if (selected) Modifier.border(2.dp, FlopramPalette.primary, CircleShape) else Modifier)
+                    )
+                } else {
+                    Icon(icon, contentDescription = label,
+                        tint = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
+                        modifier = Modifier.size(24.dp))
+                }
+                if (badge != null) {
+                    Text(badge, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.offset(x = 10.dp, y = (-7).dp).clip(CircleShape)
+                            .background(FlopramPalette.success).padding(horizontal = 5.dp, vertical = 2.dp))
+                } else if (dot) {
+                    Box(Modifier.offset(x = 4.dp, y = (-3).dp).size(9.dp).clip(CircleShape)
+                        .background(FlopramPalette.success).border(1.5.dp, Color(0xF20A0A0C), CircleShape))
+                }
             }
         }
-        Spacer(Modifier.height(3.dp))
-        Text(
-            label,
-            color = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
-            fontSize = 9.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false
-        )
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = if (selected) FlopramPalette.textPrimary else FlopramPalette.textSecondary,
+            fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1, softWrap = false)
         Spacer(Modifier.height(2.dp))
-        Box(
-            Modifier.width(if (selected) 12.dp else 0.dp)
-                .height(3.dp).clip(CircleShape)
-                .background(if (selected) FlopramPalette.primary else Color.Transparent)
-        )
+        Box(Modifier.width(if (selected) 18.dp else 0.dp).height(3.dp).clip(CircleShape)
+            .background(if (selected) FlopramPalette.primary else Color.Transparent))
     }
 }
 
