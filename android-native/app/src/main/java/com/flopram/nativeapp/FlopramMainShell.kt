@@ -216,7 +216,7 @@ internal fun FlopramMainShell(
         tab = MainTab.YOU
     }
     Column(
-        Modifier.fillMaxSize().background(FlopramPalette.background)
+        Modifier.fillMaxSize().background(FlopramPalette.background).systemBarsPadding()
     ) {
         if (selectedChat == null && showGlobalSearch) {
             // 4.4.6 — Search Anything replaces the tab content (and the dock)
@@ -442,6 +442,7 @@ internal fun FlopramMainShell(
                 }
             }
             BottomNavigationBar(
+                account = account,
                 tab = tab,
                 unreadMessages = chats.sumOf { it.unreadCount },
                 unviewedStatusCount = statusGroups.count { !it.isMine && !it.allViewed && !it.muted },
@@ -9309,6 +9310,7 @@ private fun chatTimestamp(value: String): String {
 
 @Composable
 private fun BottomNavigationBar(
+    account: Account,
     tab: MainTab,
     unreadMessages: Int,
     unviewedStatusCount: Int,
@@ -9332,8 +9334,7 @@ private fun BottomNavigationBar(
         Triple(MainTab.CHATS, "Chats", Icons.Filled.ChatBubble),
         Triple(MainTab.UPDATES, "Updates", Icons.Filled.Circle),
         Triple(MainTab.CALLS, "Calls", Icons.Filled.Call),
-        Triple(MainTab.COMMUNITIES, "Communities", Icons.Filled.Groups),
-        Triple(MainTab.AI, "AI", Icons.Filled.AutoAwesome)
+        Triple(MainTab.COMMUNITIES, "Communities", Icons.Filled.Groups)
     )
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
@@ -9360,16 +9361,17 @@ private fun BottomNavigationBar(
             )
         }
         DockItem(
+            label = "You",
+            icon = Icons.Filled.Person,
+            avatarUrl = account.avatar,
+            selected = selectedTab == MainTab.YOU,
+            onClick = { onSelect(MainTab.YOU) }
+        )
+        DockItem(
             label = "Explore",
             icon = Icons.Filled.GridView,
             selected = exploreActive,
             onClick = onExplore
-        )
-        DockItem(
-            label = "You",
-            icon = Icons.Filled.Person,
-            selected = selectedTab == MainTab.YOU,
-            onClick = { onSelect(MainTab.YOU) }
         )
     }
 }
@@ -9381,6 +9383,7 @@ private fun DockItem(
     selected: Boolean,
     badge: String? = null,
     dot: Boolean = false,
+    avatarUrl: String? = null,
     onClick: () -> Unit
 ) {
     Column(
@@ -9390,12 +9393,22 @@ private fun DockItem(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(contentAlignment = Alignment.TopEnd) {
-            Icon(
-                icon,
-                contentDescription = label,
-                tint = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
-                modifier = Modifier.size(23.dp)
-            )
+            if (!avatarUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = absoluteMediaUrl(avatarUrl),
+                    contentDescription = label,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(25.dp).clip(CircleShape)
+                        .border(1.dp, if (selected) FlopramPalette.primary else FlopramPalette.divider, CircleShape)
+                )
+            } else {
+                Icon(
+                    icon,
+                    contentDescription = label,
+                    tint = if (selected) FlopramPalette.primary else FlopramPalette.textSecondary,
+                    modifier = Modifier.size(23.dp)
+                )
+            }
             if (badge != null) {
                 Text(
                     badge,
@@ -9501,28 +9514,6 @@ private fun FlopramTopBar(
             onDismissRequest = { onExploreChange(false) }
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExploreSheetTile(Modifier.weight(1f), "Home", Icons.Filled.Home, FlopramPalette.primary) {
-                    onExploreChange(false); onSelect(MainTab.HOME)
-                }
-                ExploreSheetTile(Modifier.weight(1f), "Chats", Icons.Filled.ChatBubble, FlopramPalette.primary) {
-                    onExploreChange(false); onSelect(MainTab.CHATS)
-                }
-                ExploreSheetTile(Modifier.weight(1f), "Updates", Icons.Filled.Circle, FlopramPalette.cyan) {
-                    onExploreChange(false); onSelect(MainTab.UPDATES)
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExploreSheetTile(Modifier.weight(1f), "Channels", Icons.Filled.Campaign, FlopramPalette.violet) {
-                    onExploreChange(false); onSelect(MainTab.CHANNELS)
-                }
-                ExploreSheetTile(Modifier.weight(1f), "Calls", Icons.Filled.Call, FlopramPalette.success) {
-                    onExploreChange(false); onSelect(MainTab.CALLS)
-                }
-                ExploreSheetTile(Modifier.weight(1f), "Communities", Icons.Filled.Groups, FlopramPalette.cyan) {
-                    onExploreChange(false); onSelect(MainTab.COMMUNITIES)
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExploreSheetTile(Modifier.weight(1f), "AI", Icons.Filled.AutoAwesome, FlopramPalette.violet) {
                     onExploreChange(false); onSelect(MainTab.AI)
                 }
@@ -9564,9 +9555,7 @@ private fun FlopramTopBar(
                 ExploreSheetTile(Modifier.weight(1f), "Bookings", Icons.Filled.Event, FlopramPalette.cyan) {
                     onExploreChange(false); onSelect(MainTab.BOOKINGS)
                 }
-                ExploreSheetTile(Modifier.weight(1f), "Explore", Icons.Filled.Explore, FlopramPalette.violet) {
-                    onExploreChange(false); onSelect(MainTab.EXPLORE)
-                }
+                Spacer(Modifier.weight(1f))
             }
         }
     }
