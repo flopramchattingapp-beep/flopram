@@ -557,6 +557,13 @@ internal object FlopramCallManager {
         return ensureFactory(context)
     }
 
+    /** All local/remote video renderers must share the factory's EGL context. */
+    fun sharedEglBaseContext(context: Context): EglBase.Context {
+        appContext = context.applicationContext
+        ensureFactory(context)
+        return factoryEglBase?.eglBaseContext ?: error("Video renderer context unavailable")
+    }
+
     // ------------------------------------------------------------- signalling
 
     private fun ensureSocket() {
