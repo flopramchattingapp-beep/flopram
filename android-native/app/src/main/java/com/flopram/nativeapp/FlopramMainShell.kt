@@ -9567,7 +9567,7 @@ private fun BottomNavigationBar(
 }
 
 @Composable
-private fun DockItem(
+private fun RowScope.DockItem(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     selected: Boolean,
