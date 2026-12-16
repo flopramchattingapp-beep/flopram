@@ -74,7 +74,7 @@ internal fun FlopramCallOverlay(onClosed: () -> Unit) {
     }
 
     Box(
-        Modifier.fillMaxSize().background(
+        Modifier.fillMaxSize().systemBarsPadding().background(
             Brush.verticalGradient(listOf(Color(0xFF0B1427), Color(0xFF050811), Color(0xFF020409)))
         )
     ) {
