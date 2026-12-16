@@ -1,9 +1,9 @@
 package=com.flopram.app
-version=4.5.0
-versionCode=50122
+version=4.4.9
+versionCode=50123
 buildType=release-signed
-sourceBranch=fix/no-offline-banner-and-network-copy-20261216
-sourceCommit=2be89d547f84470d0fb78ea84e3898a5d9c1b68e
-sha256=e7ef4fef173cab4b161f21426a934349801f14d5d0f20cbba4a5a56f148e51ef
-builtAt=2026-12-15T21:57:46Z
+sourceBranch=release/4.4.9
+sourceCommit=b6a706bb54edca5f4670aead36d0ac0ccc14ff5c
+sha256=d323f7ceb81a625bd0af15f2835ecf83656e4d669ec9213307206081848afc27
+builtAt=2026-12-16T04:36:35Z
 signer=verified-against-current-published-native
