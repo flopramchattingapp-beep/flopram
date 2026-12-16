@@ -18,7 +18,7 @@ on:
       versionCode:
         description: "Monotonic version code greater than the published build"
         required: true
-        default: "50122"
+        default: "50125"
 
 permissions:
   contents: write
@@ -39,7 +39,7 @@ jobs:
       - name: Check published version code and signing secrets before any full build
         shell: bash
         env:
-          CANDIDATE_CODE: ${{ inputs.versionCode || '50122' }}
+          CANDIDATE_CODE: ${{ inputs.versionCode || '50125' }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -175,7 +175,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          NATIVE_CODE="${{ inputs.versionCode || '50122' }}"
+          NATIVE_CODE="${{ inputs.versionCode || '50125' }}"
           NATIVE_VERSION="${{ inputs.versionName || '4.5.0' }}"
           test -n "$NATIVE_CODE"
           test -n "$NATIVE_VERSION"
