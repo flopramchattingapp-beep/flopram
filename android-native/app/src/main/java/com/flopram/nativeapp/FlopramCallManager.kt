@@ -1026,7 +1026,10 @@ internal object FlopramCallManager {
 
         if (localAudioTrack == null) {
             audioSource = pcFactory.createAudioSource(MediaConstraints())
-            localAudioTrack = pcFactory.createAudioTrack("flopram-audio", audioSource)
+            localAudioTrack = pcFactory.createAudioTrack("flopram-audio", audioSource).apply {
+                setEnabled(!muted)
+                setVolume(1.0)
+            }
         }
         if (media == CallMediaType.VIDEO && localVideoTrack == null) {
             val capturer = createCameraCapturer(context)
@@ -1041,8 +1044,9 @@ internal object FlopramCallManager {
             videoCapturer = capturer
             surfaceTextureHelper = helper
             localVideoSource = source
-            localVideoTrack = pcFactory.createVideoTrack("flopram-video", source)
-            localVideoTrack?.setEnabled(videoEnabled)
+            localVideoTrack = pcFactory.createVideoTrack("flopram-video", source).apply {
+                setEnabled(videoEnabled)
+            }
         }
         localAudioTrack?.setEnabled(!muted)
     }
@@ -1307,22 +1311,30 @@ internal object FlopramCallManager {
 
         override fun onTrack(transceiver: RtpTransceiver?) {
             val track = transceiver?.receiver?.track()
-            if (track is VideoTrack) attachRemoteTrack(track)
+            if (track is VideoTrack) {
+                track.setEnabled(true)
+                attachRemoteTrack(track)
+            }
             // 4.4.5 — the remote audio track is the real "audio connected"
             // signal behind the "connecting audio…" label. WebRTC's audio
             // device module plays it automatically; observing it here only
             // records arrival for the connect-timeout diagnostic.
             if (track is AudioTrack) {
                 track.setEnabled(true)
+                track.setVolume(1.0)
                 noteRemoteAudioTrack()
             }
         }
 
         override fun onAddTrack(receiver: RtpReceiver?, streams: Array<MediaStream>?) {
             val track = receiver?.track()
-            if (track is VideoTrack) attachRemoteTrack(track)
+            if (track is VideoTrack) {
+                track.setEnabled(true)
+                attachRemoteTrack(track)
+            }
             if (track is AudioTrack) {
                 track.setEnabled(true)
+                track.setVolume(1.0)
                 noteRemoteAudioTrack()
             }
         }
@@ -1349,6 +1361,7 @@ internal object FlopramCallManager {
             if (remoteVideoTrack !== track) {
                 remoteRenderer?.let { old -> runCatching { remoteVideoTrack?.removeSink(old) } }
             }
+            track.setEnabled(true)
             remoteVideoTrack = track
             remoteRenderer?.let { renderer -> runCatching { track.addSink(renderer) } }
         }
@@ -1670,10 +1683,24 @@ internal object FlopramCallManager {
                 .setAcceptsDelayedFocusGain(false)
                 .setOnAudioFocusChangeListener { }
                 .build()
-            manager.requestAudioFocus(request)
+            val focusResult = manager.requestAudioFocus(request)
             audioFocusRequest = request
+            if (focusResult != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                Log.w(TAG, "Call audio focus was not granted: $focusResult")
+            }
+            // Android 12+ exposes communication devices only after the audio
+            // mode changes. Route immediately, then retry after the platform
+            // has refreshed its available-device list (common on OEM builds).
             manager.mode = AudioManager.MODE_IN_COMMUNICATION
             routeCommunicationAudio(manager, speakerOn)
+            mainHandler.postDelayed({
+                if (active && audioManager === manager) routeCommunicationAudio(manager, speakerOn)
+            }, 300L)
+            mainHandler.postDelayed({
+                if (active && audioManager === manager) routeCommunicationAudio(manager, speakerOn)
+            }, 900L)
+        }.onFailure { error ->
+            Log.e(TAG, "Could not configure call audio focus/routing", error)
         }
     }
 
