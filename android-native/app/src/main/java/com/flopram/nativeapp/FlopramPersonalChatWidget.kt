@@ -12,6 +12,10 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.widget.RemoteViews
 import org.json.JSONArray
 import org.json.JSONObject
@@ -109,11 +113,10 @@ class FlopramPersonalChatWidget : AppWidgetProvider() {
                     row.setTextViewText(R.id.personal_chat_widget_preview, item.optString("preview", "New message"))
                     val avatarUrl = item.optString("avatar")
                     val avatar = downloadAvatar(avatarUrl)
-                    if (avatar != null) {
-                        row.setImageViewBitmap(R.id.personal_chat_widget_avatar, avatar)
-                    } else {
-                        row.setImageViewResource(R.id.personal_chat_widget_avatar, R.drawable.flopram_logo)
-                    }
+                    row.setImageViewBitmap(
+                        R.id.personal_chat_widget_avatar,
+                        avatar ?: createMonogramAvatar(item.optString("chatName", "Flopram chat"))
+                    )
 
                     val reply = Intent(context, FlopramWidgetQuickReplyActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -144,11 +147,12 @@ class FlopramPersonalChatWidget : AppWidgetProvider() {
                 if (chatId.isBlank()) continue
                 val name = item.optString("chatName").ifBlank { "Flopram chat" }
                 val avatar = downloadAvatar(item.optString("avatar"))
-                val icon = if (avatar != null) {
-                    Icon.createWithBitmap(avatar)
-                } else {
-                    Icon.createWithResource(context, R.drawable.flopram_logo)
-                }
+                // Never use the generic Android/Flopram launcher artwork as a
+                // conversation identity. If a photo is temporarily unavailable,
+                // show a deterministic monogram for that actual contact.
+                val icon = Icon.createWithBitmap(
+                    avatar ?: createMonogramAvatar(name)
+                )
                 val openChat = Intent(context, MainActivity::class.java).apply {
                     action = Intent.ACTION_VIEW
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -167,10 +171,15 @@ class FlopramPersonalChatWidget : AppWidgetProvider() {
         }
 
         private fun downloadAvatar(value: String) = runCatching {
-            if (!value.startsWith("https://") && !value.startsWith("http://")) return@runCatching null
-            val connection = URL(value).openConnection().apply {
-                connectTimeout = 3500
-                readTimeout = 3500
+            if (value.isBlank() || value == "null" || value.startsWith("data:")) return@runCatching null
+            // The API may return either a full Cloudinary URL or a path relative
+            // to the Render media origin. Resolve both exactly as chat avatars do.
+            val resolved = absoluteMediaUrl(value)
+            if (!resolved.startsWith("https://") && !resolved.startsWith("http://")) return@runCatching null
+            val connection = URL(resolved).openConnection().apply {
+                connectTimeout = 5000
+                readTimeout = 5000
+                useCaches = true
             }
             connection.getInputStream().use { input ->
                 val decoded = BitmapFactory.decodeStream(input) ?: return@use null
@@ -178,5 +187,30 @@ class FlopramPersonalChatWidget : AppWidgetProvider() {
                 else Bitmap.createScaledBitmap(decoded, 96, 96, true).also { decoded.recycle() }
             }
         }.getOrNull()
+
+        private fun createMonogramAvatar(name: String): Bitmap {
+            val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val colors = intArrayOf(
+                Color.rgb(76, 65, 210),
+                Color.rgb(0, 119, 133),
+                Color.rgb(30, 112, 91),
+                Color.rgb(145, 75, 145),
+                Color.rgb(67, 91, 143)
+            )
+            val background = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors[(name.hashCode().toLong().and(Long.MAX_VALUE) % colors.size).toInt()]
+            }
+            canvas.drawCircle(48f, 48f, 48f, background)
+            val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+            val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 48f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText(initial, 48f, 48f - (text.ascent() + text.descent()) / 2f, text)
+            return bitmap
+        }
     }
 }
