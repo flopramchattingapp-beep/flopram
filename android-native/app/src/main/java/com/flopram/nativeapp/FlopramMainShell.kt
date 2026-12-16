@@ -216,7 +216,7 @@ internal fun FlopramMainShell(
         tab = MainTab.YOU
     }
     Column(
-        Modifier.fillMaxSize().background(FlopramPalette.background).systemBarsPadding()
+        Modifier.fillMaxSize().background(FlopramPalette.background).windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         if (selectedChat == null && showGlobalSearch) {
             // 4.4.6 — Search Anything replaces the tab content (and the dock)
@@ -3295,7 +3295,7 @@ private fun ChatsScreen(
     }
     val filters = listOf("All", "Unread", "Groups", "Archived", "Contacts")
     val chatListState = rememberLazyListState()
-    val showChatSearchHeader = (chatListState.firstVisibleItemIndex == 0 && chatListState.firstVisibleItemScrollOffset < 48) || query.isNotBlank()
+    val showChatSearchHeader = chatListState.firstVisibleItemIndex == 0 && chatListState.firstVisibleItemScrollOffset < 48
     LaunchedEffect(newChatRequest) {
         if (newChatRequest > 0) openNewChat()
     }
@@ -9571,35 +9571,43 @@ private fun ExploreSheetTile(
 ) {
     Column(
         modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.04f))
-            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF182338), Color(0xFF101827), Color(0xFF0D1421))
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.085f), RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 6.dp),
+            .padding(vertical = 15.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Box(
             Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .size(50.dp)
+                .clip(RoundedCornerShape(17.dp))
                 .background(
                     Brush.linearGradient(
-                        listOf(tint.copy(alpha = 0.24f), FlopramPalette.violet.copy(alpha = 0.16f))
+                        listOf(tint.copy(alpha = 0.32f), tint.copy(alpha = 0.10f), Color(0xFF182338))
                     )
                 )
-                .border(1.dp, tint.copy(alpha = 0.22f), RoundedCornerShape(14.dp)),
+                .border(1.dp, tint.copy(alpha = 0.38f), RoundedCornerShape(17.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(23.dp))
         }
         Text(
             label,
             color = FlopramPalette.textPrimary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
+        )
+        Box(
+            Modifier.width(18.dp).height(2.dp).clip(RoundedCornerShape(2.dp))
+                .background(tint.copy(alpha = 0.65f))
         )
     }
 }
