@@ -1,13 +1,13 @@
 name: Native Android signed compatibility build
 
 on:
-  # Build and publish only from the protected release branch or the explicitly
-  # reviewed native implementation branch. The signing and upgrade checks below
-  # remain mandatory before the APK reaches the test download page.
+  # Restoration branch is built from the verified 4.4.9 source and may publish
+  # only after the same signing and upgrade checks as the protected release.
   push:
     branches:
       - release/4.4.7
       - release/4.4.9
+      - restore/flopram-4.4.9
       - codex/flopram-native-media-delivery
     paths:
       - "android-native/**"
@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       versionName:
-        description: "Public version name, for example 4.4.7"
+        description: "Public version name, for example 4.4.9"
         required: true
         default: "4.4.9"
       versionCode:
@@ -111,7 +111,7 @@ jobs:
           curl -fL --retry 3 "https://flopram.vercel.app/downloads/native/Flopram-native-Android-preview.apk" -o "$STABLE"
           test -s "$STABLE"
           STABLE_BADGING="$("$AAPT" dump badging "$STABLE")"
-          STABLE_CODE=$(printf '%s\n' "$STABLE_BADGING" | grep -o "versionCode='[0-9]*'" | head -n1 | cut -d"'" -f2)
+          STABLE_CODE=$(printf '%s\\n' "$STABLE_BADGING" | grep -o "versionCode='[0-9]*'" | head -n1 | cut -d"'" -f2)
           if ! [[ "$STABLE_CODE" =~ ^[0-9]+$ ]]; then
             echo "::error::Could not read a valid versionCode from the published stable APK."
             exit 1
@@ -186,9 +186,9 @@ jobs:
           CANDIDATE_BADGING="$("$AAPT" dump badging "$APK")"
           echo "$STABLE_BADGING" | grep -q "package: name='com.flopram.app'"
           echo "$CANDIDATE_BADGING" | grep -q "package: name='com.flopram.app'"
-          STABLE_CODE=$(echo "$STABLE_BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -n1)
-          CANDIDATE_CODE=$(echo "$CANDIDATE_BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -n1)
-          CANDIDATE_VERSION=$(echo "$CANDIDATE_BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n1)
+          STABLE_CODE=$(echo "$STABLE_BADGING" | sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n1)
+          CANDIDATE_CODE=$(echo "$CANDIDATE_BADGING" | sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n1)
+          CANDIDATE_VERSION=$(echo "$CANDIDATE_BADGING" | sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" | head -n1)
           test -n "$STABLE_CODE" && test -n "$CANDIDATE_CODE" && test -n "$CANDIDATE_VERSION"
           if [ "$CANDIDATE_CODE" -le "$STABLE_CODE" ]; then
             echo "::error::Candidate versionCode ($CANDIDATE_CODE) must be greater than stable ($STABLE_CODE)."
@@ -241,10 +241,10 @@ jobs:
           path: release-output/
           retention-days: 30
 
-      # Development branches produce validation results and artifacts only.
-      # Publication is restricted to the designated release branch after review.
+      # Only the explicit 4.4.9 restoration branch and protected release branch
+      # may publish after all source, signing, and upgrade checks pass.
       - name: Checkout website master for the private testing page
-        if: ${{ github.ref_name == 'release/4.4.9' }}
+        if: ${{ contains(fromJSON('["release/4.4.9","restore/flopram-4.4.9"]'), github.ref_name) }}
         uses: actions/checkout@v4
         with:
           ref: master
@@ -252,7 +252,7 @@ jobs:
           persist-credentials: true
 
       - name: Publish only the verified signed native APK
-        if: ${{ github.ref_name == 'release/4.4.9' }}
+        if: ${{ contains(fromJSON('["release/4.4.9","restore/flopram-4.4.9"]'), github.ref_name) }}
         working-directory: website
         shell: bash
         run: |
@@ -281,7 +281,7 @@ jobs:
               echo "::error::No publication changes were staged; refusing to report a successful APK publication."
               exit 1
             fi
-            git commit -m "chore(download): publish verified signed native Android test build"
+            git commit -m "chore(download): restore verified Flopram 4.4.9 native build"
 
             if git push origin HEAD:master; then
               echo "Verified native APK publication pushed successfully."
