@@ -32,7 +32,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
-import org.webrtc.EglBase
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
 
@@ -347,12 +346,13 @@ private fun CallAvatar(avatar: String?, name: String, size: Int) {
 
 @Composable
 private fun LocalVideoSurface(modifier: Modifier = Modifier) {
-    val eglBase = remember { EglBase.create() }
+    val context = LocalContext.current
+    val eglContext = remember { FlopramCallManager.sharedEglBaseContext(context) }
     AndroidView(
         modifier = modifier,
-        factory = { context ->
-            SurfaceViewRenderer(context).apply {
-                init(eglBase.eglBaseContext, null)
+        factory = { viewContext ->
+            SurfaceViewRenderer(viewContext).apply {
+                init(eglContext, null)
                 setEnableHardwareScaler(true)
                 setMirror(true)
                 setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
@@ -362,19 +362,19 @@ private fun LocalVideoSurface(modifier: Modifier = Modifier) {
         onRelease = { renderer ->
             FlopramCallManager.detachLocalRenderer(renderer)
             runCatching { renderer.release() }
-            runCatching { eglBase.release() }
         }
     )
 }
 
 @Composable
 private fun RemoteVideoSurface(modifier: Modifier = Modifier) {
-    val eglBase = remember { EglBase.create() }
+    val context = LocalContext.current
+    val eglContext = remember { FlopramCallManager.sharedEglBaseContext(context) }
     AndroidView(
         modifier = modifier,
-        factory = { context ->
-            SurfaceViewRenderer(context).apply {
-                init(eglBase.eglBaseContext, null)
+        factory = { viewContext ->
+            SurfaceViewRenderer(viewContext).apply {
+                init(eglContext, null)
                 setEnableHardwareScaler(true)
                 setMirror(false)
                 setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
@@ -384,7 +384,6 @@ private fun RemoteVideoSurface(modifier: Modifier = Modifier) {
         onRelease = { renderer ->
             FlopramCallManager.detachRemoteRenderer(renderer)
             runCatching { renderer.release() }
-            runCatching { eglBase.release() }
         }
     )
 }
