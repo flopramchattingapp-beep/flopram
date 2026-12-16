@@ -9,6 +9,7 @@ on:
       - "fix/native-ui-media-status-settings-20261126"
       - "work/native-android-checklist-20261206"
       - "codex/flopram-consolidated-reliability-20261215"
+      - "fix/flopram-responsive-dock-20261216"
     paths:
       - "android-native/**"
       - ".github/workflows/native-android-preview.yml"
